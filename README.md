@@ -8,7 +8,7 @@ Nisso is a self-hosted AI agent app for macOS: a team of AI bots that works on y
 ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-only-black)
 [![Downloads](https://img.shields.io/github/downloads/nissohq/nisso-releases/total)](https://github.com/nissohq/nisso-releases/releases)
 
-**[Download Nisso 0.1.0 for Mac (.dmg, about 118 MB)](https://github.com/nissohq/nisso-releases/releases/latest)**
+**[Download Nisso 0.1.0 for Mac (.dmg, about 124 MB)](https://github.com/nissohq/nisso-releases/releases/latest)**
 macOS 13 or later, Apple silicon. [Install guide](https://nisso.app/install) · [Website](https://nisso.app)
 
 Free, open source, no account, no telemetry. The app checks GitHub for updates, and a few other background requests are listed under [Privacy](#privacy). You pay your model provider for what the bots use, never Nisso.
@@ -35,9 +35,9 @@ Nisso is an early release. It is developed by a very small team and things still
 - **Browser and vault.** A bot can use a browser of its own, and you can take it over, for example to sign in. Passwords
   are kept in a vault and given out bot by bot.
 - **Phone.** The same bots and inbox on your phone, with notifications, over [Tailscale](https://tailscale.com).
-- **Server (VPS).** Run the bots on your own Linux server so that they also work while the Mac is asleep. The Mac
+- **Server (VPS), experimental.** Run the bots on your own Linux server so that they also work while the Mac is asleep. The Mac
   connects over HTTPS with device pairing, or over Tailscale.
-- **Sharing.** Lend a bot to another person who uses Nisso, with limits you set.
+- **Sharing, experimental.** Lend a bot to another person who uses Nisso, with limits you set.
 - **Import.** Bring your agents, skills, MCP servers, memories and conversations over from Hermes or OpenClaw. The old
   install is only read.
 

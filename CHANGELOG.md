@@ -37,5 +37,5 @@ First public release.
 - There is no automatic way back to an older version after an update.
 - There is no Slack or Gmail integration.
 
-[Unreleased]: https://github.com/nissohq/nisso/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/nissohq/nisso-releases/releases
 [0.1.0]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.0
