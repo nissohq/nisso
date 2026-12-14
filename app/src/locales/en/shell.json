@@ -1,0 +1,89 @@
+{
+  "shell": {
+    "routes": {
+      "home": "Home",
+      "inbox": "Needs you",
+      "bots": "Bots",
+      "tasks": "Tasks",
+      "kanban": "Kanban",
+      "files": "Documents",
+      "cron": "Scheduled jobs",
+      "apps": "Published apps",
+      "settings": "Settings",
+      "sessions": "All conversations",
+      "usage": "Usage",
+      "profile": "Profile"
+    },
+    "newChat": "New conversation",
+    "sidebar": {
+      "label": "Sidebar",
+      "search": "Search",
+      "recent": "Recent conversations",
+      "newReply": "New reply",
+      "tools": "Tools",
+      "failingRun": "A run has failed",
+      "newPill": "new"
+    },
+    "tabs": {
+      "list": "Tabs",
+      "moveHint": "{{title}}\n⌘-click: open in a new column",
+      "close": "Close {{title}}",
+      "new": "New tab",
+      "split": "Split",
+      "splitHint": "Split: new column on the right (also moves a tab dropped here)"
+    },
+    "columns": {
+      "width": "Column width",
+      "named": "Column: {{title}}",
+      "one": "Column"
+    },
+    "conn": {
+      "down": "The engine is unreachable",
+      "restart": "Restart",
+      "feed": "Notifications are not arriving right now – reconnecting…"
+    },
+    "login": {
+      "signIn": "Sign in"
+    },
+    "usage": {
+      "claude": "Claude subscription",
+      "region": "{{name}} usage",
+      "meter": "{{label}} limit",
+      "title": "{{label}}: {{pct}}% used",
+      "titleReset": "{{label}}: {{pct}}% used, resets: {{reset}}",
+      "window": {
+        "session": "5-hour",
+        "week": "Weekly",
+        "opus": "Opus weekly",
+        "sonnet": "Sonnet weekly"
+      },
+      "tomorrow": "tomorrow {{time}}",
+      "left": {
+        "daysHours": "{{days}}d {{hours}}h",
+        "hoursMins": "{{hours}}h {{mins}}m",
+        "mins": "{{mins}}m"
+      },
+      "short": {
+        "session": "5h",
+        "week": "week",
+        "opus": "Opus",
+        "sonnet": "Sonnet"
+      }
+    },
+    "bots": {
+      "manage": "Manage bots",
+      "manageHidden": "Manage bots ({{count}} hidden)",
+      "hiddenWaiting": "A hidden bot has something to do",
+      "manageHint": "Tick which bots stay in the sidebar.",
+      "hideChats": "Hide conversations",
+      "showChats": "Show conversations",
+      "hide": "Hide from the sidebar",
+      "waitingOnMe": "Needs you",
+      "noChats": "No conversations yet.",
+      "allChats": "All conversations ({{n}})",
+      "waitsForYou": "Waiting for you",
+      "allHidden": "All bots hidden ·",
+      "botPage": "Bot page"
+    }
+  }
+}

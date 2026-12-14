@@ -1,0 +1,66 @@
+{
+  "machines": {
+    "switcher": "Gépváltó: {{name}}, {{status}}",
+    "own": "A saját Nissóim",
+    "joined": "Ahova csatlakoztam",
+    "add": "Gép hozzáadása…",
+    "mac": {
+      "name": "Ez a Mac",
+      "detailUser": "{{name}} gépe",
+      "detailHome": "Itt fut az otthon",
+      "short": "Mac",
+      "detailBack": "Választva a Beállítások › Otthon nyílik meg"
+    },
+    "vps": {
+      "name": "VPS",
+      "detailHome": "{{name}} · itt fut az otthon",
+      "detailConflict": "{{name}} · két otthon, válassz a Beállításokban",
+      "detailShared": "{{name}} · ugyanazok a botok"
+    },
+    "guest": {
+      "name": "{{host}} gépe",
+      "detail_one": "vendégként · {{count}} bot kölcsönben",
+      "detail_other": "vendégként · {{count}} bot kölcsönben"
+    },
+    "status": {
+      "running": "fut",
+      "reachable": "elérhető",
+      "down": "nem elérhető",
+      "checking": "ellenőrzöm…",
+      "idle": "áll",
+      "conflict": "ütközés",
+      "moving": "költözik…"
+    },
+    "strip": {
+      "vpsTitle": "Most a VPS-en dolgozol.",
+      "vpsText": "Amit itt indítasz, az ott fut.",
+      "guestTitle": "Vendég vagy {{host}} gépén.",
+      "guestText": "A te fájljaid és botjaid itt nem látszanak.",
+      "back": "Vissza a Macre",
+      "downTitle": "A VPS most nem érhető el.",
+      "retry": "Újrapróbálom…",
+      "macMeanwhile": "Addig a Macen dolgozhatsz.",
+      "toMac": "Váltás a Macre",
+      "sharedTitle": "A VPS-en dolgozol.",
+      "sharedText": "Amit itt indítasz, az ott fut. A botok mindkét gépen ugyanazok."
+    },
+    "addDialog": {
+      "title": "Gép hozzáadása",
+      "tabVps": "Saját VPS",
+      "tabJoin": "Csatlakozás meghívóval",
+      "vpsIntro": "A Nisso felteszi magát egy szerverre, amely mindig fut. Így a botjaid akkor is dolgoznak, ha a Mac alszik. A kapcsolat Tailscale-en megy, a szerver a netről nem látszik.",
+      "stepsTitle": "Ami történik:",
+      "step1": "1. Csatlakozom a szerverhez, és ellenőrzöm, hogy Linux és van elég hely.",
+      "step2": "2. Feltöltöm és elindítom a Nisso szerverét.",
+      "step3": "3. Átmásolom a botjaidat, utána mindkét gép fut. Megkérdezem, melyik üzenetküldő bot hol fusson.",
+      "vpsExists": "Már van VPS-ed: {{name}}. A gépváltóban választhatod ki.",
+      "vpsUnavailable": "VPS-t csak a beépített motorral lehet hozzáadni.",
+      "joinIntro": "Ha valaki megosztotta veled a botjait, küldött egy meghívókódot. Írd be, és a gépe megjelenik a váltóban. Csak azt látod, amit ő megengedett.",
+      "code": "Meghívókód",
+      "joinUnavailable": "Ebben az appban nincs megosztás.",
+      "vpsIntroHttps": "A Nisso felteszi magát egy szerverre, amely mindig fut. Így a botjaid akkor is dolgoznak, ha a Mac alszik. A kapcsolat titkosított, és csak az általad párosított eszközök léphetnek be."
+    },
+    "waiting_one": "{{count}} vár rád",
+    "waiting_other": "{{count}} vár rád"
+  }
+}

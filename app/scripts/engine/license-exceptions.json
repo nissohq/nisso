@@ -1,0 +1,37 @@
+[
+  {
+    "name": "fal_client",
+    "version": "0.14.1",
+    "reason": "The wheel ships no licence metadata or file. Its source, github.com/fal-ai/fal (projects/fal_client), is under the repository's Apache-2.0 LICENSE (checked 2026-12-10)."
+  },
+  {
+    "name": "numpy",
+    "version": "2.5.4",
+    "kind": "gpl-section",
+    "reason": "The GPL sections of numpy's LICENSE.txt describe libgfortran/libgcc that other platforms' wheels bundle (GPL-3.0 with the GCC Runtime Library Exception, which allows that). The macOS arm64 wheels in both packs bundle no .dylibs at all (checked 2026-12-10: numpy/.dylibs absent)."
+  },
+  {
+    "name": "numpy",
+    "version": "2.5.5",
+    "kind": "gpl-section",
+    "reason": "The GPL sections of numpy's LICENSE.txt describe libgfortran/libgcc that other platforms' wheels bundle (GPL-3.0 with the GCC Runtime Library Exception, which allows that). The macOS arm64 wheels in both packs bundle no .dylibs at all (checked 2026-12-10: numpy/.dylibs absent)."
+  },
+  {
+    "name": "pillow",
+    "version": "13.0.0",
+    "kind": "gpl-section",
+    "reason": "The FREETYPE2 section: FreeType is offered under two mutually exclusive licences, the FreeType License (BSD-style with a credit clause) or GPL-2.0; the bundled libfreetype is used under the FreeType License, credited by this notice (checked 2026-12-10)."
+  },
+  {
+    "name": "python-telegram-bot",
+    "version": "22.8",
+    "kind": "gpl-section",
+    "reason": "Licensed LGPL-3.0-only (License-Expression). LGPL-3.0 is a set of additional permissions on GPL-3.0, so the wheel ships the GPL-3.0 text (LICENSE) beside LICENSE.lesser and LICENSE.dual, which offers either licence; the app uses it under the LGPL (checked 2026-12-10)."
+  },
+  {
+    "name": "Node.js",
+    "version": "26.12.1",
+    "kind": "gpl-section",
+    "reason": "Two build files of ICU4C (aclocal.m4's pkg.m4, config.guess) are GPL with the Autoconf exception, which allows them under the program's own terms. They are in Node's source only: the pack ships just the node program and its LICENSE (checked 2026-12-14)."
+  }
+]

@@ -1,0 +1,36 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Do not report security problems here; see SECURITY.md. Please remove keys, names and private text from logs and
+        pictures.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we repeat it?
+      placeholder: |
+        1. Open …
+        2. Click …
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Nisso and macOS version
+      placeholder: Nisso 0.1.0 (Settings › Updates), macOS 15.2
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: For example the model provider, a server (VPS) or Tailscale, if they play a part.

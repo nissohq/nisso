@@ -1,0 +1,87 @@
+// @vitest-environment node
+import { randomBytes } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { machineId } from '../../core/homebase/machine-id'
+import { writeHomeState } from '../../core/homebase/state'
+import type { SecretBox } from '../../core/host'
+import { openDocStore } from '../../core/sync/doc-store'
+import { writeClientPair } from '../../core/sync/pair'
+import type { Engine } from '../engine/types'
+import type { EngineHttp } from '../engine-api/http'
+import type { Importer } from '../importer/wiring'
+import { macSync } from './wiring'
+
+const dirs: string[] = []
+afterEach(() => {
+  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true })
+})
+const tmp = () => {
+  const d = fs.mkdtempSync(join(os.tmpdir(), 'mac-sync-'))
+  dirs.push(d)
+  return d
+}
+
+it('holds up the files and the memories while an import runs, says so, and tells the import which bots were renamed or deleted', async () => {
+  const userData = tmp()
+  const home = tmp()
+  for (const b of ['kuto', 'regi']) {
+    fs.mkdirSync(join(home, 'profiles', b), { recursive: true })
+    fs.writeFileSync(join(home, 'profiles', b, 'SOUL.md'), b)
+  }
+  const box: SecretBox = { seal: (s: string) => Buffer.from(s), open: (b: Buffer) => b.toString() } as SecretBox
+  const self = machineId(userData)
+  const VPS = 'vps-1'
+  writeClientPair(userData, box, { token: 't', key: randomBytes(32).toString('base64'), hubUrl: 'https://vps.example', hubId: VPS })
+  writeHomeState(join(userData, 'homebase'), { mode: 'shared', homeId: 'h', generation: 1, home: self, since: 0, peers: [{ id: VPS, kind: 'vps', name: 'VPS', transport: 'https', url: 'https://vps.example' }] })
+
+  const asked: string[] = []
+  const store = openDocStore(tmp())
+  const answer = (path: string, since: number, body: Parameters<typeof store.push>[2]): Record<string, unknown> => {
+    if (path === '/api/sync/hello') return { version: null, skew: null, hub: VPS }
+    if (path === '/api/sync/gateway') return { owners: [] }
+    if (path === '/api/sync/active') return { active: { machine: self, epoch: 1 } }
+    if (path === '/api/sync/changes') return { ...store.changes(since) }
+    if (path === '/api/sync/mcp') return { places: [] }
+    if (path === '/api/sync/push') return { result: store.push(self, Date.now(), body) }
+    return { changes: [], seq: 0, backend: null, files: [], items: [] }
+  }
+  const fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const { pathname, searchParams } = new URL(String(url))
+    asked.push(pathname)
+    return new Response(JSON.stringify({ time: Date.now(), ...answer(pathname, Number(searchParams.get('since')), init?.body ? JSON.parse(String(init.body)).files : []) }), { status: 200 })
+  }) as typeof globalThis.fetch
+
+  const engine = {
+    home: () => home,
+    cli: async (args: string[]) => {
+      if (args[1] === 'rename') fs.renameSync(join(home, 'profiles', args[2]), join(home, 'profiles', args[3]))
+      return { code: 0 }
+    }
+  } as unknown as Engine
+  const http = { get: async () => ({ platforms: [] }), send: async () => ({}) } as unknown as EngineHttp
+  let isImporting = true
+  const map = { rename: vi.fn(), remove: vi.fn() }
+  const run = { betweenRuns: async (fn: () => Promise<unknown>) => (isImporting ? null : fn()) }
+  const m = macSync({ userData, box, http, engine, fetch, certNotAfter: async () => null, inbox: { items: () => [], upsertExternal: () => true, resolve: () => undefined }, importer: { run, map } as unknown as Pick<Importer, 'run' | 'map'> })!
+
+  await m.poke()
+  expect(asked).toContain('/api/sync/hello')
+  expect(asked.filter((p) => /changes|push|mem/.test(p))).toEqual([])
+  expect(m.status()).toMatchObject({ configSync: false, importing: true })
+
+  isImporting = false
+  await m.poke()
+  expect(asked).toContain('/api/sync/push')
+  expect(asked.some((p) => p.startsWith('/api/sync/mem/'))).toBe(true)
+  expect(m.status()).toMatchObject({ configSync: true, importing: false })
+
+  store.push(VPS, Date.now(), [], [{ kind: 'rename', profile: 'kuto', to: 'kutato' }, { kind: 'delbot', profile: 'regi' }])
+  await m.poke()
+  store.close()
+  expect(fs.readdirSync(join(home, 'profiles')).filter((n) => !n.startsWith('.'))).toEqual(['kutato'])
+  expect(map.rename.mock.calls).toEqual([['kuto', 'kutato']])
+  expect(map.remove.mock.calls).toEqual([['regi']])
+})

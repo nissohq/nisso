@@ -1,0 +1,72 @@
+{
+  "engine": {
+    "item": {
+      "openLogs": "Napló megnyitása",
+      "restart": "Motor újraindítása"
+    },
+    "section": {
+      "label": "Motor",
+      "intro": "A motor, amin a botjaid futnak: állapot, verzió, memória."
+    },
+    "loadFailed": "A motor adatait nem sikerült betölteni.",
+    "group": {
+      "state": "Állapot",
+      "actions": "Műveletek"
+    },
+    "status": {
+      "label": "Állapot",
+      "starting": "Indul…",
+      "running": "Fut",
+      "degraded": "Hibás",
+      "stopped": "Leállítva",
+      "missing": "Nincs telepítve"
+    },
+    "versions": {
+      "hindsight": "Hindsight-verzió",
+      "unknown": "–",
+      "engine": "Motor verziója"
+    },
+    "actions": {
+      "restart": "Motor újraindítása",
+      "restartDesc": "Újraindítja a motor leállt vagy elakadt részeit.",
+      "openLogs": "Napló megnyitása",
+      "install": "Motor letöltése",
+      "installDesc": "A motor még nincs a gépen.",
+      "installing": "Letöltés…"
+    },
+    "notices": {
+      "button": "Licencek",
+      "title": "Licencek",
+      "missing": "A licencjegyzék ebben a buildben nem érhető el.",
+      "label": "Nyílt forráskódú összetevők"
+    },
+    "upgrade": {
+      "failed": "A motor frissítése nem sikerült, ezért a korábbi verzió fut. Automatikusan nem próbáljuk újra.",
+      "retry": "Frissítés újrapróbálása"
+    },
+    "memory": {
+      "title": "Memória",
+      "label": "Memória",
+      "nisso": "{{product}} memória",
+      "hindsight": "Hindsight",
+      "none": "Nincs",
+      "desc": "Váltáskor a motor újraindul. A memóriák nem költöznek át a két tár között.",
+      "statusLabel": "Állapot",
+      "embedderNone": "Csak szöveges keresés",
+      "embedderIdentity": "Keresés: {{identity}}",
+      "pending_one": "{{count}} emlék vár feldolgozásra",
+      "pending_other": "{{count}} emlék vár feldolgozásra",
+      "hindsightVersion": "Hindsight {{version}}",
+      "localTitle": "Helyi kereső modell",
+      "localDesc": "Nem kötelező. Jelentés szerinti keresést ad a gépeden, API nélkül (kb. {{mb}} MB letöltés, futás közben kb. 550 MB memória).",
+      "localButton": "Letöltés",
+      "deleteTitle": "Hindsight adatai",
+      "deleteDesc": "A Hindsight régi adatai még a gépen vannak.",
+      "deleteButton": "Hindsight adatainak törlése",
+      "deleteConfirmTitle": "Törlöd a Hindsight adatait?",
+      "deleteConfirmBody": "A Hindsight memóriái és letöltött csomagja véglegesen törlődnek. A {{product}} memória nem változik.",
+      "deleteConfirm": "Törlés",
+      "localDescNoSize": "Nem kötelező. Jelentés szerinti keresést ad a gépeden, API nélkül."
+    }
+  }
+}

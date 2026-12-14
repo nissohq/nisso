@@ -1,0 +1,968 @@
+{
+  "bots": {
+    "pause": {
+      "jobFailed": "“{{name}}” ({{error}})",
+      "listUnreadable": "The gateway stopped, but the routine list could not be read: {{error}}",
+      "jobsStillRunning": "The gateway stopped, but this routine keeps running: {{jobs}}",
+      "stillRunning": "The routines are paused, but after 10 s the engine still shows the bot's gateway as running: it may still answer on its channel. Check the channel and try again.",
+      "resumeJobFailed": "{{id}} ({{error}})",
+      "jobsNotResumed": "The gateway started, but this routine did not restart: {{jobs}}",
+      "gatewayRefused": "The routines run again, but the gateway did not start: {{reason}}",
+      "gatewayNotUp": "The routines run again, but the bot's gateway did not start within 10 s: the channels will not answer. You can restart it under Messaging."
+    },
+    "section": {
+      "overview": "Overview",
+      "conversations": "Conversations",
+      "runs": "Runs",
+      "usage": "Usage",
+      "personality": "Personality",
+      "model": "Model",
+      "tools": "Tools",
+      "skills": "Skills",
+      "mcp": "MCP",
+      "messaging": "Messaging",
+      "cron": "Scheduled jobs",
+      "keys": "Keys",
+      "memory": "Memory"
+    },
+    "group": {
+      "stuck": "Stuck",
+      "working": "Working",
+      "idle": "Idle",
+      "asleep": "Asleep",
+      "paused": "Paused"
+    },
+    "nameError": {
+      "empty": "Give the bot a name.",
+      "invalid": "The name must start with a letter or a digit.",
+      "reserved": "This name is reserved, pick another one.",
+      "share": "Names that start with share- belong to shares. Pick another name.",
+      "taken": "There is already a bot named {{name}}. Pick another name, or open the page of {{name}} ›",
+      "takenLead": "There is already a bot named {{name}}. Pick another name, or ",
+      "takenLink": "open its page ›"
+    },
+    "createStep": {
+      "profile": "Creating the profile",
+      "soul": "Saving personality and description",
+      "model": "Setting the model",
+      "access": "Tools, skills, MCP",
+      "channel": "Connecting Telegram",
+      "gateway": "Starting the gateway",
+      "routine": "Adding the first routine",
+      "appMcp": "Connecting {{product}}"
+    },
+    "create": {
+      "telegramConflict": "Stopped: another gateway is already listening on this token ({{message}}).",
+      "telegramStopped": "Stopped: {{message}}",
+      "idMismatch": "The id does not match the name; go back to Basics.",
+      "keysCopied": "keys copied",
+      "noKeys": "without keys",
+      "soulLines_one": "SOUL.md · {{count}} line",
+      "soulLines_other": "SOUL.md · {{count}} lines",
+      "defaultSoul": "Default personality",
+      "thinking": "thinking: {{level}}",
+      "toolCount_one": "{{count}} tool",
+      "toolCount_other": "{{count}} tools",
+      "skillCounts": "{{on}} skills on, {{off}} off",
+      "noChannel": "no channel",
+      "tokenRejected": "Telegram did not accept the token.",
+      "tokenSaved": "token and allowlist saved",
+      "gatewayNotNeeded": "not needed without a channel",
+      "telegramConnected": "Telegram connected",
+      "telegramTimeout": "Telegram did not connect within 20 s.",
+      "skipped": "skipped",
+      "skippedDev": "skipped (developer mode)",
+      "mcpNotRunning": "The app MCP is not running yet; it connects at the next start.",
+      "mcpNotRunningOff": "The app MCP is not running yet; it connects at the next start. I turned the inherited connection off until then.",
+      "mcpFailed": "The connection failed; it tries again at the next start.",
+      "mcpFailedOff": "The connection failed; it tries again at the next start. I turned the inherited connection off until then.",
+      "mcpNoDocs": "connected, writing Documents off",
+      "mcpTools": "Needs you and Documents tools",
+      "secs": "{{s}}s"
+    },
+    "effort": {
+      "low": "low",
+      "medium": "medium",
+      "high": "high"
+    },
+    "toolset": {
+      "web": {
+        "label": "Web search",
+        "desc": "Searches the web and reads the pages."
+      },
+      "browser": {
+        "label": "Browser",
+        "desc": "Opens pages, clicks, fills in forms."
+      },
+      "terminal": {
+        "label": "Terminal",
+        "desc": "Runs commands and processes."
+      },
+      "file": {
+        "label": "Files",
+        "desc": "Reads, writes, edits and searches files."
+      },
+      "code_execution": {
+        "label": "Code execution",
+        "desc": "Runs code (Python, for example)."
+      },
+      "vision": {
+        "label": "Image analysis",
+        "desc": "Looks at images and interprets them."
+      },
+      "video": {
+        "label": "Video analysis",
+        "desc": "Analyses videos (needs a video-capable model)."
+      },
+      "image_gen": {
+        "label": "Image generation",
+        "desc": "Generates images."
+      },
+      "video_gen": {
+        "label": "Video generation",
+        "desc": "Generates video from text or an image."
+      },
+      "x_search": {
+        "label": "X search",
+        "desc": "Searches X (Twitter)."
+      },
+      "tts": {
+        "label": "Text to speech",
+        "desc": "Turns text into speech."
+      },
+      "stt": {
+        "label": "Speech recognition",
+        "desc": "Transcribes voice messages to text."
+      },
+      "skills": {
+        "label": "Skills",
+        "desc": "Lists, opens and manages skills."
+      },
+      "todo": {
+        "label": "Task planning",
+        "desc": "Keeps a to-do list for the work."
+      },
+      "kanban": {
+        "label": "Kanban",
+        "desc": "Tools of the Kanban board."
+      },
+      "memory": {
+        "label": "Memory",
+        "desc": "Remembers things across sessions."
+      },
+      "context_engine": {
+        "label": "Context engine",
+        "desc": "Tools of the active context engine."
+      },
+      "session_search": {
+        "label": "Session search",
+        "desc": "Searches earlier conversations."
+      },
+      "connections": {
+        "label": "Connections",
+        "desc": "Allows remote connectors and accounts."
+      },
+      "clarify": {
+        "label": "Clarifying questions",
+        "desc": "Asks when something is unclear."
+      },
+      "delegation": {
+        "label": "Delegation",
+        "desc": "Hands a subtask to another agent."
+      },
+      "cronjob": {
+        "label": "Scheduled jobs",
+        "desc": "Creates, runs and pauses routines."
+      },
+      "discord": {
+        "label": "Discord",
+        "desc": "Reads messages and joins the conversation."
+      },
+      "discord_admin": {
+        "label": "Discord admin",
+        "desc": "Channels, roles, pinning."
+      },
+      "computer_use": {
+        "label": "Computer use",
+        "desc": "Controls the Mac desktop in the background."
+      }
+    },
+    "wizardTool": {
+      "fileDesc": "Reads and writes in its own work folder.",
+      "codeDesc": "Python, for example for CSV exports.",
+      "terminalDesc": "Runs commands only with approval."
+    },
+    "template": {
+      "ppc": {
+        "title": "PPC analyst",
+        "description": "Google Ads and Meta campaigns: spend, conversions, what to change.",
+        "role": "Google Ads and Meta campaigns",
+        "blurb": "Reviews the campaigns every week and writes up where the money is leaking.",
+        "routineName": "Weekly campaign report",
+        "try1": "Which campaign spent the most without a conversion in the last 14 days?",
+        "try2": "Compare last month's Meta CPA with the month before, by campaign.",
+        "try3": "Check in Clarity where visitors coming from the ads leave the landing page.",
+        "routinePrompt": "Review last week's Google Ads and Meta campaigns: spend, conversions, CPA, ROAS compared with the week before. Mark where the money is leaking, and give at most 3 suggestions. Do not change anything."
+      },
+      "writer": {
+        "title": "Content writer",
+        "description": "Blog, newsletter, posts in your voice, from draft to finished text.",
+        "role": "Blog, newsletter, posts",
+        "blurb": "Writes from outline to finished text, in {{owner}}'s voice.",
+        "routineName": "Weekly content plan",
+        "try1": "Write an outline for a blog post: why our main service is worth it for a company event.",
+        "try2": "Rewrite the latest newsletter to be shorter, in your voice.",
+        "try3": "Give me 5 LinkedIn post ideas for next week.",
+        "routinePrompt": "Make a content plan for the week: 3 blog topics and 5 post ideas, each with one sentence on why now. Do not write finished text yet.",
+        "blurbNoOwner": "Writes from outline to finished text, in your voice."
+      },
+      "research": {
+        "title": "Researcher",
+        "description": "Searches the web and your files, gives a summary with sources.",
+        "role": "Research, sources",
+        "blurb": "Searches the web and the files, and summarizes with sources.",
+        "try1": "What have people said in the last 30 days about prices in my industry?",
+        "try2": "Collect the main competitors in my market, with prices and sources.",
+        "try3": "Summarize the latest official statistics on my industry in three points."
+      },
+      "fin": {
+        "title": "Finance",
+        "description": "Invoices, expenses, monthly report; read-only, never pays anything.",
+        "role": "Finance and reports",
+        "blurb": "Invoices, expenses and a monthly report; read-only, never pays anything.",
+        "routineName": "Monthly close",
+        "try1": "Which invoice from last month is not paid yet?",
+        "try2": "What was last month's income, per client?",
+        "try3": "Make an expense summary by category for this year.",
+        "routinePrompt": "Prepare the previous month's financial summary: income, expenses, open invoices, discrepancies. Do not change anything."
+      },
+      "empty": {
+        "title": "Empty bot",
+        "description": "Nothing preset. Starts with the default personality.",
+        "try1": "Introduce yourself: what can you do?",
+        "try2": "What tools do you have right now?",
+        "try3": "Help me write your own personality (SOUL.md)."
+      }
+    },
+    "avatar": {
+      "unprocessable": "The image cannot be processed."
+    },
+    "list": {
+      "navLabel": "Bot list",
+      "newReply": "New reply",
+      "idle": "idle",
+      "filter": {
+        "all": "All",
+        "working": "Working",
+        "stuck": "Stuck",
+        "waiting": "Needs you"
+      },
+      "title": "Bots",
+      "count_one": "{{count}} bot",
+      "count_other": "{{count}} bots",
+      "offline": "no connection",
+      "working_one": "{{count}} working",
+      "working_other": "{{count}} working",
+      "search": "Search bots",
+      "done": "Done",
+      "manage": "Manage sidebar",
+      "filterLabel": "Filter",
+      "unreachable": "The engine cannot be reached on this Mac.",
+      "lastKnown": "Showing the last known state ({{time}}); the bots cannot be changed now.",
+      "manageHint": "Tick which bots appear in the sidebar. The choice is kept; a hidden bot's Needs you items and scheduled jobs run and show up as before.",
+      "inSidebar": "In the sidebar",
+      "hiddenGroup": "Hidden in the sidebar",
+      "collapse": "Collapse",
+      "hiddenNote": "They still show here and in Needs you; they are missing only from the sidebar.",
+      "showHidden_one": "{{count}} hidden bot · Show",
+      "showHidden_other": "{{count}} hidden bots · Show",
+      "empty": "No bots.",
+      "noMatch": "No such bot.",
+      "newHint": "From a template (Content writer, Researcher, PPC analyst, Finance), blank, or as a copy of an existing one"
+    },
+    "usage": {
+      "barTitle": "{{date}}: {{tokens}} tokens",
+      "period": "Period",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "noData": "No data for this period.",
+      "colBot": "Bot",
+      "colRounds": "Rounds",
+      "colToolCalls": "Tool calls",
+      "colTokens": "Tokens",
+      "colCost": "Cost (USD)",
+      "colDaily": "Per day",
+      "loadFailed": "Could not load.",
+      "total": "Total",
+      "noCost": "– : this provider reports no cost.",
+      "today": "today"
+    },
+    "actions": {
+      "exported": "Exported: {{file}}",
+      "reveal": "Show",
+      "exportFailed": "The export failed.",
+      "resume": "Resume",
+      "resumeDesc": "Answers again, its routines run again",
+      "pause": "Pause",
+      "pauseDesc": "Does not answer on Telegram, its routines stop",
+      "showInSidebar": "Show in the sidebar",
+      "hideFromSidebar": "Hide from the sidebar",
+      "openKanban": "Open on the Kanban",
+      "revealFolder": "Profile folder in Finder",
+      "export": "Export…",
+      "exportDesc": ".tar.gz, without keys",
+      "delete": "Delete bot…",
+      "menuLabel": "{{name}} actions"
+    },
+    "pauseFlow": {
+      "liveBody": "The engine sees a running answer on the gateway right now (perhaps another bot's). If you go on, it is cut off; the conversation is kept.",
+      "resumeFailed": "Could not resume {{name}}.",
+      "resumedWarn": "{{name}} resumed. {{warn}}",
+      "resumed": "{{name}} is working again.",
+      "pauseFailed": "Could not pause {{name}}.",
+      "pausedWarn": "{{name}} paused. {{warn}}",
+      "paused": "{{name}} paused. The ⋯ menu now shows Resume.",
+      "undo": "Undo",
+      "dialogLabel": "Pause {{name}}",
+      "liveTitle": "A live conversation would be cut off. Interrupt it and pause {{name}}?",
+      "pausing": "Pausing…",
+      "interruptAndPause": "Interrupt and pause"
+    },
+    "delete": {
+      "gone": {
+        "settings": "Settings, personality (SOUL.md) and keys (.env)",
+        "sessionsUnknown": "Its conversations and every run",
+        "noSessions": "No conversations; every run",
+        "sessions_one": "{{count}} conversation and every run",
+        "sessions_other": "{{count}} conversations and every run",
+        "memory": "Memory (MEMORY.md, USER.md)",
+        "skillsUnknown": "Its skills and its own changes",
+        "skills_one": "{{count}} skill and its own changes",
+        "skills_other": "{{count}} skills and its own changes",
+        "cronJobs_one": "{{count}} scheduled job",
+        "cronJobs_other": "{{count}} scheduled jobs",
+        "channel": "{{label}} connection",
+        "channelDesc": "stops answering; its gateway stops if running",
+        "alias": "The {{name}} command"
+      },
+      "kept": {
+        "docs": "What it wrote to Documents",
+        "docsDesc": "stays under {{docsDir}}",
+        "kanban": "Its tasks on the Kanban",
+        "kanbanCount_one": "{{count}} task is left without an owner; you can hand it to someone else",
+        "kanbanCount_other": "{{count}} tasks are left without an owner; you can hand them to someone else",
+        "kanbanDesc": "left without an owner; you can hand them to someone else",
+        "telegram": "The Telegram bot",
+        "telegramDesc": "stays with @BotFather; the token can be reused for another bot",
+        "others": "The main assistant and the other bots",
+        "othersDesc": "the shared sign-ins do not change either"
+      },
+      "sub": "Its profile is removed from this Mac for good. If you only need a break from it, pause it instead: then everything stays.",
+      "goneHead": "Deleted",
+      "keptHead": "Kept",
+      "exportHint": "You can save it first: settings, personality, memory and skills in a .tar.gz (without keys).",
+      "inputLabel": "Bot name to confirm",
+      "pauseInstead": "Pause it instead",
+      "settling": "Deleted. The engine is still settling a few links.",
+      "deleted": "{{name}} deleted.",
+      "failed": "The delete failed.",
+      "interrupted": "The delete was interrupted; the bot may have stopped, and part of it may already be gone. {{error}}",
+      "dialogLabel": "Delete {{name}}",
+      "title": "Delete {{name}}?",
+      "typeToConfirm": "To confirm, type:",
+      "deleting": "Deleting…",
+      "confirm": "Delete for good"
+    },
+    "wizard": {
+      "every": {
+        "daily": "Daily",
+        "weekdays": "Weekdays",
+        "weekly": "Weekly",
+        "monthly": "Monthly",
+        "custom": "Custom (cron)"
+      },
+      "step": {
+        "basics": "Basics",
+        "personality": "Personality",
+        "model": "Model",
+        "access": "Tools and access",
+        "channel": "Channel",
+        "routines": "Routines",
+        "summary": "Summary"
+      },
+      "idFromName": "The id is made from the name.",
+      "idLine": "Id: {{id}}",
+      "when": {
+        "daily": "daily · {{time}}",
+        "weekdays": "weekdays · {{time}}",
+        "weekly": "{{day}} · {{time}}",
+        "monthly": "day {{day}} of each month · {{time}}"
+      },
+      "perWeek": "~ ${{usd}} / week",
+      "model": {
+        "inherit": "Same as the main assistant",
+        "assistantModel": "the main assistant's model",
+        "suggested": "{{provider}} · the template's suggestion",
+        "cheap": "{{provider}} · fast and cheap, for simpler tasks",
+        "other": "Another provider…",
+        "otherDesc": "OpenRouter, OpenAI, local model",
+        "sameAs": "Same as {{name}}",
+        "descNone": "Which AI thinks for it. By default it uses the same as the main assistant; you can change it later on the bot's page.",
+        "descSonnet": "Which AI thinks for it. By default the same as the main assistant; the template suggests Sonnet: smart enough for the numbers, and cheaper.",
+        "descOpus": "Which AI thinks for it. By default the same as the main assistant; the template suggests Opus: the strongest for summaries with sources.",
+        "descOther": "Which AI thinks for it. By default the same as the main assistant; the template's suggestion is marked.",
+        "suggestedChip": "Suggested",
+        "otherModel": "Other model",
+        "pickModel": "Pick a model…",
+        "thinking": "Thinking",
+        "effort": "Thinking level",
+        "effortDesc": "How much it thinks before answering. You can change it later on the bot's page.",
+        "costNote": "The cost is an estimate: one report a week and a few questions a day, as in the template."
+      },
+      "effort": {
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High"
+      },
+      "source": {
+        "copyOf": "copy of {{name}}",
+        "copy": "copy",
+        "empty": "empty"
+      },
+      "rail": {
+        "nameNeeded": "Name needed",
+        "assistantDefault": "Default",
+        "soulEdited": "SOUL.md · edited",
+        "soulCopied": "SOUL.md · copied",
+        "soulTemplate": "SOUL.md · from template",
+        "access": "{{tools}} tools · {{skills}} skills · {{mcp}} MCP",
+        "skipped": "Skipped",
+        "tokenSet": "Telegram · token set",
+        "notSet": "Not set"
+      },
+      "nextRun": "{{weekday}}, {{date}} {{time}}",
+      "toast": {
+        "ready": "{{name}} is ready.",
+        "open": "Open",
+        "partial": "{{name}} was created, one step failed.",
+        "details": "Details",
+        "notCreated": "{{name}} was not created."
+      },
+      "title": "New bot",
+      "sub": "Only the name is required. Everything else can be changed later on the bot's page.",
+      "steps": "Steps",
+      "railBusy": "Cannot be edited while creating.",
+      "railHint": "You can jump between steps any time; only the name is required.",
+      "toSummary": "Go to the summary",
+      "back": "Back",
+      "skip": "Skip",
+      "next": "Next",
+      "create": "Create bot",
+      "start": {
+        "template": "From a template",
+        "blank": "Blank",
+        "clone": "Copy of an existing bot"
+      },
+      "tplMeta": {
+        "defaultTools": "Default tools",
+        "skills_one": "{{count}} skill",
+        "skills_other": "{{count}} skills",
+        "routine": "1 routine"
+      },
+      "basics": {
+        "source": "Source bot",
+        "sourceHint": "Takes over its personality, model, tools, skills and MCP. Not its conversations, memory or Telegram token.",
+        "pickBot": "Pick a bot…",
+        "templates": "Templates",
+        "avatar": "Avatar",
+        "swatch": "Colour {{n}}",
+        "pickImage": "Choose an image…",
+        "name": "Name",
+        "namePlaceholder": "e.g. Pixel",
+        "role": "Role",
+        "roleHint": "One line. It shows next to the name in the lists.",
+        "rolePlaceholder": "e.g. Google Ads and Meta campaigns",
+        "blurb": "Short description",
+        "blurbPlaceholder": "What it does, who it works for."
+      },
+      "soul": {
+        "edited": " · edited",
+        "copy": "Copy",
+        "copyTag": "{{name}}'s personality{{edited}}",
+        "templateTag": "From template: {{template}}{{edited}}",
+        "title": "Personality (SOUL.md)",
+        "descEmpty": "It reads this with every message: who it is, how it works, what it never does. Empty, it starts with the default personality.",
+        "descTemplate": "It reads this with every message: who it is, how it works, what it never does. It got the template's text; feel free to rewrite it.",
+        "placeholder": "Empty, it starts with the default personality.",
+        "restore": "Restore the template",
+        "clear": "Clear (default)",
+        "smaller": "Smaller editor",
+        "bigger": "Open in a large editor"
+      },
+      "access": {
+        "for": {
+          "ppc": "a PPC analyst",
+          "writer": "a content writer",
+          "research": "a researcher",
+          "fin": "a finance assistant",
+          "other": "it"
+        },
+        "descPlain": "What it can reach. Every switch can be changed later on the bot's page.",
+        "descTemplate": "What it can reach. The template turned on what {{who}} needs; every switch can be changed later.",
+        "tools": "Tools",
+        "docWrite": "Writing Documents",
+        "docWriteDesc": "doc_write, doc_append: it can write .md files to Documents, with its name in the History.",
+        "skills": "Skills",
+        "allSkillsOn": "Every skill on",
+        "skillsOn_one": "{{count}} skill on",
+        "skillsOn_other": "{{count}} skills on",
+        "sameAsSource": "The same as the source bot's.",
+        "sameAsAssistant": "The same as the main assistant's.",
+        "none": "None.",
+        "done": "Done",
+        "pick": "Choose…",
+        "otherSkills": "The other built-in skills",
+        "allStayOn": "All stay on.",
+        "restOff_one": "{{count}} skill stays off; one click turns it on.",
+        "restOff_other": "{{count}} skills stay off; one click turns them on.",
+        "mcp": "MCP servers",
+        "keys": "Keys and accounts",
+        "shared": "Shared with the main assistant",
+        "sharedDesc": "Copies the API keys and shares the sign-ins (Anthropic, Google) with the main assistant. Off, it starts with empty keys."
+      },
+      "channel": {
+        "off": "off",
+        "formatOk": "Token format OK",
+        "tokenSet": "token set",
+        "notSet": "not set",
+        "desc": "Where else you can write to it, outside the app. Optional: you can talk to it here in the app anyway.",
+        "token": "Bot token",
+        "badToken": "This is not a Telegram token: a number, a colon, then a long string of letters (from @BotFather's message).",
+        "tokenHint": "On Telegram: @BotFather › /newbot › name › paste the token here. A token can be used by only one bot.",
+        "tokenPlaceholder": "Paste the token from @BotFather",
+        "test": "Test",
+        "who": "Who can write to it",
+        "whoFromAssistant": "From the main assistant's allowlist. It does not answer anyone else.",
+        "whoHint": "Telegram user IDs separated by commas. It does not answer anyone else.",
+        "whoPlaceholder": "e.g. 482113907",
+        "homeOptional": "Home channel (optional)",
+        "home": "Home channel",
+        "homePlaceholder": "chat ID; routine results are sent here",
+        "others": "Other channels",
+        "othersList": "Slack, Discord, WhatsApp, email…",
+        "othersDesc": "Connect them on the bot's page, under Messaging."
+      },
+      "routine": {
+        "title": "First routine",
+        "desc": "To have it work on its own, give it a scheduled job. Optional; you can add one later under Scheduled jobs.",
+        "name": "Routine name",
+        "namePlaceholder": "e.g. Weekly campaign report",
+        "what": "What it should do",
+        "whatPlaceholder": "What to review, what to write, what not to do.",
+        "when": "When",
+        "firstRun": "First run: {{when}} · {{expr}}",
+        "badCron": "Invalid cron expression.",
+        "day": "Day",
+        "monthDay": "day {{day}} of each month",
+        "time": "Time",
+        "where": "Where the result goes",
+        "localOnly": "Only to the bot's runs",
+        "localOnlyDesc": "Read it on the bot's page, under Runs.",
+        "runsTelegram": "Runs + Telegram",
+        "telegramDesc": "The bot also sends the result on Telegram.",
+        "needsToken": "This needs a Telegram token in the Channel step."
+      },
+      "summary": {
+        "soulCopied_one": "SOUL.md, {{count}} line, copied{{edited}}",
+        "soulCopied_other": "SOUL.md, {{count}} lines, copied{{edited}}",
+        "soulTemplate_one": "SOUL.md, {{count}} line, from template{{edited}}",
+        "soulTemplate_other": "SOUL.md, {{count}} lines, from template{{edited}}",
+        "edited": ", edited",
+        "model": "{{model}} · {{provider}} · thinking: {{effort}}",
+        "modelAssistant": "like the main assistant · thinking: {{effort}}",
+        "noTools": "no tools",
+        "allSkills": "every skill",
+        "mcp": "MCP: {{list}}",
+        "noMcp": "no MCP",
+        "keysShared": "keys shared",
+        "keysEmpty": "with empty keys",
+        "onlyUsers": "only {{users}} can write",
+        "noAllowlist": "no allowlist",
+        "change": "Change",
+        "blank": "blank",
+        "fromTemplate": "from the {{template}} template",
+        "desc": "This is how it is created. Click any row to go back to it.",
+        "channelSkipped": "Skipped: reachable only in the app",
+        "setUp": "Set up",
+        "routine": "Routine",
+        "toRuns": "to the bot's runs",
+        "noteTelegram": "The bot's own folder is created, and {{name}}'s gateway starts so it can answer on Telegram. About half a minute.",
+        "noteRoutine": "The bot's own folder is created. Without a channel no gateway is needed; the routine runs through the app.",
+        "notePlain": "The bot's own folder is created. Without a channel no gateway is needed."
+      }
+    },
+    "run": {
+      "notStarted": "The creation did not start.",
+      "gatewayNotStarted": "The gateway did not start.",
+      "badToken": "This is not a Telegram bot token: a number, a colon, then a long string of letters and digits (from BotFather).",
+      "tokenSaved": "new token saved",
+      "telegramOffFailed": "Could not turn Telegram off: {{error}}. Turn it off under Messaging."
+    },
+    "created": {
+      "withTelegram": "{{name}} is ready and reachable on Telegram too. Say hello!",
+      "noTelegram": "{{name}} is ready, without Telegram. You can already write to it here in the app.",
+      "startChat": "Start a conversation",
+      "tryIt": "Try it",
+      "tryItSub": "First questions of the {{template}} template"
+    },
+    "progress": {
+      "likeAssistant": "like the main assistant",
+      "access": "tools, skills, MCP servers",
+      "tokenAndAllowlist": "token and allowlist",
+      "noRoutine": "no routine",
+      "stepsLabel": "Creation steps",
+      "creating": "Creating {{name}}…",
+      "creatingSub": "You can close the window; it continues in the background.",
+      "notCreated": "{{name}} was not created",
+      "notCreatedSub": "Nothing changed on this Mac; fix it and try again.",
+      "partial": "{{name}} was created, one step failed",
+      "partialTelegram": "The settings are saved; only Telegram is not live yet.",
+      "partialOther": "The bot works; you can redo the failed step on the bot's page.",
+      "profileNotCreated": "The engine did not create the profile.",
+      "tokenConflict": "Telegram gives a token to only one bot at a time. Another gateway is listening on this token right now – probably another bot has it set too. Ask @BotFather for a new token (/newbot), or remove it from the other bot.",
+      "telegramNotConnected": "Telegram did not connect. Check the token, or try again; the bot works in the app meanwhile.",
+      "stepFailed": "failed",
+      "background": "Run in background",
+      "close": "Close",
+      "backToSettings": "Back to the settings",
+      "openBot": "Open the bot",
+      "newToken": "New token",
+      "newTokenPlaceholder": "New token from @BotFather",
+      "starting": "Starting…",
+      "saveRestart": "Save and restart",
+      "continueNoChannel": "Continue without a channel",
+      "replaceToken": "Replace the token",
+      "retrying": "Retrying…",
+      "retry": "Retry"
+    },
+    "row": {
+      "noChannel": "no channel",
+      "cron_one": "{{count}} scheduled",
+      "cron_other": "{{count}} scheduled",
+      "noCron": "nothing scheduled",
+      "costWeek": "{{cost}} this week",
+      "lastRan": "last {{when}}",
+      "neverRan": "has not run yet",
+      "pausedSince": "Paused · since {{when}}",
+      "stuckOn": "Stuck: {{task}}",
+      "workingOn": "Working: {{task}}",
+      "asleep": "Asleep · the gateway is not running · {{last}}",
+      "idle": "Idle · {{last}}",
+      "inSidebar": "{{name}} in the sidebar",
+      "hiddenTag": "Hidden",
+      "lastKnown": "Last: {{status}}",
+      "waiting": "Needs you {{count}}",
+      "chat": "Chat",
+      "onTask": "on a task"
+    },
+    "day": {
+      "today": "today {{time}}"
+    },
+    "overview": {
+      "next": "next: {{when}}",
+      "badge": {
+        "paused": "paused",
+        "off": "off",
+        "gatewayDown": "gateway not running",
+        "error": "error",
+        "connected": "connected",
+        "stuck": "stuck"
+      },
+      "since": "since {{when}}",
+      "needsYou": "Needs you",
+      "answer": "Answer",
+      "review": "Review",
+      "noRoutine": "No scheduled jobs yet.",
+      "skillsOn_one": "{{count}} skill on",
+      "skillsOn_other": "{{count}} skills on",
+      "skillsLink": "Skills ›",
+      "noChannel": "No channel connected.",
+      "excluded": "{{server}}: {{tool}} excluded",
+      "toolsetsOn_one": "{{count}} toolset on",
+      "toolsetsOn_other": "{{count}} toolsets on",
+      "keyMissing": "{{name}}: key missing",
+      "keysSet_one": "{{count}} key set",
+      "keysSet_other": "{{count}} keys set",
+      "approvalOnly": "Runs commands only with approval",
+      "exceptAllowed": "except {{count}} always allowed: {{list}}",
+      "never": "Never: {{server}} › {{tool}}",
+      "excludedTool": "Excluded MCP tool.",
+      "week": {
+        "turns_one": "{{count}} round",
+        "turns_other": "{{count}} rounds",
+        "tokens": "{{tokens}} tokens",
+        "toolCalls_one": "{{count}} tool call",
+        "toolCalls_other": "{{count}} tool calls"
+      },
+      "word": {
+        "0": "Zero",
+        "1": "One",
+        "2": "Two",
+        "3": "Three",
+        "4": "Four",
+        "5": "Five",
+        "6": "Six",
+        "7": "Seven"
+      },
+      "notSetUp_one": "{{name}} is not fully set up yet. {{word}} step is left before it can work on its own.",
+      "notSetUp_other": "{{name}} is not fully set up yet. {{word}} steps are left before it can work on its own.",
+      "partial": "Some data did not load.",
+      "now": "Now",
+      "cronLink": "Scheduled jobs ›",
+      "doesEmpty": "No scheduled jobs or skills yet.",
+      "setupProgress": "{{done}} done, {{left}} to go.",
+      "allCount": "All ({{count}}) ›",
+      "all": "All ›",
+      "intro": "At a glance: what it is doing now, what it can do, and what it asks about first."
+    },
+    "setup": {
+      "role": "Name and role",
+      "soul": "Standing instructions",
+      "soulDone": "SOUL.md filled in",
+      "model": "Model",
+      "tools": "Tools",
+      "channel": "Channel",
+      "routine": "Scheduled job",
+      "chat": "First conversation"
+    },
+    "panel": {
+      "label": "Bot overview",
+      "botPage": "Bot page ›",
+      "answerInInbox": "Answer in Needs you ›",
+      "does": "Does",
+      "cronLink": "Scheduled ›",
+      "reaches": "Reaches",
+      "settingsLink": "Settings ›",
+      "asksBefore": "Asks before",
+      "toolsLink": "Tools ›",
+      "last7": "Last 7 days",
+      "usageLink": "Usage ›",
+      "recent": "Recent conversations",
+      "partial": "Some data is not available."
+    },
+    "page": {
+      "discardUnsaved": "You have unsaved changes. Discard them?",
+      "unavailable": "Not available. The bot list cannot be read right now.",
+      "sections": "Bot sections",
+      "settingsHead": "Settings"
+    },
+    "runs": {
+      "search": "Search runs…",
+      "pick": "Pick a run.",
+      "empty": "It has not run yet: its scheduled jobs and Kanban tasks show up here.",
+      "source": {
+        "cron": "Scheduled",
+        "kanban": "Kanban",
+        "subagent": "Subtask",
+        "oneshot": "One-off",
+        "other": "Run"
+      },
+      "dur": {
+        "s": "{{s}}s",
+        "ms": "{{m}}m {{s}}s",
+        "m": "{{m}}m",
+        "hm": "{{h}}h {{m}}m",
+        "h": "{{h}}h"
+      },
+      "mark": {
+        "live": "Running",
+        "bad": "Ended with an error",
+        "ok": "Finished"
+      },
+      "running": "running"
+    },
+    "usageSection": {
+      "intro": "{{name}}'s rounds, tool calls, tokens and estimated cost. All bots side by side are under Settings › Usage."
+    },
+    "cron": {
+      "none": "This bot has no scheduled jobs."
+    },
+    "botUsage": {
+      "showLast": "Show the last",
+      "pastDays_one": "past {{count}} day",
+      "pastDays_other": "past {{count}} days",
+      "perRound": "{{n}} per round",
+      "inOut": "input + output",
+      "estimated": "estimated",
+      "dailyDesc": "Tokens per day; on the grey days it did not run.",
+      "compare": "Comparison",
+      "allBots": "All bots in one table",
+      "allBotsDesc": "Rounds, tokens, tool calls and cost per bot, with a Total row.",
+      "settingsLink": "Settings › Usage ›"
+    },
+    "gateway": {
+      "already": "Already running.",
+      "started": "Started.",
+      "startFailed": "Could not start it.",
+      "down": "{{name}}'s gateway is not running now, so the channels do not answer. Save and Test still work.",
+      "start": "Start gateway"
+    },
+    "settings": {
+      "intro": {
+        "personality": "Name, avatar, role description and the standing instructions (SOUL.md).",
+        "model": "Which model {{name}} works with. It applies to new sessions.",
+        "tools": "What {{name}} can use, and what it can run without approval.",
+        "skills": "What {{name}} has learned. Turn one off and it is not used; click a skill to open its SKILL.md (a locked one is read-only).",
+        "mcp": "MCP servers and tools {{name}} can use. It applies to new sessions.",
+        "messaging": "Where {{name}} can be reached outside the app. A change takes effect after the bot's gateway restarts. On the phone only the switch and Test are available.",
+        "cron": "{{name}}'s own routines. The weekly calendar of all bots is on the Scheduled jobs page.",
+        "keys": "{{name}}'s own .env file (API keys, tokens). Values cannot be read back, only overwritten. Shared passwords are under Settings › Vault.",
+        "memory": "What {{name}} has remembered about you and the work."
+      }
+    },
+    "toolsets": {
+      "none": "No configurable tools.",
+      "title": "Toolsets",
+      "keyMissing": "key missing",
+      "toolsUp": "Tools ▴",
+      "toolsDown": "Tools ▾",
+      "enabled": "On: {{name}}",
+      "toolsLabel": "Tools:",
+      "intro": "Which toolsets the bot can use. It applies to new sessions."
+    },
+    "paused": {
+      "channel": "it does not answer on Telegram",
+      "jobs_one": "its {{count}} routine is not running",
+      "jobs_other": "its {{count}} routines are not running",
+      "both": "{{a}}, and {{b}}",
+      "textWith": "{{name}} is paused: {{head}}. You can still write to it here in the app.",
+      "text": "{{name}} is paused. You can still write to it here in the app."
+    },
+    "setupHint": {
+      "role": "Describe briefly what it works on: Kanban assigns it tasks based on this.",
+      "soul": "SOUL.md is still empty: write how it should work and what it must never do.",
+      "model": "Choose the model it works with.",
+      "tools": "Turn on what it can use: web, browser, files…",
+      "channel": "It becomes reachable on Telegram or Slack too, not just here.",
+      "routine": "To have it work on its own, for example every morning.",
+      "chat": "Ask it something to see how it works."
+    },
+    "setupBtn": {
+      "write": "Write",
+      "connect": "Connect",
+      "try": "Try it",
+      "runNow": "Run now"
+    },
+    "allowlist": {
+      "removeFailed": "Could not remove it.",
+      "title": "Always-allowed commands",
+      "desc": "It can run these without approval. After removal it asks again. New commands land here from Needs you (\"Always allow\").",
+      "none": "No always-allowed commands.",
+      "removeLabel": "Remove: {{cmd}}",
+      "remove": "Remove",
+      "intro": "The bot can run these commands without approval. After removal it asks again."
+    },
+    "routine": {
+      "next": "next {{when}}",
+      "failWith": "{{fail}}: {{reason}}",
+      "enableFailed": "Could not turn it on",
+      "disableFailed": "Could not turn it off",
+      "menuHint": "⋯: Edit, Open, Delete.",
+      "startFailed": "Could not start it",
+      "more": "More: {{name}}",
+      "edit": "Edit",
+      "openInCron": "Open in Scheduled jobs",
+      "enabled": "{{name}} on",
+      "confirmDelete": "Delete {{name}}?",
+      "deleteFailed": "Could not delete it"
+    },
+    "channelState": {
+      "connected": "connected",
+      "connecting": "connecting",
+      "disconnected": "disconnected",
+      "startupFailed": "startup error",
+      "fatal": "error",
+      "disabled": "off",
+      "notConfigured": "not set up",
+      "incomplete": "incomplete setup",
+      "on": "on"
+    },
+    "channels": {
+      "details": "{{name}} details",
+      "set": "set",
+      "cleared": "{{key}} cleared.",
+      "macOnly": "Mac only",
+      "testFailed": "The test failed.",
+      "testOk": "The connection works.",
+      "docsArrow": "↗ Docs",
+      "docs": "Docs",
+      "saved": "Saved. Takes effect after the gateway restarts.",
+      "title": "Channels",
+      "onlyConnected": "Connected only",
+      "add": "Add a channel ({{count}} available)",
+      "intro": "Channels where the bot can be reached. Changes take effect after the bot's gateway restarts."
+    },
+    "keys": {
+      "showUnset": "Unset ones too",
+      "search": "Search…",
+      "searchLabel": "Search keys",
+      "noMatch": "No match.",
+      "none": "No keys set.",
+      "custom": "Custom variable",
+      "replace": "Replace",
+      "saved": "{{key}} saved.",
+      "newValue": "New value of {{key}}",
+      "confirmDelete": "Delete {{key}}?",
+      "added": "{{key}} added.",
+      "newKey": "New key",
+      "nameValue": "Name and value",
+      "newKeyName": "New key name",
+      "newKeyValue": "New key value",
+      "macOnly": "Mac only; on the phone the list is read-only.",
+      "add": "Add",
+      "intro": "The bot's own .env file (API keys, tokens). Values cannot be read back, only overwritten.",
+      "valuePlaceholder": "value"
+    },
+    "profile": {
+      "displayName": "Display name",
+      "mainName": "The main agent's display name.",
+      "renameNoteCard": "On rename the bot's gateway stops and the profile folder gets the new name; old references (scheduled job, kanban) may point to the old name. It asks for confirmation.",
+      "renameNote": "On rename the bot's gateway stops and the profile folder gets the new name; existing references (cron, kanban assignment) may point to the old name.",
+      "rename": "Rename",
+      "renamed": "Renamed. The lists show the new name at the next refresh.",
+      "description": "Description",
+      "role": "Short role description",
+      "roleNote": "Kanban assigns tasks based on this; it also shows in the Bots list and the sidebar.",
+      "saveDescription": "Save description",
+      "descriptionSaved": "Description saved.",
+      "soulTitle": "Personality (SOUL.md)",
+      "soulLabel": "Standing instructions and style",
+      "unsaved": "Unsaved change",
+      "soulPlaceholder": "Describe who {{name}} is, how it should work, what it must never do…",
+      "soulNote": "It applies to new sessions. If you navigate away, it asks about the unsaved change.",
+      "discard": "Discard",
+      "soulSaved": "Personality saved.",
+      "roleIntro": "Short role description: kanban assigns tasks based on this.",
+      "soulIntro": "The bot's standing instructions and style. It applies to new sessions.",
+      "avatar": "Avatar",
+      "avatarIntro": "Shown in the Bots list and on Home. PNG, JPEG or WebP; cropped to a square.",
+      "avatarImage": "Avatar image",
+      "avatarSaved": "Avatar saved.",
+      "replaceImage": "Replace…",
+      "avatarRemoved": "Avatar removed.",
+      "avatarWhere": "Shown in the Bots list, the sidebar and on Home.",
+      "avatarFormats": "PNG, JPEG or WebP; cropped to a square."
+    },
+    "home": {
+      "settings": "Settings",
+      "messageLabel": "New message to {{name}}",
+      "placeholder": "What should {{name}} do?",
+      "hint": "Enter: send · Shift+Enter: new line",
+      "send": "Send",
+      "earlier": "Earlier conversations",
+      "loading": "Loading the conversations…",
+      "none": "No conversation yet. Write a message above.",
+      "loadFailed": "The conversations could not be loaded right now."
+    }
+  }
+}

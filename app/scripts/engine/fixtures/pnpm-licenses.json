@@ -1,0 +1,15 @@
+{
+  "MIT": [
+    { "name": "react", "versions": ["19.0.0"], "license": "MIT", "homepage": "https://react.dev", "paths": ["/fixture/node_modules/react"] },
+    { "name": "zod", "versions": ["4.0.1", "3.25.0"], "license": "MIT", "homepage": "https://zod.dev", "paths": ["/fixture/node_modules/zod4", "/fixture/node_modules/zod3"] }
+  ],
+  "LGPL-2.1-only": [
+    { "name": "some-lgpl", "versions": ["1.0.0"], "license": "LGPL-2.1-only", "path": "/fixture/node_modules/some-lgpl" }
+  ],
+  "GPL-3.0-only": [
+    { "name": "copyleft-thing", "versions": ["2.0.0"], "license": "GPL-3.0-only", "paths": ["/fixture/node_modules/copyleft-thing"] }
+  ],
+  "Unknown": [
+    { "name": "mystery", "versions": ["0.0.1"], "license": "Unknown", "paths": ["/fixture/node_modules/mystery"] }
+  ]
+}

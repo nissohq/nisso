@@ -1,0 +1,15 @@
+{
+  "components": {
+    "context": {
+      "title": "Kontextus",
+      "usage": "Kontextus-használat",
+      "segment": "{{label}} – kontextus",
+      "free": "Szabad",
+      "used": "{{percent}}% foglalt",
+      "input": "Bemenet",
+      "cached": "Gyorsítótárból",
+      "output": "Kimenet",
+      "reasoning": "Gondolkodás"
+    }
+  }
+}

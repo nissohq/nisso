@@ -1,0 +1,97 @@
+{
+  "browser": {
+    "kind": {
+      "signIn": "sign-in needed",
+      "captcha": "verification code (captcha) needed",
+      "payment": "payment needed",
+      "other": "help needed"
+    },
+    "bar": {
+      "youDrive": "You're driving",
+      "youDriveText": "Click and type on the page, as in a normal browser.",
+      "waiting": "Needs you",
+      "stopped": "{{bot}} stopped: {{kind}}",
+      "takeOver": "Take over",
+      "botsBrowser": "{{bot}}'s browser",
+      "opening": "{{bot}} is opening: {{title}}",
+      "workingOn": "{{bot}} is working on this page: {{title}}",
+      "watching": "Watching"
+    },
+    "waitsFor_one": "waits {{count}} more minute",
+    "waitsFor_other": "waits {{count}} more minutes",
+    "waitsForShort_one": "waits {{count}} minute",
+    "waitsForShort_other": "waits {{count}} minutes",
+    "card": {
+      "title": "Take over: {{kind}}",
+      "note": "You type the password into the page; {{bot}} does not see it."
+    },
+    "takeOverNow": "Take over",
+    "use": "Use the browser",
+    "hint": {
+      "overridden": "{{bot}} is using another browser now (BROWSER_CDP_URL)",
+      "own": "{{bot}}'s own browser",
+      "off": "Off: {{bot}} does not open web pages"
+    },
+    "profileTitle": "Browser profile: only this bot uses it",
+    "profileOf": "{{bot}}'s profile",
+    "offTitle": "The browser is off",
+    "offText": "Turn it on to watch {{bot}} open web pages here, live. You can take over any time, for example to sign in.",
+    "turnOn": "Turn on the browser",
+    "offFoot": "Its own profile and cookies: sign-ins are kept, and your Chrome is never touched. Off, {{bot}} does not open web pages (web search still works).",
+    "noPage": "No open page",
+    "noPageText": "When {{bot}} opens a web page, it shows up here and you can follow it live.",
+    "fact": {
+      "signIns": "Sign-ins",
+      "signInsText": "stay in this profile, even after a restart",
+      "profile": "Profile",
+      "profileText": "{{bot}}'s profile · only this bot uses it"
+    },
+    "openPage": "Open a page",
+    "tabs": "Browser tabs",
+    "newTabTitle": "New tab",
+    "youDriveDot": "You're driving",
+    "closeTab": "Close tab",
+    "newTab": "New tab",
+    "back": "Back",
+    "forward": "Forward",
+    "reload": "Reload",
+    "handsOff": "{{bot}} keeps its hands off while you drive",
+    "ask": {
+      "title": "{{bot}} asks you to take over",
+      "note": "You type the password into the page. Meanwhile {{bot}} sees and does nothing."
+    },
+    "fillFromVault": "Fill from the Vault",
+    "confirmClear": "Delete {{bot}}'s browser profile? Every sign-in and cookie is lost and the tabs close.",
+    "held": {
+      "text": "{{bot}} only watches now: it does not click or type.",
+      "autoBefore": "Handed back automatically in ",
+      "autoAfter": " if you do nothing.",
+      "soon": "If you stop, it gets it back in a few seconds."
+    },
+    "typeCode": "Type a code…",
+    "handBack": "Hand back",
+    "address": "Browser address bar",
+    "loading": "loading…",
+    "soon": "Soon",
+    "type": {
+      "secretLabel": "Password or code",
+      "textLabel": "Text",
+      "secretPlaceholder": "Password or code (not saved)",
+      "textPlaceholder": "Text for the selected field",
+      "send": "Type"
+    },
+    "menuLabel": "Browser menu",
+    "menu": {
+      "typeText": "Type text…",
+      "notSaved": "not saved",
+      "typeSecret": "Type a password or code…",
+      "importChrome": "Import sign-in from Chrome…",
+      "pageSize": "Page size: Desktop (1280×800) ▸",
+      "zoom": "Zoom out / in ▸",
+      "ownWindow": "In its own window",
+      "signInsKept": "sign-ins are kept",
+      "restart": "Restart the browser…",
+      "clear": "Delete profile…"
+    }
+  }
+}

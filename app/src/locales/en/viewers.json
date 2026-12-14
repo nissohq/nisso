@@ -1,0 +1,21 @@
+{
+  "viewers": {
+    "unsupported": "Unsupported file type. Open it in the default app?",
+    "truncated": "Only the first 2 MB is shown.",
+    "macOnly": "Mac only",
+    "open": "Open",
+    "revealInFinder": "Show in Finder",
+    "copy": "Copy",
+    "copied": "Copied",
+    "fit": "Fit",
+    "sandboxNote": "Preview, run in isolation",
+    "reload": "Reload",
+    "openInBrowser": "Open in browser",
+    "notFrameable": "This address does not open inside the app.",
+    "pdf": {
+      "page": "Page {{n}}",
+      "pageFailed": "This page cannot be displayed.",
+      "failed": "This PDF cannot be displayed."
+    }
+  }
+}

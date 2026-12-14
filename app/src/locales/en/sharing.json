@@ -1,0 +1,410 @@
+{
+  "sharing": {
+    "section": {
+      "label": "Sharing",
+      "intro": "Lend your bots to others, or chat with the ones they lent you."
+    },
+    "tabs": {
+      "label": "Shared bots",
+      "mine": "Shared by me",
+      "others": "Shared with me"
+    },
+    "copied": "Copied.",
+    "copyFailed": "It could not be copied. Select the text and copy it by hand.",
+    "host": {
+      "join": "Connecting",
+      "switch": "Other computers can connect",
+      "switchDesc": "Only through Tailscale. Turning it off disconnects every guest at once.",
+      "working": "One moment…",
+      "look": "Show me",
+      "unknown": "The state of sharing cannot be read right now",
+      "again": "Try again",
+      "waiting": "Waiting for your approval",
+      "asked": "asked to join {{when}}",
+      "guests": "Guests",
+      "empty": "You have no guests yet. Invite someone and decide which bot they may use, and for what.",
+      "inviteOff": "You can invite guests once sharing is on.",
+      "inviteProblem": "You can invite guests once the problem above is solved.",
+      "noBots": "no bots",
+      "noExpiry": "no end date",
+      "expires": "until {{date}}",
+      "seen": "last here {{when}}",
+      "notStopped": "Not everything could be stopped",
+      "invites": "Invites you sent",
+      "invitesDesc": "The text of an invite is shown only once. If it got lost, cancel it and make a new one.",
+      "inviteUntil": "can be used until {{date}}",
+      "cancelInvite": "Cancel invite",
+      "manage": "Manage",
+      "unreadable": "It cannot be read who your guests are",
+      "unreadableDesc": "Nor is it certain whether sharing is on. Until this is solved, nobody can connect.",
+      "off": "Turn off"
+    },
+    "state": {
+      "online": "Online",
+      "offline": "Not here",
+      "suspended": "Paused",
+      "expired": "Expired",
+      "ending": "Ending"
+    },
+    "problem": {
+      "engine": "Engine settings",
+      "download": "Download",
+      "https": "Open Tailscale",
+      "external": {
+        "title": "You cannot share bots from here right now",
+        "what": "The app uses a separately installed engine, where it could not enforce your rules. Switch to the built-in engine."
+      },
+      "macosOld": {
+        "title": "This needs a newer macOS",
+        "what": "Sharing needs macOS 14 or newer. Update this Mac in System Settings › General › Software Update."
+      },
+      "engineOld": {
+        "title": "The engine is too old",
+        "what": "This version cannot share safely yet. Update it in the engine settings."
+      },
+      "noTailscale": {
+        "title": "Tailscale is missing",
+        "what": "Your guests reach this Mac through it. Install it, sign in, then try again."
+      },
+      "tailscaleOff": {
+        "title": "Tailscale is not on",
+        "what": "Open Tailscale, sign in, turn it on, then try again."
+      },
+      "serve": {
+        "title": "Tailscale could not make this Mac reachable",
+        "what": "Usually HTTPS is not turned on yet: you can do that on Tailscale’s site, at the bottom of the DNS page. Then try again."
+      },
+      "broken": {
+        "title": "The sharing data is damaged",
+        "what": "To be safe, nobody can connect. Restart the app. If you still see this, restore its data from a backup of this Mac."
+      },
+      "unpublish": {
+        "title": "The sharing address is still on Tailscale"
+      },
+      "otherAccount": {
+        "title": "An old address was left behind"
+      },
+      "putAway": "OK, don't show this"
+    },
+    "open": {
+      "ask": "Turn on sharing?",
+      "title": "What can a guest reach on this Mac?",
+      "yes": "Turn on",
+      "what": "While sharing is on, this Mac waits for your guests on your Tailscale network. Only people you invited, and then approved, get to your bots.",
+      "careTitle": "What to watch out for",
+      "care": "For a guest to reach this Mac, you also have to share it with them in Tailscale. That opens more than the bot you lent: they may reach anything else on this Mac that is open to the network, such as file sharing or screen sharing. The app cannot see what Tailscale allows, and cannot prevent it.",
+      "narrowTitle": "How to let them in to the bots only",
+      "step1": "Open your Tailscale rules.",
+      "step1Link": "Open",
+      "step2": "Under “grants”, replace the line that allows everyone everything with these two:",
+      "ruleLabel": "The rule to paste",
+      "copyRule": "Copy the rule",
+      "step3": "Save it. From then on your guests reach sharing only, and your own computers reach each other as before.",
+      "own": "If you have already changed your rules, or someone else manages your network, check with them first."
+    },
+    "invite": {
+      "title": "Invite a guest",
+      "name": "Who are you inviting?",
+      "nameHint": "The bot will call them this too.",
+      "until": "How long may they use it?",
+      "untilOption": {
+        "never": "Until I take it back",
+        "day": "For 1 day",
+        "week": "For 1 week",
+        "month": "For 1 month",
+        "date": "Until a certain day"
+      },
+      "untilHint": "If you make the invite now, until {{date}}",
+      "lastDay": "Last day",
+      "bots": "Which of your bots do they get?",
+      "noBots": "You have no bots yet.",
+      "cannot": "You cannot share this bot right now.",
+      "error": {
+        "name": "Enter who you are inviting.",
+        "date": "Choose today or a later day.",
+        "bots": "Choose at least one bot."
+      },
+      "toRules": "Next: the rules",
+      "back": "Back",
+      "step": "Bot {{n}} of {{all}}",
+      "nextBot": "Next bot",
+      "make": "Next: the invite",
+      "making": "Making it…",
+      "drop": {
+        "title": "Drop this invite?",
+        "body": "You lose the rules you have set.",
+        "yes": "Drop it",
+        "no": "Keep going"
+      }
+    },
+    "rules": {
+      "title": "Sharing {{bot}}",
+      "intro": "It is the same bot, but {{guest}} can use it only for what you allow here. They do not see your conversations.",
+      "memory": "Memory",
+      "memoryDesc": "Unless it is separate, {{guest}} can ask about anything the bot has remembered.",
+      "onlyOwn": "This bot’s memory cannot be shared, so {{guest}} gets a separate one.",
+      "mode": {
+        "shared": {
+          "label": "Shared",
+          "desc": "You teach it together. {{guest}} can find out anything in it, including what it knows about you. What they teach it also acts on your own bot, which has more rights: it can do everything you have allowed it. Nothing filters that."
+        },
+        "read": {
+          "label": "Read only",
+          "desc": "{{guest}} can find out anything in it, including what it knows about you. They add nothing to it."
+        },
+        "own": {
+          "label": "Separate",
+          "desc": "It starts with a clean slate. {{guest}} gets nothing of what the bot has remembered with you."
+        }
+      },
+      "files": "Files",
+      "folder": "Access to a folder",
+      "folderDesc": "Of your files it sees only this folder, nothing else. It can't be a git repository.",
+      "otherFolder": "Change folder",
+      "write": "May change files in it",
+      "writeDesc": "It can change what is there and add new files. Guests can send files only if this is on. What it puts there is a stranger's file: don't open or run it as if it were yours. It can't create files your programs act on (such as AGENTS.md, .claude, .vscode, .envrc), so it can't use git or install packages that come with such files.",
+      "tools": "Tools",
+      "terminal": "Terminal",
+      "terminalNoFolder": "Choose a folder first.",
+      "terminalDesc": "Runs commands, but only in this folder. It has no internet. There is no processor or disk limit either: it can slow this Mac down or fill up its disk.",
+      "web": "Web search",
+      "webDesc": "Searches the internet, but opens no pages.",
+      "mcp": "MCPs",
+      "mcpDesc": "Outside services that this bot uses.",
+      "mcpWarn": "An MCP that is on does not run in the shared folder, but with your rights. If it can write files, it can write anywhere at the guest's request, into your projects too. Only turn on ones that don't write files.",
+      "mcpRights": "Runs with your rights, and may write outside the shared folder.",
+      "mcpGone": "The bot no longer has this one. Turn it off.",
+      "guestMcpTitle": "The guest's MCPs",
+      "guestMcp": "The guest's own MCPs",
+      "guestMcpDesc": "Tools the guest lends to the bot from their own computer.",
+      "guestMcpWarn": "The guest can lend the bot tools that run on their own computer, such as their mail. They approve every call; you are not asked. Whatever a tool returns passes through your computer. Once such a tool is available in a conversation, that conversation no longer writes to the shared memory, even if the bot never used it.",
+      "limits": "Limits",
+      "daily": "Daily limit",
+      "dailyDesc": "It uses your model subscription.",
+      "messages_one": "{{count}} message",
+      "messages_other": "{{count}} messages",
+      "ask": "Asks me before anything risky",
+      "askDesc": "Always on. The request comes to you under “Needs you”."
+    },
+    "can": {
+      "title": "What {{guest}} can ask for",
+      "none": "They can only chat with it.",
+      "knows": "Finds out what the bot has remembered",
+      "teaches": "Teaches the shared bot new things",
+      "reads": "Reads in this folder: {{folder}}",
+      "writes": "Reads and writes in this folder: {{folder}}",
+      "runs": "Runs commands in this folder: {{folder}}",
+      "searches": "Searches the internet",
+      "mcp": "Uses with your rights: {{name}}",
+      "guestMcp": "Can use the guest's own MCPs"
+    },
+    "cannot": {
+      "title": "What they cannot",
+      "knows": "Does not know the bot’s memory",
+      "teaches": "Adds nothing to the shared memory",
+      "reads": "Sees none of your folders",
+      "writes": "Does not write in the folder",
+      "runs": "Runs no commands",
+      "searches": "Does not search the internet",
+      "mcp": "Does not use: {{name}}",
+      "guestMcp": "Cannot use the guest's own MCPs"
+    },
+    "made": {
+      "title": "Invite: {{guest}}",
+      "send": "Send them this text. It can be used once, until {{date}}",
+      "copy": "Copy the invite",
+      "once": "This is the last time you see it. Once you close it, you can only cancel it.",
+      "reachTitle": "So that they can reach this Mac",
+      "reach1": "{{guest}} needs {{product}} and Tailscale on their computer too.",
+      "reach2": "On Tailscale’s list of machines, find this Mac and choose Share in the menu next to it.",
+      "reach2Host": "On Tailscale’s list of machines, find this Mac ({{host}}) and choose Share in the menu next to it.",
+      "machines": "Open",
+      "reach3": "Send them the link you get there.",
+      "already": "If their computer is already on your Tailscale network, you do not need to share it.",
+      "approve": "The invite alone is not enough: you also have to approve them when they join.",
+      "done": "Done",
+      "notCopied": "You have not copied the invite yet. If you close it, you cannot see it again.",
+      "closeAnyway": "Close without copying"
+    },
+    "join": {
+      "title": "{{guest}} wants to join",
+      "device": "Computer",
+      "login": "Tailscale account",
+      "gets": "Gets",
+      "call": "Call them and ask which number they see. Let them in only if they say the same one.",
+      "approve": "It matches, let them in",
+      "refuse": "Refuse",
+      "refused": "Refused",
+      "working": "Letting them in and getting the bots ready. This can take a few minutes. You can close this, it goes on in the background; what does not work shows on the guest’s page.",
+      "in": "{{guest}} can come in",
+      "inDesc": "From now on they can use what you shared with them.",
+      "inTrouble": "But this does not work yet:",
+      "gone": "This request is over: it was answered, or it expired.",
+      "onMac": "You can let them in on your Mac, where you see the number to check with them.",
+      "done": "Done",
+      "failed": "Letting {{guest}} in did not work: {{reason}}",
+      "read": "OK",
+      "partly": "{{guest}} can come in, but not everything works yet. {{bots}}",
+      "until": "Until"
+    },
+    "card": {
+      "behalf": "for {{guest}}",
+      "once": "Allow this once",
+      "no": "No",
+      "only": "{{guest}} cannot approve this, only you can. What you allow covers this one request.",
+      "page": "About {{guest}}"
+    },
+    "share": {
+      "used": "{{used}} of {{limit}} messages today",
+      "preparing": "Getting ready",
+      "stopped": "Stopped",
+      "ending": "Ending",
+      "why": "Why it is stopped: {{reason}}",
+      "left": "It could not be finished yet: {{reason}}",
+      "endingHint": "It has not ended completely yet.",
+      "preparingHint": "Getting it ready. This can take a minute.",
+      "restart": "Restart",
+      "rules": "Rules",
+      "end": "Take back",
+      "endAgain": "End it again",
+      "noFolder": "no folder",
+      "reads": "reads in {{folder}}",
+      "writes": "reads and writes in {{folder}}",
+      "terminal": "terminal",
+      "web": "web search",
+      "guestMcp": "guest can use their own MCPs",
+      "memory": {
+        "shared": "shared memory",
+        "read": "only reads the memory",
+        "own": "separate memory"
+      }
+    },
+    "guest": {
+      "bots": "Shared bots",
+      "add": "Add a bot",
+      "noBots": "They cannot use any of your bots right now.",
+      "stuck": "It could not be stopped",
+      "stuckDesc": "Something {{guest}} started is still running on this Mac. They cannot ask for anything new. I try again every half minute.",
+      "stuckDescShare": "Something {{guest}} started is still running on this Mac. I try again every half minute.",
+      "stuckAgain": "Try again",
+      "taught": "What they taught your bots",
+      "taughtCount_one": "{{count}} memory",
+      "taughtCount_other": "{{count}} memories",
+      "taughtNone": "Nothing yet",
+      "taughtDesc": "Your bot uses these with you too.",
+      "taughtUnknown": "Cannot be read right now",
+      "access": "Access",
+      "untilNever": "Until you take it back",
+      "change": "Change",
+      "save": "Save",
+      "saving": "Saving…",
+      "pause": "Pause",
+      "pauseDesc": "{{guest}} cannot send messages until you turn it off.",
+      "revoke": "Take back access",
+      "revokeDesc": "Disconnects them at once.",
+      "revokeBtn": "Take back",
+      "added": "{{bot}} can be used from now on.",
+      "saved": "The rules are saved.",
+      "notReady": "{{bot}} is not working right now. {{reason}}",
+      "drop": {
+        "title": "Drop your changes?",
+        "body": "What you changed here will not take effect.",
+        "yes": "Drop them",
+        "no": "Keep going"
+      },
+      "pick": "Which of your bots do they get?",
+      "noMore": "They already have all of your bots.",
+      "waits": {
+        "off": "{{bot}} is added, but sharing is turned off. They can use it once you let other computers connect.",
+        "preparing": "{{bot}} is still getting ready. Then they can use it.",
+        "suspended": "{{bot}} is added, but you paused {{guest}}. They can use it once you let them back in.",
+        "expired": "{{bot}} is added, but access for {{guest}} has expired. They can use it once you extend it.",
+        "ending": "{{bot}} cannot be used, because access for {{guest}} has ended."
+      },
+      "newer": {
+        "title": "The rules of this bot have changed meanwhile",
+        "desc": "What you changed here would overwrite them, so it is not saved. Load the new ones and change those.",
+        "load": "Load the new ones"
+      }
+    },
+    "log": {
+      "title": "Log",
+      "empty": "Nothing has happened yet.",
+      "desc": "You see what happened, not the text of messages.",
+      "all": "Full log",
+      "less": "Only the latest",
+      "older": "Earlier",
+      "failed": "The log cannot be read right now.",
+      "kind": {
+        "join": "Joined",
+        "refused": "Was not allowed",
+        "tool": "The bot used a tool",
+        "approval": "Asked for permission",
+        "rules": "The rules changed",
+        "suspend": "You paused them",
+        "resume": "You let them back in",
+        "revoke": "Their access ended",
+        "limit": "Reached the daily limit",
+        "start": "A bot was started",
+        "end": "You took the bot back",
+        "expiry": "The end date changed"
+      },
+      "dropped_one": "{{count}} more time",
+      "dropped_other": "{{count}} more times"
+    },
+    "end": {
+      "guestTitle": "Take back access from {{guest}}?",
+      "shareTitle": "Stop sharing {{bot}}?",
+      "guestNow": "{{guest}} is disconnected at once, and anything running stops.",
+      "shareNow": "{{guest}} can no longer chat with it, and anything running stops.",
+      "folder": "This folder and its files stay: {{path}}. So does what the guest put there: don't open or run a file you don't know.",
+      "taught": "What they taught the shared memory stays in it. You can take it out now, on the guest’s page.",
+      "again": "They can come back only with a new invite.",
+      "delete": "Also delete their conversations",
+      "keptPlain": "Their conversations stay on this Mac. You can delete them later on the Sharing page.",
+      "lost": "Their conversations are gone for good, and so is what the bot remembered just for them.",
+      "guestYes": "Take back",
+      "guestYesDelete": "Take back and delete",
+      "shareYes": "Stop sharing",
+      "shareYesDelete": "Stop sharing and delete",
+      "working": "Stopping it…",
+      "guestDone": "Done. {{guest}} can no longer reach your bots.",
+      "shareDone": "Done. {{guest}} can no longer reach this bot.",
+      "stuck": "Not everything could be stopped. {{guest}} cannot ask for anything new, but something they started is still running on this Mac. I try again every half minute.",
+      "close": "Close",
+      "stuckShare": "Not everything could be stopped. {{guest}} can no longer use this bot, but something they started with it is still running on this Mac. I try again every half minute.",
+      "taughtUnknown": "It could not be checked what they taught your bot. If they taught it anything, that stays."
+    },
+    "kept": {
+      "title": "Conversations that stayed",
+      "desc": "From sharing that has already ended.",
+      "name": "{{guest}} and {{bot}}",
+      "unknown": "Unknown share",
+      "ended": "ended {{date}}",
+      "delete": "Delete",
+      "ask": "Delete these conversations for good?",
+      "lost": "{{name}}: the conversations are gone for good, and so is what the bot remembered separately.",
+      "yes": "Delete for good"
+    },
+    "taught": {
+      "title": "What {{guest}} taught: {{bot}}",
+      "intro": "Your bot uses these with you too, until you take them out. {{guest}} cannot change your own memories.",
+      "digest": "If a daily digest was already made from one, a trace of it may stay there even after you take it out here.",
+      "list": "Memories",
+      "empty": "There is nothing here that {{guest}} taught.",
+      "daily": "daily note",
+      "one": "Take out",
+      "all": "Take all out",
+      "askOne": "Take this memory out?",
+      "askAll": "Take them all out?",
+      "lostOne": "The bot forgets it, and it cannot be brought back.",
+      "lostAll_one": "The bot forgets {{count}} memory. It cannot be brought back.",
+      "lostAll_other": "The bot forgets all {{count}} memories. They cannot be brought back.",
+      "unreadable": "The memories cannot be read right now."
+    },
+    "ended": {
+      "title": "What former guests taught",
+      "desc": "They can no longer reach your bots, but your bot still uses these."
+    }
+  }
+}

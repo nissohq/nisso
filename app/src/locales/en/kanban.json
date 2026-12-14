@@ -1,0 +1,17 @@
+{
+  "kanban": {
+    "card": {
+      "comments": "Comments"
+    },
+    "column": {
+      "triage": "Inbox",
+      "todo": "To do",
+      "scheduled": "Scheduled",
+      "ready": "Ready",
+      "running": "Running",
+      "blocked": "Blocked",
+      "review": "In review",
+      "done": "Done"
+    }
+  }
+}

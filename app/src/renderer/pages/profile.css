@@ -1,0 +1,8 @@
+/* Profile: the owner's name, language and daily rhythm (2026-12-11). */
+.pf { max-width: 44rem; margin-inline: auto; padding: 40px 8px 48px; display: flex; flex-direction: column; gap: 24px; }
+.pf-head { display: flex; align-items: center; gap: 16px; }
+.pf-ava { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: var(--r-full); background: color-mix(in srgb, var(--foreground) 12%, transparent); color: var(--foreground); font: 600 22px var(--font); }
+.pf-who { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pf-name { margin: 0; color: var(--foreground); font: 600 26px/1.2 var(--font); letter-spacing: -.02em; }
+.pf-meta { margin: 0; color: var(--muted-foreground); font: 400 13.5px var(--font); }
+.pf-more { display: flex; }

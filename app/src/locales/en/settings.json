@@ -1,0 +1,189 @@
+{
+  "settings": {
+    "general": {
+      "title": "General",
+      "language": "Language",
+      "languageDesc": "Automatic follows the Mac's language.",
+      "ownerName": "How to address you",
+      "ownerNameDesc": "What the app and the bots call you.",
+      "documentRoots": "Document folders",
+      "documentRootsDesc": "What the document views show.",
+      "addDocumentRoot": "Add document folder",
+      "add": "Add",
+      "remove": "Remove {{path}}",
+      "noFolders": "No folders.",
+      "macOnly": "Can only be changed on the Mac.",
+      "failed": "Something went wrong.",
+      "profileTitle": "Profile",
+      "profileDesc": "Which bot's settings you are editing. You get a warning on switching if there are unsaved changes.",
+      "activeProfile": "Active profile",
+      "appTitle": "The app",
+      "launchAtLogin": "Launch at login",
+      "launchUnavailable": "Only available when installed in the Applications folder.",
+      "notifications": "Notifications",
+      "brief": "Morning brief",
+      "briefDesc": "Only speaks up when there is something to say.",
+      "briefTime": "Morning brief time",
+      "accountTitle": "Account",
+      "signOut": "Sign out",
+      "signOutDesc": "Asks for confirmation.",
+      "signOutConfirm": "Are you sure you want to sign out?"
+    },
+    "sections": {
+      "groups": {
+        "app": {
+          "sub": "This Mac",
+          "badge": "{{productInitial}}",
+          "label": "{{product}}"
+        },
+        "knowledge": {
+          "label": "Knowledge and tools",
+          "sub": "Per profile",
+          "badge": "K"
+        },
+        "bots": {
+          "label": "Bots",
+          "badge": "B"
+        }
+      },
+      "general": {
+        "label": "General",
+        "intro": "How {{product}} behaves on this Mac."
+      },
+      "model": {
+        "label": "Model",
+        "intro": "Which model the bot works with. Applies to new sessions."
+      },
+      "phone": {
+        "label": "Phone",
+        "intro": "Reach {{product}} from your phone. Can only be changed on the Mac."
+      },
+      "look": {
+        "label": "Appearance",
+        "intro": "How the app looks: theme, background and chat."
+      },
+      "skills": {
+        "label": "Skills",
+        "intro": "Click a skill to open its SKILL.md and edit it there (a locked skill is read-only)."
+      },
+      "mcp": {
+        "label": "MCP",
+        "intro": "MCP servers and the tools the profile can use. Applies to new sessions."
+      },
+      "memory": {
+        "label": "Memory",
+        "intro": "What your bots know about you and your work."
+      },
+      "vault": {
+        "label": "Vault",
+        "intro": "Passwords and keys the bots can use. You choose per key which bot gets access."
+      },
+      "bots": {
+        "label": "Bots and channels",
+        "intro": "Per bot: where it is reachable (Telegram) and which model it runs. Details are on the bot page, under Settings › Messaging."
+      },
+      "perms": {
+        "label": "Permissions",
+        "intro": "What bots can do without approval. Requests waiting for approval show up in Needs you."
+      },
+      "usage": {
+        "label": "Usage",
+        "intro": "Per bot: rounds, tokens, tool calls and the estimated cost. This used to be the Usage page; it now lives only here."
+      },
+      "scope": {
+        "mac": "This Mac",
+        "allProfiles": "Applies to every profile",
+        "allBots": "Every bot, on this machine"
+      }
+    },
+    "page": {
+      "navLabel": "Settings sections",
+      "search": "Search settings",
+      "noResults": "No results.",
+      "botCount_one": "{{count}} bot",
+      "botCount_other": "{{count}} bots"
+    },
+    "look": {
+      "chat": "Chat",
+      "fontSize": "Chat font size",
+      "preview": "Preview",
+      "sample": "This is how chat messages will look.",
+      "size": {
+        "small": "Small",
+        "normal": "Normal",
+        "large": "Large",
+        "xlarge": "Extra large"
+      },
+      "themeTitle": "Theme",
+      "theme": "Light or dark",
+      "themeDesc": "System follows your Mac's setting.",
+      "themeFailed": "The theme could not be saved.",
+      "themes": {
+        "system": "System",
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "background": "Background",
+      "backgroundDesc": "Shown behind Home, the inbox and the conversations.",
+      "backgrounds": {
+        "rings": "Rings",
+        "mosaic": "Mosaic",
+        "ringMosaic": "Ring mosaic",
+        "ringGrid": "Ring grid",
+        "plain": "Plain"
+      }
+    },
+    "bots": {
+      "team": "Team",
+      "teamDesc": "Channel changes take effect after the bot's gateway restarts.",
+      "none": "No bots.",
+      "noChannel": "No channel connected.",
+      "running": "running",
+      "asleep": "asleep",
+      "open": "Open ›",
+      "openBot": "Open: {{name}}",
+      "perBot": "Per bot",
+      "perBotDesc": "Tools and keys – editable on the bot's page.",
+      "toolsOn_one": "{{count}} tool enabled",
+      "toolsOn_other": "{{count}} tools enabled",
+      "keys_one": "{{count}} key",
+      "keys_other": "{{count}} keys",
+      "tools": "Tools ›",
+      "toolsFor": "Tools: {{name}}",
+      "approval": "Approval",
+      "needsYou": "Needs you",
+      "waiting_one": "{{count}} approval is waiting for you",
+      "waiting_other": "{{count}} approvals are waiting for you",
+      "nothingWaiting": "No approvals are waiting for you right now."
+    },
+    "usage": {
+      "period": "Period",
+      "showLast": "Show the last",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "perBot": "Per bot",
+      "perBotDesc": "Estimated cost; the daily bars show tokens.",
+      "tableLabel": "Usage per bot",
+      "colBot": "Bot",
+      "colRounds": "Rounds",
+      "colTokens": "Tokens",
+      "colToolCalls": "Tool calls",
+      "colCost": "Cost (USD)",
+      "colDaily": "Daily",
+      "total": "Total",
+      "loadFailed": "Could not load.",
+      "noData": "No data for this period.",
+      "noCost": "– : this provider does not report a cost.",
+      "barTitle": "{{date}}: {{tokens}} tokens",
+      "subscription": "Subscription",
+      "subscriptionDesc": "The same limit shown at the bottom of the sidebar.",
+      "window": {
+        "session": "5-hour limit",
+        "week": "Weekly limit",
+        "opusWeek": "Opus weekly limit",
+        "sonnetWeek": "Sonnet weekly limit"
+      },
+      "resetsIn": "resets in {{time}}"
+    }
+  }
+}

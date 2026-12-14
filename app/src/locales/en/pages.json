@@ -1,0 +1,55 @@
+{
+  "pages": {
+    "usage": {
+      "title": "Usage"
+    },
+    "cron": {
+      "new": "New routine"
+    },
+    "inbox": {
+      "title": "Needs you",
+      "back": "Back (Esc)",
+      "prev": "Previous",
+      "prevHint": "Previous (K)",
+      "next": "Next",
+      "nextHint": "Next (J)",
+      "details": "Item details",
+      "more": "More",
+      "snoozed": "Snoozed",
+      "openInChat": "Open in chat",
+      "closeNoAnswer": "Close without answering",
+      "confirmClose": "Sure? The bot will carry on without an answer.",
+      "confirmCloseYes": "Yes, close it",
+      "closed": "Closed"
+    },
+    "sessions": {
+      "allBotsLower": "all bots",
+      "title": "Conversations · {{label}}",
+      "botLabel": "Bot:",
+      "botFilter": "Bot filter"
+    },
+    "tasks": {
+      "title": "Tasks",
+      "board": "Board",
+      "allBoards": "All boards",
+      "bot": "Bot",
+      "allBots": "All bots",
+      "view": "View",
+      "viewList": "List",
+      "viewBoard": "Board",
+      "dismissMessage": "Dismiss message",
+      "panel": "Task details"
+    },
+    "profile": {
+      "title": "Profile",
+      "account": "Mac account: {{name}}",
+      "team_one": "{{count}} bot on the team",
+      "team_other": "{{count}} bots on the team",
+      "aboutTitle": "About you",
+      "rhythmTitle": "Daily rhythm",
+      "allSettings": "All settings",
+      "loadFailed": "Could not load the profile.",
+      "saveFailed": "Could not save."
+    }
+  }
+}

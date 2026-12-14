@@ -1,0 +1,2441 @@
+@import '../theme.css';
+
+/* Phone surfaces: the desktop's own page ground and cards (--background, --card with the edge ring). */
+:root {
+  --m-ground: var(--background);
+  --m-surface: var(--card);
+  /* A control inside a surface (search, select) or a segmented track on the ground. */
+  --m-field: var(--dk-m-field, color-mix(in srgb, var(--foreground) 5%, transparent));
+  --dk-m-field: var(--is-dark) var(--accent);
+  --m-track: var(--dk-m-track, color-mix(in srgb, var(--foreground) 7%, transparent));
+  --dk-m-track: var(--is-dark) color-mix(in srgb, var(--foreground) 9%, transparent);
+  --m-sep: var(--edge);
+  --m-radius: var(--r-xl);
+  --m-bar: color-mix(in srgb, var(--background) 86%, transparent);
+  /* The bottom bar without the home indicator's inset. */
+  --m-bar-h: 58px;
+  /* The selected segment or chip: a surface lifted off the ground (lighter than the track in dark). */
+  --m-on: var(--dk-m-on, var(--card));
+  --dk-m-on: var(--is-dark) color-mix(in srgb, var(--foreground) 16%, var(--card));
+}
+
+html,
+body {
+  overscroll-behavior: none;
+  margin: 0;
+  background: var(--m-ground);
+  color: var(--foreground);
+  font-family: var(--font);
+  /* The desktop body is 13px; on the phone everything that inherits reads at 15px. */
+  font-size: 15px;
+  -webkit-text-size-adjust: 100%;
+}
+button,
+input,
+a {
+  min-height: 44px;
+  font: inherit;
+}
+.m-shell {
+  min-height: 100dvh;
+  background: var(--m-ground);
+  display: flex;
+  flex-direction: column;
+}
+.m-content {
+  flex: 1;
+  background: var(--m-ground);
+  /* Full-bleed sections (e.g. .rv-body) bleed by this much: it must match the side padding, or the page scrolls sideways. */
+  --main-pad-x: 16px;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(var(--m-bar-h) + env(safe-area-inset-bottom) + 24px);
+}
+/* A full-screen view has no bottom bar; its own bar sits at the top edge. */
+.m-content-full {
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: calc(env(safe-area-inset-bottom) + 24px);
+}
+.m-banner + .m-content-full {
+  padding-top: 0;
+}
+/* The pattern belongs to the page here: the window scrolls, not the content box. */
+.m-content:has(> .bgp) {
+  position: relative;
+  isolation: isolate;
+}
+.m-content > .bgp-page {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  margin: 0;
+  overflow: hidden;
+}
+/* The circles' centre dot would sit half behind the search button. */
+.m-content > :is([data-pattern='rings'], [data-pattern='ringGrid']) .bgp-fill {
+  display: none;
+}
+.m-title {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 8px 0 14px;
+}
+.m-muted {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.m-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  background: var(--m-bar);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-top: .5px solid var(--m-sep);
+  padding-bottom: env(safe-area-inset-bottom);
+  z-index: 10;
+}
+.m-tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--m-bar-h);
+  background: none;
+  border: 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.m-tab[aria-current='page'] {
+  color: var(--foreground);
+}
+.m-tab-icon {
+  position: relative;
+  display: inline-flex;
+}
+.m-badge {
+  position: absolute;
+  top: -4px;
+  right: -10px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: var(--r-full);
+  background: var(--accent-blue);
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+}
+/* A new conversation, in the middle of the bar. */
+.m-tab-new {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.m-tab-new > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: var(--r-full);
+  background: var(--foreground);
+  color: var(--background);
+}
+.m-tab-new:active > span {
+  opacity: 0.85;
+}
+/* The status region is always there (so it is announced); it takes no taps. */
+.m-toast-area {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--m-bar-h) + env(safe-area-inset-bottom) + 12px);
+  left: 16px;
+  z-index: 50;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.m-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: var(--m-radius);
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 15px;
+  animation: msg-in var(--dur) var(--ease-out);
+}
+.m-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+  background: var(--m-surface);
+  border-bottom: .5px solid var(--line);
+  font-size: 14px;
+}
+.m-banner > span {
+  flex: 1;
+  min-width: 0;
+}
+.m-banner + .m-content {
+  padding-top: 16px;
+}
+.m-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-xl);
+  background: var(--m-surface);
+  color: var(--foreground);
+  box-shadow: var(--ring-edge);
+}
+.m-btn-primary {
+  background: var(--foreground);
+  color: var(--background);
+  box-shadow: none;
+}
+.m-wide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin: 14px 0;
+  font-weight: 500;
+}
+.m-btn:disabled {
+  opacity: 0.5;
+}
+.m-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: calc(48px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+}
+.m-pair h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: var(--fw-semibold);
+}
+.m-pair > .m-muted {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.m-pair form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.m-input {
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: var(--m-surface);
+  color: var(--foreground);
+  font-size: 18px;
+  letter-spacing: 0.1em;
+  text-align: center;
+  box-shadow: var(--ring-edge);
+}
+.m-hint {
+  padding: 12px;
+  border: 0;
+  border-radius: var(--m-radius);
+  background: var(--m-surface);
+  font-size: 14px;
+  box-shadow: var(--shadow-card);
+}
+.m-error {
+  color: var(--bad);
+  font-size: 14px;
+}
+
+/* ---- inbox ---- */
+/* Item details (inbox item, kanban card sheet) already sit inside the 16px page gutter. */
+.m-shell .detail {
+  padding-inline: 0;
+}
+.m-shell .m-detail > .detail {
+  padding-block: 0;
+}
+.m-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: var(--m-radius);
+  background: var(--m-surface);
+  font-size: 14px;
+  box-shadow: var(--shadow-card);
+}
+.m-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-card-thumb {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: var(--r-lg);
+}
+.m-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px 14px;
+}
+/* An inbox card: the message, then what can be done with it. */
+.m-cards > .ir {
+  border-radius: var(--m-radius);
+  background: var(--m-surface);
+  box-shadow: var(--shadow-card);
+}
+.m-cards > .ir .m-card-actions {
+  padding: 2px 12px 12px;
+}
+.m-cards > .ir .m-card-actions .m-btn {
+  flex: 1;
+}
+.m-cards > .ir .ir-subject-text {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.m-cards > .ir > .m-error {
+  margin: 0;
+  padding: 0 12px 10px;
+}
+.m-approved {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  /* As tall as the buttons it replaces, so the rows below do not move. */
+  min-height: 58px;
+  margin: 0;
+  padding: 2px 12px 12px;
+  color: var(--muted-foreground);
+  font-size: 15px;
+}
+.m-shell .ir-name,
+.m-shell .ir-subject {
+  font-size: 15px;
+  line-height: 21px;
+}
+.m-shell .ir-reason,
+.m-shell .ir-time,
+.m-shell .ir-behalf {
+  font-size: 13px;
+}
+.m-shell .ir-preview {
+  font-size: 14px;
+  line-height: 20px;
+}
+.m-shell .ir:hover {
+  background: transparent;
+}
+.m-shell .m-cards > .ir:hover {
+  background: var(--m-surface);
+}
+.m-group {
+  margin: 20px 4px 8px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 500;
+}
+/* Rows joined in one card, with hairlines between them. */
+.m-cardlist {
+  margin: 0 0 12px;
+  padding: 0;
+  border-radius: var(--m-radius);
+  background: var(--m-surface);
+  box-shadow: var(--shadow-card);
+  list-style: none;
+  overflow: hidden;
+}
+.m-cardlist > li + li {
+  border-top: .5px solid var(--m-sep);
+}
+.m-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 72px 24px;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  text-align: center;
+}
+.m-empty p {
+  margin: 0;
+}
+.m-empty-title {
+  color: var(--foreground);
+  font-size: 17px;
+  font-weight: 600;
+}
+.ir-thumb.m-card-thumb {
+  position: static;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-lg);
+}
+.m-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  gap: 2px;
+  margin: 0 0 0 -12px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font-size: 15px;
+}
+/* The bar of a full-screen view: it stays at the top while the page scrolls. */
+.m-bar {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  margin: 0 -16px 8px;
+  padding: 0 16px;
+  background: var(--m-ground);
+}
+/* The page scrolls under the status bar: the bar's colour covers it. */
+.m-bar::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: env(safe-area-inset-top);
+  background: inherit;
+}
+.m-content-full > .m-bar,
+.m-detail > .m-bar,
+.m-bot > .m-bar {
+  top: env(safe-area-inset-top);
+}
+.m-bar-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.m-detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.m-detail > .detail {
+  flex: 1;
+}
+/* The answer stays in reach; it lets go when the request has to be read first or the discussion is open. */
+.m-shell .m-detail .th-dock {
+  position: sticky;
+  bottom: var(--kb, 0px);
+  z-index: 2;
+  margin: auto -16px calc(-24px - env(safe-area-inset-bottom));
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: var(--m-ground);
+  box-shadow: 0 -.5px 0 var(--m-sep);
+}
+.m-shell .m-detail .th-dock:has(.asked),
+.m-shell .m-detail .detail:has(.dt-discuss) .th-dock {
+  position: static;
+}
+.m-shell .m-detail .ia-actions > button {
+  flex: 1 1 auto;
+}
+.m-shell .m-detail .th-title {
+  font-size: 22px;
+  line-height: 1.25;
+}
+.m-detail .detail {
+  max-width: none;
+}
+
+/* ---- Chat ---- */
+.m-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  margin-right: -10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+}
+
+/* Phone session list: day groups as inset cards, two-line rows with inset hairline separators. */
+.sess-list-detailed {
+  width: auto;
+  border-right: 0;
+  background: transparent;
+}
+.sess-list-detailed .sess-head {
+  padding: 0 0 4px;
+}
+.sess-list-detailed .sess-search {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: var(--m-track);
+  font-size: 16px; /* below 16px iOS zooms the page on focus */
+}
+.sess-list-detailed .sess-scroll {
+  overflow: visible;
+}
+.sess-list-detailed .sess-group-head {
+  padding: 18px 16px 6px;
+}
+.sess-list-detailed .sess-rows {
+  padding: 0;
+  border: 0;
+  border-radius: var(--m-radius);
+  background: var(--m-surface);
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+}
+.sess-list-detailed .sess-rows > li + li .sess-row-detailed {
+  border-top: 0;
+}
+.sess-list-detailed .sess-rows > li + li .sess-row-detailed::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 0;
+  border-top: .5px solid var(--m-sep);
+}
+.sess-row-detailed {
+  position: relative;
+  min-height: 60px;
+  justify-content: center;
+  padding: 10px 16px;
+  border-radius: 0;
+}
+.sess-row-detailed:hover {
+  background: transparent;
+}
+.sess-row-detailed:active {
+  background: var(--accent);
+}
+.sess-detail,
+.sess-detail-top,
+.sess-detail-bottom {
+  display: flex;
+  min-width: 0;
+}
+.sess-detail {
+  flex-direction: column;
+  gap: 3px;
+}
+.sess-detail-top,
+.sess-detail-bottom {
+  align-items: center;
+  gap: 6px;
+}
+.sess-row-detailed .sess-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+}
+.sess-time {
+  flex: none;
+  color: var(--muted-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.sess-preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-text);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sess-detail-bottom .unread-dot {
+  width: 9px;
+  height: 9px;
+}
+/* A conversation fills the screen; with the keyboard open it sits on the keyboard. */
+.m-conv {
+  position: fixed;
+  inset: 0 0 var(--kb, 0px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+  padding-top: env(safe-area-inset-top);
+}
+.m-conv .m-bar {
+  margin: 0;
+  border-bottom: .5px solid var(--m-sep);
+}
+.m-conv-head {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.m-conv-title,
+.m-conv-bot {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-conv-title {
+  font-size: 16px;
+  line-height: 20px;
+}
+.m-conv-bot {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: var(--fw-regular);
+  line-height: 17px;
+}
+.m-conv-pick {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.m-conv .chat {
+  flex: 1;
+  height: auto;
+}
+/* The home indicator's inset, unless the keyboard covers it. */
+.m-conv .chat-bottom {
+  padding-bottom: calc(8px + max(0px, env(safe-area-inset-bottom) - var(--kb, 0px)));
+}
+.m-conv .view-head {
+  display: none;
+}
+.m-conv .chat-col {
+  padding-inline: 12px;
+  box-sizing: border-box;
+}
+/* Links the phone cannot follow (local files, local pages) read as plain text, not as dead links. */
+.md a.md-disabled,
+.md a.md-disabled code {
+  color: inherit;
+  text-decoration: none;
+  cursor: text;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---- Sheets ---- */
+.m-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  background: var(--m-ground);
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  overflow: hidden;
+  animation: sheet-in var(--dur-sheet) var(--ease-out);
+}
+.m-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  min-height: 52px;
+}
+.m-sheet-head .m-back {
+  margin: 0;
+  flex-shrink: 0;
+}
+.m-sheet-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 16px;
+  /* The sheet's content cards (summary, comments) need the ground under them to read as cards. */
+  background: var(--m-ground);
+}
+
+/* ---- More ---- */
+.m-more {
+  display: flex;
+  flex-direction: column;
+  border: 0;
+  border-radius: var(--m-radius);
+  background: var(--m-surface);
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+}
+.m-more + .m-more {
+  margin-top: 14px;
+}
+.m-more-row > svg {
+  flex: none;
+  color: var(--muted-foreground);
+}
+/* The subscription's usage, a line of the sidebar on the desktop. */
+.m-shell .usage {
+  flex-wrap: wrap;
+  height: auto;
+  margin: 14px 0 0;
+  border-top: 0;
+  padding: 14px 16px;
+  border-radius: var(--m-radius);
+  background: var(--m-surface);
+  box-shadow: var(--shadow-card);
+  font-size: 14px;
+}
+.m-more-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 0;
+  border-bottom: .5px solid var(--m-sep);
+  background: none;
+  color: var(--foreground);
+  font-size: 16px;
+  text-align: left;
+}
+.m-more-row:last-child {
+  border-bottom: 0;
+}
+.m-more-row:active {
+  background: var(--accent);
+}
+.m-more-label {
+  flex: 1;
+}
+
+/* ---- Bots ---- */
+.m-bot-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.m-bot-head .m-title {
+  margin: 0;
+  font-size: 22px;
+}
+.m-bot-task {
+  margin: 2px 0 0;
+  font-size: 14px;
+}
+.m-seg {
+  display: flex;
+  gap: 2px;
+  margin: 12px 0;
+  padding: 3px;
+  border-radius: var(--r-xl);
+  background: var(--m-track);
+}
+.m-seg-btn {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-weight: 500;
+}
+.m-seg-btn[aria-selected='true'] {
+  background: var(--m-on);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), var(--ring-edge);
+  color: var(--foreground);
+}
+.m-seg-n {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Settings (engine page) on the phone */
+.m-content .tabbed-tab {
+  flex: none;
+  min-height: 44px;
+  white-space: nowrap;
+}
+.m-content .vault,
+.m-content .settings {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.m-content .vault {
+  display: flex;
+  flex-direction: column;
+}
+.m-content .vault-list,
+.m-content .vault-detail {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+.m-push {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 14px;
+  border: 0;
+  border-radius: var(--m-radius);
+  background: var(--m-surface);
+  color: var(--foreground);
+  box-shadow: var(--shadow-card);
+}
+.m-push-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.m-push-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.m-push-note {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.m-push-note[role='alert'] {
+  color: var(--bad);
+}
+.m-push .m-btn {
+  min-height: 44px;
+}
+
+/* ================================================================
+   Phone polish: desktop components rendered on the phone.
+   Only mobile.html loads this file, so the desktop is unaffected.
+   `.m-shell` prefixes win over single-class desktop rules whatever
+   order the lazily loaded component CSS arrives in.
+   ================================================================ */
+
+/* Form controls: 16px so iOS never zooms on focus; 44px tall. Dialogs portal outside .m-shell. */
+:is(.m-shell, [role='dialog']) input:not([type='checkbox']):not([type='radio']),
+:is(.m-shell, [role='dialog']) select,
+:is(.m-shell, [role='dialog']) textarea {
+  font-size: 16px;
+}
+:is(.m-shell, [role='dialog']) select,
+.m-shell .sel,
+.m-shell .ap-in,
+.m-shell select.cr-btn {
+  min-height: 44px;
+  height: auto;
+}
+.m-shell .sel-compact {
+  max-width: 100%;
+}
+.m-shell input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  flex: none;
+}
+
+/* Toggles: a 44x26 iOS-sized switch with a 44px tall hit area. */
+.m-shell .switch {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  min-height: 0;
+  margin: 9px 0;
+  border-radius: var(--r-full);
+}
+.m-shell .switch::before {
+  content: '';
+  position: absolute;
+  inset: -9px -4px;
+}
+.m-shell .switch:not([aria-checked='true']) {
+  background: color-mix(in srgb, var(--foreground) 16%, var(--background));
+}
+.m-shell .switch-knob {
+  top: 2px;
+  left: 2px;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-full);
+}
+.m-shell .switch[aria-checked='true'] .switch-knob {
+  transform: translateX(18px);
+}
+.m-shell .switch.vault-switch {
+  width: 44px;
+  height: 26px;
+}
+
+/* Shared desktop text that is too small on the phone. */
+.m-shell .muted-line {
+  font-size: 14px;
+}
+.m-shell .btn,
+.m-shell .btn-outline,
+.m-shell .btn-ghost,
+.m-shell .choice,
+.m-shell .btn-line {
+  min-height: 44px;
+  font-size: 15px;
+}
+.m-shell .pill {
+  font-size: 12px;
+  line-height: 20px;
+}
+.m-shell .tabbed-tab {
+  font-size: 15px;
+}
+.m-shell .sess-group-head {
+  font-size: 13px;
+}
+.m-shell .sess-title {
+  font-size: 16px;
+}
+.m-shell .sess-search {
+  min-height: 44px;
+  font-size: 16px;
+}
+.m-shell .icon-btn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.m-shell .dt-h {
+  font-size: 13px;
+}
+.m-shell .dt-chip {
+  height: 28px;
+  font-size: 13px;
+}
+
+/* ---- Chat ---- */
+/* Message text at the chat-font preference + 3px (the 13px default reads at 16px). */
+.m-shell .chat-text {
+  font-size: calc(var(--chat-font-size, 13px) + 3px);
+}
+.m-shell .chat-text .md h1,
+.m-shell .chat-text .md h2,
+.m-shell .chat-text .md h3 {
+  font-size: calc(var(--chat-font-size, 13px) + 4px);
+}
+.m-shell .chat-text .md code {
+  font-size: 14px;
+}
+.m-shell .chat-text .md pre {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.m-shell .chat-text .md pre code {
+  font-size: 13px;
+}
+/* A wide table scrolls inside its own box instead of the page. */
+.m-shell .md table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.m-shell .md th,
+.m-shell .md td {
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+.m-shell .composer-input {
+  font-size: 16px;
+}
+.m-shell .composer-attach,
+.m-shell .composer-send {
+  width: 44px;
+  height: 44px;
+}
+.m-shell .composer-send {
+  border-radius: var(--r-full);
+}
+.m-shell .composer-model-name {
+  font-size: 14px;
+}
+.m-shell .tool-open {
+  width: 44px;
+}
+.m-shell .tool-head {
+  min-height: 44px;
+}
+.m-shell .reasoning-head,
+.m-shell .tool-context {
+  font-size: 15px;
+}
+.m-shell .tool-name {
+  font-size: 13px;
+}
+.m-shell .chat-status,
+.m-shell .chat-error {
+  font-size: 14px;
+}
+.m-shell .sess-list-detailed .sess-row-pane {
+  display: none; /* "open in a new tab" is a desktop affordance */
+}
+
+/* ---- Bots ---- */
+.m-shell .bot-name {
+  font-size: 16px;
+}
+.m-shell .bot-list-task {
+  font-size: 14px;
+}
+.m-shell .skills-cat {
+  font-size: 13px;
+}
+/* Bot settings tabs: the page gutter is enough, no second inset. */
+.m-shell .bs-pad,
+.m-shell .bs-page {
+  padding-inline: 0;
+}
+.m-shell .bs-row-main {
+  min-height: 44px;
+}
+.m-shell .bs-state,
+.m-shell .skill-usage,
+.m-shell .mcp-tag,
+.m-shell .mcp-count,
+.m-shell .model-cap,
+.m-shell .model-context {
+  font-size: 13px;
+}
+
+/* ---- Kanban ---- */
+.m-shell .kanban-count {
+  font-size: 15px;
+}
+.m-shell .kcard-title {
+  font-size: 16px;
+}
+.m-shell .kcard-board {
+  font-size: 13px;
+}
+
+/* ---- Cron ---- */
+/* Header: full-width Overview | Runs, then the counts with New routine on the same row. */
+.m-shell .cr-btn {
+  min-height: 44px;
+  font-size: 15px;
+}
+.m-shell .cr-btn.ghost {
+  min-width: 44px;
+}
+.m-shell .rv-flt {
+  min-height: 40px;
+  font-size: 14px;
+}
+.m-shell .rv-flt span,
+.m-shell .cron-chip {
+  font-size: 13px;
+}
+.m-shell .rv-day {
+  font-size: 13px;
+}
+.m-shell .rv-run {
+  font-size: 16px;
+}
+.m-shell .rv-run time {
+  font-size: 14px;
+}
+.m-shell .rv-search {
+  height: 44px;
+}
+.m-shell .rv-dsub {
+  font-size: 14px;
+}
+.m-shell .rv-seg button {
+  min-height: 40px;
+  font-size: 14px;
+}
+.m-shell .rv-out {
+  padding: 14px 16px;
+  font-size: 16px;
+}
+.m-shell .rv-dhead .cr-btn {
+  height: auto;
+  min-height: 44px;
+  font-size: 15px;
+}
+.m-shell .rt-h,
+.m-shell .cron-chip {
+  font-size: 13px;
+}
+.m-shell select.cr-btn {
+  font-size: 16px;
+}
+.m-shell .view-head-meta {
+  font-size: 14px;
+}
+.m-shell .chat-readonly {
+  font-size: 15px;
+}
+.m-shell .rv-log {
+  font-size: 13px;
+}
+
+/* New routine dialog (full screen on the phone already). */
+.m-shell .cd-lab,
+.m-shell .cd-muted,
+.m-shell .cd-preview,
+.m-shell .cd-adv {
+  font-size: 14px;
+}
+.m-shell .cd-chip {
+  height: auto;
+  min-height: 40px;
+  font-size: 14px;
+}
+.m-shell .cd-inp {
+  height: 44px;
+}
+.m-shell .cd-seg button,
+.m-shell .cd-day {
+  height: auto;
+  min-height: 40px;
+  font-size: 14px;
+}
+.m-shell .cd-btn {
+  height: auto;
+  min-height: 44px;
+  font-size: 15px;
+}
+
+/* ---- Files ---- */
+.m-shell .md-file {
+  font-size: 16px;
+}
+.m-shell .md-file h1 {
+  font-size: 24px;
+}
+.m-shell .md-file h2 {
+  font-size: 19px;
+}
+.m-shell .viewer-btn {
+  width: 44px;
+  height: 44px;
+}
+.m-shell .viewer-btn-text {
+  width: auto;
+  font-size: 14px;
+}
+/* Breadcrumb on its own row, "Show hidden files" below it. */
+.m-shell .files .view-head {
+  padding-inline: 0;
+}
+.m-shell .files .view-head-row {
+  flex-wrap: wrap;
+  height: auto;
+}
+.m-shell .files .view-head-text,
+.m-shell .files .view-head-actions {
+  flex: 1 1 100%;
+}
+
+/* ---- Settings ---- */
+/* Skills / Memory: the desktop list | detail split stacks; the detail follows the list. */
+.m-shell .skills {
+  flex-direction: column;
+}
+.m-shell .skills-list {
+  width: auto;
+  border-right: 0;
+  background: transparent;
+}
+.m-shell .skills-list .sess-head {
+  padding-inline: 0;
+}
+.m-shell .skills-detail {
+  padding: 16px 0;
+  border-top: .5px solid var(--line);
+}
+.m-shell .skills-detail > .muted-line:only-child {
+  display: none;
+}
+.m-shell .skill-desc {
+  font-size: 14px;
+}
+.m-shell .settings {
+  padding-inline: 0;
+}
+.m-shell .settings-sec {
+  padding-inline: 0;
+}
+.m-shell .settings-field {
+  font-size: 14px;
+}
+.m-shell .settings-row {
+  width: 100%;
+  font-size: 15px;
+}
+.m-shell .mem-source-bar {
+  margin-inline: 0;
+}
+.m-shell .vault-search {
+  height: 44px;
+}
+.m-shell .vault-grp {
+  font-size: 13px;
+}
+.m-shell .vault-note-line {
+  font-size: 14px;
+}
+.m-shell .artifact-title {
+  font-size: 16px;
+}
+.m-shell .artifact-sub,
+.m-shell .artifact-group-title,
+.m-shell .mem-src {
+  font-size: 13px;
+}
+.m-shell .mem-source-opt {
+  min-height: 40px;
+  font-size: 14px;
+}
+
+/* ---- Dialogs portalled outside .m-shell (New task, Close) ---- */
+[role='dialog'] .btn,
+[role='dialog'] .btn-ghost,
+[role='dialog'] .btn-outline {
+  min-height: 44px;
+  font-size: 15px;
+}
+
+/* ================================================================
+   Surfaces for desktop components on the phone ground.
+   On the ground: transparent selects/searches become --m-surface,
+   selected chips become a lifted surface (--accent equals the light
+   ground). Lists become inset cards with hairline separators.
+   ================================================================ */
+
+/* Controls that are transparent on the desktop (white panel) sit on the gray ground here. */
+.m-shell .ap-in,
+.m-shell .sel,
+.m-shell .sess-search,
+.m-shell .rv-search,
+.m-shell .vault-search {
+  background-color: var(--m-surface);
+  box-shadow: var(--ring-edge);
+}
+/* Inside a surface, a control is a quiet filled field instead. */
+.m-shell .settings-sec .sel,
+.m-shell .m-sheet .sel,
+.m-shell .m-sheet .ap-in {
+  background-color: var(--m-field);
+  box-shadow: none;
+}
+
+/* Chip-like tabs and pills on the ground: the selected one lifts as a surface. */
+.m-shell .tabbed-tab[aria-selected='true'] {
+  background: var(--m-on);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--m-sep);
+  color: var(--foreground);
+}
+.m-shell .tabbed-tab:hover {
+  background: transparent;
+}
+.m-shell .tabbed-tab[aria-selected='true']:hover {
+  background: var(--m-on);
+}
+
+/* Segmented tracks on the ground (Cron Overview | Runs, filter). */
+
+/* Section and page headers sit on the ground, without the desktop panel rules. */
+
+/* ---- Bots: the list is one inset card ---- */
+.m-shell .bot-list {
+  overflow: visible;
+}
+.m-shell .bot-list .sess-rows {
+  padding: 0;
+  border: 0;
+  border-radius: var(--m-radius);
+  background: var(--m-surface);
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+}
+.m-shell .bot-list .sess-rows > li + li {
+  position: relative;
+}
+.m-shell .bot-list .sess-rows > li + li::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 56px;
+  right: 0;
+  border-top: .5px solid var(--m-sep);
+}
+.m-shell .bot-list-row {
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 16px;
+  border-radius: 0;
+}
+.m-shell .bot-list-row:hover {
+  background: transparent;
+}
+.m-shell .bot-list-row:active,
+.m-shell .bot-list-row[aria-current='true'] {
+  background: var(--accent);
+}
+
+/* ---- Settings (app and bot): every settings section is a card ---- */
+.m-shell .settings-sec {
+  margin: 0 0 12px;
+  padding: 16px;
+  border: 0;
+  border-radius: var(--m-radius);
+  background: var(--m-surface);
+  box-shadow: var(--shadow-card);
+}
+.m-shell .settings-sec:last-child {
+  margin-bottom: 0;
+}
+.m-shell .settings {
+  padding-top: 4px;
+}
+/* Skills / MCP: category heads on the ground, each category's rows in one card. */
+.m-shell .skills-list .sess-scroll > section {
+  margin-bottom: 4px;
+}
+.m-shell .skills-cat {
+  padding: 14px 16px 6px;
+}
+.m-shell .skills-list .sess-rows {
+  padding: 0;
+  border: 0;
+  border-radius: var(--m-radius);
+  background: var(--m-surface);
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+}
+.m-shell .skills-list .sess-rows > li {
+  padding-inline: 16px 12px;
+  border-radius: 0;
+}
+.m-shell .skills-list .sess-rows > li + li {
+  box-shadow: inset 0 1px 0 var(--m-sep);
+}
+.m-shell .skill-row:hover {
+  background: transparent;
+}
+.m-shell .skill-row[aria-current='true'] {
+  background: var(--accent);
+}
+.m-shell .skills-detail {
+  margin-top: 12px;
+  padding: 16px;
+  border: 0;
+  border-radius: var(--m-radius);
+  background: var(--m-surface);
+  box-shadow: var(--shadow-card);
+}
+/* Vault / Memory lists: the desktop side panel tint gives way to cards. */
+.m-shell .vault-list {
+  border-right: 0;
+  background: transparent;
+}
+
+/* ---- Cron ---- */
+.m-shell .rv-head {
+  border-bottom: 0;
+}
+.m-shell .rv-list {
+  padding: 0;
+  border-right: 0;
+  background: transparent;
+}
+.m-shell .rv-flts {
+  padding: 4px 0 8px;
+}
+.m-shell .rv-flt.on {
+  background: var(--m-on);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--m-sep);
+}
+.m-shell .rv-list .rv-search {
+  margin: 0 0 4px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.m-shell .rv-day {
+  padding: 14px 16px 6px;
+}
+/* A day's runs: one card, rows joined by inset hairlines. */
+.m-shell .rv-run {
+  position: relative;
+  width: 100%;
+  margin: 0;
+  padding: 12px 16px;
+  border: 0;
+  border-block-width: 0;
+  border-radius: 0;
+  background: var(--m-surface);
+  box-sizing: border-box;
+  box-shadow: var(--shadow-card);
+}
+.m-shell .rv-day + .rv-run {
+  border-top-width: 1px;
+  border-top-left-radius: var(--m-radius);
+  border-top-right-radius: var(--m-radius);
+}
+.m-shell .rv-run:last-child {
+  border-bottom-width: 1px;
+  border-bottom-left-radius: var(--m-radius);
+  border-bottom-right-radius: var(--m-radius);
+}
+.m-shell .rv-run + .rv-run::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 0;
+  border-top: .5px solid var(--m-sep);
+}
+.m-shell .rv-run:hover {
+  background: var(--m-surface);
+}
+.m-shell .rv-run.sel,
+.m-shell .rv-run:active {
+  background: var(--accent);
+}
+
+/* ---- Files ---- */
+.m-shell .files {
+  border-top: 0;
+}
+.m-shell .files .view-head {
+  border-bottom: 0;
+}
+
+/* ---- Projects ---- */
+
+/* Bot settings tabs: the section cards keep their own 16px inset. */
+/* Files: the tree card lines up with the page gutter. */
+/* Vault: no desktop column heights or side gutter. */
+.m-shell .vault-list {
+  min-height: 0;
+  height: auto;
+  padding-bottom: 0;
+}
+.m-shell .vault-head {
+  padding-inline: 0;
+}
+.m-shell .vault-detail {
+  padding: 12px 0 0;
+}
+/* A text field inside a card (inbox note, comments) is a quiet filled field. */
+.m-shell .dt-card textarea {
+  background-color: var(--m-field);
+  border-color: transparent;
+}
+.m-shell .vault-list {
+  flex: none;
+}
+/* MCP and Artifacts: heads on the ground, the rows in a card. */
+.m-shell .mcp {
+  padding: 12px 0 0;
+}
+.m-shell .mcp-head {
+  padding-inline: 16px;
+}
+.m-shell .mcp-list,
+.m-shell .artifact-list ul {
+  border: 0;
+  border-radius: var(--m-radius);
+  background: var(--m-surface);
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+}
+.m-shell .mcp-item {
+  padding-inline: 16px 12px;
+  border-bottom-color: var(--m-sep);
+}
+.m-shell .mcp-item:last-child {
+  border-bottom: 0;
+}
+.m-shell .artifact-group-title {
+  padding: 14px 16px 6px;
+}
+.m-shell .artifact-list li + li {
+  box-shadow: inset 0 1px 0 var(--m-sep);
+}
+.m-shell .artifact-row {
+  padding: 6px 16px;
+  border-radius: 0;
+}
+.m-shell .artifact-row:hover {
+  background: transparent;
+}
+.m-shell .artifact-row:active {
+  background: var(--accent);
+}
+/* No empty detail card under a list when nothing is picked. */
+.m-shell .skills-detail:has(> .muted-line:only-child) {
+  display: none;
+}
+
+/* ---- Today's summary on the inbox ---- */
+.m-shell .brief-card { margin-bottom: 12px; padding: 12px 16px; border-radius: var(--m-radius); }
+/* Who and what on the first line, the date and time under them: "Sunday, December 13" does not fit beside the title. */
+.m-shell .brief-head { display: grid; grid-template-columns: auto auto 1fr auto; row-gap: 2px; }
+.m-shell .brief-title { grid-column: 3; }
+.m-shell .brief-chev { grid-row: 1 / span 2; grid-column: 4; }
+.m-shell .brief-date { grid-row: 2; grid-column: 2 / span 2; }
+.m-shell .brief-time { grid-row: 2; grid-column: 3; justify-self: end; }
+
+/* The box of what a guest's bot asks for stands out of the page. */
+.m-shell .asked dd {
+  background: var(--m-surface);
+}
+
+/* ---- Home ---- */
+.m-home-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: -8px;
+}
+.m-machine {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-machine-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-full);
+  background: var(--ok);
+}
+.m-machine-dot.is-off {
+  background: var(--muted-foreground);
+}
+.m-shell .ht {
+  gap: 16px;
+  padding: 12px 0 0;
+}
+.m-shell .ht-head {
+  gap: 6px;
+}
+.m-shell .ht-title {
+  font-size: 28px;
+}
+.m-shell .ht-grid {
+  margin-top: 0;
+}
+.m-shell .ht-card {
+  border-radius: var(--m-radius);
+}
+.m-shell .ht-card-head h2 {
+  font-size: 15px;
+}
+.m-shell .ht-done,
+.m-shell .ht-wait-title {
+  font-size: 15px;
+}
+.m-shell .ht-done {
+  min-height: 52px;
+}
+.m-shell .ht-empty,
+.m-shell .ht-link,
+.m-shell .ht-more,
+.m-shell .ht-review {
+  font-size: 14px;
+}
+.m-shell .ht-more,
+.m-shell .ht-review {
+  height: 44px;
+}
+.m-shell .ht-wait-meta,
+.m-shell .ht-count,
+.m-shell .ht-when,
+.m-shell .ht-time {
+  font-size: 13px;
+}
+
+/* ---- All conversations ---- */
+.m-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 0 14px;
+  border-radius: var(--r-xl);
+  background: var(--m-surface);
+  box-shadow: var(--ring-edge);
+  color: var(--muted-foreground);
+}
+.m-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  outline: none;
+}
+.m-search:focus-within {
+  box-shadow: 0 0 0 1.5px var(--accent-blue);
+}
+.m-conv-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 16px;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  text-align: left;
+}
+.m-conv-row:active {
+  background: var(--accent);
+}
+.m-conv-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.m-conv-row-title,
+.m-conv-row-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-conv-row-title {
+  font-weight: 500;
+}
+.m-conv-row-sub,
+.m-conv-row-end {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.m-conv-row-end {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+/* ---- Composer: one row, the tools behind the plus ---- */
+.composer-more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-full);
+  background: none;
+  color: var(--muted-foreground);
+}
+.composer-more svg {
+  transition: transform var(--dur) var(--ease-out);
+}
+.composer-more[aria-expanded='true'] svg {
+  transform: rotate(45deg);
+}
+.m-shell .composer[data-more='closed'] :is(.composer-attach, .composer-tools) {
+  display: none;
+}
+.m-conv .composer {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 2px 4px;
+  padding: 5px;
+  border-radius: var(--r-card);
+}
+.m-conv .composer-bar {
+  display: contents;
+}
+.m-conv .composer-chips {
+  flex: 1 0 100%;
+  padding: 6px 8px 2px;
+}
+.m-conv .composer-more {
+  order: 1;
+}
+.m-conv .composer-input {
+  flex: 1;
+  order: 2;
+  width: auto;
+  padding: 10px 2px;
+}
+.m-conv .composer-send {
+  order: 3;
+}
+/* Open: the tools start a row of their own. */
+.m-conv .composer[data-more='open']::after {
+  content: '';
+  flex: 1 0 100%;
+  order: 3;
+}
+.m-conv .composer-attach {
+  order: 4;
+  margin: 0;
+}
+.m-conv .composer-tools {
+  flex: 1;
+  order: 5;
+  flex-wrap: wrap;
+}
+.m-shell .start-composer .composer-bar {
+  flex-wrap: wrap;
+}
+.m-shell .start-composer .composer-more {
+  margin-right: auto;
+}
+.m-shell .start-composer[data-more='open'] .composer-bar::after {
+  content: '';
+  flex: 1 0 100%;
+  order: 4;
+}
+.m-shell .start-composer .composer-attach,
+.m-shell .start-composer .composer-tools {
+  order: 5;
+  margin: 0;
+}
+.m-shell .start-composer .composer-tools {
+  flex: 1;
+}
+.m-shell .sc-bot {
+  height: 44px;
+  padding: 0 12px 0 9px;
+  font-size: 14px;
+}
+.sc-menu .sc-row {
+  height: 44px;
+  font-size: 15px;
+}
+
+/* ================================================================
+   Tools' own screens: scheduled jobs, tasks, documents, settings.
+   They are the desktop's cards; here they get the phone's text
+   sizes, the page's gutter and touch-sized controls.
+   ================================================================ */
+.m-bar-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 -10px 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-full);
+  background: none;
+  color: var(--foreground);
+}
+.m-bar-btn:active {
+  background: var(--accent);
+}
+/* A row of choices: places, filters. It scrolls sideways under the page's gutter. */
+.m-chips,
+.m-filters {
+  display: flex;
+  gap: 8px;
+  margin: 0 -16px 12px;
+  padding: 2px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.m-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-full);
+  background: var(--m-surface);
+  box-shadow: var(--ring-edge);
+  color: var(--foreground);
+  font-size: 15px;
+  white-space: nowrap;
+}
+.m-chip[aria-pressed='true'] {
+  background: var(--foreground);
+  color: var(--background);
+}
+.m-chip-bad {
+  margin-bottom: 12px;
+  color: var(--bad);
+}
+.m-chip-select {
+  appearance: none;
+  flex: none;
+  max-width: 60vw;
+  min-height: 44px;
+  padding: 0 34px 0 16px;
+  border: 0;
+  border-radius: var(--r-full);
+  background: var(--m-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 13px center;
+  box-shadow: var(--ring-edge);
+  color: var(--foreground);
+  text-overflow: ellipsis;
+}
+
+/* ---- Scheduled jobs ---- */
+.m-cron {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.m-cron > .m-bar {
+  top: env(safe-area-inset-top);
+}
+.m-cron > .m-seg {
+  margin-top: 0;
+}
+.m-shell .cs-ghead,
+.m-shell .cs-sub,
+.m-shell .tk-ghead {
+  padding: 0 4px;
+  font-size: 14px;
+}
+.m-shell .cs-ghead .cs-avatar {
+  width: 22px;
+  height: 22px;
+  font-size: 11px;
+}
+.m-shell .cs-card,
+.m-shell .tk-card {
+  border-radius: var(--m-radius);
+}
+.m-shell .cs-row {
+  padding: 0 16px 0 0;
+}
+.m-shell .cs-pick {
+  min-height: 44px;
+  padding: 14px 0 14px 16px;
+}
+.m-shell .cs-name {
+  font-size: 16px;
+}
+.m-shell .cs-when {
+  font-size: 15px;
+}
+.m-shell :is(.cs-status, .cs-err, .cs-note, .cs-rd, .cs-ptitle span, .cs-next span) {
+  font-size: 13px;
+}
+/* The switch keeps its size; what answers the finger is 44 px tall. */
+.m-shell :is(.cs-sw, .st-switch)::after {
+  content: '';
+  position: absolute;
+  inset: -11px -8px;
+}
+.m-shell .cs-panel {
+  width: auto;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+  gap: 16px;
+}
+.m-shell .cs-panel > .cs-bar {
+  display: none;
+}
+.m-shell .cs-phead {
+  gap: 14px;
+}
+.m-shell .cs-phead .cs-avatar {
+  width: 44px;
+  height: 44px;
+  font-size: 18px;
+}
+.m-shell .cs-ptitle b {
+  font-size: 20px;
+  line-height: 1.25;
+}
+.m-shell .cs-ptitle span {
+  margin-top: 2px;
+  font-size: 15px;
+}
+.m-shell .cs-pbtns {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.m-shell .cs-pbtns > * {
+  justify-content: center;
+  min-height: 46px;
+  padding: 0 8px;
+  border-radius: var(--r-xl);
+  font-size: 15px;
+}
+.m-shell .cs-pbtns > .btn {
+  grid-column: 1 / -1;
+  background: var(--foreground);
+  color: var(--background);
+}
+.m-shell .cs-pbtns > .cs-btn {
+  background: var(--m-surface);
+  box-shadow: var(--ring-edge);
+}
+.m-shell .cs-next,
+.m-shell .cs-runs {
+  padding: 14px 16px;
+  border-radius: var(--m-radius);
+  background: var(--m-surface);
+  box-shadow: var(--shadow-card);
+  font-size: 16px;
+}
+.m-shell .cs-runs {
+  padding: 0 16px;
+}
+.m-shell .cs-run {
+  min-height: 48px;
+  align-items: center;
+  font-size: 15px;
+}
+.m-shell .cs-runs li:last-child .cs-run {
+  box-shadow: none;
+}
+/* Runs: the filters in one scrolling row, a day's runs in one card. */
+.m-shell .rv-head {
+  padding-bottom: 8px;
+}
+.m-shell .rv-sel {
+  flex: 1;
+  flex-wrap: nowrap;
+  margin: 0;
+}
+.m-shell .rv-sel select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: var(--r-xl);
+  background-color: var(--m-surface);
+  box-shadow: var(--ring-edge);
+}
+.m-shell .rv-body {
+  margin-inline: 0;
+}
+.m-shell .rv-list {
+  max-width: none;
+}
+.m-shell .rv-flts {
+  flex-wrap: nowrap;
+  margin: 0 -16px;
+  padding: 4px 16px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.m-shell .rv-flt {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-full);
+  font-size: 15px;
+}
+.m-shell .rv-run.rvr {
+  padding: 12px 16px;
+  background: var(--m-surface);
+  box-shadow: var(--shadow-card);
+}
+.m-shell .rv-run.rvr:active {
+  background: var(--accent);
+}
+.m-shell .rvr-top b {
+  font-size: 16px;
+}
+.m-shell :is(.rvr-sub, .rvr-err, .rvr-top time) {
+  font-size: 14px;
+}
+.m-shell .rv-detail {
+  padding: 0 0 12px;
+}
+.m-shell .rv-dtitle h2 {
+  font-size: 22px;
+}
+.m-shell .rv-dhead .cr-btn {
+  flex: 1 1 30%;
+  justify-content: center;
+  border-radius: var(--r-xl);
+}
+.m-shell .rv-dhead .rv-pri {
+  flex: 1 1 100%;
+  order: -1;
+}
+.m-shell .rv-dtitle {
+  flex: 1 1 100%;
+  order: -2;
+}
+.m-shell .rv-seg {
+  display: flex;
+  flex: 1;
+  border-radius: var(--r-xl);
+  background: var(--m-track);
+}
+.m-shell .rv-seg button {
+  flex: 1;
+}
+
+/* ---- The job editor ---- */
+.m-shell .cd {
+  background: var(--m-ground);
+}
+.m-shell .cd-head {
+  padding: 0 16px;
+  min-height: 52px;
+}
+.m-shell .cd-head h1 {
+  font-size: 18px;
+}
+.m-shell .cd-x {
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+}
+.m-shell .cd-body {
+  padding: 16px;
+}
+.m-shell :is(.cd-inp, .cd-ta) {
+  border-radius: var(--r-xl);
+  background-color: var(--m-surface);
+  box-shadow: var(--ring-edge);
+}
+.m-shell .cd-when {
+  padding: 16px;
+  border: 0;
+  border-radius: var(--m-radius);
+  background: var(--m-surface);
+  box-shadow: var(--shadow-card);
+}
+.m-shell .cd-when :is(.cd-inp, .cd-day) {
+  background-color: var(--m-field);
+  box-shadow: none;
+}
+.m-shell .cd-when .cd-day.on {
+  background: var(--foreground);
+}
+.m-shell .cd-seg {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  border-radius: var(--r-xl);
+  background: var(--m-track);
+}
+.m-shell .cd-seg button {
+  min-height: 44px;
+}
+.m-shell .cd-seg button.on {
+  background: var(--m-on);
+}
+.m-shell .cd-days {
+  flex: 1 1 100%;
+}
+.m-shell .cd-day {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+}
+.m-shell .cd-time {
+  width: auto;
+}
+.m-shell .cd-foot {
+  padding: 12px 16px;
+}
+.m-shell .cd-run {
+  flex: 1 1 100%;
+  min-height: 44px;
+}
+.m-shell .cd-btn {
+  flex: 1;
+  justify-content: center;
+  border-radius: var(--r-xl);
+}
+
+/* ---- Tasks ---- */
+.m-shell .m-tasks .tk-tabs {
+  display: flex;
+  gap: 2px;
+  margin: 0 0 16px;
+  padding: 3px;
+  border-radius: var(--r-xl);
+  background: var(--m-track);
+}
+.m-shell .m-tasks .tk-tabs button {
+  flex: 1;
+  height: auto;
+  min-height: 44px;
+  padding: 0 6px;
+  border-radius: var(--r-lg);
+  font-size: 14px;
+  font-weight: 500;
+}
+.m-shell .m-tasks .tk-tabs button[aria-selected='true'] {
+  background: var(--m-on);
+  box-shadow: var(--ring-edge);
+}
+.m-shell .m-tasks .tk-groups {
+  padding: 0;
+  overflow: visible;
+}
+.m-shell .tk-title {
+  font-size: 16px;
+  white-space: normal;
+}
+.m-shell .tk-row {
+  padding: 14px 16px;
+}
+.m-shell :is(.tk-meta, .tk-need) {
+  font-size: 14px;
+  line-height: 1.35;
+}
+.m-shell .tk-need {
+  flex-wrap: wrap;
+}
+.m-shell .tk-fix {
+  font-size: 13px;
+}
+
+/* ---- Documents ---- */
+.m-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  padding: 0 4px;
+  color: var(--muted-foreground);
+  font-size: 15px;
+}
+.m-crumbs b {
+  color: var(--foreground);
+  font-weight: 500;
+}
+.m-crumbs button {
+  min-height: 44px;
+  margin-right: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+.m-shell .dc-page {
+  flex-direction: column;
+  height: auto;
+  background: none;
+}
+.m-shell .dc-page .dc-scroll {
+  padding: 0;
+  overflow: visible;
+}
+.m-shell .dc-list-head,
+.m-shell .dc-page :is(.dc-col-who, .dc-col-size, .dc-col-check) {
+  display: none;
+}
+.m-shell .dc-row {
+  min-height: 52px;
+  padding: 0 4px 0 16px;
+  font-size: 16px;
+}
+
+/* ---- Settings: the desktop's cards, one section a screen ---- */
+.m-shell .m-st {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 24px;
+  font-size: 15px;
+}
+.m-st-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 4px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.m-st-head .st-select,
+.m-st-head select {
+  width: 100%;
+  max-width: none;
+}
+.m-shell .m-st .st-main {
+  padding: 0;
+  overflow: visible;
+}
+.m-shell .m-st .st-col {
+  max-width: none;
+}
+.m-shell .m-st .st-head {
+  padding: 0 4px;
+}
+/* The bar above says it already. */
+.m-shell .m-st .st-title {
+  display: none;
+}
+.m-shell .m-st :is(.st-intro, .st-row-desc, .st-note, .st-group-text span, .st-link, .st-back) {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.m-shell .m-st .st-group-head {
+  padding: 0 4px;
+}
+.m-shell .m-st .st-group-text b {
+  font-size: 15px;
+}
+.m-shell .m-st .st-card {
+  background: var(--m-surface);
+  box-shadow: var(--shadow-card);
+}
+.m-shell .m-st .st-row {
+  min-height: 52px;
+}
+.m-shell .m-st .st-row-label {
+  font-size: 16px;
+  line-height: 1.35;
+}
+.m-shell .m-st .st-meta {
+  font-size: 13px;
+}
+.m-shell .m-st :is(.st-btn, .bp-primary, .st-text, .st-time, .st-field, .st-select, .bp-field) {
+  min-height: 44px;
+  border-radius: var(--r-xl);
+  font-size: 16px;
+}
+.m-shell .m-st .st-back {
+  min-height: 44px;
+  margin: 0 4px;
+}
+.m-shell .m-st :is(.st-row:has(.st-seg, .st-text, .st-select)) {
+  flex-wrap: wrap;
+}
+.m-shell .m-st .st-row:has(> :is(.st-seg, .st-text)) > .st-row-text {
+  flex: 1 1 100%;
+}
+.m-shell .m-st .st-text {
+  width: 100%;
+}
+.m-shell .m-st .st-seg {
+  flex: 1;
+  border-radius: var(--r-xl);
+  background: var(--m-track);
+}
+.m-shell .m-st .st-seg-opt {
+  flex: 1;
+  height: auto;
+  min-height: 40px;
+  padding: 0 4px;
+  font-size: 14px;
+  text-align: center;
+}
+.m-shell .m-st .st-seg-opt[aria-pressed='true'] {
+  background: var(--m-on);
+  box-shadow: var(--ring-edge);
+}
+.m-shell .st-switch {
+  min-height: 24px;
+}
+.m-shell .cs-sw {
+  min-height: 22px;
+}
+.m-shell .m-st .st-select {
+  height: 44px;
+}
+.m-shell .m-st .st-select select {
+  padding-right: 32px;
+}
+.m-shell .m-st .st-select-caret {
+  right: 12px;
+  font-size: 14px;
+}
+.m-shell .m-st .st-btn,
+.m-shell .m-st .st-select {
+  background-color: var(--m-field);
+  box-shadow: none;
+}
+.m-st-head .st-select,
+.m-shell .m-st .st-group-head .st-text {
+  background-color: var(--m-surface);
+  box-shadow: var(--ring-edge);
+}
+/* Usage: the table scrolls sideways in its card, the bot's name stays. */
+.m-shell .m-st .st-tbl {
+  overflow-x: auto;
+}
+.m-shell .m-st .st-tr {
+  width: 560px;
+  padding-left: 0;
+}
+.m-shell .m-st .st-td-bot {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  align-self: stretch;
+  flex: 0 0 136px;
+  padding-left: 16px;
+  background: var(--m-surface);
+}
+.m-shell .m-st .st-row:has(> .st-btn):has(.bot-avatar) {
+  flex-wrap: wrap;
+}
+.m-shell .m-st .st-row:has(> .st-btn):has(.bot-avatar) > .st-row-text {
+  flex: 1 1 60%;
+}
+.m-shell .m-st .st-group-head {
+  flex-wrap: wrap;
+}
+/* A run's filters and list keep to the page's width. */
+.m-shell .rv-sel {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.m-shell .rv-sel select {
+  flex: 1 1 0;
+  width: 0;
+}
+.m-shell .rv-list {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 100%;
+}
+.m-shell .rv-run.rvr.sel:not(:active) {
+  background: var(--m-surface);
+  box-shadow: var(--shadow-card);
+}
+.m-shell .rv-run.rvr:hover:not(:active) {
+  background: var(--m-surface);
+}
+.m-shell .rv-head {
+  border-bottom: 0;
+}
+.m-shell .m-cron .rv .rv-detail {
+  padding: 0 0 12px;
+}
+.m-shell .rv-msgs .chat-viewport,
+.m-shell .rv-msgs .chat-bottom {
+  padding-inline: 16px;
+}
+
+/* ---- What a sheet shows: its bar already has the back button and the name. ---- */
+.m-shell .m-sheet-head .m-back {
+  margin-left: -12px;
+}
+.m-shell .m-sheet-body > .detail.th {
+  padding-top: 0;
+}
+.m-shell .m-sheet-body .th-title {
+  font-size: 20px;
+  line-height: 1.3;
+}
+.m-shell .m-sheet-body .viewer-title {
+  display: none;
+}
+.m-shell .m-sheet-body .viewer-head {
+  padding: 0 4px 0 0;
+}
+.m-shell .m-sheet-body .viewer-body-pad {
+  padding: 4px 0 24px;
+}
+
+.m-shell .dc-ico.is-folder {
+  font-size: 22px;
+}
+.m-shell .dc-row-btn {
+  width: 44px;
+  height: 44px;
+}
+
+/* A row with two buttons: the text has the first line, the buttons stand under it. */
+.m-shell .m-st .st-row:has(> .st-btn + .st-btn) {
+  flex-wrap: wrap;
+}
+.m-shell .m-st .st-row:has(> .st-btn + .st-btn) > .st-row-text {
+  flex: 1 1 100%;
+}
+.m-shell .m-st .st-row:has(> .st-btn + .st-btn) > .st-btn {
+  flex: 1;
+  justify-content: center;
+  text-align: center;
+}
+/* A long value beside its label breaks instead of running under it. */
+.m-shell .m-st .st-row > .st-meta {
+  flex: 0 1 auto;
+  max-width: 62%;
+  white-space: normal;
+  text-align: right;
+}
+.m-shell .m-st .st-tr + .st-tr > .st-td-bot {
+  box-shadow: inset 0 .5px 0 var(--edge);
+}
+.m-shell .m-st .st-tr-head + .st-tr > .st-td-bot {
+  box-shadow: none;
+}

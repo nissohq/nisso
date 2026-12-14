@@ -1,0 +1,304 @@
+{
+  "homebase": {
+    "reason": "Otthon",
+    "conflict": {
+      "title": "Ütközés: két otthon. Válaszd ki, melyik az igazi.",
+      "summary": "Egyik gép sem indítja el a motort, amíg nem döntesz."
+    },
+    "resting": {
+      "title": "Törölhetem a pihenő otthont?",
+      "summary": "Az otthon átköltözött"
+    },
+    "macOffline": {
+      "title": "A Mac nem elérhető",
+      "summary": "Várakozik a Macre"
+    },
+    "step": {
+      "prepare": "Felkészülés",
+      "pause": "Szüneteltetés",
+      "backup": "Mentés",
+      "transfer": "Átvitel",
+      "restore": "Visszaállítás",
+      "verify": "Ellenőrzés",
+      "switch": "Átváltás"
+    },
+    "install": {
+      "check": "A szerver ellenőrzése",
+      "download": "A szervercsomag letöltése",
+      "user": "Felhasználó létrehozása",
+      "tailscale": "Tailscale telepítése",
+      "tailscaleUp": "Csatlakozás a tailnethez",
+      "firewall": "Tűzfal beállítása",
+      "unpack": "Az app kicsomagolása",
+      "units": "Szolgáltatások indítása",
+      "serve": "Elérhetővé tétel a tailneten",
+      "handsKey": "A Mac böngészőjéhez tartozó kulcs létrehozása",
+      "sudoers": "Jogosultságok beállítása",
+      "closeSsh": "A nyilvános SSH lezárása",
+      "seed": "A botok átmásolása",
+      "packages": "Csomagok telepítése",
+      "edge": "A biztonságos cím beállítása",
+      "device": "Ennek a Macnek a párosítása",
+      "reach": "A szerver elérése az internetről"
+    },
+    "section": {
+      "label": "Otthon",
+      "intro": "Hol fut a motor és az app agya."
+    },
+    "group": {
+      "where": "Hol fut",
+      "moving": "Költözés"
+    },
+    "home": {
+      "mac": "Otthon: Ez a Mac",
+      "vps": "Otthon: VPS ({{name}})",
+      "guestNote": "Ez a gép most vendég: az otthon máshol fut."
+    },
+    "addVps": "VPS hozzáadása",
+    "addVpsDesc": "Egy saját szerver, amin a motor és az app agya akkor is fut, ha a Mac alszik.",
+    "form": {
+      "host": "Cím (IP vagy név)",
+      "user": "Felhasználó",
+      "keyFile": "SSH-kulcs fájlja",
+      "authKey": "Tailscale auth key",
+      "authKeyHint": "Csak a telepítéshez kell, az app nem tárolja.",
+      "name": "Név",
+      "submit": "Telepítés",
+      "installing": "Telepítés…",
+      "advanced": "Haladó",
+      "domain": "Saját domain használata (nem kötelező)",
+      "domainHint": "Előbb irányíts rá egy A rekordot a szerverre. Domain nélkül a szerver IP-címét használom.",
+      "useTailscale": "Kapcsolódás Tailscale-en",
+      "check": "Szerver ellenőrzése",
+      "checking": "Ellenőrzés…"
+    },
+    "rolledBack": "A költözés nem sikerült, minden visszaállt.",
+    "externalReadOnly": "A költözéshez a beépített motornak kell futnia.",
+    "conflictPick": "Ez az igazi",
+    "restingDesc": "A régi otthon másolata. Csak az új otthon ellenőrzése után törölhető.",
+    "restingDelete": "Törlés",
+    "restingConfirm": "A pihenő otthon véglegesen törlődik. Ez nem vonható vissza.",
+    "hands": {
+      "title": "A Mac böngészője a VPS-nek",
+      "desc": "A kiválasztott botok a VPS-ről is használhatják a Nisso böngészőjét ezen a Macen. Ez a hozzáférés nem nyit parancssort a Macen.",
+      "toggle": "Böngésző engedélyezése",
+      "remoteLoginOff": "Kapcsold be a Távoli bejelentkezést, az app nem teheti meg helyetted.",
+      "openSettings": "Rendszerbeállítások megnyitása",
+      "revoke": "Hozzáférés megszüntetése",
+      "revokeConfirm": "Megszünteted a hozzáférést? A VPS többé nem éri el a Mac böngészőjét."
+    },
+    "where": {
+      "label": "Hol dolgozik:",
+      "home": "Otthon (VPS)",
+      "hands": "A Mac böngészőjével"
+    },
+    "moved": {
+      "push": "Az otthon átköltözött"
+    },
+    "stepState": {
+      "pending": "Vár",
+      "running": "Folyamatban",
+      "done": "Kész",
+      "failed": "Hiba",
+      "rolledBack": "Visszaállítva"
+    },
+    "corrupt": {
+      "title": "Az otthon állapotfájlja sérült",
+      "body": "A home.json nem olvasható, ezért semmi nem indult el. Megteheted ezt a Macet otthonnak; a sérült fájlt félreteszem.",
+      "reset": "Legyen ez a Mac az otthon",
+      "confirm": "Ez a Mac lesz az otthon. Ha a VPS is otthonként fut, a következő indításkor vendéggé teszem. Folytatod?"
+    },
+    "peerUnchecked": {
+      "title": "Induláskor nem értem el a VPS-t",
+      "summary": "A helyi állapot szerint indultam; a következő indításkor újra megnézem."
+    },
+    "gatewayOther": {
+      "title": "Egy üzenetküldő bot két gépen fut",
+      "summary": "Ezt az üzenetküldő botot egy másik program is használja. Egy botot csak egy helyről lehet figyelni."
+    },
+    "syncSkew": {
+      "title": "A Mac és a VPS Nissója más verziójú",
+      "summary": "Frissítsd a VPS-t. Addig a botok nem egyeznek a két gépen."
+    },
+    "clockSkew": {
+      "title": "A Mac és a VPS órája eltér",
+      "summary": "Több mint tíz perc a különbség. Állítsd be a pontos időt a gépeken."
+    },
+    "shared": {
+      "both": "A Mac és a VPS is fut",
+      "title": "Két gép",
+      "desc": "Mindkét gép fut. A botok és az ütemezett feladatok azon a gépen futnak, amelyiket a bal felső sarokban kiválasztod.",
+      "mac": "Mac",
+      "vps": "VPS",
+      "skew": "A Mac és a VPS Nissója más verziójú. Frissítsd a VPS-t.",
+      "update": "A VPS frissítése",
+      "repairTitle": "Javítás",
+      "rebuild": "A VPS újraépítése erről a Macről",
+      "rebuildDesc": "A Mac botjait újra átmásolom a VPS-re. A VPS beszélgetései és ütemezései megmaradnak.",
+      "rebuildConfirm": "A Mac és a VPS botjai újra egyformák lesznek. Válaszd ki, melyik gép botjai maradjanak; a másik gép eltérő fájljait félreteszem, nem törlöm.",
+      "rebuildGo": "Újraépítés",
+      "keepTitle": "Melyik gép botjai maradjanak?",
+      "keepBody": "A VPS-en már vannak botok. A másik gép eltérő fájljait félreteszem, nem törlöm.",
+      "keepMac": "A Mac botjai",
+      "keepVps": "A VPS botjai",
+      "runsOn": "A botok és az ütemezett feladatok most itt futnak: {{machine}}",
+      "runsOnUnknown": "A botok és az ütemezett feladatok helye még nem ismert.",
+      "backTitle": "Visszaváltasz a Macre?",
+      "backBody": "A VPS most nem érhető el, és a botok, ütemezett feladatok ott futnak. Ha visszaváltasz, ezen a Macen futnak tovább. Amikor a VPS újra elérhető, ott először ellenőrzi ezt, és nem indítja el őket.",
+      "back": "Visszaváltok a Macre",
+      "conflictsTitle": "Mindkét gépen módosítva",
+      "conflictsDesc": "Ugyanazt a fájlt a Macen és a VPS-en is elmentetted. A később mentett változat maradt meg; a másikat visszaállíthatod.",
+      "conflictRow": "{{file}} · megmaradt: {{kept}}",
+      "restore": "Visszaállítás",
+      "ok": "Rendben",
+      "syncOn": "A botok változásai mindkét gépre átmennek.",
+      "syncWaiting": "A botok változásai a másik gépre várnak; amint elérhető, átmennek.",
+      "syncImporting": "Amíg az importálás tart, a botok változásai és új emlékei nem mennek át a másik gépre. Utána maguktól átmennek.",
+      "memoryOn": "A botok emlékei mindkét gépen ugyanazok.",
+      "memoryWaiting": "A botok új emlékei a másik gépre várnak; amint elérhető, átmennek. Addig ez a gép a saját példányával dolgozik.",
+      "memoryDiffersNote": "A két gép más memóriát használ, ezért az emlékek nem mennek át. Válaszd ki, melyik legyen."
+    },
+    "configConflict": {
+      "title": "A(z) {{bot}} bot beállítása mindkét gépen módosult",
+      "summary": "A Macen és a VPS-en is módosítottad. A később mentett változat maradt meg ({{machine}}). A másikat a Beállítások › Otthon alatt visszaállíthatod."
+    },
+    "syncLoop": {
+      "title": "Egy fájl túl sűrűn változik",
+      "summary": "A(z) {{bot}} bot {{file}} fájlja tíz percen belül több mint harmincszor változott. Egy ideig nem viszem át a másik gépre."
+    },
+    "botDeleted": {
+      "title": "A(z) {{bot}} botot a másik gépen törölted",
+      "summary": "Ezen a gépen is félretettem. Harminc napig még visszahozható."
+    },
+    "tooBig": {
+      "title": "Néhány fájl túl nagy az átvitelhez",
+      "summary": "A(z) {{bot}} bot {{count}} fájlja túl nagy (fájlonként 5 MB, botonként 100 MB a határ), ezért csak ezen a gépen marad."
+    },
+    "cronRefused": {
+      "title": "A(z) {{job}} ütemezett feladat ezen a gépen nem tud futni: {{machine}}",
+      "summary": "A(z) {{bot}} bot feladatának olyasmi kell, ami itt nincs meg, többnyire egy mappa vagy egy szkript. Másold ide ugyanarra a helyre, vagy módosítsd a feladatot úgy, hogy ne legyen rá szüksége. Óránként újra megpróbálom. Addig a feladat csak akkor fut úgy, ahogy beállítottad, ha a másik gép van kiválasztva."
+    },
+    "memoryDiffers": {
+      "title": "A két gép más memóriát használ",
+      "summary": "A két gép más memóriát használ. Válaszd ki, melyik legyen: a Beállításokban mindkét gépen ugyanazt a memóriát állítsd be."
+    },
+    "certFailing": {
+      "title": "A VPS tanúsítványa nem újul meg",
+      "summary": "Kevesebb mint 48 óra van hátra. Lehet, hogy a szerveren valami más foglalta el a 80-as vagy a 443-as portot. Nyisd meg: Beállítások › Otthon › Javítás."
+    },
+    "macRevoked": {
+      "title": "Ezt a Macet eltávolították a VPS-ről",
+      "summary": "A VPS már nem fogadja el ezt a Macet. Nyisd meg: Beállítások › Otthon › Kapcsolat javítása."
+    },
+    "edge": {
+      "free443": "A 443-as port szabad, a Nisso címe https://{{host}} lesz.",
+      "taken443": "A 443-as portot már használja valami ezen a szerveren, ezért a Nisso a {{port}}-es portot használja. A tiédből semmi nem változik.",
+      "bothTaken": "A 80-as és a 443-as port is foglalt, ezért nem kérhető nyilvános tanúsítvány. A Mac a {{port}}-es porton kapcsolódik, és a szerver saját kulcsát ellenőrzi. Telefon addig nem tud kapcsolódni, amíg a tanúsítványkérések nincsenek továbbítva; ennek módját telepítés után a Beállítások › Otthon mutatja.",
+      "forwarded": "A webszervered továbbítja a tanúsítványkéréseket, így a Nisso a {{port}}-es porton, nyilvános tanúsítvánnyal fut.",
+      "uses80": "A 80-as portot csak a tanúsítványkérésekhez használom.",
+      "nat": "A szerver a szolgáltató címfordítása mögött van. Engedélyezd a {{port}}-es portot a szolgáltató tűzfalán.",
+      "passwordAuth": "Ez a szerver jelszavas SSH-belépést is elfogad. Biztonságosabb kikapcsolni."
+    },
+    "access": {
+      "title": "Kinek van hozzáférése",
+      "desc": "Csak az itt felsorolt eszközök érik el a VPS-t.",
+      "noPhones": "Telefon még nem tud kapcsolódni, mert a VPS-nek nincs nyilvános tanúsítványa. Továbbítsd a tanúsítványkéréseket az alább látható módon.",
+      "pairDesc": "QR-kódot mutat a telefon kamerájának. A kód egyszer használható, öt percig.",
+      "pairHint": "Olvasd be a kódot, vagy nyisd meg a telefonon a https://{{host}}/pair címet. Add az oldalt a főképernyőhöz, nyisd meg onnan, és írd be a kódot.",
+      "newDevice": "Új eszköz párosítva: {{name}} (innen: {{ip}})",
+      "revoke": "Visszavonás",
+      "revokeTitle": "Visszavonod a hozzáférését? {{name}}",
+      "revokeBody": "Azonnal lekapcsolódik. Ha újra használni szeretnéd, párosítsd újra.",
+      "rotateTitle": "Lecseréled a szinkronkulcsot is?",
+      "rotateBody": "Az eltávolított Macen a szinkron kulcsa is ott volt. Ha elveszett vagy ellopták, cseréld le a kulcsot.",
+      "rotate": "Kulcs cseréje",
+      "thisMac": "ez a Mac",
+      "lastSeen": "utoljára: {{date}}",
+      "kind": {
+        "mac": "Mac",
+        "phone": "Telefon",
+        "view": "A VPS nézete az appban"
+      },
+      "log": "Hozzáférési napló",
+      "logEmpty": "Még nincs bejegyzés.",
+      "logOpen": "Megnyitás",
+      "event": {
+        "pair": "eszköz párosítva",
+        "pairFail": "hibás párosítási kód",
+        "session": "kapcsolódott",
+        "sessionFail": "elutasított kapcsolódás",
+        "revoke": "hozzáférés visszavonva",
+        "ratelimit": "túl sok próbálkozás, letiltva",
+        "certRenewed": "tanúsítvány megújítva",
+        "certFailing": "a tanúsítvány nem újul meg",
+        "edgeDown": "a nyilvános cím nem válaszolt"
+      },
+      "pairPower": "Csak a saját telefonodat párosítsd: aki ezt a telefont használja, a VPS-en futó Nissót teljesen irányíthatja."
+    },
+    "repair": {
+      "title": "Kapcsolat a VPS-sel",
+      "address": "Cím: {{host}}",
+      "publish": "A VPS elérése Tailscale nélkül is",
+      "publishDesc": "A VPS nyilvános, titkosított címet kap, amelyet csak a párosított eszközeid használhatnak. A Tailscale tovább működik.",
+      "publishGo": "Beállítás",
+      "publishBody": "A Nisso előbb erről a Macről ellenőrzi az új címet, és csak akkor vált át, ha működik. Hagyd üresen a mezőket, kivéve, ha a szerver címfordítás mögött van, vagy saját domaint használsz.",
+      "publicHost": "A szerver nyilvános IP-címe (nem kötelező)",
+      "connection": "Kapcsolat javítása",
+      "connectionDesc": "SSH-n át újra párosítja ezt a Macet a VPS-sel.",
+      "go": "Javítás",
+      "edge": "Portok és tanúsítvány ellenőrzése",
+      "edgeDesc": "Ha egy másik program elfoglalta a portot, a Nisso egy szabadra költözik. Ekkor a telefonokat újra párosítani kell.",
+      "edgeGo": "Ellenőrzés",
+      "moved": "Megváltozott a VPS címe",
+      "movedDesc": "Add meg az új címet; a szervernek ugyanannak kell lennie.",
+      "movedGo": "Módosítás",
+      "movedBody": "A Nisso előbb a szerver SSH-kulcsát ellenőrzi, így tévedésből sem kapcsolódhat másik géphez.",
+      "newHost": "Új cím (IP vagy név)",
+      "forwardDesc": "Hogy a telefonok is kapcsolódhassanak, add ezt a 80-as porton futó webszerveredhez (nginx vagy Caddy), aztán ellenőrizd újra. Az oldaladon semmi más nem változik.",
+      "forwardDone": "A webszerverem továbbítja a kéréseket",
+      "forwardGo": "Ellenőrzés újra",
+      "start": "Indítás",
+      "working": "Folyamatban… akár két percig is tarthat.",
+      "newAddress": "A VPS címe most: {{url}}. Párosítsd újra a telefonjaidat.",
+      "newAddressNoPhones": "A VPS címe most: {{url}}. Telefon addig nem tud kapcsolódni, amíg a tanúsítványkérések nincsenek továbbítva.",
+      "sameAddress": "A kapcsolat működik. A cím nem változott: {{url}}"
+    },
+    "hostKey": {
+      "title": "Tényleg ez a te szervered?",
+      "body": "Ez az első kapcsolódás, ezért egyszer össze kell vetned a szerver ujjlenyomatát. Így biztos, hogy nem valaki más gépére telepítünk.",
+      "changed": "Figyelem: ennek a szervernek megváltozott az ujjlenyomata.",
+      "changedBody": "Ha nemrég újratelepítetted a szervert, ez rendben van, de vesd össze újra. Ha nem, ne folytasd: lehet, hogy valaki más gépe válaszol.",
+      "label": "A szerver ujjlenyomata",
+      "how": "Nyisd meg a szervert a szolgáltatód weboldalán (a konzol nevű gombbal), lépj be, és futtasd ezt a parancsot. A SHA256: kezdetű résznek betűre egyeznie kell a fentivel.",
+      "mismatch": "Ha nem egyezik, vagy bizonytalan vagy, nyomd meg a Mégse gombot.",
+      "matches": "Egyezik, folytatom",
+      "matchesAgain": "Újratelepítettem, és egyezik"
+    },
+    "setup": {
+      "title": "VPS beállítása",
+      "collapse": "Összecsukás",
+      "expand": "Kinyitás",
+      "askedBy": "{{bot}} ezt a szervert javasolja. Semmi nem indul el, amíg te meg nem nyomod a gombokat.",
+      "host": "Cím",
+      "user": "Felhasználó",
+      "domain": "Saját domain",
+      "name": "Név",
+      "keyFile": "SSH-kulcs fájlja",
+      "check": "Ellenőrzöm a szervert…",
+      "known": "Ezt a szervert ezen a Macen már elfogadtad egyszer. Vesd össze így is.",
+      "changedHere": "Innen nem fogadható el. Ha te telepítetted újra a szervert, a Beállítások › Otthon › VPS hozzáadása alatt add hozzá. Ha nem, ne folytasd.",
+      "copyTitle": "Ez kerül át erre a szerverre: {{host}}",
+      "copyBody": "Ezek a botok a beállításaikkal, készségeikkel, emlékeikkel, valamint a mentett kulcsaikkal és jelszavaikkal együtt: {{bots}}",
+      "copyWarn": "Csak akkor telepítsd, ha ez a te szervered.",
+      "install": "Telepítés erre a szerverre",
+      "installing": "Telepítés… 5–15 perc is lehet. A Mac maradjon bekapcsolva.",
+      "keep": "A VPS-en már vannak botok. Válaszd ki, melyik gép botjai maradjanak; a másik gép eltérő fájljait félreteszem, nem törlöm.",
+      "checkFailed": "Az ellenőrzés nem sikerült. Beszéld meg a bottal, mi a teendő; a szerveren semmi nem változott.",
+      "done": "Kész, a VPS hozzá van adva.",
+      "failed": "A beállítás nem sikerült.",
+      "cancelled": "Megszakítva.",
+      "expired": "A javaslat lejárt. Kérd meg a botot, hogy küldje újra.",
+      "step": "Most: {{step}}"
+    }
+  }
+}

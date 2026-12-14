@@ -1,0 +1,15 @@
+{
+  "components": {
+    "context": {
+      "title": "Context",
+      "usage": "Context usage",
+      "segment": "{{label}} – context",
+      "free": "Free",
+      "used": "{{percent}}% used",
+      "input": "Input",
+      "cached": "From cache",
+      "output": "Output",
+      "reasoning": "Reasoning"
+    }
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "apps": {
+    "title": "Közzétett appok",
+    "changeDraft": "A(z) „{{title}}” appot ({{slug}}) szeretném módosítani: ",
+    "when": {
+      "today": "ma {{time}}",
+      "todayShort": "ma",
+      "yesterday": "tegnap"
+    },
+    "kind": {
+      "app": "App",
+      "html": "HTML",
+      "image": "Kép",
+      "file": "Fájl",
+      "url": "Link",
+      "code": "Kód"
+    },
+    "row": {
+      "openNewColumn": "Megnyitás új oszlopban"
+    },
+    "note": {
+      "linkCopied": "Link másolva.",
+      "installed": "Telepítve a Programok mappába. Futás közben a Dockban a {{product}} ikonja látszik, nem az appé."
+    },
+    "menu": {
+      "openWindow": "Megnyitás új ablakban",
+      "copyLink": "Link másolása",
+      "uninstall": "Asztali app eltávolítása",
+      "install": "Telepítés asztali appként",
+      "askNamed": "Kérd meg {{name}}-t, hogy módosítsa",
+      "ask": "Kérd meg a botot, hogy módosítsa",
+      "details": "Részletek"
+    },
+    "versions": "Változatok",
+    "versionN": "{{n}}. változat",
+    "current": "Aktuális",
+    "restoreThis": "Visszaállítás erre",
+    "showLatest": "Csak a legutóbbi 3",
+    "showAll": "Összes változat ({{count}})",
+    "rename": {
+      "label": "Az app új címe"
+    },
+    "chip": {
+      "desktop": "Asztali app",
+      "local": "Helyi"
+    },
+    "confirmDelete": "Biztosan törlöd ezt az appot? A változatai és az asztali app is törlődik.",
+    "panel": {
+      "close": "Előnézet bezárása",
+      "label": "{{title}} · előnézet",
+      "noTextPreview": "Nincs szöveges előnézet.",
+      "publicPage": "Nyilvános oldal.",
+      "localPage": "Helyi oldal: a panelen nyílik meg.",
+      "address": "Cím",
+      "place": "Hely",
+      "language": "Nyelv",
+      "session": "Beszélgetés",
+      "openSession": "Beszélgetés megnyitása",
+      "newColumn": "Új oszlopban ⌘",
+      "inFinder": "Finderben",
+      "externalHint": "Nyilvános oldal: a böngésződben nyílik meg, mert a legtöbb oldal nem engedi a beágyazást."
+    },
+    "view": {
+      "all": "Minden",
+      "apps": "Appok",
+      "arts": "Artifactok"
+    },
+    "intro": {
+      "all": "Appok, és amit a botok a beszélgetésekben készítettek. Appra kattintva új fülön nyílik meg; artifactnál előnézet, ⌘-kattintás: új oszlopban.",
+      "apps": "A botjaid által épített kis appok. Kattintásra új fülön nyílnak meg, a ⋯ menüben van a többi. Csak ezen a gépen futnak.",
+      "arts": "Appok, és amit a botok a beszélgetésekben készítettek. Kattintás: előnézet; ⌘-kattintás: új oszlopban."
+    },
+    "loadFailed": "Nem sikerült betölteni.",
+    "countLabel_one": "{{count}} elem",
+    "countLabel_other": "{{count}} elem",
+    "profile": "Profil",
+    "allBots": "Minden bot",
+    "type": "Típus",
+    "all": "Mind",
+    "byKind": "Típus szerint",
+    "bySession": "Beszélgetésenként",
+    "retry": "Újrapróbálás",
+    "empty": {
+      "label": "Nincs közzétett app",
+      "title": "Még nincs közzétett app.",
+      "hint": "Kérd meg egy botot, hogy építsen egyet."
+    },
+    "artifactsUnavailable": "Az artifactok most nem érhetők el.",
+    "artifactsLoading": "Artifactok betöltése…",
+    "launchers": {
+      "label": "Közzétett appok indítói",
+      "desc": "Néhány indító még a régi címet használja.",
+      "button": "Indítók frissítése",
+      "done": "{{count}} indító frissítve."
+    }
+  }
+}

@@ -1,0 +1,4 @@
+# pytest configuration only: the nisso_memory package is copied into the core pack by build-pack.sh, not built here.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"

@@ -1,0 +1,21 @@
+{
+  "viewers": {
+    "unsupported": "Nem támogatott fájltípus – megnyitás az alapértelmezett appban?",
+    "truncated": "Csak az első 2 MB látszik.",
+    "macOnly": "Csak a Macen",
+    "open": "Megnyitás",
+    "revealInFinder": "Megnyitás Finderben",
+    "copy": "Másolás",
+    "copied": "Másolva",
+    "fit": "Illesztés",
+    "sandboxNote": "Előnézet – elkülönítve futtatva",
+    "reload": "Újratöltés",
+    "openInBrowser": "Megnyitás böngészőben",
+    "notFrameable": "Ez a cím nem nyílik meg az appban.",
+    "pdf": {
+      "page": "{{n}}. oldal",
+      "pageFailed": "Az oldal nem jeleníthető meg.",
+      "failed": "A PDF nem jeleníthető meg."
+    }
+  }
+}

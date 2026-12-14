@@ -1,0 +1,15 @@
+{
+  "name": "nisso",
+  "productName": "Nisso",
+  "assistantName": "Nisso",
+  "appId": "app.nisso.desktop",
+  "scheme": "nisso",
+  "legacySchemes": [],
+  "publishedPrefix": "app.nisso.desktop.published.",
+  "legacyPublishedPrefixes": [],
+  "vapidSubject": "mailto:hello@nisso.app",
+  "github": {
+    "owner": "nissohq",
+    "repo": "nisso-releases"
+  }
+}

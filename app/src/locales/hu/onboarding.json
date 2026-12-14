@@ -1,0 +1,185 @@
+{
+  "onboarding": {
+    "team": {
+      "developer": {
+        "title": "Fejlesztő",
+        "desc": "Kódot olvas és ír a projektmappáidban, futtatja, és elmagyarázza, mit változtatott.",
+        "tools": "Fájlok, kódfuttatás, web"
+      },
+      "writer": {
+        "title": "Író",
+        "desc": "Bejegyzéseket, leveleket és cikkeket ír és szerkeszt a dokumentummappádban.",
+        "tools": "Fájlok, web"
+      },
+      "researcher": {
+        "title": "Kutató",
+        "desc": "Keres a weben és a dokumentumaid között, és rövid, forrásolt összefoglalót ír.",
+        "tools": "Web, böngésző, fájlok"
+      },
+      "question": "Kérsz csapattagokat a fő asszisztensed mellé?",
+      "hint": "Nem kötelező. Mindegyik külön botként jön létre, saját eszközökkel.",
+      "bundle": {
+        "title": "Ügynökség-csomag",
+        "desc": "Mindhárom csapattag egyszerre: fejlesztő, író és kutató."
+      },
+      "skip": "Kihagyom, később a Botok oldalon",
+      "creating": "Létrehozás…",
+      "failed": "Nem sikerült létrehozni: {{names}}. A Botok oldalon később újra megpróbálhatod."
+    },
+    "firstTask": {
+      "defaultMessage": "Mutatkozz be röviden, és kérdezd meg, min dolgozom most.",
+      "ready": "Kész. Kérj valamit a fő asszisztensedtől.",
+      "hint": "Az első válasz után a varázsló bezárul, és megnyílik a beszélgetés.",
+      "send": "Küldés",
+      "waiting": "Várom a választ…",
+      "openLogs": "Napló megnyitása",
+      "retry": "Újra",
+      "messageLabel": "Az első üzenet"
+    },
+    "title": "Első beállítás",
+    "back": "Vissza",
+    "next": "Tovább",
+    "stepOf": "{{n}} / {{total}}",
+    "relaunching": "Az app újraindul…",
+    "loadFailed": "A varázsló nem töltődött be. Indítsd újra az appot.",
+    "step": {
+      "owner": "Megszólítás",
+      "mode": "Motor és memória",
+      "model": "Modell és kulcs",
+      "import": "Áthozatal",
+      "folders": "Mappák",
+      "assistant": "A fő asszisztens",
+      "team": "Csapat",
+      "phone": "Telefon",
+      "firstTask": "Az első feladat"
+    },
+    "owner": {
+      "question": "Hogyan szólítsanak a botjaid?",
+      "hint": "Így szólít meg a fő asszisztensed és a csapatod.",
+      "placeholder": "pl. Anna"
+    },
+    "engine": {
+      "label": "Motor",
+      "phase": {
+        "download": "Motor letöltése",
+        "verify": "Ellenőrzés",
+        "extract": "Kicsomagolás",
+        "selftest": "Próbaindítás",
+        "done": "A motor kész"
+      },
+      "progress": "{{pct}}% · még {{mb}} MB",
+      "starting": "A motor letöltése indul…",
+      "retry": "Újra"
+    },
+    "mode": {
+      "builtinInfo": "Az app letölti a saját motorját (kb. {{mb}} MB).",
+      "memoryTitle": "Memória",
+      "memoryNisso": "{{product}} memória (ajánlott, könnyű)",
+      "memoryNissoHint": "A botjaid emlékeznek, és nem kell hozzá külön letöltés.",
+      "memoryHindsight": "Hindsight (Pro: erősebb gépre, ~{{mb}} MB letöltés)",
+      "memoryHindsightNoSize": "Hindsight (Pro: erősebb gépre)",
+      "memoryHindsightHint": "Alaposabb emlékezet, de több helyet és gépidőt kér.",
+      "memoryNone": "Ne legyen memória",
+      "memoryNoneHint": "A botjaid nem emlékeznek a korábbi beszélgetésekre.",
+      "memoryDownloading": "Hindsight letöltése: {{pct}}%",
+      "localDownloading": "Helyi kereső modell letöltése: {{pct}}%",
+      "memoryCancel": "Mégse",
+      "memoryCancelled": "A letöltést leállítottad.",
+      "memoryRetry": "Újra",
+      "hindsightFallback": "A Hindsight letöltése nem fejeződött be, ezért a {{product}} memória maradt. Később a Beállításokban átválthatsz.",
+      "builtinInfoNoSize": "Az app letölti a saját motorját."
+    },
+    "model": {
+      "waitingEngine": "Várom, hogy a motor elinduljon. A letöltés állása lent látszik.",
+      "waitingEngineStart": "Várom, hogy a motor elinduljon.",
+      "pick": "Melyik szolgáltató modelljét használja az asszisztensed?",
+      "more": "További szolgáltatók",
+      "keyLabel": "API-kulcs ({{name}})",
+      "paste": "Beillesztés",
+      "whereKey": "Hol kapok kulcsot?",
+      "save": "Ellenőrzés és mentés",
+      "saving": "Ellenőrzöm…",
+      "saved": "{{model}} beállítva",
+      "oauthLater": "Bejelentkezéssel később lesz elérhető.",
+      "loadFailed": "A szolgáltatók listája nem töltődött be.",
+      "current": "Most ezt használja: {{model}}. Megtarthatod, vagy adj meg új kulcsot.",
+      "subOrKey": "Előfizetés vagy API-kulcs",
+      "keyOnly": "API-kulcs",
+      "method": "Belépés módja",
+      "subClaude": "Claude-előfizetéssel (Pro/Max)",
+      "subOpenai": "ChatGPT-előfizetéssel",
+      "methodKey": "API-kulccsal",
+      "claudeChecking": "Ellenőrzöm a Claude Code-ot…",
+      "claudeMissing": "Ehhez a Claude Code kell ezen a gépen. Telepítsd a Terminálban ezzel a paranccsal, aztán kattints az Újra ellenőrzöm gombra:",
+      "claudeOutdated": "A Claude Code túl régi ({{version}}). Frissítsd a Terminálban:",
+      "recheck": "Újra ellenőrzöm",
+      "copy": "Másolás",
+      "copied": "Másolva",
+      "claudeLoginHint": "A böngészőben lépsz be a Claude-fiókodba. A Nisso külön belépést kap, a Claude Code saját belépéséhez nem nyúl.",
+      "claudeLogin": "Belépés a Claude-fiókba",
+      "claudeWaiting": "Lépj be a megnyílt böngészőablakban.",
+      "reopen": "Böngésző újranyitása",
+      "cancel": "Mégse",
+      "claudeLoggedIn": "Belépve: {{plan}}",
+      "claudeLoggedInNoPlan": "Belépve a Claude-fiókba",
+      "useThis": "Ezt használom",
+      "claudeNote": "A Claude-előfizetésed keretét használja, a hivatalos Claude Code-on keresztül. Az Anthropic feltételei korlátozzák az előfizetés használatát más appokban; a másik lehetőség az API-kulcs.",
+      "deviceStart": "Belépés ChatGPT-fiókkal",
+      "deviceCodeHint": "A megnyílt oldalon írd be ezt a kódot:",
+      "deviceCode": "Belépési kód",
+      "openPage": "Oldal megnyitása",
+      "deviceWaiting": "Várom, hogy jóváhagyd…",
+      "deviceExpired": "A kód lejárt.",
+      "deviceFailed": "A belépés nem sikerült.",
+      "deviceNew": "Új kód kérése",
+      "claudeCodeLabel": "Ha a böngésző egy kódot mutat, másold be ide:",
+      "claudeCodeSend": "Beküldés",
+      "claudeCodeSent": "Ellenőrzöm a kódot…",
+      "claudeCodeBad": "Ez nem úgy néz ki, mint a belépési kód. Másold be újra a böngészőből.",
+      "claudeLoginFailed": "A belépés nem sikerült (a kód lejárt vagy hibás). Kezdd újra."
+    },
+    "folders": {
+      "docTitle": "Dokumentummappa",
+      "docHint": "Ide írnak a botjaid dokumentumokat. Ha még nincs ilyen mappa, létrehozom.",
+      "change": "Másik mappa…",
+      "none": "Nincs kiválasztva."
+    },
+    "assistant": {
+      "name": "Név",
+      "tone": "Hangnem",
+      "business": "Mivel foglalkozol?",
+      "businessPlaceholder": "pl. webfejlesztő ügynökség, 3 fő",
+      "businessHint": "Nem kötelező. Ebből tudja a fő asszisztensed, miben segíthet.",
+      "tones": {
+        "concise": "Tömör és lényegre törő",
+        "friendly": "Barátságos",
+        "detailed": "Részletes"
+      },
+      "toneDesc": {
+        "concise": "Rövid válaszok, az eredménnyel kezd.",
+        "friendly": "Kedves, de nem húzza az időt.",
+        "detailed": "Elmagyarázza a lépéseket és az okokat."
+      },
+      "soulEdited": "A fő asszisztens személyiségét (SOUL.md) a Botok oldalon módosítottad. Felülírjam a varázsló által írt változattal?",
+      "soulKeep": "Megtartom a mostanit",
+      "soulOverwrite": "Felülírom",
+      "imported": "A személyisége a régi asszisztensedből jött át, ezt megtartjuk. Itt csak nevet adsz neki.",
+      "writeNew": "Inkább új személyiséget írok",
+      "keepImported": "Maradjon az áthozott személyiség",
+      "replacesImported": "A „Tovább” gombra az új személyiség az áthozott helyére kerül."
+    },
+    "phone": {
+      "question": "Szeretnéd a telefonodról is elérni?",
+      "hint": "A párosítás a Beállítások › Általános › Telefon részben később is elindítható.",
+      "later": "Később",
+      "pairNow": "Párosítás most"
+    },
+    "rerun": "Varázsló újrafuttatása",
+    "rerunDesc": "Újra végigmész a kezdő beállításokon. A mostani értékek előre ki vannak töltve.",
+    "rerunConfirm": "A varázsló újra végigvezet a beállításokon. Amíg nem lépsz tovább, semmi nem változik. Indulhat?",
+    "rerunFailed": "A varázsló nem indult el.",
+    "exit": "Kilépés a varázslóból",
+    "retry": "Újra",
+    "relaunchStuck": "Ha az app nem indul újra magától, zárd be az appot (⌘Q), és nyisd meg újra."
+  }
+}

@@ -1,0 +1,60 @@
+{"q": "ki a könyvelő", "expect": ["accountant"], "lang": "hu", "kind": "keyword"}
+{"q": "mikor kell lisztet rendelni", "expect": ["flour_order_day"], "lang": "hu", "kind": "paraphrase"}
+{"q": "mennyibe kerül a kovászos kenyér", "expect": ["price_sourdough_v2"], "lang": "hu", "kind": "paraphrase"}
+{"q": "Annának melyik napokon van műszakja", "expect": ["staff_anna_v2"], "lang": "hu", "kind": "inflected"}
+{"q": "a kemencével mi volt a gond", "expect": ["evt_oven_fault"], "lang": "hu", "kind": "inflected"}
+{"q": "tojásokat honnan vesszük", "expect": ["egg_supplier_v2"], "lang": "hu", "kind": "inflected"}
+{"q": "konyvelo szamlak hatarido", "expect": ["accountant"], "lang": "hu", "kind": "accentless"}
+{"q": "karacsonyi bejgli rendeles", "expect": ["christmas_plan"], "lang": "hu", "kind": "accentless"}
+{"q": "hutok homerseklete", "expect": ["fridge_temp", "haccp"], "lang": "hu", "kind": "accentless"}
+{"q": "mi történt a liszttel", "expect": ["evt_flour_late"], "lang": "hu", "kind": "date", "date": "yesterday"}
+{"q": "mit nyomtattunk ki", "expect": ["evt_price_list_printed"], "lang": "hu", "kind": "date", "date": "today"}
+{"q": "milyen céges rendelés jött", "expect": ["evt_big_order"], "lang": "hu", "kind": "date", "date": "last 3 days"}
+{"q": "mi a havi bevételi cél", "expect": ["en_kpi"], "lang": "hu", "kind": "cross_lang"}
+{"q": "kávégép bérleti díja", "expect": ["en_coffee_machine"], "lang": "hu", "kind": "cross_lang"}
+{"q": "ki szállítja a tejet", "expect": ["milk_supplier"], "lang": "hu", "kind": "paraphrase"}
+{"q": "hova visszük a megmaradt kenyeret", "expect": ["waste_policy"], "lang": "hu", "kind": "paraphrase"}
+{"q": "Wolt jutalék", "expect": ["mix_delivery_app"], "lang": "hu", "kind": "keyword"}
+{"q": "mennyi az üzlet bérleti díja", "expect": ["rent"], "lang": "hu", "kind": "paraphrase"}
+{"q": "dagasztógép vásárlás", "expect": ["new_mixer", "meeting_bank"], "lang": "hu", "kind": "inflected"}
+{"q": "allergénlista", "expect": ["allergens"], "lang": "hu", "kind": "keyword"}
+{"q": "ki helyettesíti Annát a szabadsága alatt", "expect": ["staff_holiday"], "lang": "hu", "kind": "paraphrase"}
+{"q": "Bencének mikor kezdődik a műszakja", "expect": ["staff_bence_v2"], "lang": "hu", "kind": "inflected"}
+{"q": "afabevallas kovetkezo hatarido", "expect": ["phone_note_tax"], "lang": "hu", "kind": "accentless"}
+{"q": "milyen javítás volt a hűtőn", "expect": ["evt_inspection_fridge"], "lang": "hu", "kind": "date", "date": "last 7 days"}
+{"q": "Instagram posting", "expect": ["instagram", "en_lesson_marketing"], "lang": "en", "kind": "keyword"}
+{"q": "who is allergic to walnuts", "expect": ["en_allergy_customer"], "lang": "en", "kind": "paraphrase"}
+{"q": "what is the monthly revenue goal", "expect": ["en_kpi"], "lang": "en", "kind": "paraphrase"}
+{"q": "who is our flour supplier", "expect": ["flour_supplier"], "lang": "en", "kind": "cross_lang"}
+{"q": "when are we open on Saturday", "expect": ["opening_hours"], "lang": "en", "kind": "cross_lang"}
+{"q": "who does our accounting", "expect": ["accountant"], "lang": "en", "kind": "cross_lang"}
+{"q": "how does Réka want invoices sent", "expect": ["en_preference_email"], "lang": "en", "kind": "paraphrase"}
+{"q": "what went wrong with the oven", "expect": ["evt_oven_fault"], "lang": "en", "kind": "date", "date": "yesterday"}
+{"q": "energy grant application deadline", "expect": ["en_open_task_grant"], "lang": "en", "kind": "keyword"}
+{"q": "backup baker when Bence is ill", "expect": ["en_backup_baker"], "lang": "en", "kind": "paraphrase"}
+{"q": "price of a croissant", "expect": ["price_croissant"], "lang": "en", "kind": "cross_lang"}
+{"q": "decision about plastic bags", "expect": ["en_packaging_eco"], "lang": "en", "kind": "paraphrase"}
+{"q": "how many eggs do we buy per week", "expect": ["egg_supplier_v2"], "lang": "en", "kind": "cross_lang"}
+{"q": "KasszaPont", "expect": ["en_pos_upgrade"], "lang": "en", "kind": "keyword"}
+{"q": "what did we decide about prices", "expect": ["en_price_review", "price_sourdough_v2"], "lang": "en", "kind": "date", "date": "last 7 days"}
+{"q": "monthly rent of the shop", "expect": ["rent"], "lang": "en", "kind": "cross_lang"}
+{"q": "zebra a hogy nem", "expect": [], "lang": "hu", "kind": "nonsense"}
+{"q": "XYZZY-NINCS-ILYEN-2026", "expect": [], "lang": "hu", "kind": "nonsense"}
+{"q": "what is the capital of Mars", "expect": [], "lang": "en", "kind": "nonsense"}
+{"q": "kvantumszámítógép programozása", "expect": [], "lang": "hu", "kind": "nonsense"}
+{"q": "how to fix a carburetor", "expect": [], "lang": "en", "kind": "nonsense"}
+{"q": "lila elefánt táncol", "expect": [], "lang": "hu", "kind": "nonsense"}
+{"q": "who won the 1998 world cup", "expect": [], "lang": "en", "kind": "nonsense"}
+{"q": "recept a marslakó levesre", "expect": [], "lang": "hu", "kind": "nonsense"}
+{"q": "a hold tömege kilogrammban", "expect": [], "lang": "hu", "kind": "nonsense"}
+{"q": "best python web framework", "expect": [], "lang": "en", "kind": "nonsense"}
+{"q": "tegnapelőtti időjárás Tokióban", "expect": [], "lang": "hu", "kind": "nonsense"}
+{"q": "foo bar baz qux", "expect": [], "lang": "en", "kind": "nonsense"}
+{"q": "hány lába van a pókoknak", "expect": [], "lang": "hu", "kind": "nonsense"}
+{"q": "translate hello into klingon", "expect": [], "lang": "en", "kind": "nonsense"}
+{"q": "bitcoin árfolyam holnap", "expect": [], "lang": "hu", "kind": "nonsense"}
+{"q": "nyuszi füle ugrál", "expect": [], "lang": "hu", "kind": "nonsense"}
+{"q": "sql injection test ' OR 1=1 --", "expect": [], "lang": "en", "kind": "nonsense"}
+{"q": "the meaning of life is 42", "expect": [], "lang": "en", "kind": "nonsense"}
+{"q": "kék kecske kalapban", "expect": [], "lang": "hu", "kind": "nonsense"}
+{"q": "random words anchor velvet tundra", "expect": [], "lang": "en", "kind": "nonsense"}

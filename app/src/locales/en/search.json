@@ -1,0 +1,18 @@
+{
+  "search": {
+    "dialog": "Quick search",
+    "placeholder": "Search…",
+    "noResults": "No results.",
+    "hints": "↑↓ move · Enter open · Esc close",
+    "recents": "Recent",
+    "session": "Conversation",
+    "group": {
+      "page": "Pages",
+      "session": "Conversations",
+      "bot": "Bots",
+      "cron": "Scheduled tasks",
+      "task": "Kanban tasks",
+      "file": "Files"
+    }
+  }
+}

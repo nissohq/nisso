@@ -1,0 +1,59 @@
+Nisso
+Copyright 2026 Tóth Gergő
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+
+Engine
+
+Nisso downloads and runs Hermes Agent (https://github.com/NousResearch/hermes-agent),
+Copyright (c) Nous Research, licensed under the MIT License. Nisso is an independent
+project and is not affiliated with or endorsed by Nous Research.
+
+The optional memory pack contains Hindsight (https://github.com/hindsightai/hindsight),
+Copyright (c) Vectorize, licensed under the MIT License.
+
+The server pack contains Caddy (https://github.com/caddyserver/caddy), licensed under the
+Apache License, Version 2.0.
+
+Each pack contains its own THIRD_PARTY_NOTICES file.
+
+
+Code in this repository that comes from others
+
+Nisso memory (app/engine/plugins/nisso_memory) includes code ported from Marveen
+(https://github.com/Szotasz/marveen), Copyright (c) 2026 Szotasz, licensed under the
+MIT License. The full licence text is in app/engine/plugins/nisso_memory/LICENSE-MARVEEN.
+
+The Claude subscription provider (app/engine/plugins/claude-subscription-directsdk) is the
+claude-subscription-directsdk plugin of hermes-official-plugins
+(https://github.com/NousResearch/hermes-official-plugins), Copyright (c) Nous Research,
+licensed under the MIT License; vendored unmodified, the licence text is in its LICENSE.
+
+The OpenClaw importer (app/engine/importer/vendor/openclaw_to_hermes.py) is from
+hermes-official-plugins (https://github.com/NousResearch/hermes-official-plugins),
+Copyright (c) 2026 Nous Research, licensed under the MIT License; vendored unmodified, the
+licence text is in app/engine/importer/vendor/LICENSE.
+
+The model provider marks in app/src/renderer/lib/providerLogos.tsx use path data from
+Simple Icons (https://simpleicons.org), released under CC0 1.0.
+
+
+Packages in the built app
+
+THIRD_PARTY_NOTICES.txt inside the app lists every bundled package with its licence text.
+The app also carries the licence files of Electron and Chromium (LICENSE.electron.txt and
+LICENSES.chromium.html). Among the packages:
+
+- web-push (https://github.com/web-push-libs/web-push), Mozilla Public License 2.0, used
+  unmodified. Its source code is available at that address and in the npm registry.
+- Geist and Geist Mono (https://github.com/vercel/geist-font), Copyright The Geist Project
+  Authors, SIL Open Font License 1.1.
+
+
+Trademarks
+
+Claude and Anthropic, ChatGPT and OpenAI, OpenRouter, Telegram, Tailscale and the other
+product and company names and logos in the app are trademarks of their owners. They are used
+only to identify those services. Nisso is not affiliated with, sponsored or endorsed by any
+of them. The licences above give no right to these marks.

@@ -1,0 +1,273 @@
+{
+  "guest": {
+    "tab": "Others' bots",
+    "someHost": "The owner",
+    "someBot": "Shared bot",
+    "hostGroup": "{{host}}'s Nisso",
+    "runsAt": "Runs on {{host}}'s machine",
+    "botAt": "{{name}}, runs on {{host}}'s machine",
+    "newChat": "New conversation",
+    "until": "Until {{date}}",
+    "noEnd": "No end date",
+    "join": {
+      "intro": "Join a Nisso on another machine, and use the bots shared with you.",
+      "title": "Got an invite?",
+      "label": "Paste the whole invite you got from the owner.",
+      "join": "Join",
+      "busy": "Joining…",
+      "know": "Good to know",
+      "there": "The bots run on the owner's machine",
+      "thereDesc": "You can only reach them while that machine is on.",
+      "read": "The owner can read the conversations",
+      "readDesc": "They are kept on their machine. Of yours, they only see what you give the bot."
+    },
+    "wait": {
+      "title": "Waiting for the owner to let you in",
+      "read": "If the owner asks, read this number out to them:",
+      "closable": "You don't have to wait here: once you're let in, the bots appear on the left.",
+      "cancel": "Don't join",
+      "close": "Close",
+      "refused": "You couldn't join",
+      "refusedText": "The owner didn't let you in, or took too long to answer. Ask them for a new invite.",
+      "ok": "OK",
+      "in": "{{host}} let you in",
+      "inText": "The shared bots are on the left, below your own.",
+      "next": "Continue"
+    },
+    "conn": {
+      "intro": "The Nissos you have joined.",
+      "add": "Add another Nisso",
+      "state": "Status",
+      "seenNow": "Last seen just now.",
+      "seen": "Last seen: {{when}}.",
+      "valid": "Valid",
+      "open": "Open",
+      "openBot": "Open {{name}}",
+      "leave": "Disconnect",
+      "leaveDesc": "The bots disappear from here. To join again you need a new invite.",
+      "leaveFrom": "{{what}}: {{host}}",
+      "number": "Your number",
+      "show": "Show"
+    },
+    "forget": {
+      "title": "Disconnect from {{host}}?",
+      "text": "{{host}}'s bots disappear from here, and you can no longer reach your conversations with them. What is on {{host}}'s machine stays there. To join again you need a new invite.",
+      "yes": "Disconnect",
+      "titleEnded": "Remove {{host}} from the list?",
+      "textEnded": "{{host}}'s bots disappear from here. You cannot reach your conversations with them now either.",
+      "yesEnded": "Remove",
+      "textNever": "This invite can no longer be used, so you lose nothing."
+    },
+    "ended": {
+      "title": "You can no longer reach {{host}}'s bots",
+      "titleUnknown": "This connection is no longer there",
+      "short": "No longer reachable",
+      "text": "{{host}} took your access back, or this computer can no longer open it. With a new invite you can join again. Your own bots and files are not affected.",
+      "remove": "Remove",
+      "invite": "Paste a new invite",
+      "textGone": "Its bots and your conversations with them can no longer be reached from here. Your own bots and files are not affected."
+    },
+    "state": {
+      "connecting": "Connecting to {{host}}'s machine…",
+      "unreachable": "{{host}}'s machine can't be reached.",
+      "seen": "Last seen: {{when}}.",
+      "again": "We'll reconnect by ourselves.",
+      "retry": "Try now",
+      "suspended": "{{host}} has paused your access.",
+      "expired": "Your access has expired. Ask {{host}} to extend it.",
+      "tooOld": "The two machines run different versions of {{product}}. Update both.",
+      "gone": "{{host}} no longer shares this bot with you.",
+      "stopped": "This bot isn't available on {{host}}'s machine right now.",
+      "quota": "You've used up today's {{limit}} messages. You can go on tomorrow."
+    },
+    "short": {
+      "joining": "joining",
+      "connecting": "connecting",
+      "live": "connected",
+      "unreachable": "can't be reached",
+      "suspended": "paused",
+      "expired": "expired",
+      "ended": "ended",
+      "tooOld": "needs an update",
+      "never": "did not work out"
+    },
+    "pill": {
+      "joining": "Joining",
+      "connecting": "Connecting",
+      "live": "Connected",
+      "unreachable": "Can't be reached",
+      "suspended": "Paused",
+      "expired": "Expired",
+      "ended": "Ended",
+      "tooOld": "Needs an update",
+      "never": "Did not work out"
+    },
+    "memory": {
+      "shared": {
+        "label": "Shared memory",
+        "desc": "{{host}} also sees what you teach it here."
+      },
+      "read": {
+        "label": "Shared memory",
+        "desc": "It knows what {{host}} taught it. It doesn't remember what you tell it."
+      },
+      "own": {
+        "label": "Separate memory",
+        "desc": "It only remembers what you teach it here."
+      }
+    },
+    "bot": {
+      "rules": "What it can do",
+      "rulesDesc": "{{host}} sets this; you can't change it.",
+      "yes": "Available",
+      "no": "No",
+      "readOnly": "Reads only",
+      "mcpDesc": "An outside service that {{host}} connected.",
+      "web": "Web search",
+      "files": "Files",
+      "noFolder": "You got no folder with this bot.",
+      "reads": "It reads this folder: {{folder}}. You can download the files it talks about.",
+      "writes": "It works in this folder: {{folder}}. You can send files to it, and download from it.",
+      "terminal": "Terminal",
+      "terminalDesc": "Runs commands, in the shared folder only.",
+      "limits": "Limits",
+      "today": "Today",
+      "messages": "{{used}} / {{limit}} messages",
+      "access": "Access",
+      "chats": "Conversations",
+      "noChats": "No conversations yet.",
+      "older": "Older ones",
+      "about": "{{host}}'s description of the bot",
+      "guestMcp": "Your own MCPs",
+      "guestMcpDesc": "Only the ones you lend it, and we ask you before each use unless you said always. You set this in Settings › Sharing › Others' bots."
+    },
+    "sum": {
+      "shared": "shared memory",
+      "read": "only reads the memory",
+      "own": "separate memory",
+      "reads": "reads {{folder}}",
+      "writes": "reads and writes {{folder}}",
+      "noFolder": "no folder",
+      "web": "web search",
+      "terminal": "terminal"
+    },
+    "chat": {
+      "placeholder": "Message {{name}}…",
+      "offline": "You can write again once {{host}}'s machine can be reached.",
+      "off": "You can't write right now.",
+      "today": "{{used}} / {{limit}} messages today",
+      "waiting": "Waiting for {{host}} to approve",
+      "unanswered": "{{host}} didn't answer in time, so the bot couldn't do what it needed permission for. If you still need it, ask the bot again.",
+      "readable": "{{host}} can read this conversation.",
+      "readOnly": "You can only read this conversation now."
+    },
+    "link": {
+      "title": "Open this link?",
+      "leads": "It leads here:",
+      "care": "The bot wrote this. Only open it if you know the address.",
+      "open": "Open"
+    },
+    "file": {
+      "list": "Files in the answer",
+      "get": "Download",
+      "getNamed": "Download {{name}}",
+      "saving": "Downloading…",
+      "saved": "Downloaded"
+    },
+    "login": "Bots shared with you",
+    "paste": "Paste an invite",
+    "gone": {
+      "title": "This bot is no longer available",
+      "text": "{{host}} no longer shares this bot with you. Your own bots and files are not affected.",
+      "connections": "Connections"
+    },
+    "unsent": {
+      "title": "Not sent",
+      "again": "Try again",
+      "drop": "Delete"
+    },
+    "mcp": {
+      "row": "Your own MCPs",
+      "rowDesc": "You can lend your own bot's MCPs to {{host}}'s bots.",
+      "open": "Set up",
+      "openFor": "Set up your own MCPs: {{host}}",
+      "title": "Your own MCPs in {{host}}'s Nisso",
+      "back": "Back",
+      "intro": "{{host}}'s bots can use what you turn on. We ask you before each use, unless you said always.",
+      "servers": "Your own bot's MCPs",
+      "none": "Your own bot has no MCPs you can lend.",
+      "tools_one": "Lends {{count}} tool",
+      "tools_other": "Lends {{count}} tools",
+      "leftOutAll": "Not lent now: at most 16 MCPs and 64 tools can be lent at once. Turn off one you need less.",
+      "leftOutSome_one": "Lends {{lent}} tools; {{count}} is left out: at most 64 tools can be lent at once.",
+      "leftOutSome_other": "Lends {{lent}} tools; {{count}} are left out: at most 64 tools can be lent at once.",
+      "starting": "Starting…",
+      "failed": "It didn't start. Turn it off and on, and we'll try again.",
+      "waits": "Starts when {{host}}'s Nisso can be reached.",
+      "off": "Not lent.",
+      "always": "{{server}}: always allowed",
+      "alwaysOne": "For this bot only: {{bot}}",
+      "alwaysMany": "For these bots: {{bots}}. Undo takes it back for all of them.",
+      "forget": "Undo",
+      "forgetTool": "Undo: {{tool}}",
+      "refused": "Can't be lent",
+      "why": {
+        "oauth": "needs a sign-in; you can't lend this yet",
+        "sse": "uses an older connection type (SSE); you can't lend this yet",
+        "variable": "a value it needs is missing from .env",
+        "app": "it's Nisso's own MCP; it can't be lent",
+        "broken": "its settings are broken"
+      },
+      "know": "Good to know",
+      "runs": "It runs on your Mac; your passwords stay with you",
+      "runsDesc": "Only while your Nisso is open.",
+      "reads": "{{host}} can read what the bot gets back",
+      "readsDesc": "The result passes through their Mac.",
+      "memory": "Such a conversation doesn't write to shared memory",
+      "memoryDesc": "So your emails don't end up in the bot's memories.",
+      "encoded": "If a server hands back a password in another form, say by reading out a .env file, we can't hide it."
+    },
+    "tool": {
+      "wants": "{{bot}} wants this from your {{server}}: {{tool}}",
+      "readOnly": "Read-only (says the server)",
+      "once": "Allow",
+      "refuse": "Deny",
+      "always": "{{tool}}: always allow",
+      "alwaysNote": "“Always” is for this bot only: {{bot}}.",
+      "args": "What it would pass",
+      "more": "Show all",
+      "open": "Open the conversation",
+      "stack": "Bots want to use your own MCPs",
+      "banner": "In this conversation the bot can reach your own MCPs, so this conversation no longer writes to shared memory."
+    }
+  },
+  "errors": {
+    "guest": {
+      "refused": "You no longer have access to this.",
+      "suspended": "Your access is paused. Ask the person who shared the bot with you.",
+      "expired": "Your access has expired. Ask the person who shared the bot with you to extend it.",
+      "notReady": "This bot isn't available on the other machine right now.",
+      "limit": "You've used up today's allowance. You can go on tomorrow.",
+      "badText": "This message can't be sent as it is: it has a slash command or an @ reference in it. Please reword it.",
+      "tooBig": "This is too big. A file can be at most 25 MB.",
+      "readOnlyFolder": "You can't upload to this folder, only read it.",
+      "oldConversation": "The bot's rules have changed since, so this conversation can only be read. Start a new one.",
+      "notFound": "This is no longer on the other machine.",
+      "busy": "The other machine is busy right now. Try again a little later.",
+      "failed": "That didn't work on the other machine. Try again.",
+      "protocol": "The two machines run different versions of {{product}}. Update both.",
+      "unreachable": "The other machine can't be reached right now. Try again a little later.",
+      "badAnswer": "The other machine sent an answer the app doesn't understand.",
+      "badInvite": "This isn't a valid invite. Paste all of it again.",
+      "inviteRefused": "This invite can no longer be used. Ask for a new one.",
+      "cannotStore": "The app can't store the connection safely on this machine right now.",
+      "storeBroken": "The list of your connections is damaged, so none of them can be used now.",
+      "cannotSave": "The file couldn't be saved here. Choose another place.",
+      "unknown": "This connection is no longer there.",
+      "notHere": "This can't be used with a bot that runs on another machine.",
+      "mcpStart": "Your MCP {{name}} didn't start. Check that it works with your own bot.",
+      "mcpBroken": "The list of the MCPs you lend is damaged, so none of them can be lent now.",
+      "mcpUnknown": "This MCP can't be lent, or your own bot no longer has it."
+    }
+  }
+}

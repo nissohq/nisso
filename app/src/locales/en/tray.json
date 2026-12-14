@@ -1,0 +1,8 @@
+{
+  "tray": {
+    "open": "Open",
+    "needsYou": "Needs you ({{count}})",
+    "signOut": "Sign out",
+    "quit": "Quit"
+  }
+}

@@ -1,0 +1,4 @@
+# The engine-side Hindsight provider's client (local_external mode needs only this; hindsight-embed is for the
+# embedded mode, which the built-in engine never uses). Installed --no-deps into the core venv: its dependencies
+# (aiohttp, aiohttp-retry, pydantic, python-dateutil, typing-extensions, urllib3>=2.1) are the engine's own.
+hindsight-client==0.10.1 --hash=sha256:04e03353a0f9dcfa7b1b1000cccc8f077a93a788b27af62cc5e014b2dd3b960c

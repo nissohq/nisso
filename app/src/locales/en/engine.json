@@ -1,0 +1,72 @@
+{
+  "engine": {
+    "item": {
+      "openLogs": "Open log",
+      "restart": "Restart engine"
+    },
+    "section": {
+      "label": "Engine",
+      "intro": "The engine your bots run on: state, version, memory."
+    },
+    "loadFailed": "Could not load the engine details.",
+    "group": {
+      "state": "Status",
+      "actions": "Actions"
+    },
+    "status": {
+      "label": "Status",
+      "starting": "Starting…",
+      "running": "Running",
+      "degraded": "Degraded",
+      "stopped": "Stopped",
+      "missing": "Not installed"
+    },
+    "versions": {
+      "hindsight": "Hindsight version",
+      "unknown": "–",
+      "engine": "Engine version"
+    },
+    "actions": {
+      "restart": "Restart engine",
+      "restartDesc": "Restarts the parts of the engine that stopped or got stuck.",
+      "openLogs": "Open log",
+      "install": "Download engine",
+      "installDesc": "The engine is not on this Mac yet.",
+      "installing": "Downloading…"
+    },
+    "notices": {
+      "button": "Licences",
+      "title": "Licences",
+      "missing": "The licence list is not available in this build.",
+      "label": "Open-source components"
+    },
+    "upgrade": {
+      "failed": "The engine update failed, so the previous version is running. It is not retried automatically.",
+      "retry": "Retry the update"
+    },
+    "memory": {
+      "title": "Memory",
+      "label": "Memory",
+      "nisso": "{{product}} memory",
+      "hindsight": "Hindsight",
+      "none": "None",
+      "desc": "Switching restarts the engine. Memories are not moved between the two stores.",
+      "statusLabel": "Status",
+      "embedderNone": "Text search only",
+      "embedderIdentity": "Search: {{identity}}",
+      "pending_one": "{{count}} memory waiting to be processed",
+      "pending_other": "{{count}} memories waiting to be processed",
+      "hindsightVersion": "Hindsight {{version}}",
+      "localTitle": "Local search model",
+      "localDesc": "Optional. Adds search by meaning on your computer, with no API (about {{mb}} MB download, about 550 MB of memory while running).",
+      "localButton": "Download",
+      "deleteTitle": "Hindsight data",
+      "deleteDesc": "Old Hindsight data is still on this computer.",
+      "deleteButton": "Delete Hindsight data",
+      "deleteConfirmTitle": "Delete the Hindsight data?",
+      "deleteConfirmBody": "Hindsight's memories and its downloaded pack are deleted for good. {{product}} memory is not touched.",
+      "deleteConfirm": "Delete",
+      "localDescNoSize": "Optional. Adds search by meaning on your computer, with no API."
+    }
+  }
+}

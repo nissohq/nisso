@@ -1,0 +1,9 @@
+/* The VPS strip: 40 px at the top (GUEST_STRIP_HEIGHT); the VPS's web UI fills the window below it. */
+.guest-strip { position: fixed; inset: 0 0 auto 0; height: 40px; z-index: 1000; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 84px; background: color-mix(in srgb, #6b4fd8 9%, var(--card)); box-shadow: inset 0 -0.5px 0 var(--edge); font-size: 13px; color: var(--foreground); -webkit-app-region: drag; }
+.guest-strip.is-down { background: color-mix(in srgb, var(--warn) 12%, var(--card)); }
+.guest-strip-dot { flex: none; width: 8px; height: 8px; border-radius: var(--r-full); background: #6b4fd8; }
+.guest-strip-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guest-strip-text b { font-weight: var(--fw-semibold); }
+.guest-strip-btn { -webkit-app-region: no-drag; flex: none; height: 26px; padding: 0 12px; border: 0; border-radius: var(--r-lg); background: var(--card); box-shadow: var(--ring-edge); color: var(--foreground); font: inherit; font-size: 12.5px; cursor: pointer; }
+.guest-strip-btn:hover { background: var(--hover); }
+.guest-strip-btn:focus-visible { outline: 1.5px solid var(--accent-blue); }

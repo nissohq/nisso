@@ -1,0 +1,206 @@
+// @vitest-environment node
+import fs from 'node:fs'
+import net from 'node:net'
+import os from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { writeHomeState } from '../core/homebase/state'
+import { machineId } from '../core/homebase/machine-id'
+import type { Engine } from '../main/engine/types'
+import { listDir, readFile, setSensitiveDirs } from '../main/files/fs-service'
+import { startServer, staticDirOf } from './index'
+
+const cleanup: (() => void | Promise<void>)[] = []
+afterEach(async () => {
+  for (const c of cleanup.splice(0).reverse()) await c()
+})
+function data(): string {
+  const d = fs.mkdtempSync(join(os.tmpdir(), 'server-index-'))
+  cleanup.push(() => fs.rmSync(d, { recursive: true, force: true }))
+  return d
+}
+
+function fakeEngine(home: string) {
+  const start = vi.fn(async () => undefined)
+  const stop = vi.fn(async () => undefined)
+  const engine: Engine = {
+    mode: 'builtin',
+    owned: true,
+    home: () => home,
+    profileDir: (p) => join(home, 'profiles', p),
+    // Nothing listens here: the core only polls it in the background.
+    baseUrl: async () => 'http://127.0.0.1:9',
+    hindsight: async () => ({ apiUrl: 'http://127.0.0.1:9', bankId: null }),
+    status: () => 'stopped',
+    statusDetail: () => null,
+    on: () => () => undefined,
+    start,
+    stop,
+    restartBackend: async () => undefined,
+    version: async () => ({}) as never,
+    cli: async () => ({ code: 0, stdout: '', stderr: '' })
+  }
+  return { engine, start, stop }
+}
+
+/** The local address of every listening socket the server opened, via a connect probe from 127.0.0.1. */
+function canConnect(port: number, host: string): Promise<boolean> {
+  return new Promise((done) => {
+    const s = net.connect({ port, host })
+    s.once('connect', () => {
+      s.destroy()
+      done(true)
+    })
+    s.once('error', () => done(false))
+  })
+}
+
+const PORTS = { HERMESAPP_BRIDGE_PORT: '0', HERMESAPP_MCP_PORT: '0' }
+
+describe('staticDirOf', () => {
+  it('the pack\'s own web UI first (brain-app/renderer), then the checkout\'s, and the env wins', () => {
+    const d = fs.mkdtempSync(join(os.tmpdir(), 'static-'))
+    try {
+      expect(staticDirOf({}, join(d, 'server'))).toBe(join(d, 'renderer'))
+      fs.mkdirSync(join(d, 'server', 'renderer'), { recursive: true })
+      fs.writeFileSync(join(d, 'server', 'renderer', 'mobile.html'), '')
+      expect(staticDirOf({}, join(d, 'server'))).toBe(join(d, 'server', 'renderer'))
+      expect(staticDirOf({ HERMESAPP_STATIC_DIR: '/x' }, join(d, 'server'))).toBe('/x')
+    } finally {
+      fs.rmSync(d, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('startServer', () => {
+  it('starts on loopback only', async () => {
+    const d = data()
+    const listen = vi.spyOn(net.Server.prototype, 'listen')
+    const { engine } = fakeEngine(join(d, 'engine', 'home'))
+    const srv = await startServer({ dataDir: d, env: { ...PORTS }, engine })
+    cleanup.push(() => srv.stop())
+    const hosts = listen.mock.calls.map((c) => (typeof c[0] === 'object' && c[0] !== null ? (c[0] as net.ListenOptions).host : c[1]))
+    listen.mockRestore()
+    expect(hosts.length).toBeGreaterThanOrEqual(2)
+    for (const h of hosts) expect(h).toBe('127.0.0.1')
+    expect(srv.ports.bridge).toBeGreaterThan(0)
+    expect(srv.ports.mcp).toBeGreaterThan(0)
+    expect(await canConnect(srv.ports.bridge, '127.0.0.1')).toBe(true)
+    expect(await canConnect(srv.ports.mcp, '127.0.0.1')).toBe(true)
+  })
+
+  it('the home server starts the engine', async () => {
+    const d = data()
+    const { engine, start } = fakeEngine(join(d, 'engine', 'home'))
+    const srv = await startServer({ dataDir: d, env: { ...PORTS }, engine })
+    cleanup.push(() => srv.stop())
+    expect(start).toHaveBeenCalledTimes(1)
+  })
+
+  it('a guest server does not start the engine', async () => {
+    const d = data()
+    machineId(d)
+    writeHomeState(join(d, 'homebase'), { homeId: 'h-1', generation: 2, home: 'some-mac', since: 1, peers: [] })
+    const { engine, start } = fakeEngine(join(d, 'engine', 'home'))
+    const srv = await startServer({ dataDir: d, env: { ...PORTS }, engine })
+    cleanup.push(() => srv.stop())
+    expect(start).not.toHaveBeenCalled()
+    expect(srv.plan.engine).toBe(false)
+    expect(srv.plan.background).toBe(false)
+  })
+
+  it('the file viewers of a phone never list or read the data dir', async () => {
+    const d = data()
+    cleanup.push(() => setSensitiveDirs([]))
+    const { engine } = fakeEngine(join(d, 'engine', 'home'))
+    const srv = await startServer({ dataDir: d, env: { ...PORTS }, engine })
+    cleanup.push(() => srv.stop())
+    fs.writeFileSync(join(d, 'state.json'), '{}')
+    fs.mkdirSync(join(d, 'sub'))
+    const outside = data()
+    fs.writeFileSync(join(outside, 'notes.txt'), 'x')
+    fs.symlinkSync(d, join(outside, 'link'))
+    for (const dir of [d, join(d, 'sub'), join(outside, 'link')]) expect(await listDir(dir, true), dir).toEqual({ entries: [], error: '⟦files.sensitive⟧{}' })
+    expect(await readFile(join(d, 'state.json'))).toMatchObject({ error: '⟦files.sensitive⟧{}' })
+    expect((await listDir(outside, true)).entries.map((e) => e.name)).toEqual(['link', 'notes.txt'])
+    expect((await readFile(join(outside, 'notes.txt'))).text).toBe('x')
+  })
+
+  it('stop closes everything', async () => {
+    const d = data()
+    const { engine, stop } = fakeEngine(join(d, 'engine', 'home'))
+    const srv = await startServer({ dataDir: d, env: { ...PORTS }, engine })
+    const { bridge, mcp } = srv.ports
+    await srv.stop()
+    expect(stop).toHaveBeenCalledTimes(1)
+    expect(await canConnect(bridge, '127.0.0.1')).toBe(false)
+    expect(await canConnect(mcp, '127.0.0.1')).toBe(false)
+    await srv.stop() // idempotent
+  })
+
+  it('starts the hands watch only on the home and only with a hands bot', async () => {
+    const withHands = (d: string, bot: boolean) => {
+      const home = join(d, 'engine', 'home')
+      fs.mkdirSync(join(home, 'profiles', 'coder'), { recursive: true })
+      if (bot) fs.writeFileSync(join(home, 'profiles', 'coder', 'config.yaml'), 'terminal:\n  backend: ssh\n')
+      fs.writeFileSync(join(d, 'hands.json'), JSON.stringify({ macHost: 'mac', macUser: 'g', keyFile: '/k', localCdpPort: 9, forwards: [{ local: 9, remote: 9 }] }))
+      return fakeEngine(home).engine
+    }
+    const a = data()
+    const homeSrv = await startServer({ dataDir: a, env: { ...PORTS }, engine: withHands(a, true) })
+    cleanup.push(() => homeSrv.stop())
+    expect(homeSrv.handsWatch).toBe(true)
+    // A bot of 0.4.0: its terminal on the Mac is gone, and it is still one that uses the Mac's browser.
+    expect(JSON.parse(fs.readFileSync(join(a, 'hands.json'), 'utf8')).bots).toEqual(['coder'])
+    if (process.platform !== 'darwin') expect(fs.readFileSync(join(a, 'engine', 'home', 'profiles', 'coder', 'config.yaml'), 'utf8')).not.toContain('ssh')
+
+    const b = data()
+    const noBot = await startServer({ dataDir: b, env: { ...PORTS }, engine: withHands(b, false) })
+    cleanup.push(() => noBot.stop())
+    expect(noBot.handsWatch).toBe(false)
+
+    const c = data()
+    machineId(c)
+    writeHomeState(join(c, 'homebase'), { homeId: 'h-1', generation: 2, home: 'some-mac', since: 1, peers: [] })
+    const guest = await startServer({ dataDir: c, env: { ...PORTS }, engine: withHands(c, true) })
+    cleanup.push(() => guest.stop())
+    expect(guest.handsWatch).toBe(false)
+  })
+
+  it('HERMESAPP_ENGINE=systemd runs the engine through systemd (the VPS units)', async () => {
+    const d = data()
+    const calls: string[][] = []
+    const exec = async (file: string, args: string[]) => (calls.push([file, ...args]), { code: 0, stdout: '', stderr: '' })
+    // C1: a fresh VPS (no home.json) is a guest: nothing starts.
+    const fresh = await startServer({ dataDir: d, env: { ...PORTS, HERMESAPP_ENGINE: 'systemd' }, exec })
+    expect(fresh.plan.engine).toBe(false)
+    await fresh.stop()
+    expect(calls).toEqual([])
+    writeHomeState(join(d, 'homebase'), { homeId: 'h', generation: 1, home: machineId(d), since: 1, peers: [] })
+    const srv = await startServer({ dataDir: d, env: { ...PORTS, HERMESAPP_ENGINE: 'systemd' }, exec })
+    await vi.waitFor(() => expect(calls).toContainEqual(['sudo', '-n', '/usr/bin/systemctl', 'start', 'hermesapp-engine', 'hermesapp-gateway']))
+    // A brain restart leaves the engine units running (go-guest stops them).
+    await srv.stop()
+    expect(calls.some((c) => c.includes('stop'))).toBe(false)
+  })
+
+  it('a guest server forwards the phone to the home; the home answers itself', async () => {
+    const env = { ...PORTS, HERMESAPP_OWNER_LOGIN: 'owner@example.com' }
+    const headers = { 'Tailscale-User-Login': 'owner@example.com', Authorization: 'Bearer nope' }
+    const g = data()
+    machineId(g)
+    // The home is unreachable here (nothing listens on port 9).
+    writeHomeState(join(g, 'homebase'), { homeId: 'h-1', generation: 2, home: 'mac-1', since: 1, peers: [{ id: 'mac-1', kind: 'mac', name: 'Mac', tailnetName: 'mac', url: 'http://127.0.0.1:9' }] })
+    const guest = await startServer({ dataDir: g, env, engine: fakeEngine(join(g, 'engine', 'home')).engine })
+    cleanup.push(() => guest.stop())
+    const r = await fetch(`http://127.0.0.1:${guest.ports.bridge}/api/rpc/inbox`, { method: 'POST', headers, body: '{"args":[]}' })
+    expect(r.status).toBe(503)
+
+    const h = data()
+    const home = await startServer({ dataDir: h, env, engine: fakeEngine(join(h, 'engine', 'home')).engine })
+    cleanup.push(() => home.stop())
+    const r2 = await fetch(`http://127.0.0.1:${home.ports.bridge}/api/rpc/inbox`, { method: 'POST', headers, body: '{"args":[]}' })
+    expect(r2.status).toBe(401)
+  })
+})
+

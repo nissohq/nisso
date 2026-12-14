@@ -1,0 +1,89 @@
+{
+  "shell": {
+    "routes": {
+      "home": "Kezdőlap",
+      "inbox": "Rám vár",
+      "bots": "Botok",
+      "tasks": "Feladatok",
+      "kanban": "Kanban",
+      "files": "Dokumentumok",
+      "cron": "Ütemezett feladatok",
+      "apps": "Közzétett appok",
+      "settings": "Beállítások",
+      "sessions": "Összes beszélgetés",
+      "usage": "Használat",
+      "profile": "Profil"
+    },
+    "newChat": "Új beszélgetés",
+    "sidebar": {
+      "label": "Oldalsáv",
+      "search": "Keresés",
+      "recent": "Legutóbbi beszélgetések",
+      "newReply": "Új válasz",
+      "tools": "Eszközök",
+      "failingRun": "Hibás futás van",
+      "newPill": "új"
+    },
+    "tabs": {
+      "list": "Lapok",
+      "moveHint": "{{title}}\n⌘-kattintás: új oszlopba",
+      "close": "{{title}} bezárása",
+      "new": "Új lap",
+      "split": "Felosztás",
+      "splitHint": "Felosztás: új oszlop jobbra (ide húzott fület is áttesz)"
+    },
+    "columns": {
+      "width": "Oszlopszélesség",
+      "named": "Oszlop: {{title}}",
+      "one": "Oszlop"
+    },
+    "conn": {
+      "down": "A motor nem érhető el",
+      "restart": "Újraindítás",
+      "feed": "Az értesítések most nem érkeznek – újracsatlakozás…"
+    },
+    "login": {
+      "signIn": "Bejelentkezés"
+    },
+    "usage": {
+      "claude": "Claude előfizetés",
+      "region": "{{name}} használat",
+      "meter": "{{label}} keret",
+      "title": "{{label}}: {{pct}}% elhasználva",
+      "titleReset": "{{label}}: {{pct}}% elhasználva, nullázódik: {{reset}}",
+      "window": {
+        "session": "5 órás",
+        "week": "Heti",
+        "opus": "Opus heti",
+        "sonnet": "Sonnet heti"
+      },
+      "tomorrow": "holnap {{time}}",
+      "left": {
+        "daysHours": "{{days}}n {{hours}}ó",
+        "hoursMins": "{{hours}}ó {{mins}}p",
+        "mins": "{{mins}}p"
+      },
+      "short": {
+        "session": "5ó",
+        "week": "heti",
+        "opus": "Opus",
+        "sonnet": "Sonnet"
+      }
+    },
+    "bots": {
+      "manage": "Botok kezelése",
+      "manageHidden": "Botok kezelése ({{count}} rejtett)",
+      "hiddenWaiting": "Rejtett botnak teendője van",
+      "manageHint": "Pipáld be, melyik bot legyen kint az oldalsávon.",
+      "hideChats": "Beszélgetések elrejtése",
+      "showChats": "Beszélgetések mutatása",
+      "hide": "Elrejtés az oldalsávról",
+      "waitingOnMe": "Rám vár teendő",
+      "noChats": "Még nincs beszélgetés.",
+      "allChats": "Összes beszélgetés ({{n}})",
+      "waitsForYou": "Vár rád",
+      "allHidden": "Minden bot rejtve ·",
+      "botPage": "Bot oldala"
+    }
+  }
+}

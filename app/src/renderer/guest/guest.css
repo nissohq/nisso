@@ -1,0 +1,126 @@
+/* Others' bots: the guest's screens. Colours, radii and rings come from theme.css tokens only. */
+.st-btn.gs-primary { background: var(--accent-blue); box-shadow: none; color: #fff; }
+.st-btn.gs-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-blue) 88%, var(--foreground)); }
+.gs-tab { display: flex; flex-direction: column; gap: 24px; }
+.gs-tab > div > .st-btn { margin-left: 16px; }
+.gs-bad { margin: 0; color: var(--bad); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.gs-spacer { flex: 1; }
+.gs-cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.gs-avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: hidden; border-radius: var(--r-full); color: #fff; font-weight: var(--fw-semibold); line-height: 1; }
+.gs-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+.gs-pill { flex: none; padding: 3px 9px; border-radius: var(--r-full); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.gs-pill-ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.gs-pill-warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+.gs-pill-bad { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+.gs-pill-dim { background: color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--muted-text); }
+
+/* ---- joining ---- */
+.gs-join { display: flex; flex-direction: column; gap: 10px; padding: 18px 16px; }
+.gs-join-title { font-size: 15px; font-weight: var(--fw-semibold); }
+.gs-join-row { display: flex; gap: 10px; }
+.st-field.gs-invite { flex: 1; min-width: 0; width: auto; height: 44px; background: var(--rail); font-family: var(--mono); }
+.st-btn.gs-tall { min-height: 44px; padding: 0 18px; }
+.st-dialog.gs-dialog { width: 460px; max-height: calc(100vh - 48px); overflow-y: auto; gap: 12px; line-height: normal; letter-spacing: normal; outline: none; }
+.st-dialog-title.gs-dialog-title { margin: 0; overflow-wrap: anywhere; }
+.gs-dialog button { cursor: pointer; }
+.gs-dialog button:disabled { cursor: default; }
+.gs-number { margin: 4px 0; text-align: center; font: var(--fw-semibold) 28px/1.4 var(--mono); letter-spacing: .06em; user-select: text; }
+.gs-link-host { font-size: 15px; overflow-wrap: anywhere; user-select: text; }
+.gs-link-url { max-height: 140px; margin: 0; padding: 10px 12px; overflow-y: auto; border-radius: var(--r-lg); background: var(--rail); box-shadow: inset 0 0 0 .5px var(--edge); font: 12px/1.5 var(--mono); overflow-wrap: anywhere; user-select: text; }
+.gs-link-url:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 1px; }
+
+/* ---- sidebar ---- */
+.gs-host { display: flex; flex-direction: column; gap: 2px; }
+.sb-sec.gs-host-head { box-sizing: border-box; min-width: 0; gap: 8px; }
+div.sb-sec.gs-host-head:hover { background: transparent; color: var(--muted-foreground); }
+.sb button.gs-host-head { color: var(--muted-foreground); }
+.sb button.gs-host-head:hover { color: var(--foreground); }
+.gs-host-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-host-state { flex: none; }
+.sb-conn.gs-dot.is-off { background: var(--ink-3); }
+.gs-off .gs-avatar { opacity: .65; }
+.gs-off .sb-bot-name { color: var(--muted-text); font-weight: var(--fw-regular); }
+
+/* ---- bot page ---- */
+.st.gs-page { height: 100%; }
+.gs-bot-head { display: flex; align-items: center; gap: 12px; padding: 32px 16px 0; }
+.gs-bot-text { display: flex; flex: 1; min-width: 0; flex-direction: column; }
+.gs-bot-text .st-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-page .sb-group-label { padding: 8px 16px 6px; }
+.st-btn.gs-more { align-self: center; }
+
+/* ---- chat ---- */
+.gs-chat-head { display: flex; min-width: 0; align-items: center; gap: 8px; align-self: center; }
+.gs-state { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; padding: 10px 14px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--warn); font-size: 13px; line-height: 18px; }
+.gs-state.is-calm { background: color-mix(in srgb, var(--foreground) 6%, transparent); color: var(--muted-text); }
+.gs-state-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gs-state .st-btn { color: var(--foreground); cursor: pointer; }
+/* The words on amber: --warn alone is too light on it. */
+.gs-state:not(.is-calm) .gs-state-text, .gs-waiting { color: color-mix(in srgb, var(--warn) 75%, var(--foreground)); }
+.gs-questions { display: contents; }
+.gs-questions:disabled .request-card { opacity: .6; }
+.gs-unsent { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 10px 14px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--foreground) 6%, transparent); font-size: 13px; line-height: 18px; }
+.gs-unsent-text { flex: 1; min-width: 0; }
+.gs-unsent-text b { color: var(--bad); font-size: 12px; font-weight: var(--fw-semibold); }
+.gs-unsent-text p { max-height: 90px; margin: 0; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.gs-unsent .st-btn { cursor: pointer; }
+.gs-unsent .st-btn:disabled { cursor: default; }
+.gs-readable { margin: 6px 0 0; color: var(--muted-text); font-size: 12px; line-height: 16px; text-align: center; }
+.gs-waiting { align-self: flex-start; margin: 0; padding: 10px 14px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--warn) 12%, transparent); font-size: 13px; line-height: 18px; }
+.composer.gs-composer-off { background: color-mix(in srgb, var(--foreground) 5%, transparent); box-shadow: none; }
+.gs-composer-off .composer-input { cursor: default; opacity: 1; }
+.chat-readonly.gs-readonly { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.gs-readonly .st-btn { cursor: pointer; }
+.md .md-link { display: inline; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; text-decoration: underline; cursor: pointer; overflow-wrap: anywhere; }
+.md .md-link:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 1px; }
+.gs-plain { white-space: pre-wrap; overflow-wrap: anywhere; }
+.gs-files { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.gs-file { display: flex; max-width: 460px; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: var(--r-lg); background: var(--card); box-shadow: inset 0 0 0 .5px var(--edge); font-size: 13px; }
+.gs-file > svg { flex: none; }
+.gs-file-name { flex: 1; min-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-file-said { font-size: 12px; color: var(--muted-text); }
+.gs-file-said.gs-bad { color: var(--bad); }
+.gs-file-get { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-md); background: var(--muted); color: var(--foreground); font: inherit; cursor: pointer; }
+.gs-file-get:hover:not(:disabled) { background: var(--hover); }
+.gs-file-get:disabled { opacity: .5; cursor: default; }
+.gs-file-get:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 1px; }
+
+/* ---- ended ---- */
+.gs-ended { display: flex; box-sizing: border-box; min-height: 100%; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 40px 24px; text-align: center; color: var(--foreground); }
+.gs-ended-icon { display: flex; width: 52px; height: 52px; align-items: center; justify-content: center; border-radius: var(--r-full); background: color-mix(in srgb, var(--foreground) 7%, transparent); color: var(--muted-text); }
+.gs-ended-title { margin: 4px 0 0; font-size: 17px; font-weight: var(--fw-semibold); line-height: 24px; overflow-wrap: anywhere; }
+.gs-ended-text { max-width: 420px; margin: 0; color: var(--muted-text); font-size: 13px; line-height: 19px; }
+.gs-ended-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+.gs-ended-actions .st-btn { cursor: pointer; }
+
+/* ---- the sign-in screen: the lent bots need no engine here ---- */
+.sb.gs-login { border: 0; background: transparent; }
+.gs-login-title { margin: 0; padding: 0 12px 8px; color: var(--muted-text); font-size: 13px; font-weight: var(--fw-semibold); }
+.gs-login { display: flex; width: 260px; max-height: 40vh; flex-direction: column; margin-top: 16px; overflow-y: auto; }
+
+/* ---- 16: own MCP servers ---- */
+.gs-mcp { display: flex; flex-direction: column; gap: 16px; }
+.gs-mcp-head { display: flex; align-items: center; gap: 12px; }
+.gs-mcp-head .st-btn { cursor: pointer; }
+.gs-mcp-title { margin: 0; min-width: 0; font-size: 17px; font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.gs-mcp-always { padding-left: 24px; background: color-mix(in srgb, var(--foreground) 3%, transparent); }
+.gs-mcp-always .st-btn { cursor: pointer; }
+.gs-mcp-refused { opacity: .6; }
+
+/* ---- 17: the card, in the conversation and in the stack ---- */
+.gs-tool { display: flex; flex-direction: column; gap: 8px; margin: 0 0 8px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--card); box-shadow: inset 0 0 0 .5px var(--edge); font-size: 13px; line-height: 18px; }
+.gs-tool-head { display: flex; align-items: flex-start; gap: 8px; }
+.gs-tool-title { flex: 1; min-width: 0; font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.gs-tool-where, .gs-tool-label, .gs-tool-note { color: var(--muted-text); font-size: 12px; line-height: 16px; }
+.gs-tool-args { max-height: 220px; margin: 0; padding: 8px 10px; overflow: auto; border-radius: var(--r-md); background: var(--rail); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.gs-tool-more { align-self: flex-start; }
+.gs-tool-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.gs-tool-actions .st-btn { cursor: pointer; }
+.gs-tool-actions .st-btn:disabled { cursor: default; }
+.gs-tool-stack { position: fixed; right: 16px; bottom: 16px; z-index: 50; display: flex; width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px); flex-direction: column; gap: 8px; overflow-y: auto; }
+.gs-tool-stack .gs-tool { margin: 0; box-shadow: inset 0 0 0 .5px var(--edge), 0 8px 24px color-mix(in srgb, #000 18%, transparent); }
+
+/* ---- the memory banner ---- */
+.gs-tools-banner { margin: 0 0 8px; padding: 10px 14px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--accent-blue) 10%, transparent); color: var(--foreground); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }

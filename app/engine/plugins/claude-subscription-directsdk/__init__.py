@@ -1,0 +1,280 @@
+"""Claude Subscription DirectSDK (Experimental) — standalone Hermes model-provider registration."""
+from datetime import datetime, timezone
+import logging
+import os
+import shutil
+
+from providers import register_provider
+from providers.base import ProviderProfile
+
+# Dual import: the Hermes loader imports this directory as a package; the flat test path does not.
+try:
+    from .model_catalog import ALIASES, MODEL_METADATA, MODEL_CAPABILITIES, PICKER_ROUTES, native_model
+    from .directsdk_setup import INSTALL_HINT, _resolve
+    from .extra_usage import usage_percent as _percent
+    # Resolve once at module import: plugin re-discovery can evict this package from sys.modules,
+    # and a lazy relative import inside a method then fails as "No module named 'directsdk'".
+    from . import directsdk as _directsdk
+    from . import directsdk_setup as _directsdk_setup
+    from . import login_pool as _login_pool
+except ImportError:
+    from model_catalog import ALIASES, MODEL_METADATA, MODEL_CAPABILITIES, PICKER_ROUTES, native_model
+    from directsdk_setup import INSTALL_HINT, _resolve
+    from extra_usage import usage_percent as _percent
+    import directsdk as _directsdk
+    import directsdk_setup as _directsdk_setup
+    import login_pool as _login_pool
+
+logger = logging.getLogger(__name__)
+
+# Core checks `process_command` with a PATH-only `shutil.which` before this plugin is asked, so a CLI found only in
+# an install prefix is handed over as its absolute path; a PATH hit keeps the bare name and follows PATH.
+_found = _resolve(None, os.environ)
+_process_command = 'claude' if _found is None or shutil.which('claude') else _found[0]
+
+
+# A `limits[]` kind maps to a fixed label; a model-scoped limit reads "<model> week" (Fable's own
+# weekly limit); any other kind keeps its raw name so a new limit still shows.
+LIMIT_LABELS = {'session': 'Current session', 'weekly_all': 'Current week'}
+# The older top-level windows, for a response without `limits` (core's Anthropic fetcher reads these).
+LEGACY_WINDOWS = (('five_hour', 'Current session'), ('seven_day', 'Current week'),
+                  ('seven_day_opus', 'Opus week'), ('seven_day_sonnet', 'Sonnet week'))
+
+
+def _reset_at(value):
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace('Z', '+00:00'))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _money(value):
+    """``{amount_minor, currency, exponent}`` -> ``"12.34 USD"``; anything else -> None."""
+    if not isinstance(value, dict):
+        return None
+    minor, exponent = value.get('amount_minor'), value.get('exponent', 2)
+    if _percent(minor) is None or isinstance(exponent, bool) or not isinstance(exponent, int) or not 0 <= exponent <= 6:
+        return None
+    return f"{minor / 10 ** exponent:.{exponent}f} {value.get('currency') or 'USD'}"
+
+
+def _usage_details(payload, windows):
+    """Extra usage, spend, per-surface and per-model lines; shown whatever shape the windows came in."""
+    from agent.account_usage import AccountUsageWindow
+    details = []
+    extra = payload.get('extra_usage') if isinstance(payload.get('extra_usage'), dict) else None
+    if extra is not None:
+        spent, cap = _percent(extra.get('used_credits')), _percent(extra.get('monthly_limit'))
+        currency = extra.get('currency') or 'USD'
+        if not extra.get('is_enabled'):
+            reason = extra.get('disabled_reason')
+            details.append('Extra usage: off' + (f' ({reason})' if isinstance(reason, str) and reason else ''))
+        elif spent is not None and cap is not None:
+            details.append(f'Extra usage: {spent:.2f} / {cap:.2f} {currency}')
+        else:
+            details.append('Extra usage: on' + (f', {spent:.2f} {currency} used' if spent is not None else ''))
+    spend = payload.get('spend') if isinstance(payload.get('spend'), dict) else {}
+    used, limit = _money(spend.get('used')), _money(spend.get('limit'))
+    if used:
+        details.append(f'Usage credits spent: {used}' + (f' of {limit}' if limit else ''))
+    breakdown = payload.get('seven_day_breakdown') if isinstance(payload.get('seven_day_breakdown'), dict) else {}
+    rows = breakdown.get('rows') if isinstance(breakdown.get('rows'), list) else []
+    rows = [row for row in rows if isinstance(row, dict)]
+    shares = [f"{row.get('display_name') or row.get('key')} {round(_percent(row.get('percent')))}%"
+              for row in rows if _percent(row.get('percent')) is not None]
+    if shares:
+        details.append('This week by surface: ' + ', '.join(shares))
+    # get_usage's model_scoped utilization is a 0-100 percent, like limits[].percent (Fable 0 / 0 on 2.1.319).
+    shown = {window.label for window in windows}
+    for row in payload.get('model_scoped') if isinstance(payload.get('model_scoped'), list) else ():
+        name = row.get('display_name') if isinstance(row, dict) else None
+        if isinstance(name, str) and name and f'{name} week' not in shown:
+            windows.append(AccountUsageWindow(label=f'{name} week', used_percent=_percent(row.get('utilization')),
+                                              reset_at=_reset_at(row.get('resets_at'))))
+    return details
+
+
+def usage_windows(payload):
+    """Plan-limits body (Claude Code's `get_usage` `rate_limits`, the `/api/oauth/usage` shape) -> (windows, detail lines). Untrusted shapes degrade, never raise."""
+    from agent.account_usage import AccountUsageWindow
+    limits = payload.get('limits')
+    limits = [entry for entry in limits if isinstance(entry, dict)] if isinstance(limits, list) else []
+    windows = []
+    for entry in limits:
+        kind = entry.get('kind')
+        scope = entry.get('scope') if isinstance(entry.get('scope'), dict) else {}
+        model = scope.get('model') if isinstance(scope.get('model'), dict) else {}
+        name = model.get('display_name')
+        label = (LIMIT_LABELS.get(kind) if isinstance(kind, str) else None) or (
+            f'{name} week' if isinstance(name, str) and name else str(kind or 'unknown'))
+        windows.append(AccountUsageWindow(label=label, used_percent=_percent(entry.get('percent')),
+                                          reset_at=_reset_at(entry.get('resets_at'))))
+    if not limits:
+        for key, label in LEGACY_WINDOWS:
+            window = payload.get(key)
+            used = _percent(window.get('utilization'), fraction=True) if isinstance(window, dict) else None
+            if used is not None:
+                windows.append(AccountUsageWindow(label=label, used_percent=used, reset_at=_reset_at(window.get('resets_at'))))
+    return windows, _usage_details(payload, windows)
+
+
+def _delegated_child(cache_scope_id):
+    """Whether core stamped this request's cache scope as one a parent's delegated children share (``sub_<hash>``)."""
+    try:
+        from agent.prompt_cache_scope import is_sibling_cache_scope
+    except ImportError:  # a core without the helper mints the same prefix
+        return isinstance(cache_scope_id, str) and cache_scope_id.startswith('sub_')
+    return is_sibling_cache_scope(cache_scope_id)
+
+
+class ClaudeOAuthDirectSDKProfile(ProviderProfile):
+    model_metadata = MODEL_METADATA
+
+    def get_model_context_length(self, model):
+        route = native_model(model)
+        pinned = self.model_metadata.get(route, {}).get('context_window')
+        # Unpinned: behind the relay native Claude Code runs a plain id within its 200K default, and
+        # Hermes' own family guess (claude-opus-5-5 -> 1M before it was pinned) would outgrow that.
+        # A [1m] id stays unreported: no Hermes guess exceeds the 1M native budget, nor is it promised.
+        return pinned or (None if route.endswith('[1m]') else 200_000)
+
+    def get_usage_cost(self, model, usage):
+        from decimal import Decimal, InvalidOperation
+        from agent.usage_pricing import CostResult, format_cost_label
+
+        native = (usage.raw_usage or {}).get('native_cost') or {}
+        unknown = CostResult(amount_usd=None, status='unknown', source='none', label='n/a',
+                             notes=('native final list-price accounting unavailable; subscription invoice unknown',))
+        amount = native.get('total_cost_usd')
+        models = native.get('modelUsage') or {}
+        if isinstance(amount, bool) or not models or any(row.get('costBasis') != 'list' for row in models.values()):
+            return unknown
+        try:
+            amount = Decimal(str(amount))
+        except InvalidOperation:
+            return unknown
+        if not amount.is_finite() or amount < 0:
+            return unknown
+        return CostResult(amount_usd=amount, status='estimated', source='provider_cost_api',
+                          label=format_cost_label(amount), notes=('native API list-price equivalent; not subscription invoice; extra usage unknown',))
+
+    def create_client(self, **client_kwargs):
+        return _directsdk.Client(**client_kwargs)
+
+    def fetch_models(self, **kwargs):
+        # No HTTP /models endpoint: the account's own picker (CLI `initialize` handshake) is the
+        # live list for /model, the Desktop picker and `hermes model`; None degrades to the catalog.
+        rows = self.discover_models(**kwargs)
+        return [row["id"] for row in rows] if rows else None
+
+    def setup_status(self, **kwargs):
+        return _directsdk_setup.setup_status(**kwargs)
+
+    def discover_models(self, **kwargs):
+        return _directsdk_setup.discover_models(**kwargs)
+
+    def build_api_kwargs_extras(self, *, reasoning_config=None, **context):
+        extra = {'reasoning': dict(reasoning_config)} if reasoning_config else {}
+        # Hermes' auxiliary calls (call_llm: compression summaries, titles) reach this hook without the
+        # conversation context its chat path always passes (session_id). Mark them so the client can skip
+        # a message cache write that no later request would read.
+        auxiliary = context.get('task') is not None or 'session_id' not in context
+        top = {'hermes_auxiliary': True} if auxiliary else {}
+        # A delegated child never uses the 1h cache tier in core (``_apply_child_cache_ttl``), but core can only
+        # clamp the markers it builds, and here native places them: a `claude -p` turn is Claude Code's main
+        # conversation, which asks for one hour on a subscription. Say 5m for the child's requests.
+        if _delegated_child(context.get('cache_scope_id')):
+            top['hermes_cache_ttl'] = '5m'
+        return extra, top
+
+    def fetch_account_usage(self, *, base_url=None, api_key=None):
+        """`/usage` plan limits, asked of Claude Code itself; every failure is an `Unavailable:` line, never a raise."""
+        from agent.account_usage import AccountUsageSnapshot
+        # The pooled login core is on for this profile (`api_key`), so /usage shows that account's windows.
+        limits, reason = _directsdk_setup.fetch_usage(login=_directsdk_setup.pool_login(api_key))
+        windows, details = usage_windows(limits) if limits is not None else ((), ())
+        return AccountUsageSnapshot(provider=self.name, source='claude_code_get_usage', fetched_at=datetime.now(timezone.utc),
+                                    title='Claude plan limits', windows=tuple(windows), details=tuple(details),
+                                    unavailable_reason=reason)
+
+
+# The server's 400 when it bills a request to extra usage the account cannot draw (P#296; Team/Enterprise
+# "Ask your workspace admin", individual plans "Add more at claude.ai/settings/usage").
+THIRD_PARTY_EXTRA_USAGE = 'third-party apps now draw from'
+
+
+def _plan_limit(message):
+    # usage_window keeps core from switching providers on a plan limit and shows the message verbatim;
+    # no fallback: the next provider in the chain may be paid API usage.
+    return {'reason': 'billing', 'retryable': False, 'should_fallback': False,
+            'error_context': {'usage_window': True, 'display_message': message}}
+
+
+def classify_api_error(error, **_):
+    # Hermes' stale-call watchdog stops a hung call through Client.cancel(), so its kill comes back as our cancel
+    # error, which Hermes would retry as unknown: classify it as the timeout it is. A user interrupt never arrives
+    # as this error; Hermes marks its request cancelled first, drops ours and raises InterruptedError.
+    if isinstance(error, RuntimeError) and (str(error) == 'Claude request cancelled'
+                                            or type(error).__name__ == 'SlotCapacityCancelled'):
+        return {'reason': 'timeout'}
+    if type(error).__name__ == 'ClaudeUpstreamConfigError':
+        # The profile's gateway setting is wrong: no retry fixes it, and no provider switch should hide it.
+        return {'reason': 'format_error', 'retryable': False, 'should_fallback': False}
+    if type(error).__name__ == 'ClaudeExtraUsageBlocked':
+        return _plan_limit(str(error))
+    if type(error).__name__ == 'ClaudeAPIError' and THIRD_PARTY_EXTRA_USAGE in str(error).lower():
+        return _plan_limit(
+            'Claude refused this request and would bill it to extra usage ("Third-party apps now draw from your '
+            'extra usage"), which this account cannot draw now. Claude Code runs as `hermes-agent` for this '
+            'provider. Check the plan and extra-usage settings at https://claude.ai/settings/usage (on Team or '
+            f'Enterprise, your workspace admin controls them). Upstream said: {str(error)[:400]}')
+    # A request refused before Claude Code starts fails the same way on every retry; another provider may serve it.
+    # Matched by class name: the plugin can load as a package or as top-level modules, so the class may be either copy.
+    if type(error).__name__ == 'ClaudeModelNotFound':
+        # Another vendor's model id: no retry serves it here, and the configured fallback may.
+        return {'reason': 'model_not_found', 'retryable': False, 'should_fallback': True}
+    if type(error).__name__ == 'RequestRejected':
+        return {'reason': 'format_error', 'retryable': False, 'should_fallback': True}
+    return None
+
+
+profile = ClaudeOAuthDirectSDKProfile(
+    name='claude-subscription-directsdk-experimental',
+    display_name='Claude Subscription DirectSDK (Experimental)',
+    description='Claude Subscription DirectSDK (Experimental) (Claude Pro/Max subscription via your Claude Code login; Hermes owns tools)',
+    api_mode='chat_completions',
+    auth_type='external_process',
+    supports_health_check=False,
+    # Per-model only: the profile-wide supports_vision would also flip computer_use screenshots
+    # for unpinned ids to native, where the executor still treats them as text-only.
+    model_capabilities=MODEL_CAPABILITIES,
+    native_reasoning_details_type='claude-subscription-directsdk-experimental.native_assistant',
+    env_vars=(),
+    base_url='process://claude-subscription-directsdk-experimental',
+    process_command=_process_command,
+    process_args=(),
+    process_command_env_vars=('CLAUDE_SUBSCRIPTION_DIRECTSDK_COMMAND',),
+    default_aux_model='claude-sonnet-5[1m]',
+    # Access-gated models (Mythos) stay out: an account sees one only when its own picker offers it.
+    fallback_models=PICKER_ROUTES,
+    model_aliases={alias: native_model(alias) for alias in ALIASES},
+    # A dataclass field (Hermes >= 0.21.4), so a method on the subclass would be shadowed by its None default.
+    classify_api_error=classify_api_error,
+)
+# Attribute assignment keeps the plugin loadable on hosts predating this capability.
+# Newer hosts use it to avoid buffering a healthy native stream behind a stale-call timer.
+profile.supports_streaming = True
+# Schema-less json_object is refused (only json_schema maps to native structured output); Hermes drops it up front.
+profile.unsupported_response_formats = ('json_object',)
+# `hermes auth add/status` for several Claude logins in this profile's credential pool (#441). A plain attribute
+# like the two above; on a core without the external-process pool seam, `add` refuses with what to update.
+profile.auth_handler = _login_pool.auth_handler
+register_provider(profile)
+
+# The provider stays registered when Claude Code is missing so `hermes model` can show the
+# install hint; the request path (`directsdk.Client`) refuses with the same message.
+if _found is None:
+    logger.warning("%s: %s", profile.display_name, INSTALL_HINT)

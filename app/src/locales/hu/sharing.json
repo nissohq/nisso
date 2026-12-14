@@ -1,0 +1,410 @@
+{
+  "sharing": {
+    "section": {
+      "label": "Megosztás",
+      "intro": "Add kölcsön a botjaidat másoknak, vagy beszélgess azokkal, amiket tőlük kaptál."
+    },
+    "tabs": {
+      "label": "Megosztott botok",
+      "mine": "Én osztok meg",
+      "others": "Velem megosztva"
+    },
+    "copied": "Kimásolva.",
+    "copyFailed": "Nem sikerült kimásolni. Jelöld ki a szöveget, és másold ki kézzel.",
+    "host": {
+      "join": "Csatlakozás",
+      "switch": "Más gépek csatlakozhatnak",
+      "switchDesc": "Csak Tailscale-en át. Ha kikapcsolod, minden vendég azonnal lecsatlakozik.",
+      "working": "Egy pillanat…",
+      "look": "Megnézem",
+      "unknown": "A megosztás állapota most nem olvasható",
+      "again": "Újra",
+      "waiting": "Jóváhagyásra vár",
+      "asked": "{{when}} kért belépést",
+      "guests": "Vendégek",
+      "empty": "Még nincs vendéged. Hívj meg valakit, és döntsd el, melyik botodat mire használhatja.",
+      "inviteOff": "Vendéget akkor hívhatsz, ha a megosztás be van kapcsolva.",
+      "inviteProblem": "Vendéget akkor hívhatsz, ha a fenti gond megoldódott.",
+      "noBots": "nincs botja",
+      "noExpiry": "nincs lejárata",
+      "expires": "lejár: {{date}}",
+      "seen": "legutóbb {{when}} járt itt",
+      "notStopped": "Nem sikerült mindent leállítani",
+      "invites": "Elküldött meghívók",
+      "invitesDesc": "A meghívó szövege csak egyszer látszik. Ha elveszett, vond vissza, és készíts újat.",
+      "inviteUntil": "eddig használható fel: {{date}}",
+      "cancelInvite": "Visszavonás",
+      "manage": "Kezelés",
+      "unreadable": "Most nem látszik, ki a vendéged",
+      "unreadableDesc": "Azt sem tudni biztosan, be van-e kapcsolva a megosztás. Amíg ez így van, senki sem tud csatlakozni.",
+      "off": "Kikapcsolom"
+    },
+    "state": {
+      "online": "Online",
+      "offline": "Nincs itt",
+      "suspended": "Szünetel",
+      "expired": "Lejárt",
+      "ending": "Megszűnik"
+    },
+    "problem": {
+      "engine": "Motor beállításai",
+      "download": "Letöltés",
+      "https": "Tailscale megnyitása",
+      "external": {
+        "title": "Innen most nem tudsz botot megosztani",
+        "what": "Az app egy külön telepített motort használ, és ott nem tudná betartatni a szabályaidat. Válts a beépített motorra."
+      },
+      "macosOld": {
+        "title": "Ehhez újabb macOS kell",
+        "what": "A megosztáshoz macOS 14 vagy újabb kell. Frissítsd a Macet a Rendszerbeállítások › Általános › Szoftverfrissítés alatt."
+      },
+      "engineOld": {
+        "title": "A motor túl régi",
+        "what": "Ez a változat még nem tud biztonságosan megosztani. Frissítsd a motor beállításainál."
+      },
+      "noTailscale": {
+        "title": "Nincs meg a Tailscale",
+        "what": "A vendégeid ezen át érik el ezt a Macet. Telepítsd, jelentkezz be, aztán próbáld újra."
+      },
+      "tailscaleOff": {
+        "title": "A Tailscale nincs bekapcsolva",
+        "what": "Nyisd meg a Tailscale-t, jelentkezz be, kapcsold be, aztán próbáld újra."
+      },
+      "serve": {
+        "title": "A Tailscale nem tudta elérhetővé tenni ezt a Macet",
+        "what": "Legtöbbször az hiányzik, hogy a Tailscale oldalán, a DNS lap alján bekapcsold a HTTPS-t. Aztán próbáld újra."
+      },
+      "broken": {
+        "title": "A megosztás adatai sérültek",
+        "what": "Biztonságból senki sem tud csatlakozni. Indítsd újra az appot. Ha utána is ezt látod, állítsd vissza az adatait a Mac biztonsági mentéséből."
+      },
+      "unpublish": {
+        "title": "A megosztás címe még él a Tailscale-en"
+      },
+      "otherAccount": {
+        "title": "Egy régi cím megmaradt"
+      },
+      "putAway": "Rendben, ne mutasd"
+    },
+    "open": {
+      "ask": "Bekapcsolod a megosztást?",
+      "title": "Mit ér el a vendég ezen a Macen?",
+      "yes": "Bekapcsolom",
+      "what": "Amíg a megosztás be van kapcsolva, ez a Mac a Tailscale-hálózatodon várja a vendégeidet. A botjaidhoz csak az jut be, akit meghívtál, és akit utána jóvá is hagytál.",
+      "careTitle": "Amire figyelj",
+      "care": "Hogy a vendéged elérje ezt a Macet, a Tailscale-ben is meg kell osztanod vele. Ezzel nemcsak a megosztott botot éri el: minden mást is elérhet, ami ezen a Macen a hálózatról elérhető, például a fájlmegosztást vagy a képernyőmegosztást. Hogy mit enged a Tailscale, azt az app nem látja, és megakadályozni sem tudja.",
+      "narrowTitle": "Így engedd be csak a botokhoz",
+      "step1": "Nyisd meg a Tailscale szabályait.",
+      "step1Link": "Megnyitás",
+      "step2": "A „grants” résznél azt a sort, ami mindenkinek mindent enged, cseréld erre a kettőre:",
+      "ruleLabel": "A beillesztendő szabály",
+      "copyRule": "Szabály másolása",
+      "step3": "Mentsd el. A vendégeid ezután csak a megosztást érik el, a te gépeid pedig egymást, mint eddig.",
+      "own": "Ha a szabályaidat már átírtad, vagy más kezeli a hálózatodat, vele egyeztess előbb."
+    },
+    "invite": {
+      "title": "Vendég meghívása",
+      "name": "Kit hívsz meg?",
+      "nameHint": "A bot is így fogja szólítani.",
+      "until": "Meddig használhatja?",
+      "untilOption": {
+        "never": "Amíg vissza nem vonom",
+        "day": "1 napig",
+        "week": "1 hétig",
+        "month": "1 hónapig",
+        "date": "Egy megadott napig"
+      },
+      "untilHint": "Ha most készíted el a meghívót, eddig: {{date}}",
+      "lastDay": "Utolsó nap",
+      "bots": "Melyik botodat kapja meg?",
+      "noBots": "Még nincs botod.",
+      "cannot": "Ezt a botot most nem oszthatod meg.",
+      "error": {
+        "name": "Írd be, kit hívsz meg.",
+        "date": "Válassz egy mai vagy későbbi napot.",
+        "bots": "Válassz legalább egy botot."
+      },
+      "toRules": "Tovább a szabályokhoz",
+      "back": "Vissza",
+      "step": "Bot: {{n}} / {{all}}",
+      "nextBot": "Következő bot",
+      "make": "Tovább a meghívóhoz",
+      "making": "Készül…",
+      "drop": {
+        "title": "Eldobod ezt a meghívót?",
+        "body": "Elvész, amit a szabályoknál beállítottál.",
+        "yes": "Eldobom",
+        "no": "Folytatom"
+      }
+    },
+    "rules": {
+      "title": "{{bot}} megosztása",
+      "intro": "Ugyanaz a bot, de {{guest}} csak arra használhatja, amit itt megengedsz. A beszélgetéseidet nem látja.",
+      "memory": "Memória",
+      "memoryDesc": "Ha nem külön, {{guest}} bármire rákérdezhet, amit a bot megjegyzett.",
+      "onlyOwn": "Ennek a botnak a memóriáját nem lehet megosztani, ezért {{guest}} külön memóriát kap.",
+      "mode": {
+        "shared": {
+          "label": "Közös",
+          "desc": "Együtt tanítjátok. {{guest}} bármit megtudhat belőle, azt is, amit rólad tud. Amit ő tanít, az a te saját botodra is hat, annak pedig több joga van: mindent megtehet, amit te engedtél neki. Ezt semmi nem szűri."
+        },
+        "read": {
+          "label": "Csak olvas",
+          "desc": "{{guest}} bármit megtudhat belőle, azt is, amit rólad tud. Írni nem ír bele."
+        },
+        "own": {
+          "label": "Külön",
+          "desc": "Tiszta lappal indul. Abból, amit a bot nálad megjegyzett, {{guest}} semmit sem kap meg."
+        }
+      },
+      "files": "Fájlok",
+      "folder": "Mappa elérése",
+      "folderDesc": "A fájljaid közül csak ezt a mappát látja, semmi mást. Git-tároló nem lehet.",
+      "otherFolder": "Másik mappa",
+      "write": "Írhat is bele",
+      "writeDesc": "Átírhatja, ami benne van, és tehet bele újat. Fájlt is csak így tud küldeni. Amit belerak, az idegen fájl: ne nyisd meg és ne futtasd úgy, mintha a tiéd lenne. A programjaidnak szóló fájlokat (például AGENTS.md, .claude, .vscode, .envrc) nem hozhat létre, ezért gitet sem használhat, és olyan csomagot sem telepíthet, amelyik ilyet hoz magával.",
+      "tools": "Eszközök",
+      "terminal": "Terminál",
+      "terminalNoFolder": "Ehhez előbb válassz mappát.",
+      "terminalDesc": "Parancsokat futtat, de csak ebben a mappában. Nincs internete. Nincs processzor- és lemezkorlátja sem: lelassíthatja a Macet, vagy megtöltheti a lemezét.",
+      "web": "Webkeresés",
+      "webDesc": "Keres az interneten, de oldalakat nem nyit meg.",
+      "mcp": "MCP-k",
+      "mcpDesc": "Külső szolgáltatások, amiket ez a bot használ.",
+      "mcpWarn": "A bekapcsolt MCP nem a megosztott mappában fut, hanem a te jogaiddal. Ha fájlt is tud írni, a vendég kérésére bárhová írhat, a projektjeidbe is. Csak olyat kapcsolj be, amelyik nem ír fájlt.",
+      "mcpRights": "A te jogaiddal fut, és a megosztott mappán kívülre is írhat.",
+      "mcpGone": "Ez a botnál már nincs meg. Kapcsold ki.",
+      "guestMcpTitle": "Vendég MCP-i",
+      "guestMcp": "A vendég saját MCP-i",
+      "guestMcpDesc": "Eszközök, amiket a vendég a saját gépéről ad a botnak.",
+      "guestMcpWarn": "A vendég a saját gépén futó eszközeit adhatja a botnak, például a levelezését. Minden hívást ő enged meg, téged nem kérdez. Amit az eszköz visszaad, a te gépeden megy át. Ha egy beszélgetésben ilyen eszköz elérhető, az a beszélgetés onnantól nem ír a közös memóriába, akkor sem, ha a bot nem használta.",
+      "limits": "Korlátok",
+      "daily": "Napi keret",
+      "dailyDesc": "A te modell-előfizetésedet használja.",
+      "messages_one": "{{count}} üzenet",
+      "messages_other": "{{count}} üzenet",
+      "ask": "Kockázatos művelet előtt engem kérdez",
+      "askDesc": "Mindig bekapcsolva. A kérés hozzád jön a Rám várba."
+    },
+    "can": {
+      "title": "Amit {{guest}} kérhet tőle",
+      "none": "Csak beszélgetni tud vele.",
+      "knows": "Megtudja, amit a bot megjegyzett",
+      "teaches": "Új dolgokat tanít a közös botnak",
+      "reads": "Olvas ebben a mappában: {{folder}}",
+      "writes": "Olvas és ír ebben a mappában: {{folder}}",
+      "runs": "Parancsot futtat ebben a mappában: {{folder}}",
+      "searches": "Keres az interneten",
+      "mcp": "A te jogaiddal használja: {{name}}",
+      "guestMcp": "Használhatja a vendég saját MCP-it"
+    },
+    "cannot": {
+      "title": "Amit nem",
+      "knows": "Nem ismeri a bot memóriáját",
+      "teaches": "Nem ír a közös memóriába",
+      "reads": "Nem lát egyetlen mappát sem",
+      "writes": "Nem ír a mappába",
+      "runs": "Nem futtat parancsot",
+      "searches": "Nem keres az interneten",
+      "mcp": "Nem használja: {{name}}",
+      "guestMcp": "Nem használhatja a vendég saját MCP-it"
+    },
+    "made": {
+      "title": "Meghívó: {{guest}}",
+      "send": "Küldd el neki ezt a szöveget. Egyszer használható, és eddig érvényes: {{date}}",
+      "copy": "Meghívó másolása",
+      "once": "Most látod utoljára. Ha bezárod, már csak visszavonni tudod.",
+      "reachTitle": "Hogy elérje ezt a Macet",
+      "reach1": "{{guest}} gépén is legyen {{product}} és Tailscale.",
+      "reach2": "A Tailscale gépeket felsoroló oldalán keresd meg ezt a Macet, és a mellette lévő menüben válaszd ezt: Share.",
+      "reach2Host": "A Tailscale gépeket felsoroló oldalán keresd meg ezt a Macet ({{host}}), és a mellette lévő menüben válaszd ezt: Share.",
+      "machines": "Megnyitás",
+      "reach3": "A linket, amit ott kapsz, küldd el neki.",
+      "already": "Ha a gépe már a te Tailscale-hálózatodon van, a megosztásra nincs szükség.",
+      "approve": "A meghívó önmagában nem elég: a belépést neked is jóvá kell hagynod.",
+      "done": "Kész",
+      "notCopied": "Még nem másoltad ki a meghívót. Ha bezárod, többé nem láthatod.",
+      "closeAnyway": "Bezárás másolás nélkül"
+    },
+    "join": {
+      "title": "{{guest}} csatlakozna",
+      "device": "Gép",
+      "login": "Tailscale-fiók",
+      "gets": "Megkapja",
+      "call": "Hívd fel telefonon, és kérdezd meg, milyen számot lát. Csak akkor engedd be, ha ugyanezt mondja.",
+      "approve": "Egyezik, beengedem",
+      "refuse": "Elutasítás",
+      "refused": "Elutasítva",
+      "working": "Beengedem, és előkészítem a botokat. Ez több percig is eltarthat. Bezárhatod, a háttérben folytatódik; ami nem sikerül, azt a vendég oldalán látod.",
+      "in": "{{guest}} bejöhet",
+      "inDesc": "Mostantól használhatja, amit megosztottál vele.",
+      "inTrouble": "Ez viszont még nem működik:",
+      "gone": "Ez a kérés már nem él: vagy választ kapott, vagy lejárt.",
+      "onMac": "Beengedni a Maceden tudod, ott látszik a szám, amit egyeztetned kell vele.",
+      "done": "Kész",
+      "failed": "{{guest}} beengedése nem sikerült: {{reason}}",
+      "read": "Rendben",
+      "partly": "{{guest}} bejöhet, de még nem minden működik. {{bots}}",
+      "until": "Meddig"
+    },
+    "card": {
+      "behalf": "{{guest}} kérésére",
+      "once": "Engedélyezem most",
+      "no": "Nem",
+      "only": "{{guest}} ezt nem hagyhatja jóvá, csak te. Az engedélyed csak erre az egy kérésre szól.",
+      "page": "{{guest}} adatlapja"
+    },
+    "share": {
+      "used": "ma {{used}} / {{limit}} üzenet",
+      "preparing": "Készül",
+      "stopped": "Áll",
+      "ending": "Megszűnik",
+      "why": "Miért áll: {{reason}}",
+      "left": "Még nem sikerült befejezni: {{reason}}",
+      "endingHint": "Még nem szűnt meg teljesen.",
+      "preparingHint": "Előkészítem, ez egy percig is eltarthat.",
+      "restart": "Újraindítás",
+      "rules": "Szabályok",
+      "end": "Leveszem",
+      "endAgain": "Újra megszüntetem",
+      "noFolder": "nincs mappa",
+      "reads": "olvas ebben: {{folder}}",
+      "writes": "olvas és ír ebben: {{folder}}",
+      "terminal": "terminál",
+      "web": "webkeresés",
+      "guestMcp": "Használhatja a vendég saját MCP-it",
+      "memory": {
+        "shared": "közös memória",
+        "read": "csak olvassa a memóriát",
+        "own": "külön memória"
+      }
+    },
+    "guest": {
+      "bots": "Megosztott botok",
+      "add": "Bot hozzáadása",
+      "noBots": "Most egyetlen botodat sem használhatja.",
+      "stuck": "Nem sikerült leállítani",
+      "stuckDesc": "Valami, amit {{guest}} indított, még fut ezen a Macen. Új dolgot már nem kérhet. Fél percenként újrapróbálom.",
+      "stuckDescShare": "Valami, amit {{guest}} indított, még fut ezen a Macen. Fél percenként újrapróbálom.",
+      "stuckAgain": "Újrapróbálom",
+      "taught": "Amit a botjaidnak tanított",
+      "taughtCount_one": "{{count}} emlék",
+      "taughtCount_other": "{{count}} emlék",
+      "taughtNone": "Még semmit",
+      "taughtDesc": "A botod ezeket nálad is használja.",
+      "taughtUnknown": "Most nem olvasható",
+      "access": "Hozzáférés",
+      "untilNever": "Amíg vissza nem vonod",
+      "change": "Módosítás",
+      "save": "Mentés",
+      "saving": "Mentés…",
+      "pause": "Szüneteltetés",
+      "pauseDesc": "{{guest}} nem tud üzenni, amíg vissza nem kapcsolod.",
+      "revoke": "Hozzáférés visszavonása",
+      "revokeDesc": "Azonnal lecsatlakozik.",
+      "revokeBtn": "Visszavonás",
+      "added": "{{bot}} mostantól használható.",
+      "saved": "A szabályok elmentve.",
+      "notReady": "{{bot}} most nem működik. {{reason}}",
+      "drop": {
+        "title": "Eldobod a változtatást?",
+        "body": "Amit itt átállítottál, nem lép életbe.",
+        "yes": "Eldobom",
+        "no": "Folytatom"
+      },
+      "pick": "Melyik botodat kapja meg?",
+      "noMore": "Már minden botodat megkapta.",
+      "waits": {
+        "off": "{{bot}} hozzáadva, de a megosztás ki van kapcsolva. Akkor használható, ha bekapcsolod, hogy más gépek csatlakozhassanak.",
+        "preparing": "{{bot}} még készül. Ha kész, használhatja.",
+        "suspended": "{{bot}} hozzáadva, de {{guest}} hozzáférését most szünetelteted. Akkor használható, ha visszakapcsolod.",
+        "expired": "{{bot}} hozzáadva, de {{guest}} hozzáférése lejárt. Akkor használható, ha meghosszabbítod.",
+        "ending": "{{bot}} nem használható, mert {{guest}} hozzáférése megszűnt."
+      },
+      "newer": {
+        "title": "Közben megváltoztak ennek a botnak a szabályai",
+        "desc": "Amit itt átállítottál, felülírná őket, ezért nem mentem el. Töltsd be az újakat, és azokon állíts.",
+        "load": "Az újak betöltése"
+      }
+    },
+    "log": {
+      "title": "Napló",
+      "empty": "Még nem történt semmi.",
+      "desc": "Azt látod, mi történt, az üzenetek szövegét nem.",
+      "all": "Teljes napló",
+      "less": "Csak a legutóbbiak",
+      "older": "Korábbiak",
+      "failed": "A napló most nem olvasható.",
+      "kind": {
+        "join": "Csatlakozott",
+        "refused": "Nem engedtem",
+        "tool": "A bot eszközt használt",
+        "approval": "Engedélyt kért",
+        "rules": "Változtak a szabályok",
+        "suspend": "Szüneteltetted",
+        "resume": "Újra beengedted",
+        "revoke": "Megszűnt a hozzáférés",
+        "limit": "Elfogyott a napi keret",
+        "start": "Elindult egy bot",
+        "end": "Levetted a botot",
+        "expiry": "Változott a lejárat"
+      },
+      "dropped_one": "még {{count}} alkalommal",
+      "dropped_other": "még {{count}} alkalommal"
+    },
+    "end": {
+      "guestTitle": "Visszavonod a hozzáférést: {{guest}}?",
+      "shareTitle": "Leveszed a megosztásról: {{bot}}?",
+      "guestNow": "{{guest}} azonnal lecsatlakozik, a futó munka leáll.",
+      "shareNow": "{{guest}} nem beszélgethet vele többé, a futó munka leáll.",
+      "folder": "Ez a mappa és a fájljai megmaradnak: {{path}}. Az is, amit a vendég tett bele: ismeretlen fájlt ne nyiss meg, és ne futtass.",
+      "taught": "Amit a közös memóriába tanított, ott marad. Kivenni most tudod, a vendég oldalán.",
+      "again": "Újra belépni csak új meghívóval tud.",
+      "delete": "A beszélgetéseit is törlöm",
+      "keptPlain": "A beszélgetései ezen a Macen maradnak. A Megosztás oldalon később is törölheted őket.",
+      "lost": "A beszélgetései végleg elvesznek, és az is, amit a bot külön neki jegyzett meg.",
+      "guestYes": "Visszavonás",
+      "guestYesDelete": "Visszavonás és törlés",
+      "shareYes": "Leveszem",
+      "shareYesDelete": "Leveszem és törlöm",
+      "working": "Leállítom…",
+      "guestDone": "Kész. {{guest}} már nem fér hozzá a botjaidhoz.",
+      "shareDone": "Kész. {{guest}} már nem fér hozzá ehhez a bothoz.",
+      "stuck": "Nem sikerült mindent leállítani. {{guest}} új dolgot már nem kérhet, de valami, amit elindított, még fut ezen a Macen. Fél percenként újrapróbálom.",
+      "close": "Bezárás",
+      "stuckShare": "Nem sikerült mindent leállítani. {{guest}} ezt a botot már nem használhatja, de valami, amit vele elindított, még fut ezen a Macen. Fél percenként újrapróbálom.",
+      "taughtUnknown": "Azt most nem sikerült ellenőrizni, mit tanított a botodnak. Ha tanított valamit, az megmarad."
+    },
+    "kept": {
+      "title": "Megmaradt beszélgetések",
+      "desc": "Olyan megosztásokból, amik már véget értek.",
+      "name": "{{guest}} és {{bot}}",
+      "unknown": "Ismeretlen megosztás",
+      "ended": "véget ért: {{date}}",
+      "delete": "Törlés",
+      "ask": "Végleg törlöd ezeket a beszélgetéseket?",
+      "lost": "{{name}}: a beszélgetések végleg elvesznek, és az is, amit a bot külön jegyzett meg.",
+      "yes": "Végleg törlöm"
+    },
+    "taught": {
+      "title": "Amit {{guest}} tanított: {{bot}}",
+      "intro": "A botod nálad is használja ezeket, amíg ki nem veszed. A te emlékeidet {{guest}} nem tudja átírni.",
+      "digest": "Amiből már napi összefoglaló készült, annak a nyoma abban megmaradhat azután is, hogy itt kiveszed.",
+      "list": "Emlékek",
+      "empty": "Nincs itt semmi, amit {{guest}} tanított volna.",
+      "daily": "napi jegyzet",
+      "one": "Kiveszem",
+      "all": "Mind kiveszem",
+      "askOne": "Kiveszed ezt az emléket?",
+      "askAll": "Kiveszed mindet?",
+      "lostOne": "A bot elfelejti, és nem hozható vissza.",
+      "lostAll_one": "A bot elfelejt {{count}} emléket. Nem hozható vissza.",
+      "lostAll_other": "A bot elfelejti mind a {{count}} emléket. Nem hozhatók vissza.",
+      "unreadable": "Az emlékek most nem olvashatók."
+    },
+    "ended": {
+      "title": "Amit korábbi vendégek tanítottak",
+      "desc": "Ők már nem férnek hozzá a botjaidhoz, de a botod ezeket még használja."
+    }
+  }
+}

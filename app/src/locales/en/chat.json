@@ -1,0 +1,233 @@
+{
+  "chat": {
+    "turn": {
+      "seconds": "{{s}}s",
+      "minSec": "{{m}}m {{s}}s",
+      "tokens": "{{n}} tokens",
+      "kTokens": "{{n}}k tokens",
+      "cost": "${{usd}}",
+      "steps_one": "{{count}} step",
+      "steps_other": "{{count}} steps",
+      "errors_one": "{{count}} error",
+      "errors_other": "{{count}} errors",
+      "working": "Working · {{clock}}",
+      "workingBare": "Working",
+      "total": "Total {{duration}}"
+    },
+    "tool": {
+      "edit": "Editing a file",
+      "search": "Searching",
+      "read": "Reading a file",
+      "shell": "Running a command",
+      "web": "Opening a web page",
+      "memory": "Memory",
+      "skill": "Using a skill",
+      "agent": "Delegating",
+      "plan": "Updating the plan",
+      "image": "Analysing an image",
+      "mcp": "{{name}} tool",
+      "other": "Tool"
+    },
+    "imagePlaceholder": "[image]",
+    "attach": {
+      "failed": "Uploading {{name}} failed.",
+      "failedWhy": "Uploading {{name}} failed: {{why}}.",
+      "button": "Attach a file",
+      "remove": "Remove {{name}}"
+    },
+    "slash": {
+      "category": {
+        "session": "Session",
+        "configuration": "Settings",
+        "info": "Info",
+        "tools": "Tools",
+        "plugins": "Plugins",
+        "user": "Your commands",
+        "skills": "Skills"
+      },
+      "takesArg": "+ text",
+      "pick": "choose",
+      "run": "run",
+      "close": "close",
+      "label": "Commands",
+      "none": "No such command.",
+      "running": "running…",
+      "noOutputParen": "(no output)",
+      "noOutput": "/{{name}}: no output"
+    },
+    "ctx": {
+      "output": "Output {{n}}",
+      "calls_one": "{{count}} call",
+      "calls_other": "{{count}} calls",
+      "compressions": "compressed {{n}}×",
+      "label": "Context usage",
+      "breakdown": "Context breakdown",
+      "afterFirst": "After the first message you see what fills the context.",
+      "unavailable": "The breakdown is not available right now.",
+      "counting": "Counting…",
+      "estimatedTitle": "The categories are local estimates, not the provider's numbers.",
+      "estimated": "estimate"
+    },
+    "reasoning": "Thinking",
+    "image": {
+      "openExternal": "Open external image",
+      "failed": "The image cannot be loaded",
+      "title": "Image"
+    },
+    "skill": {
+      "archived": "Undone: the skill went to the archive.",
+      "copied": "Copied: {{list}}.",
+      "label": "New skill",
+      "learned": "{{bot}} learned a new skill:",
+      "updated": "{{bot}} updated a skill:",
+      "undo": "Undo",
+      "share": "Share with other bots",
+      "noOthers": "No other bot.",
+      "exists": "This skill already exists at: {{list}}. Overwrite it?",
+      "overwrite": "Overwrite",
+      "cancel": "Cancel",
+      "copy": "Copy"
+    },
+    "asked": {
+      "tool": "Tool",
+      "command": "Command",
+      "argument": "Argument",
+      "reason": "Description",
+      "hidden": "Not all of it can be shown, so you can only refuse it.",
+      "mixed": "A name in letters of more than one alphabet. The marked letter is not what it looks like:",
+      "refuseOnly": "You can only refuse it, because allowing it would not be for this once only.",
+      "subfolder": "The command may run in any subfolder of the shared folder.",
+      "seeAll": "You can allow it once you have looked through all of it."
+    },
+    "approval": {
+      "subtitle": "Asks for permission",
+      "once": "Allow once",
+      "session": "Allow for this session",
+      "always": "Always",
+      "deny": "Deny",
+      "sending": "Sending the answer…"
+    },
+    "clarify": {
+      "label": "Question",
+      "send": "Send the answer",
+      "skip": "Skip"
+    },
+    "secret": {
+      "sudo": {
+        "aria": "Password request",
+        "title": "The bot asks for the sudo password",
+        "label": "Sudo password"
+      },
+      "login": {
+        "thePage": "the page",
+        "aria": "Sign-in details request",
+        "title": "The bot asks for sign-in details",
+        "label": "Password",
+        "note": "It saves it to the vault for this site; it does not go into the conversation."
+      },
+      "unlock": {
+        "manager": "Password manager",
+        "aria": "Unlocking the password manager",
+        "title": "The bot wants to unlock: {{name}}",
+        "label": "{{name}} master password"
+      },
+      "code": {
+        "aria": "One-time code request",
+        "title": "The bot asks for a one-time code",
+        "label": "Code"
+      },
+      "value": {
+        "aria": "Secret value request",
+        "title": "The bot asks for a secret value",
+        "label": "Secret value",
+        "savesTo": "Saved to the {{key}} key."
+      },
+      "identifier": "Email or username",
+      "submit": "Submit"
+    },
+    "notice": {
+      "password": "The bot asks for a password; enter it on the Mac.",
+      "forwarded": "The message went into the gateway's queue; the answer runs there."
+    },
+    "readOnly": {
+      "elsewhere": "This session is running elsewhere now (e.g. the CLI); read-only.",
+      "automatic": "Transcript of an automatic run – read-only.",
+      "oldRules": "This conversation began under the old rules, so it is read-only. Start a new one.",
+      "guest": "This is the guest's conversation; you can only read it."
+    },
+    "typing": "Answering",
+    "failed": "The answer broke off with an error.",
+    "steer": {
+      "label": "Send to the running answer",
+      "title": "Send: the bot gets it at its next step"
+    },
+    "send": "Send",
+    "placeholder": {
+      "bot": "Write to {{name}}…",
+      "keys": " (↵ send · ⇧↵ new line · ⌘⇧M switch model)"
+    },
+    "defaultProfile": "Default",
+    "cmd": {
+      "newName": "new",
+      "modelName": "model",
+      "tabName": "tab",
+      "model": "Switch model"
+    },
+    "status": {
+      "unsupported": "Unsupported engine connection",
+      "connecting": "Connecting…"
+    },
+    "messages_one": "{{count}} message",
+    "messages_other": "{{count}} messages",
+    "openInColumn": "Open in a column",
+    "loadOlder": "Load earlier messages",
+    "effort": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "modelAria": "Model: {{model}} · {{label}}",
+    "info": {
+      "label": "Information",
+      "button": "Info",
+      "tasks": "Tasks",
+      "artifacts": "Artifacts",
+      "browser": "Browser",
+      "screen": "Screen",
+      "taskSheet": "Task details",
+      "resize": "Resize panel"
+    },
+    "dot": {
+      "watch": "The bot is working",
+      "perm": "Permission missing"
+    },
+    "artifacts": {
+      "empty": "No artifact in this conversation yet.",
+      "here": "In this conversation",
+      "all": "All artifacts under Published apps ›",
+      "public": "Public page.",
+      "local": "Local page: it opens in the panel.",
+      "openBrowser": "Open in browser",
+      "newColumn": "In a new column ⌘",
+      "finder": "In Finder",
+      "copied": "Copied",
+      "publicNote": "Public page: it opens in your browser, because most sites do not allow embedding."
+    },
+    "task": {
+      "doneAgo": "done {{when}}",
+      "runningAgo": "running since {{when}}",
+      "stuckSince": "stuck since {{when}}",
+      "noOwner": "no owner",
+      "review": "Your turn: review it",
+      "empty": "No task in this conversation yet.",
+      "openTasks": "Open in Tasks ›"
+    },
+    "truncated_one": "[truncated, {{count}} character]",
+    "truncated_other": "[truncated, {{count}} characters]",
+    "fullOutput": "Full output",
+    "media": {
+      "open": "{{name}} – open",
+      "more": "+{{count}} more"
+    }
+  }
+}

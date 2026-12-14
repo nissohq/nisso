@@ -1,0 +1,968 @@
+{
+  "bots": {
+    "pause": {
+      "jobFailed": "„{{name}}” ({{error}})",
+      "listUnreadable": "A gateway leállt, de a rutinok listája nem olvasható: {{error}}",
+      "jobsStillRunning": "A gateway leállt, de ez a rutin fut tovább: {{jobs}}",
+      "stillRunning": "A rutinok szünetelnek, de a motor 10 mp után is futónak mutatja a bot gatewayét: lehet, hogy a csatornán még válaszol. Nézd meg a csatornán, és próbáld újra.",
+      "resumeJobFailed": "{{id}} ({{error}})",
+      "jobsNotResumed": "A gateway elindult, de ez a rutin nem indult újra: {{jobs}}",
+      "gatewayRefused": "A rutinok újra futnak, de a gateway nem indult el: {{reason}}",
+      "gatewayNotUp": "A rutinok újra futnak, de a bot gatewayje 10 mp után sem indult el: a csatornák nem válaszolnak. Az Üzenetküldésnél újraindíthatod."
+    },
+    "section": {
+      "overview": "Áttekintés",
+      "conversations": "Beszélgetések",
+      "runs": "Futások",
+      "usage": "Használat",
+      "personality": "Személyiség",
+      "model": "Modell",
+      "tools": "Eszközök",
+      "skills": "Skillek",
+      "mcp": "MCP",
+      "messaging": "Üzenetküldés",
+      "cron": "Ütemezett feladatok",
+      "keys": "Kulcsok",
+      "memory": "Memória"
+    },
+    "group": {
+      "stuck": "Elakadt",
+      "working": "Dolgozik",
+      "idle": "Tétlen",
+      "asleep": "Alszik",
+      "paused": "Szüneteltetve"
+    },
+    "nameError": {
+      "empty": "Adj nevet a botnak.",
+      "invalid": "A név betűvel vagy számjeggyel kezdődjön.",
+      "reserved": "Ez a név foglalt, válassz másikat.",
+      "share": "A „share-” kezdetű nevek a megosztásoké. Válassz másik nevet.",
+      "taken": "Már van {{name}} nevű bot. Válassz másik nevet, vagy nyisd meg {{name}} oldalát ›",
+      "takenLead": "Már van {{name}} nevű bot. Válassz másik nevet, vagy nyisd meg {{name}} ",
+      "takenLink": "oldalát ›"
+    },
+    "createStep": {
+      "profile": "Profil létrehozása",
+      "soul": "Személyiség és leírás mentése",
+      "model": "Modell beállítása",
+      "access": "Eszközök, skillek, MCP",
+      "channel": "Telegram bekötése",
+      "gateway": "Gateway indítása",
+      "routine": "Első rutin felvétele",
+      "appMcp": "{{product}} bekötése"
+    },
+    "create": {
+      "telegramConflict": "Leállt: ezt a tokent már egy másik gateway figyeli ({{message}}).",
+      "telegramStopped": "Leállt: {{message}}",
+      "idMismatch": "Az azonosító nem egyezik a névvel; lépj vissza az Alapokhoz.",
+      "keysCopied": "kulcsok átmásolva",
+      "noKeys": "kulcsok nélkül",
+      "soulLines_one": "SOUL.md · {{count}} sor",
+      "soulLines_other": "SOUL.md · {{count}} sor",
+      "defaultSoul": "Alap személyiség",
+      "thinking": "gondolkodás: {{level}}",
+      "toolCount_one": "{{count}} eszköz",
+      "toolCount_other": "{{count}} eszköz",
+      "skillCounts": "{{on}} skill bekapcsolva, {{off}} kikapcsolva",
+      "noChannel": "csatorna nélkül",
+      "tokenRejected": "A Telegram nem fogadta el a tokent.",
+      "tokenSaved": "token és engedélylista mentve",
+      "gatewayNotNeeded": "csatorna nélkül nem kell",
+      "telegramConnected": "Telegram csatlakozva",
+      "telegramTimeout": "A Telegram 20 mp alatt sem csatlakozott.",
+      "skipped": "kihagyva",
+      "skippedDev": "kihagyva (fejlesztői mód)",
+      "mcpNotRunning": "Az app MCP még nem fut; a következő indításkor bekötődik.",
+      "mcpNotRunningOff": "Az app MCP még nem fut; a következő indításkor bekötődik. Az örökölt bekötést addig kikapcsoltam.",
+      "mcpFailed": "A bekötés nem sikerült; a következő indításkor újra megpróbálja.",
+      "mcpFailedOff": "A bekötés nem sikerült; a következő indításkor újra megpróbálja. Az örökölt bekötést addig kikapcsoltam.",
+      "mcpNoDocs": "bekötve, a Dokumentumok írása kikapcsolva",
+      "mcpTools": "Rám vár és Dokumentumok eszközök",
+      "secs": "{{s}} mp"
+    },
+    "effort": {
+      "low": "alacsony",
+      "medium": "közepes",
+      "high": "magas"
+    },
+    "toolset": {
+      "web": {
+        "label": "Web keresés",
+        "desc": "Keres a weben és kiolvassa az oldalakat."
+      },
+      "browser": {
+        "label": "Böngésző",
+        "desc": "Megnyit oldalakat, kattint, kitölt."
+      },
+      "terminal": {
+        "label": "Terminál",
+        "desc": "Parancsokat és folyamatokat futtat."
+      },
+      "file": {
+        "label": "Fájlok",
+        "desc": "Olvas, ír, javít és keres a fájlokban."
+      },
+      "code_execution": {
+        "label": "Kódfuttatás",
+        "desc": "Kódot futtat (például Pythont)."
+      },
+      "vision": {
+        "label": "Képelemzés",
+        "desc": "Képeket néz meg és értelmez."
+      },
+      "video": {
+        "label": "Videóelemzés",
+        "desc": "Videókat elemez (videót értő modell kell hozzá)."
+      },
+      "image_gen": {
+        "label": "Képkészítés",
+        "desc": "Képeket generál."
+      },
+      "video_gen": {
+        "label": "Videókészítés",
+        "desc": "Videót generál szövegből vagy képből."
+      },
+      "x_search": {
+        "label": "X-keresés",
+        "desc": "Keres az X-en (Twitter)."
+      },
+      "tts": {
+        "label": "Felolvasás",
+        "desc": "Szövegből hangot készít."
+      },
+      "stt": {
+        "label": "Beszédfelismerés",
+        "desc": "Hangüzeneteket ír át szöveggé."
+      },
+      "skills": {
+        "label": "Skillek",
+        "desc": "Listázza, megnyitja és kezeli a skilleket."
+      },
+      "todo": {
+        "label": "Feladattervezés",
+        "desc": "Teendőlistát vezet a munkához."
+      },
+      "kanban": {
+        "label": "Kanban",
+        "desc": "A Kanban tábla eszközei."
+      },
+      "memory": {
+        "label": "Memória",
+        "desc": "Megjegyez dolgokat a sessionök között."
+      },
+      "context_engine": {
+        "label": "Kontextusmotor",
+        "desc": "Az aktív kontextusmotor eszközei."
+      },
+      "session_search": {
+        "label": "Sessionkeresés",
+        "desc": "Keres a korábbi beszélgetésekben."
+      },
+      "connections": {
+        "label": "Kapcsolatok",
+        "desc": "Távoli összekötők és fiókok engedélyezése."
+      },
+      "clarify": {
+        "label": "Visszakérdezés",
+        "desc": "Rákérdez, ha valami nem egyértelmű."
+      },
+      "delegation": {
+        "label": "Feladat kiadása",
+        "desc": "Részfeladatot ad ki egy másik ügynöknek."
+      },
+      "cronjob": {
+        "label": "Ütemezett feladatok",
+        "desc": "Rutinokat hoz létre, futtat, szüneteltet."
+      },
+      "discord": {
+        "label": "Discord",
+        "desc": "Üzeneteket olvas és részt vesz a beszélgetésben."
+      },
+      "discord_admin": {
+        "label": "Discord-adminisztráció",
+        "desc": "Csatornák, szerepek, kitűzés."
+      },
+      "computer_use": {
+        "label": "Számítógép-használat",
+        "desc": "A gép asztalát vezérli a háttérben."
+      }
+    },
+    "wizardTool": {
+      "fileDesc": "Olvas és ír a saját munkamappájában.",
+      "codeDesc": "Python például a CSV-exportokhoz.",
+      "terminalDesc": "Parancsot csak jóváhagyással futtat."
+    },
+    "template": {
+      "ppc": {
+        "title": "PPC-elemző",
+        "description": "Google Ads és Meta kampányok: költés, konverzió, mit állíts át.",
+        "role": "Google Ads és Meta kampányok",
+        "blurb": "Hetente átnézi a kampányokat, és megírja, hol folyik el a pénz.",
+        "routineName": "Heti kampányriport",
+        "try1": "Melyik kampány költött a legtöbbet konverzió nélkül az elmúlt 14 napban?",
+        "try2": "Hasonlítsd össze a novemberi és októberi Meta CPA-t kampányonként.",
+        "try3": "Nézd meg a Clarityben, hol hagyják el a landing oldalt a hirdetésről érkezők.",
+        "routinePrompt": "Nézd át az előző hét Google Ads és Meta kampányait: költés, konverzió, CPA, ROAS az előző héthez képest. Jelöld, hol folyik el a pénz, és adj max. 3 javaslatot. Ne módosíts semmit."
+      },
+      "writer": {
+        "title": "Tartalomíró",
+        "description": "Blog, hírlevél, posztok a te hangodon, vázlattól a kész szövegig.",
+        "role": "Blog, hírlevél, posztok",
+        "blurb": "Vázlattól a kész szövegig ír, {{owner}} hangján.",
+        "routineName": "Heti tartalomterv",
+        "try1": "Írj vázlatot egy blogposztról: miért éri meg ugrálóvárat bérelni céges rendezvényre.",
+        "try2": "Írd át a legutóbbi hírlevelet rövidebbre, a te hangodon.",
+        "try3": "Adj 5 LinkedIn-poszt ötletet a jövő hétre.",
+        "routinePrompt": "Készíts tartalomtervet a hétre: 3 blogtéma és 5 poszt ötlet, mindegyikhez egy mondat, miért most. Ne írj még kész szöveget.",
+        "blurbNoOwner": "Vázlattól a kész szövegig ír, a te hangodon."
+      },
+      "research": {
+        "title": "Kutató",
+        "description": "Weben és a fájljaidban keres, forrásokkal ellátott összefoglalót ad.",
+        "role": "Kutatás, források",
+        "blurb": "Weben és a fájlokban keres, és forrásokkal összefoglal.",
+        "try1": "Mit mondanak az emberek az elmúlt 30 napban a rendezvénybérlés árairól?",
+        "try2": "Gyűjtsd össze a hazai ugrálóvár-bérlő cégeket árakkal, forrásokkal.",
+        "try3": "Foglald össze a KSH legfrissebb turisztikai adatait három pontban."
+      },
+      "fin": {
+        "title": "Pénzügy",
+        "description": "Számlák, kiadások, havi riport; csak olvas, semmit nem fizet ki.",
+        "role": "Pénzügy és riportok",
+        "blurb": "Számlák, kiadások és havi riport; csak olvas, semmit nem fizet ki.",
+        "routineName": "Havi zárás",
+        "try1": "Melyik számla nincs még kifizetve a múlt hónapból?",
+        "try2": "Mennyi volt a novemberi bevétel bérlésenként?",
+        "try3": "Készíts kiadás-összesítőt kategóriánként az idei évre.",
+        "routinePrompt": "Készítsd el az előző hónap pénzügyi összesítőjét: bevételek, kiadások, nyitott számlák, eltérések. Ne módosíts semmit."
+      },
+      "empty": {
+        "title": "Üres bot",
+        "description": "Semmi előre beállítva. Az alap személyiséggel indul.",
+        "try1": "Mutatkozz be: mit tudsz csinálni?",
+        "try2": "Milyen eszközeid vannak most?",
+        "try3": "Segíts megírni a saját személyiségedet (SOUL.md)."
+      }
+    },
+    "avatar": {
+      "unprocessable": "A kép nem dolgozható fel."
+    },
+    "list": {
+      "navLabel": "Botok listája",
+      "newReply": "Új válasz",
+      "idle": "tétlen",
+      "filter": {
+        "all": "Mind",
+        "working": "Dolgozik",
+        "stuck": "Elakadt",
+        "waiting": "Rád vár"
+      },
+      "title": "Botok",
+      "count_one": "{{count}} bot",
+      "count_other": "{{count}} bot",
+      "offline": "nincs kapcsolat",
+      "working_one": "{{count}} dolgozik",
+      "working_other": "{{count}} dolgozik",
+      "search": "Bot keresése",
+      "done": "Kész",
+      "manage": "Oldalsáv kezelése",
+      "filterLabel": "Szűrő",
+      "unreachable": "A motor nem érhető el ezen a gépen.",
+      "lastKnown": "Az utolsó ismert állapot látszik ({{time}}); a botok most nem írhatók.",
+      "manageHint": "Pipáld be, melyik bot legyen kint az oldalsávban. A választás megmarad; a rejtett bot Rám vár-tételei és ütemezett feladatai ugyanúgy futnak és megjelennek.",
+      "inSidebar": "Az oldalsávban",
+      "hiddenGroup": "Rejtve az oldalsávban",
+      "collapse": "Összecsukás",
+      "hiddenNote": "Itt és a Rám várban továbbra is látszanak; az oldalsávból hiányoznak.",
+      "showHidden_one": "{{count}} rejtett bot · Megjelenítés",
+      "showHidden_other": "{{count}} rejtett bot · Megjelenítés",
+      "empty": "Nincs bot.",
+      "noMatch": "Nincs ilyen bot.",
+      "newHint": "Sablonból (Tartalomíró, Kutató, PPC-elemző, Pénzügy), üresen, vagy egy meglévő másolataként"
+    },
+    "usage": {
+      "barTitle": "{{date}}: {{tokens}} token",
+      "period": "Időszak",
+      "days_one": "{{count}} nap",
+      "days_other": "{{count}} nap",
+      "noData": "Nincs adat erre az időszakra.",
+      "colBot": "Bot",
+      "colRounds": "Körök",
+      "colToolCalls": "Eszközhívások",
+      "colTokens": "Tokenek",
+      "colCost": "Költség (USD)",
+      "colDaily": "Naponta",
+      "loadFailed": "Nem sikerült betölteni.",
+      "total": "Összesen",
+      "noCost": "– : ez a szolgáltató nem ad költséget.",
+      "today": "ma"
+    },
+    "actions": {
+      "exported": "Exportálva: {{file}}",
+      "reveal": "Megmutatás",
+      "exportFailed": "Az exportálás nem sikerült.",
+      "resume": "Folytatás",
+      "resumeDesc": "Újra válaszol, a rutinjai újra futnak",
+      "pause": "Szüneteltetés",
+      "pauseDesc": "Nem válaszol Telegramon, a rutinjai állnak",
+      "showInSidebar": "Megjelenítés az oldalsávban",
+      "hideFromSidebar": "Elrejtés az oldalsávból",
+      "openKanban": "Megnyitás a Kanbanon",
+      "revealFolder": "Profilmappa a Finderben",
+      "export": "Exportálás…",
+      "exportDesc": ".tar.gz, kulcsok nélkül",
+      "delete": "Bot törlése…",
+      "menuLabel": "{{name}} műveletei"
+    },
+    "pauseFlow": {
+      "liveBody": "A motor most egy futó választ lát a gatewayen (lehet, hogy egy másik botét). Ha folytatod, az megszakad; a beszélgetés megmarad.",
+      "resumeFailed": "{{name}} folytatása nem sikerült.",
+      "resumedWarn": "{{name}} folytatva. {{warn}}",
+      "resumed": "{{name}} újra dolgozik.",
+      "pauseFailed": "{{name}} szüneteltetése nem sikerült.",
+      "pausedWarn": "{{name}} szüneteltetve. {{warn}}",
+      "paused": "{{name}} szüneteltetve. A ⋯ menüben most Folytatás áll.",
+      "undo": "Visszavonás",
+      "dialogLabel": "{{name}} szüneteltetése",
+      "liveTitle": "Egy élő beszélgetés megszakadna. Megszakítod, és szünetelteted: {{name}}?",
+      "pausing": "Szüneteltetés…",
+      "interruptAndPause": "Megszakítás és szüneteltetés"
+    },
+    "delete": {
+      "gone": {
+        "settings": "Beállítások, személyiség (SOUL.md) és kulcsok (.env)",
+        "sessionsUnknown": "A beszélgetései és minden futás",
+        "noSessions": "Nincs beszélgetése; minden futás",
+        "sessions_one": "{{count}} beszélgetés és minden futás",
+        "sessions_other": "{{count}} beszélgetés és minden futás",
+        "memory": "Memória (MEMORY.md, USER.md)",
+        "skillsUnknown": "A skilljei és a saját módosításai",
+        "skills_one": "{{count}} skill és a saját módosításai",
+        "skills_other": "{{count}} skill és a saját módosításai",
+        "cronJobs_one": "{{count}} ütemezett feladat",
+        "cronJobs_other": "{{count}} ütemezett feladat",
+        "channel": "{{label}}-bekötés",
+        "channelDesc": "nem válaszol többé; ha fut a gatewayje, leáll",
+        "alias": "A {{name}} parancs"
+      },
+      "kept": {
+        "docs": "Amit a Dokumentumokba írt",
+        "docsDesc": "a {{docsDir}} alatt marad",
+        "kanban": "Feladatai a Kanbanon",
+        "kanbanCount_one": "{{count}} feladat gazda nélkül marad, átadhatod másnak",
+        "kanbanCount_other": "{{count}} feladat gazda nélkül marad, átadhatod másnak",
+        "kanbanDesc": "gazda nélkül maradnak, átadhatod másnak",
+        "telegram": "A Telegram-bot",
+        "telegramDesc": "a @BotFathernél megmarad, a token másik botnál újra használható",
+        "others": "A fő asszisztens és a többi bot",
+        "othersDesc": "a közös bejelentkezések sem változnak"
+      },
+      "sub": "A profilja a gépről végleg törlődik. Ha csak egy időre nem kell, szüneteltesd: akkor minden megmarad.",
+      "goneHead": "Törlődik",
+      "keptHead": "Megmarad",
+      "exportHint": "Előtte elmentheted: beállítások, személyiség, memória, skillek egy .tar.gz-ben (kulcsok nélkül).",
+      "inputLabel": "Bot neve a megerősítéshez",
+      "pauseInstead": "Inkább szüneteltetem",
+      "settling": "Törölve. A motor még rendez pár hivatkozást.",
+      "deleted": "{{name}} törölve.",
+      "failed": "A törlés nem sikerült.",
+      "interrupted": "A törlés félbeszakadt; a bot leállhatott, és lehet, hogy egy része már törlődött. {{error}}",
+      "dialogLabel": "{{name}} törlése",
+      "title": "{{name}} törlése?",
+      "typeToConfirm": "A megerősítéshez írd be:",
+      "deleting": "Törlés…",
+      "confirm": "Végleges törlés"
+    },
+    "wizard": {
+      "every": {
+        "daily": "Naponta",
+        "weekdays": "Hétköznap",
+        "weekly": "Hetente",
+        "monthly": "Havonta",
+        "custom": "Egyéni (cron)"
+      },
+      "step": {
+        "basics": "Alapok",
+        "personality": "Személyiség",
+        "model": "Modell",
+        "access": "Eszközök és hozzáférés",
+        "channel": "Csatorna",
+        "routines": "Rutinok",
+        "summary": "Összegzés"
+      },
+      "idFromName": "Az azonosító a névből készül.",
+      "idLine": "Azonosító: {{id}}",
+      "when": {
+        "daily": "naponta · {{time}}",
+        "weekdays": "hétköznap · {{time}}",
+        "weekly": "{{day}} · {{time}}",
+        "monthly": "minden hó {{day}}. · {{time}}"
+      },
+      "perWeek": "~ ${{usd}} / hét",
+      "model": {
+        "inherit": "Ugyanaz, mint a fő asszisztensé",
+        "assistantModel": "a fő asszisztens modellje",
+        "suggested": "{{provider}} · a sablon javaslata",
+        "cheap": "{{provider}} · gyors, olcsó, egyszerűbb feladatokra",
+        "other": "Más szolgáltató…",
+        "otherDesc": "OpenRouter, OpenAI, helyi modell",
+        "sameAs": "Ugyanaz, mint {{name}}",
+        "descNone": "Melyik AI gondolkodik helyette. Alapból ugyanazt használja, mint a fő asszisztens; később a bot oldalán is átállítható.",
+        "descSonnet": "Melyik AI gondolkodik helyette. Alapból ugyanaz, mint a fő asszisztensé; a sablon a Sonnetet ajánlja: elég okos a számokhoz, és olcsóbb.",
+        "descOpus": "Melyik AI gondolkodik helyette. Alapból ugyanaz, mint a fő asszisztensé; a sablon az Opust ajánlja: a forrásokkal ellátott összefoglalókhoz ez a legerősebb.",
+        "descOther": "Melyik AI gondolkodik helyette. Alapból ugyanaz, mint a fő asszisztensé; a sablon ajánlását megjelöltük.",
+        "suggestedChip": "Javasolt",
+        "otherModel": "Más modell",
+        "pickModel": "Válassz modellt…",
+        "thinking": "Gondolkodás",
+        "effort": "Gondolkodási szint",
+        "effortDesc": "Mennyit gondolkodjon válasz előtt. Később a bot oldalán is állítható.",
+        "costNote": "A költség becslés: a sablon szerinti heti egy riport és napi pár kérdés alapján."
+      },
+      "effort": {
+        "low": "Alacsony",
+        "medium": "Közepes",
+        "high": "Magas"
+      },
+      "source": {
+        "copyOf": "{{name}} másolata",
+        "copy": "másolat",
+        "empty": "üres"
+      },
+      "rail": {
+        "nameNeeded": "Név kell",
+        "assistantDefault": "Alap",
+        "soulEdited": "SOUL.md · átírva",
+        "soulCopied": "SOUL.md · másolva",
+        "soulTemplate": "SOUL.md · sablonból",
+        "access": "{{tools}} eszköz · {{skills}} skill · {{mcp}} MCP",
+        "skipped": "Kihagyva",
+        "tokenSet": "Telegram · token megadva",
+        "notSet": "Nincs megadva"
+      },
+      "nextRun": "{{date}}, {{weekday}} {{time}}",
+      "toast": {
+        "ready": "{{name}} elkészült.",
+        "open": "Megnyitás",
+        "partial": "{{name}} létrejött, egy lépés nem sikerült.",
+        "details": "Részletek",
+        "notCreated": "{{name}} nem jött létre."
+      },
+      "title": "Új bot",
+      "sub": "Csak a név kötelező. Minden más később is átírható a bot oldalán.",
+      "steps": "Lépések",
+      "railBusy": "Létrehozás közben nem szerkeszthető.",
+      "railHint": "Bármikor ugorhatsz lépést; csak a név kötelező.",
+      "toSummary": "Ugrás az összegzéshez",
+      "back": "Vissza",
+      "skip": "Kihagyás",
+      "next": "Tovább",
+      "create": "Bot létrehozása",
+      "start": {
+        "template": "Sablonból",
+        "blank": "Üresen",
+        "clone": "Meglévő bot másolata"
+      },
+      "tplMeta": {
+        "defaultTools": "Alapértelmezett eszközök",
+        "skills_one": "{{count}} skill",
+        "skills_other": "{{count}} skill",
+        "routine": "1 rutin"
+      },
+      "basics": {
+        "source": "Kiinduló bot",
+        "sourceHint": "Átveszi a személyiségét, modelljét, eszközeit, skilljeit és MCP-it. A beszélgetéseit, memóriáját és Telegram-tokenjét nem.",
+        "pickBot": "Válassz botot…",
+        "templates": "Sablonok",
+        "avatar": "Avatar",
+        "swatch": "{{n}}. szín",
+        "pickImage": "Kép választása…",
+        "name": "Név",
+        "namePlaceholder": "pl. Pixel",
+        "role": "Szerep",
+        "roleHint": "Egy sor. Ez látszik a név mellett a listákban.",
+        "rolePlaceholder": "pl. Google Ads és Meta kampányok",
+        "blurb": "Rövid leírás",
+        "blurbPlaceholder": "Mit csinál, kinek dolgozik."
+      },
+      "soul": {
+        "edited": " · átírva",
+        "copy": "Másolat",
+        "copyTag": "{{name}} személyisége{{edited}}",
+        "templateTag": "Sablonból: {{template}}{{edited}}",
+        "title": "Személyiség (SOUL.md)",
+        "descEmpty": "Minden üzenetnél ezt olvassa: ki ő, hogyan dolgozik, mit nem csinál soha. Üresen az alap személyiséggel indul.",
+        "descTemplate": "Minden üzenetnél ezt olvassa: ki ő, hogyan dolgozik, mit nem csinál soha. A sablon szövegét kapta, írd át nyugodtan.",
+        "placeholder": "Üresen az alap személyiséggel indul.",
+        "restore": "Sablon visszaállítása",
+        "clear": "Üresre (alap)",
+        "smaller": "Kisebb szerkesztő",
+        "bigger": "Megnyitás nagy szerkesztőben"
+      },
+      "access": {
+        "for": {
+          "ppc": "egy PPC-elemzőnek",
+          "writer": "egy tartalomírónak",
+          "research": "egy kutatónak",
+          "fin": "egy pénzügyesnek",
+          "other": "neki"
+        },
+        "descPlain": "Mit érhet el. Minden kapcsoló később is átállítható a bot oldalán.",
+        "descTemplate": "Mit érhet el. A sablon bekapcsolta, ami {{who}} kell; minden kapcsoló később is átállítható.",
+        "tools": "Eszközök",
+        "docWrite": "Dokumentumok írása",
+        "docWriteDesc": "doc_write, doc_append: .md fájlt írhat a Dokumentumokba, az Előzményekben a nevével.",
+        "skills": "Skillek",
+        "allSkillsOn": "Minden skill bekapcsolva",
+        "skillsOn_one": "{{count}} skill bekapcsolva",
+        "skillsOn_other": "{{count}} skill bekapcsolva",
+        "sameAsSource": "Ugyanazok, mint a kiinduló botnál.",
+        "sameAsAssistant": "Ugyanazok, mint a fő asszisztensnél.",
+        "none": "Egy sem.",
+        "done": "Kész",
+        "pick": "Válogatás…",
+        "otherSkills": "A többi beépített skill",
+        "allStayOn": "Mind bekapcsolva marad.",
+        "restOff_one": "{{count}} skill kikapcsolva marad, egy kattintással bekapcsolható.",
+        "restOff_other": "{{count}} skill kikapcsolva marad, egy kattintással bekapcsolható.",
+        "mcp": "MCP-szerverek",
+        "keys": "Kulcsok és fiókok",
+        "shared": "Közös a fő asszisztenssel",
+        "sharedDesc": "Az API-kulcsokat átmásolja, a bejelentkezéseket (Anthropic, Google) a fő asszisztenssel közösen használja. Kikapcsolva üres kulcsokkal indul."
+      },
+      "channel": {
+        "off": "kikapcsolva",
+        "formatOk": "Token formátuma rendben",
+        "tokenSet": "token megadva",
+        "notSet": "nincs beállítva",
+        "desc": "Hol írhatsz még neki az appon kívül. Kihagyható: itt az appban így is beszélgethetsz vele.",
+        "token": "Bot token",
+        "badToken": "Ez nem Telegram-token: szám, kettőspont, utána hosszú betűsor (a @BotFather üzenetéből).",
+        "tokenHint": "Telegramon: @BotFather › /newbot › név › a kapott token ide. Egy tokent csak egy bot használhat.",
+        "tokenPlaceholder": "Illeszd be a @BotFather-től kapott tokent",
+        "test": "Teszt",
+        "who": "Ki írhat neki",
+        "whoFromAssistant": "A fő asszisztens engedélylistájából. Más üzenetére nem válaszol.",
+        "whoHint": "Telegram user ID-k vesszővel elválasztva. Más üzenetére nem válaszol.",
+        "whoPlaceholder": "pl. 482113907",
+        "homeOptional": "Kezdőcsatorna (opcionális)",
+        "home": "Kezdőcsatorna",
+        "homePlaceholder": "chat ID, ide küldi a rutinok eredményét",
+        "others": "Más csatornák",
+        "othersList": "Slack, Discord, WhatsApp, e-mail…",
+        "othersDesc": "A bot oldalán, az Üzenetküldésnél kötheted be."
+      },
+      "routine": {
+        "title": "Első rutin",
+        "desc": "Ha magától is dolgozzon, ütemezett feladatot kap. Kihagyható, később az Ütemezett feladatoknál is felveheted.",
+        "name": "Rutin neve",
+        "namePlaceholder": "pl. Heti kampányriport",
+        "what": "Mit csináljon",
+        "whatPlaceholder": "Mit nézzen át, mit írjon meg, mit ne csináljon.",
+        "when": "Mikor",
+        "firstRun": "Első futás: {{when}} · {{expr}}",
+        "badCron": "Érvénytelen cron-kifejezés.",
+        "day": "Nap",
+        "monthDay": "minden hó {{day}}.",
+        "time": "Időpont",
+        "where": "Hová kerüljön az eredmény",
+        "localOnly": "Csak a bot futásai közé",
+        "localOnlyDesc": "A bot oldalán, a Futásoknál olvashatod el.",
+        "runsTelegram": "Futások + Telegram",
+        "telegramDesc": "A bot Telegramon is elküldi az eredményt.",
+        "needsToken": "Ehhez a Csatorna lépésben kell egy Telegram-token."
+      },
+      "summary": {
+        "soulCopied_one": "SOUL.md, {{count}} sor, másolva{{edited}}",
+        "soulCopied_other": "SOUL.md, {{count}} sor, másolva{{edited}}",
+        "soulTemplate_one": "SOUL.md, {{count}} sor, sablonból{{edited}}",
+        "soulTemplate_other": "SOUL.md, {{count}} sor, sablonból{{edited}}",
+        "edited": " átírva",
+        "model": "{{model}} · {{provider}} · gondolkodás: {{effort}}",
+        "modelAssistant": "mint a fő asszisztens · gondolkodás: {{effort}}",
+        "noTools": "nincs eszköz",
+        "allSkills": "minden skill",
+        "mcp": "MCP: {{list}}",
+        "noMcp": "MCP nélkül",
+        "keysShared": "kulcsok közösek",
+        "keysEmpty": "üres kulcsokkal",
+        "onlyUsers": "csak {{users}} írhat",
+        "noAllowlist": "engedélylista nélkül",
+        "change": "Módosítás",
+        "blank": "üresen",
+        "fromTemplate": "{{template}} sablonból",
+        "desc": "Így jön létre. Bármelyik sorra kattintva visszaléphetsz.",
+        "channelSkipped": "Kihagyva: csak az appban érhető el",
+        "setUp": "Beállítás",
+        "routine": "Rutin",
+        "toRuns": "a bot futásai közé",
+        "noteTelegram": "Létrejön a bot saját mappája, és elindul {{name}} gatewayje, hogy Telegramon válaszolhasson. Kb. fél perc.",
+        "noteRoutine": "Létrejön a bot saját mappája. Csatorna nélkül nem kell gateway; a rutin az appon keresztül fut.",
+        "notePlain": "Létrejön a bot saját mappája. Csatorna nélkül nem kell gateway."
+      }
+    },
+    "run": {
+      "notStarted": "A létrehozás nem indult el.",
+      "gatewayNotStarted": "A gateway nem indult el.",
+      "badToken": "Ez nem Telegram bot token: szám, kettőspont, utána hosszú betű-szám sor (BotFathertől).",
+      "tokenSaved": "új token mentve",
+      "telegramOffFailed": "A Telegram kikapcsolása nem sikerült: {{error}}. Kapcsold ki az Üzenetküldésnél."
+    },
+    "created": {
+      "withTelegram": "{{name}} elkészült, és Telegramon is elérhető. Köszönj neki!",
+      "noTelegram": "{{name}} elkészült, Telegram nélkül. Itt az appban már írhatsz neki.",
+      "startChat": "Beszélgetés indítása",
+      "tryIt": "Próbáld ki",
+      "tryItSub": "A {{template}} sablon első kérdései"
+    },
+    "progress": {
+      "likeAssistant": "mint a fő asszisztens",
+      "access": "eszközök, skillek, MCP-szerverek",
+      "tokenAndAllowlist": "token és engedélylista",
+      "noRoutine": "nincs rutin",
+      "stepsLabel": "Létrehozás lépései",
+      "creating": "{{name}} létrehozása…",
+      "creatingSub": "Bezárhatod az ablakot, a háttérben folytatódik.",
+      "notCreated": "{{name}} nem jött létre",
+      "notCreatedSub": "A gépen nem változott semmi; javítsd, és próbáld újra.",
+      "partial": "{{name}} létrejött, egy lépés nem sikerült",
+      "partialTelegram": "A beállítások mentve vannak; csak a Telegram nem él még.",
+      "partialOther": "A bot működik; a hibás lépést a bot oldalán pótolhatod.",
+      "profileNotCreated": "A motor nem hozta létre a profilt.",
+      "tokenConflict": "A Telegram egy tokent egyszerre csak egy botnak ad. Ezt a tokent most egy másik gateway figyeli – valószínűleg egy másik botnál is ez van beállítva. Kérj új tokent a @BotFather-től (/newbot), vagy vedd le a másik botról.",
+      "telegramNotConnected": "A Telegram nem csatlakozott. Ellenőrizd a tokent, vagy próbáld újra; a bot az appban addig is működik.",
+      "stepFailed": "nem sikerült",
+      "background": "Háttérbe",
+      "close": "Bezárás",
+      "backToSettings": "Vissza a beállításokhoz",
+      "openBot": "Bot megnyitása",
+      "newToken": "Új token",
+      "newTokenPlaceholder": "Új token a @BotFather-től",
+      "starting": "Indítás…",
+      "saveRestart": "Mentés és újraindítás",
+      "continueNoChannel": "Csatorna nélkül folytatom",
+      "replaceToken": "Token cseréje",
+      "retrying": "Újrapróbálás…",
+      "retry": "Újrapróbálás"
+    },
+    "row": {
+      "noChannel": "nincs csatorna",
+      "cron_one": "{{count}} ütemezett",
+      "cron_other": "{{count}} ütemezett",
+      "noCron": "nincs ütemezett",
+      "costWeek": "{{cost}} a héten",
+      "lastRan": "utoljára {{when}}",
+      "neverRan": "még nem futott",
+      "pausedSince": "Szüneteltetve · {{when}} óta",
+      "stuckOn": "Elakadt: {{task}}",
+      "workingOn": "Dolgozik: {{task}}",
+      "asleep": "Alszik · a gateway nem fut · {{last}}",
+      "idle": "Tétlen · {{last}}",
+      "inSidebar": "{{name}} az oldalsávban",
+      "hiddenTag": "Rejtett",
+      "lastKnown": "Utoljára: {{status}}",
+      "waiting": "Rád vár {{count}}",
+      "chat": "Beszélgetés",
+      "onTask": "feladaton"
+    },
+    "day": {
+      "today": "ma {{time}}"
+    },
+    "overview": {
+      "next": "következő: {{when}}",
+      "badge": {
+        "paused": "szünetel",
+        "off": "kikapcsolva",
+        "gatewayDown": "gateway nem fut",
+        "error": "hiba",
+        "connected": "csatlakozva",
+        "stuck": "elakadt"
+      },
+      "since": "{{when}} óta",
+      "needsYou": "Rám vár",
+      "answer": "Válasz",
+      "review": "Átnézés",
+      "noRoutine": "Még nincs ütemezett feladata.",
+      "skillsOn_one": "{{count}} bekapcsolt skill",
+      "skillsOn_other": "{{count}} bekapcsolt skill",
+      "skillsLink": "Skillek ›",
+      "noChannel": "Nincs bekötött csatorna.",
+      "excluded": "{{server}}: {{tool}} kizárva",
+      "toolsetsOn_one": "{{count}} eszközkészlet bekapcsolva",
+      "toolsetsOn_other": "{{count}} eszközkészlet bekapcsolva",
+      "keyMissing": "{{name}}: kulcs hiányzik",
+      "keysSet_one": "{{count}} kulcs beállítva",
+      "keysSet_other": "{{count}} kulcs beállítva",
+      "approvalOnly": "Parancsot csak jóváhagyással futtat",
+      "exceptAllowed": "kivéve {{count}} mindig engedélyezett: {{list}}",
+      "never": "Soha: {{server}} › {{tool}}",
+      "excludedTool": "Kizárt MCP-tool.",
+      "week": {
+        "turns_one": "{{count}} kör",
+        "turns_other": "{{count}} kör",
+        "tokens": "{{tokens}} token",
+        "toolCalls_one": "{{count}} eszközhívás",
+        "toolCalls_other": "{{count}} eszközhívás"
+      },
+      "word": {
+        "0": "Nulla",
+        "1": "Egy",
+        "2": "Két",
+        "3": "Három",
+        "4": "Négy",
+        "5": "Öt",
+        "6": "Hat",
+        "7": "Hét"
+      },
+      "notSetUp_one": "{{name}} még nincs teljesen beállítva. {{word}} lépés van hátra, mielőtt magától dolgozhatna.",
+      "notSetUp_other": "{{name}} még nincs teljesen beállítva. {{word}} lépés van hátra, mielőtt magától dolgozhatna.",
+      "partial": "Néhány adat nem töltődött be.",
+      "now": "Most",
+      "cronLink": "Ütemezett feladatok ›",
+      "doesEmpty": "Még nincs ütemezett feladata és skillje.",
+      "setupProgress": "{{done}} kész, {{left}} van hátra.",
+      "allCount": "Mind ({{count}}) ›",
+      "all": "Mind ›",
+      "intro": "Egy pillantásra: mit csinál most, mire képes, és mire kérdez rá előbb."
+    },
+    "setup": {
+      "role": "Név és szerep",
+      "soul": "Állandó utasítások",
+      "soulDone": "SOUL.md kitöltve",
+      "model": "Modell",
+      "tools": "Eszközök",
+      "channel": "Csatorna",
+      "routine": "Ütemezett feladat",
+      "chat": "Első beszélgetés"
+    },
+    "panel": {
+      "label": "Bot áttekintése",
+      "botPage": "Bot oldala ›",
+      "answerInInbox": "Válasz a Rám várban ›",
+      "does": "Csinálja",
+      "cronLink": "Ütemezett ›",
+      "reaches": "Elér",
+      "settingsLink": "Beállítások ›",
+      "asksBefore": "Rákérdez, mielőtt",
+      "toolsLink": "Eszközök ›",
+      "last7": "Utolsó 7 nap",
+      "usageLink": "Használat ›",
+      "recent": "Legutóbbi beszélgetések",
+      "partial": "Néhány adat nem érhető el."
+    },
+    "page": {
+      "discardUnsaved": "Mentetlen változásaid vannak. Elveted őket?",
+      "unavailable": "Nem elérhető. A botok listája most nem olvasható.",
+      "sections": "Bot szakaszai",
+      "settingsHead": "Beállítások"
+    },
+    "runs": {
+      "search": "Keresés a futásokban…",
+      "pick": "Válassz egy futást.",
+      "empty": "Még nem futott: az ütemezett feladatai és a Kanban-feladatai itt jelennek meg.",
+      "source": {
+        "cron": "Ütemezett",
+        "kanban": "Kanban",
+        "subagent": "Alfeladat",
+        "oneshot": "Egyszeri",
+        "other": "Futás"
+      },
+      "dur": {
+        "s": "{{s}} mp",
+        "ms": "{{m}} p {{s}} mp",
+        "m": "{{m}} p",
+        "hm": "{{h}} ó {{m}} p",
+        "h": "{{h}} ó"
+      },
+      "mark": {
+        "live": "Fut",
+        "bad": "Hibával ért véget",
+        "ok": "Lefutott"
+      },
+      "running": "fut"
+    },
+    "usageSection": {
+      "intro": "{{name}} körei, eszközhívásai, tokenjei és becsült költsége. Az összes bot összevetése a Beállítások › Használat oldalon van."
+    },
+    "cron": {
+      "none": "Ennek a botnak nincs ütemezett feladata."
+    },
+    "botUsage": {
+      "showLast": "Mutasd az utolsó",
+      "pastDays_one": "elmúlt {{count}} nap",
+      "pastDays_other": "elmúlt {{count}} nap",
+      "perRound": "{{n}} körönként",
+      "inOut": "bemenet + kimenet",
+      "estimated": "becsült",
+      "dailyDesc": "Tokenek naponta; a szürke napokon nem futott.",
+      "compare": "Összevetés",
+      "allBots": "Minden bot egy táblában",
+      "allBotsDesc": "Körök, tokenek, eszközhívások, költség botonként, Összesen sorral.",
+      "settingsLink": "Beállítások › Használat ›"
+    },
+    "gateway": {
+      "already": "Már fut.",
+      "started": "Elindítva.",
+      "startFailed": "Nem sikerült elindítani.",
+      "down": "{{name}} gatewayje most nem fut, ezért a csatornák nem válaszolnak. Mentés és Teszt ettől még működik.",
+      "start": "Gateway indítása"
+    },
+    "settings": {
+      "intro": {
+        "personality": "Név, avatár, szerepleírás és az állandó utasítások (SOUL.md).",
+        "model": "Melyik modellel dolgozik {{name}}. Az új sessionökre lesz érvényes.",
+        "tools": "Mit használhat {{name}}, és mit futtathat jóváhagyás nélkül.",
+        "skills": "Amit {{name}} megtanult. Kapcsold ki, és nem használja; kattints egy skillre: megnyílik a SKILL.md (a zárolt csak olvasható).",
+        "mcp": "MCP-szerverek és toolok, amiket {{name}} használhat. Az új sessionökre lesz érvényes.",
+        "messaging": "Hol érhető el {{name}} az appon kívül. A változás a bot gatewayének újraindítása után él. A telefonon csak a kapcsoló és a Teszt érhető el.",
+        "cron": "{{name}} saját rutinjai. Az összes bot heti naptára az Ütemezett feladatok oldalon van.",
+        "keys": "{{name}} saját .env fájlja (API-kulcsok, tokenek). Az értékek nem olvashatók vissza, csak felülírhatók. A közös jelszavak a Beállítások › Vault alatt vannak.",
+        "memory": "Amit {{name}} megjegyzett rólad és a munkáról."
+      }
+    },
+    "toolsets": {
+      "none": "Nincs beállítható eszköz.",
+      "title": "Eszközkészletek",
+      "keyMissing": "kulcs hiányzik",
+      "toolsUp": "Toolok ▴",
+      "toolsDown": "Toolok ▾",
+      "enabled": "Bekapcsolva: {{name}}",
+      "toolsLabel": "Toolok:",
+      "intro": "Mely eszközkészleteket használhatja a bot. Az új sessionökre lesz érvényes."
+    },
+    "paused": {
+      "channel": "Telegramon nem válaszol",
+      "jobs_one": "{{article}} {{count}} rutinja nem fut",
+      "jobs_other": "{{article}} {{count}} rutinja nem fut",
+      "both": "{{a}}, és {{b}}",
+      "textWith": "{{name}} szünetel: {{head}}. Itt az appban továbbra is írhatsz neki.",
+      "text": "{{name}} szünetel. Itt az appban továbbra is írhatsz neki."
+    },
+    "setupHint": {
+      "role": "Írd le röviden, mivel foglalkozik: a Kanban ez alapján oszt ki neki feladatot.",
+      "soul": "A SOUL.md még üres: írd le, hogyan dolgozzon, mit ne csináljon soha.",
+      "model": "Válaszd ki, melyik modellel dolgozzon.",
+      "tools": "Kapcsold be, mit használhat: web, böngésző, fájlok…",
+      "channel": "Telegramon vagy Slacken is elérhető lesz, nem csak itt.",
+      "routine": "Ha magától is dolgozzon, például minden reggel.",
+      "chat": "Kérdezz tőle valamit, hogy lásd, hogyan dolgozik."
+    },
+    "setupBtn": {
+      "write": "Megírás",
+      "connect": "Bekötés",
+      "try": "Kipróbálom",
+      "runNow": "Futtatás most"
+    },
+    "allowlist": {
+      "removeFailed": "Nem sikerült eltávolítani.",
+      "title": "Mindig engedélyezett parancsok",
+      "desc": "Ezeket jóváhagyás nélkül futtathatja. Eltávolítás után újra rákérdez. Új parancs a Rám várban kerül ide („Mindig engedélyezem”).",
+      "none": "Nincs mindig engedélyezett parancs.",
+      "removeLabel": "Eltávolítás: {{cmd}}",
+      "remove": "Eltávolítás",
+      "intro": "Ezeket a parancsokat a bot jóváhagyás nélkül futtathatja. Az eltávolítás után újra rákérdez."
+    },
+    "routine": {
+      "next": "következő {{when}}",
+      "failWith": "{{fail}}: {{reason}}",
+      "enableFailed": "Nem sikerült bekapcsolni",
+      "disableFailed": "Nem sikerült kikapcsolni",
+      "menuHint": "⋯: Szerkesztés, Megnyitás, Törlés.",
+      "startFailed": "Nem sikerült elindítani",
+      "more": "Továbbiak: {{name}}",
+      "edit": "Szerkesztés",
+      "openInCron": "Megnyitás az Ütemezett feladatokban",
+      "enabled": "{{name}} bekapcsolva",
+      "confirmDelete": "Biztosan törlöd: {{name}}?",
+      "deleteFailed": "Nem sikerült törölni"
+    },
+    "channelState": {
+      "connected": "csatlakozva",
+      "connecting": "csatlakozik",
+      "disconnected": "nincs kapcsolat",
+      "startupFailed": "indítási hiba",
+      "fatal": "hiba",
+      "disabled": "kikapcsolva",
+      "notConfigured": "nincs beállítva",
+      "incomplete": "hiányos beállítás",
+      "on": "bekapcsolva"
+    },
+    "channels": {
+      "details": "{{name}} részletei",
+      "set": "beállítva",
+      "cleared": "{{key}} törölve.",
+      "macOnly": "Csak a Macen",
+      "testFailed": "A teszt nem sikerült.",
+      "testOk": "A kapcsolat rendben.",
+      "docsArrow": "↗ Leírás",
+      "docs": "Leírás",
+      "saved": "Mentve. A gateway újraindítása után lép életbe.",
+      "title": "Csatornák",
+      "onlyConnected": "Csak a bekötöttek",
+      "add": "Új csatorna hozzáadása ({{count}} elérhető)",
+      "intro": "Csatornák, amelyeken a bot elérhető. A változások a bot gatewayének újraindítása után lépnek életbe."
+    },
+    "keys": {
+      "showUnset": "Nem beállítottak is",
+      "search": "Keresés…",
+      "searchLabel": "Keresés a kulcsokban",
+      "noMatch": "Nincs találat.",
+      "none": "Nincs beállított kulcs.",
+      "custom": "Egyéni változó",
+      "replace": "Csere",
+      "saved": "{{key}} mentve.",
+      "newValue": "{{key}} új értéke",
+      "confirmDelete": "Törlöd: {{key}}?",
+      "added": "{{key}} hozzáadva.",
+      "newKey": "Új kulcs",
+      "nameValue": "Név és érték",
+      "newKeyName": "Új kulcs neve",
+      "newKeyValue": "Új kulcs értéke",
+      "macOnly": "Csak a Macen; a telefonon a lista csak olvasható.",
+      "add": "Hozzáadás",
+      "intro": "A bot saját .env fájlja (API kulcsok, tokenek). Az értékek nem olvashatók vissza, csak felülírhatók.",
+      "valuePlaceholder": "érték"
+    },
+    "profile": {
+      "displayName": "Megjelenített név",
+      "mainName": "A fő agent megjelenített neve.",
+      "renameNoteCard": "Átnevezéskor a bot gatewaye leáll, és a profil mappája új nevet kap; a régi hivatkozások (ütemezett feladat, kanban) a régi névre mutathatnak. Megerősítést kér.",
+      "renameNote": "Átnevezéskor a bot gatewaye leáll, és a profil mappája új nevet kap; a meglévő hivatkozások (cron, kanban hozzárendelés) a régi névre mutathatnak.",
+      "rename": "Átnevezés",
+      "renamed": "Átnevezve. A listák a következő frissítéskor mutatják az új nevet.",
+      "description": "Leírás",
+      "role": "Rövid szerepleírás",
+      "roleNote": "A Kanban ez alapján osztja ki a feladatokat; a Botok listában és az oldalsávban is ez látszik.",
+      "saveDescription": "Leírás mentése",
+      "descriptionSaved": "Leírás mentve.",
+      "soulTitle": "Személyiség (SOUL.md)",
+      "soulLabel": "Állandó utasítások és stílus",
+      "unsaved": "Mentetlen változás",
+      "soulPlaceholder": "Írd le, ki {{name}}, hogyan dolgozzon, mit ne csináljon soha…",
+      "soulNote": "Az új sessionökre lesz érvényes. Ha elnavigálsz, rákérdez a mentetlen változásra.",
+      "discard": "Elvetés",
+      "soulSaved": "Személyiség mentve.",
+      "roleIntro": "Rövid szerepleírás: a kanban ez alapján osztja ki a feladatokat.",
+      "soulIntro": "A bot állandó utasításai és stílusa. Az új sessionökre lesz érvényes.",
+      "avatar": "Avatár",
+      "avatarIntro": "A Botok listában és a Kezdőlapon jelenik meg. PNG, JPEG vagy WebP; négyzetesre vágjuk.",
+      "avatarImage": "Avatár kép",
+      "avatarSaved": "Avatár mentve.",
+      "replaceImage": "Csere…",
+      "avatarRemoved": "Avatár eltávolítva.",
+      "avatarWhere": "A Botok listában, az oldalsávban és a Kezdőlapon jelenik meg.",
+      "avatarFormats": "PNG, JPEG vagy WebP; négyzetesre vágjuk."
+    },
+    "home": {
+      "settings": "Beállítások",
+      "messageLabel": "Új üzenet neki: {{name}}",
+      "placeholder": "Mit csináljon {{name}}?",
+      "hint": "Enter: küldés · Shift+Enter: új sor",
+      "send": "Küldés",
+      "earlier": "Korábbi beszélgetések",
+      "loading": "Betöltöm a beszélgetéseket…",
+      "none": "Még nincs beszélgetés. Írj fent egy üzenetet.",
+      "loadFailed": "A beszélgetéseket most nem sikerült betölteni."
+    }
+  }
+}

@@ -1,0 +1,117 @@
+{"key": "owner_profile", "content": "Kovács Réka a Réka Pékség tulajdonosa Szegeden, a Kossuth Lajos sugárúton.", "tier": "warm", "keywords": "tulajdonos, pékség", "days_ago": 58}
+{"key": "opening_hours", "content": "A pékség hétköznap reggel 6-tól este 7-ig, szombaton 7-től 13 óráig van nyitva, vasárnap zárva.", "tier": "warm", "keywords": "nyitvatartás", "days_ago": 57}
+{"key": "flour_supplier", "content": "A liszt beszállítója a Tisza Malom Kft., a rendelést Halász Péter kezeli.", "tier": "warm", "keywords": "liszt, beszállító, malom", "days_ago": 56}
+{"key": "flour_order_day", "content": "A lisztet minden hétfőn reggel 9-ig kell megrendelni a Tisza Malomtól, csütörtökön szállítanak.", "tier": "warm", "keywords": "liszt, rendelés", "days_ago": 55}
+{"key": "milk_supplier", "content": "A tejet és a vajat a Csongrádi Tejüzem hozza kedden és pénteken.", "tier": "warm", "keywords": "tej, beszállító", "days_ago": 54}
+{"key": "egg_supplier", "content": "A tojás Nagy Ferenc kiskundorozsmai gazdaságából jön, hetente 600 darab.", "tier": "warm", "keywords": "tojás, beszállító", "days_ago": 53}
+{"key": "packaging_supplier", "content": "A papírzacskókat és dobozokat a PapírDoboz Kft. szállítja, minimum rendelés 2000 darab.", "tier": "warm", "keywords": "csomagolás, papírzacskó", "days_ago": 52}
+{"key": "accountant", "content": "A könyvelő Szabó Márta, minden hónap ötödikéig kéri a számlákat e-mailben.", "tier": "warm", "keywords": "könyvelő, számlák", "days_ago": 51}
+{"key": "staff_anna", "content": "Anna a pultos, hétfőtől szerdáig dolgozik, délelőttös műszakban.", "tier": "warm", "keywords": "anna, pult, munkabeosztás", "days_ago": 50}
+{"key": "staff_bence", "content": "Bence a fő pék, ő kezdi az éjszakai sütést hajnali 2-kor.", "tier": "warm", "keywords": "bence, pék, éjszakai műszak", "days_ago": 50}
+{"key": "staff_dori", "content": "Dóri a cukrász, ő felel a süteményekért és a tortarendelésekért.", "tier": "warm", "keywords": "dóri, cukrász, sütemény", "days_ago": 49}
+{"key": "staff_levi", "content": "Levente diákmunkásként szombatonként kiszállít a Kávékertnek és az iskolának.", "tier": "warm", "keywords": "levente, kiszállítás", "days_ago": 48}
+{"key": "cafe_customer", "content": "A Kávékert kávézó naponta 40 croissant-t és 20 pogácsát rendel, havonta egyszer fizet átutalással.", "tier": "warm", "keywords": "kávékert, nagyker, vevő", "days_ago": 47}
+{"key": "school_customer", "content": "A Dugonics iskola menzájának napi 120 zsemlét szállítunk, a szerződés júniusig szól.", "tier": "warm", "keywords": "iskola, menza, szerződés", "days_ago": 46}
+{"key": "sourdough_recipe", "content": "A kovászos kenyér 75 százalékos hidratációval készül, a kovászt 12 órát érleljük hűtőben.", "tier": "warm", "keywords": "kovász, recept, hidratáció", "days_ago": 45}
+{"key": "oven_model", "content": "A kemence egy háromszintes Debag elektromos sütő, 2019-ben vettük.", "tier": "warm", "keywords": "kemence, berendezés", "days_ago": 44}
+{"key": "oven_service", "content": "A kemence szervizét a SütőTech Bt. végzi, a szerelő Oláh Gábor, telefonon kell hívni.", "tier": "warm", "keywords": "kemence, szerviz", "days_ago": 43}
+{"key": "rent", "content": "Az üzlethelyiség bérleti díja havi 420 ezer forint, a hónap tizedikéig kell utalni.", "tier": "warm", "keywords": "bérleti díj, üzlethelyiség", "days_ago": 42}
+{"key": "bank", "content": "A cég számlája az Alföldi Banknál van, 2 millió forintos folyószámlahitel-kerettel.", "tier": "cold", "keywords": "bank, hitelkeret", "days_ago": 41}
+{"key": "pos_terminal", "content": "A bankkártyás terminál a pultnál van, napi zárást este hétkor kell nyomtatni.", "tier": "warm", "keywords": "bankkártya, terminál", "days_ago": 40}
+{"key": "price_sourdough_v1", "content": "A kovászos kenyér ára 1200 forint.", "tier": "warm", "keywords": "ár, kovászos kenyér", "days_ago": 39}
+{"key": "price_croissant", "content": "A vajas croissant ára 450 forint, a csokis 520 forint.", "tier": "warm", "keywords": "ár, croissant", "days_ago": 38}
+{"key": "price_pogacsa", "content": "A tepertős pogácsa 180 forint darabja, a sajtos 160.", "tier": "warm", "keywords": "ár, pogácsa", "days_ago": 38}
+{"key": "gluten_free_pref", "content": "Réka nem akar gluténmentes termékeket árulni, mert a műhelyben nem tudjuk elkülöníteni a lisztet.", "tier": "warm", "keywords": "gluténmentes, vevő, preferencia", "days_ago": 37}
+{"key": "instagram", "content": "Az Instagram oldalt Dóri kezeli, hetente háromszor posztol a napi kínálatról.", "tier": "warm", "keywords": "instagram, marketing", "days_ago": 36}
+{"key": "loyalty_card", "content": "Hűségkártya: minden tizedik kenyér ingyen, papír pecsételős kártyával.", "tier": "warm", "keywords": "hűségkártya, kedvezmény", "days_ago": 35}
+{"key": "health_inspection", "content": "A NÉBIH ellenőrzés októberben volt, minden rendben, a következő jövő ősszel várható.", "tier": "cold", "keywords": "nébih, ellenőrzés", "days_ago": 34}
+{"key": "haccp", "content": "A HACCP naplóba naponta kétszer be kell írni a hűtők hőmérsékletét.", "tier": "warm", "keywords": "haccp, hűtő, napló", "days_ago": 33}
+{"key": "fridge_temp", "content": "A tejtermékes hűtőt 4 fokra kell állítani, a kovászos hűtőt 6 fokra.", "tier": "warm", "keywords": "hűtő, hőmérséklet", "days_ago": 33}
+{"key": "waste_policy", "content": "A napi maradék kenyeret este a Szegedi Ételbanknak adjuk, Kiss Judit veszi át.", "tier": "warm", "keywords": "maradék, adomány", "days_ago": 32}
+{"key": "christmas_plan", "content": "Karácsonyra 300 bejglit tervezünk, a rendeléseket december 20-ig vesszük fel.", "tier": "hot", "keywords": "karácsony, bejgli, rendelés", "days_ago": 3}
+{"key": "bejgli_recipe", "content": "A bejgli tésztájába élesztő és tejföl kerül, a diós és a mákos töltelék aránya fele-fele.", "tier": "warm", "keywords": "bejgli, recept", "days_ago": 31}
+{"key": "staff_holiday", "content": "Anna december 27 és január 3 között szabadságon lesz, Dóri helyettesíti a pultban.", "tier": "hot", "keywords": "szabadság, anna", "days_ago": 5}
+{"key": "new_mixer", "content": "Új dagasztógépet veszünk a Gastro Pont Kft.-től, 1,8 millió forintért, januári szállítással.", "tier": "hot", "keywords": "dagasztógép, beruházás", "days_ago": 8}
+{"key": "electricity_v1", "content": "Az áramszolgáltató az MVM, a szerződés fix áras, december 31-ig.", "tier": "warm", "keywords": "áram, energia, szerződés", "days_ago": 30}
+{"key": "energy_saving", "content": "Energiaspórolás miatt a kemence harmadik szintjét csak hétvégén kapcsoljuk be.", "tier": "warm", "keywords": "energia, kemence, takarékosság", "days_ago": 29}
+{"key": "cake_order_process", "content": "Tortarendelésnél 50 százalék előleget kérünk, legalább három nappal előre.", "tier": "warm", "keywords": "torta, rendelés, előleg", "days_ago": 28}
+{"key": "allergens", "content": "Minden termék mellé ki kell tenni az allergénlistát, a dió és a szezám külön jelölve.", "tier": "warm", "keywords": "allergén, címke", "days_ago": 27}
+{"key": "supplier_flour_price", "content": "A BL80-as liszt ára a Tisza Malomnál 210 forint kilónként, nettó.", "tier": "warm", "keywords": "liszt, ár, beszállító", "days_ago": 26}
+{"key": "wifi", "content": "A vendég wifi neve RekaPekseg_Vendeg, a jelszó a pult melletti táblán van.", "tier": "cold", "keywords": "wifi, jelszó, vendég", "days_ago": 25}
+{"key": "cleaning", "content": "A takarítást a TisztaSzeged Kft. végzi kedd és csütörtök este.", "tier": "warm", "keywords": "takarítás, ügynökség", "days_ago": 24}
+{"key": "insurance", "content": "Az üzlet biztosítása a Generális Biztosítónál van, évente márciusban újul meg.", "tier": "cold", "keywords": "biztosítás, üzlet", "days_ago": 23}
+{"key": "lesson_overproof", "content": "Tanulság: nyáron a croissant-t 20 perccel rövidebben kell keleszteni, különben szétfolyik.", "tier": "warm", "keywords": "tanulság, kelesztés, nyár", "days_ago": 22}
+{"key": "lesson_cash", "content": "Tanulság: a kasszazárást mindig ketten számoljuk, mert egyszer 10 ezer forint eltérés lett.", "tier": "warm", "keywords": "tanulság, kassza, zárás", "days_ago": 21}
+{"key": "delivery_van", "content": "A kiszállításhoz egy fehér Ford Transit kisbuszt bérelünk havi 95 ezer forintért.", "tier": "warm", "keywords": "kisbusz, kiszállítás", "days_ago": 20}
+{"key": "market_stall", "content": "Szombatonként a Mars téri piacon is árulunk egy standon, reggel 6-tól 12-ig.", "tier": "warm", "keywords": "piac, mars tér, szombat", "days_ago": 19}
+{"key": "pricing_rule", "content": "Árazási szabály: az anyagköltség háromszorosa a bolti ár, a nagykereskedelmi ár ennek 80 százaléka.", "tier": "warm", "keywords": "árazás, árrés", "days_ago": 18}
+{"key": "software", "content": "Számlázásra a Számlázz.hu-t használjuk, a nagyker vevőknek havi gyűjtőszámla megy.", "tier": "warm", "keywords": "számlázó, szoftver", "days_ago": 17}
+{"key": "meeting_bank", "content": "Csütörtökön 10-kor találkozó az Alföldi Bankkal a dagasztógép hiteléről.", "tier": "hot", "keywords": "bank, hitel, találkozó", "days_ago": 2}
+{"key": "open_task_menu", "content": "Nyitott teendő: új árlistát kell nyomtatni a pult fölé az áremelés után.", "tier": "hot", "keywords": "teendő, étlap, nyomtatás", "days_ago": 4}
+{"key": "price_sourdough_v2", "content": "Áremelés: a kovászos kenyér ára januártól 1400 forint.", "tier": "warm", "keywords": "ár, kovászos kenyér, áremelés", "days_ago": 6, "supersedes_key": "price_sourdough_v1"}
+{"key": "electricity_v2", "content": "Új áramszerződés az E.ON-nal januártól, kétéves fix áron, kilowattóránként 68 forint.", "tier": "warm", "keywords": "áram, energia, szerződés", "days_ago": 9, "supersedes_key": "electricity_v1"}
+{"key": "staff_anna_v2", "content": "Anna mostantól hétfőtől csütörtökig dolgozik a pultban, délelőttös műszakban.", "tier": "warm", "keywords": "anna, pult, munkabeosztás", "days_ago": 12, "supersedes_key": "staff_anna"}
+{"key": "egg_supplier_v2", "content": "A tojást ezentúl a Mórahalmi Tojásfarmtól vesszük, hetente 800 darabot, mert Nagy Ferenc abbahagyta.", "tier": "warm", "keywords": "tojás, beszállító", "days_ago": 15, "supersedes_key": "egg_supplier"}
+{"key": "cafe_customer_v2", "content": "A Kávékert mostantól naponta 60 croissant-t kér, pogácsát már nem.", "tier": "warm", "keywords": "kávékert, nagyker, vevő", "days_ago": 10, "supersedes_key": "cafe_customer"}
+{"key": "phone_note_parking", "content": "A beszallitok a hatso udvarban parkolhatnak, a kapukodot Bence tudja.", "tier": "warm", "keywords": "parkolas, udvar", "days_ago": 16}
+{"key": "phone_note_alarm", "content": "A riasztot a Securitas figyeli, hiba eseten a 24 oras szamukat kell hivni.", "tier": "cold", "keywords": "riaszto, biztonsag", "days_ago": 14}
+{"key": "phone_note_salt", "content": "A kenyerbe 2 szazalek tengeri so megy, nem joddal dusitott.", "tier": "warm", "keywords": "so, kenyer, recept", "days_ago": 13}
+{"key": "phone_note_tax", "content": "Az afabevallast negyedevente adja be Szabo Marta, a kovetkezo januar 20.", "tier": "warm", "keywords": "ado, afa, bevallas", "days_ago": 11}
+{"key": "en_tourist_menu", "content": "The shop keeps an English menu card for tourists next to the till.", "tier": "warm", "keywords": "menu, english, tourists", "days_ago": 44}
+{"key": "en_card_fees", "content": "Card payment fees are 1.2 percent per transaction with the Alföldi Bank terminal.", "tier": "warm", "keywords": "card fees, bank", "days_ago": 40}
+{"key": "en_website", "content": "The website rekapekseg.hu is hosted by a local agency; the domain renews every May.", "tier": "warm", "keywords": "website, domain", "days_ago": 36}
+{"key": "en_vegan_line", "content": "Idea under test: a vegan cocoa roll made with oat milk, trial batch on Friday.", "tier": "hot", "keywords": "vegan, product, idea", "days_ago": 7}
+{"key": "en_supplier_review", "content": "Réka reviews supplier prices every quarter and asks for two competing quotes.", "tier": "warm", "keywords": "suppliers, review", "days_ago": 25}
+{"key": "en_staff_meeting", "content": "Staff meeting every Monday at 2 pm, after the lunch rush, maximum thirty minutes.", "tier": "warm", "keywords": "staff meeting, monday", "days_ago": 22}
+{"key": "en_preference_email", "content": "Réka prefers short emails and wants invoices as PDF attachments, never as links.", "tier": "warm", "keywords": "communication, preference", "days_ago": 47}
+{"key": "en_lesson_marketing", "content": "Lesson learned: paper flyers at the university brought almost no customers; Instagram works better.", "tier": "warm", "keywords": "lesson, marketing, flyers", "days_ago": 18}
+{"key": "en_open_task_grant", "content": "Open task: finish the small business energy grant application before December 15.", "tier": "hot", "keywords": "grant, application, deadline", "days_ago": 1}
+{"key": "en_competitor", "content": "A new chain bakery opened two streets away in September; prices are about 15 percent lower.", "tier": "cold", "keywords": "competitor, market", "days_ago": 30}
+{"key": "en_kpi", "content": "Monthly revenue target is 6.5 million forints; November closed at 6.1 million.", "tier": "warm", "keywords": "revenue, target", "days_ago": 9}
+{"key": "en_coffee_machine", "content": "The coffee machine is leased from BeanPro for 35,000 forints a month, service included.", "tier": "warm", "keywords": "coffee machine, lease", "days_ago": 26}
+{"key": "mix_kpi_croissant", "content": "Croissant eladás: weekdays átlag 140 darab, hétvégén 220.", "tier": "warm", "keywords": "croissant, sales, eladás", "days_ago": 8}
+{"key": "mix_delivery_app", "content": "Wolt partnerség indul januártól, a commission 25 százalék, csak péksütemények kerülnek fel.", "tier": "hot", "keywords": "wolt, delivery, kiszállítás", "days_ago": 6}
+{"key": "mix_shift_swap", "content": "Bence és Dóri swapped shifts péntekre, mert Bence orvoshoz megy.", "tier": "warm", "keywords": "shift, csere, bence", "days_ago": 4}
+{"key": "evt_flour_late", "content": "Tegnap a Tisza Malom két órát késett a liszttel, a reggeli sütés csúszott.", "tier": "hot", "keywords": "liszt, késés, szállítás", "days_ago": 1}
+{"key": "evt_oven_fault", "content": "A kemence alsó szintje hibát jelzett, Oláh Gábort kihívtuk, holnap jön.", "tier": "hot", "keywords": "kemence, hiba, szerviz", "days_ago": 1}
+{"key": "evt_big_order", "content": "Céges rendelés jött a Szegedi Egyetemtől: 400 pogácsa péntekre.", "tier": "hot", "keywords": "rendelés, céges, pogácsa", "days_ago": 2}
+{"key": "evt_cash_short", "content": "A tegnapi kasszazárásnál 3 ezer forint hiányzott, kiderült, hogy visszajárónál tévedtünk.", "tier": "warm", "keywords": "kassza, eltérés", "days_ago": 9}
+{"key": "evt_newspaper", "content": "A Délmagyarország cikket írt a pékségről, sok új vevő jött utána.", "tier": "warm", "keywords": "újság, cikk, délmagyar", "days_ago": 20}
+{"key": "evt_power_cut", "content": "Áramszünet volt reggel, két órán át nem tudtunk sütni.", "tier": "cold", "keywords": "áramszünet, kemence", "days_ago": 33}
+{"key": "evt_birthday_cake", "content": "Nagy születésnapi tortarendelés: 40 szelet csokitorta szombatra, Molnár családnak.", "tier": "warm", "keywords": "torta, születésnap", "days_ago": 12}
+{"key": "evt_inspection_fridge", "content": "A tejtermékes hűtő ajtótömítését kicseréltük, mert nem zárt rendesen.", "tier": "warm", "keywords": "hűtő, javítás", "days_ago": 5}
+{"key": "evt_new_hire", "content": "Felvettünk egy új pékinast, Tóth Marcit, januártól kezd Bence mellett.", "tier": "hot", "keywords": "felvétel, pék, munkaerő", "days_ago": 3}
+{"key": "evt_price_list_printed", "content": "Ma kinyomtattuk az új árlistát, de még nem tettük ki.", "tier": "warm", "keywords": "árlista, nyomtatás", "days_ago": 0}
+{"key": "croissant_butter", "content": "A croissant-hoz 82 százalékos zsírtartalmú francia vajat használunk.", "tier": "warm", "keywords": "croissant, vaj, recept", "days_ago": 43}
+{"key": "rye_bread", "content": "A rozskenyér csak csütörtökön és szombaton készül, napi 30 darab.", "tier": "warm", "keywords": "rozskenyér, recept", "days_ago": 42}
+{"key": "kifli_count", "content": "Hétköznap 300 kiflit sütünk, hétvégén 200-at.", "tier": "warm", "keywords": "kifli, mennyiség", "days_ago": 41}
+{"key": "delivery_route", "content": "A reggeli kiszállítási útvonal: először az iskola, utána a Kávékert, végül a Mars tér.", "tier": "warm", "keywords": "útvonal, kiszállítás", "days_ago": 39}
+{"key": "supplier_sugar", "content": "A cukrot és a lisztet a Metro áruházban pótoljuk, ha a malom késik.", "tier": "warm", "keywords": "cukor, beszállító", "days_ago": 37}
+{"key": "staff_wages", "content": "A béreket minden hónap 10-én utaljuk, a műszakpótlék éjszaka 30 százalék.", "tier": "cold", "keywords": "bér, fizetés", "days_ago": 35}
+{"key": "parking_customers", "content": "A vevők a sugárúton fizetős parkolóban állhatnak meg, 15 percig ingyenes.", "tier": "cold", "keywords": "parkolás, vevők", "days_ago": 34}
+{"key": "water_filter", "content": "A kávégép vízszűrőjét kéthavonta cseréljük, legközelebb januárban.", "tier": "warm", "keywords": "víz, szűrő, karbantartás", "days_ago": 31}
+{"key": "sourdough_starter_name", "content": "A kovász neve Gizi, 2018 óta etetjük ugyanazzal a rozsliszttel.", "tier": "cold", "keywords": "kovász, név", "days_ago": 29}
+{"key": "pastry_display", "content": "A süteményes vitrint reggel 7-re kell feltölteni, a krémeseket hűtve.", "tier": "warm", "keywords": "vitrin, kirakat", "days_ago": 27}
+{"key": "supplier_payment_terms", "content": "A Tisza Malom 15 napos fizetési határidőt ad, a Tejüzem 8 napot.", "tier": "warm", "keywords": "fizetési határidő, beszállító", "days_ago": 24}
+{"key": "summer_hours", "content": "Nyáron augusztusban két hétre bezárunk, idén a 10. és 24. között voltunk zárva.", "tier": "cold", "keywords": "nyári nyitvatartás", "days_ago": 23}
+{"key": "custom_bread_sizes", "content": "A kenyér fél kilós és egy kilós méretben kapható, szeletelve 50 forinttal drágább.", "tier": "warm", "keywords": "kenyér, méret", "days_ago": 21}
+{"key": "donation_school", "content": "Évente egyszer az iskolai jótékonysági bálra 50 kalácsot ajánlunk fel.", "tier": "warm", "keywords": "adomány, iskola, jótékonyság", "days_ago": 19}
+{"key": "photographer", "content": "A termékfotókat Fehér Lili fotós készítette tavasszal, a képek a Drive-on vannak.", "tier": "cold", "keywords": "fotós, termékfotó", "days_ago": 17}
+{"key": "label_printer", "content": "A címkenyomtató egy Brother gép, a címkéket a PapírDoboz Kft.-től rendeljük.", "tier": "warm", "keywords": "címke, nyomtató", "days_ago": 15}
+{"key": "staff_training", "content": "Új munkatársat két hétig Anna tanít be a pultnál, utána önállóan dolgozik.", "tier": "warm", "keywords": "betanítás, új munkatárs", "days_ago": 13}
+{"key": "weekend_special", "content": "Hétvégi ajánlat: fahéjas csiga 2 darab 700 forint.", "tier": "warm", "keywords": "hétvégi ajánlat, fahéjas csiga", "days_ago": 11}
+{"key": "supplier_flour_quality", "content": "Tanulság: a Tisza Malom tönkölylisztje gyengébb lett, próbarendelést kérünk máshonnan.", "tier": "warm", "keywords": "liszt, minőség, tanulság", "days_ago": 10}
+{"key": "customer_complaint", "content": "Egy vevő panaszkodott, hogy a kenyér héja túl kemény volt, Bence rövidebbre vette a sütést.", "tier": "warm", "keywords": "panasz, vevő, kenyér", "days_ago": 7}
+{"key": "en_fire_safety", "content": "Fire extinguishers are checked every April by the building management.", "tier": "cold", "keywords": "fire safety, extinguisher", "days_ago": 32}
+{"key": "en_music", "content": "Réka likes quiet jazz in the shop in the morning, no radio ads.", "tier": "cold", "keywords": "music, shop, preference", "days_ago": 28}
+{"key": "en_allergy_customer", "content": "A regular customer, Mrs. Varga, is allergic to walnuts; always tell her which pastries contain nuts.", "tier": "warm", "keywords": "allergy, customer, nuts", "days_ago": 16}
+{"key": "en_suppliers_contact", "content": "Supplier phone numbers are in the red notebook under the till.", "tier": "warm", "keywords": "contacts, phone", "days_ago": 14}
+{"key": "en_backup_baker", "content": "If Bence is sick, the backup baker is Zoltán from the Újszeged bakery, paid per night.", "tier": "warm", "keywords": "backup, baker, sick", "days_ago": 12}
+{"key": "en_christmas_staff", "content": "Christmas week schedule: everyone works on December 23, the shop closes on the 24th at noon.", "tier": "hot", "keywords": "christmas, staff, schedule", "days_ago": 2}
+{"key": "en_packaging_eco", "content": "Decision: from January all bags are paper only, no plastic, even for sandwiches.", "tier": "warm", "keywords": "packaging, eco, paper", "days_ago": 9}
+{"key": "en_price_review", "content": "Decision: all bread prices go up 10 to 15 percent in January because of flour and energy costs.", "tier": "hot", "keywords": "prices, review, january", "days_ago": 6}
+{"key": "en_review_google", "content": "Google rating is 4.7 from 312 reviews; Réka answers every negative review personally.", "tier": "warm", "keywords": "google reviews, rating", "days_ago": 5}
+{"key": "en_pos_upgrade", "content": "The till software will move to a tablet-based POS in February, chosen vendor: KasszaPont.", "tier": "warm", "keywords": "pos, upgrade, tablet", "days_ago": 4}
+{"key": "supplier_choc", "content": "A csokoládét a Belga Csoki Kft.-től rendeljük, 54 százalékos étcsokit.", "tier": "warm", "keywords": "csokoládé, beszállító", "days_ago": 20}
+{"key": "lesson_wolt_photos", "content": "Tanulság a Wolt próbánál: a jó termékfotó duplázta a rendeléseket.", "tier": "warm", "keywords": "tanulság, wolt, fotó", "days_ago": 3}
+{"key": "staff_bence_v2", "content": "Bence januártól hajnali 3-kor kezd, mert Marci veszi át a kovász előkészítését.", "tier": "warm", "keywords": "bence, pék, éjszakai műszak", "days_ago": 2, "supersedes_key": "staff_bence"}

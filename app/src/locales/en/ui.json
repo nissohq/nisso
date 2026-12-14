@@ -1,0 +1,8 @@
+{
+  "ui": {
+    "errorBoundary": {
+      "failed": "Something went wrong while displaying this.",
+      "reload": "Reload"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "repo": "vectorize-io/hindsight",
+  "commit": "0aca9f80ec87237756c445ac27bf9e5affdc67fe",
+  "subdir": "hindsight-integrations/hermes",
+  "license": { "path": "LICENSE", "spdx": "MIT", "sha256": "01fde0bedf83bdc185065d7af524a61690efe576a67f922eaff3a1280c17b63a" },
+  "files": {
+    "__init__.py": "3948887e88b724eb7063dac83cc43eab24e97fa2958679615907972875636d4d",
+    "config_schema.py": "4d53c720aa7c129b5640d7c08ce67482ff21ce81c90d7bde1bc052ad90eeed1d",
+    "embedded.py": "314300f3af3a9c5d91a9dd570b3ce82625984101ef514932a474daa7fdc920ac",
+    "settings.py": "8493a8cc30e13ec9ec2f285569d7bb376c79c231b64ba276ec9502dcf0370da9",
+    "setup.py": "134e08a6c7ef2a4e03937c3a266fd4e8ab64d47d2bf5142bebe3a6a654f1ecac",
+    "templates.py": "a7a0e7101aa4a8ca54d433bb98bbfc0054511e531cb76695538b11d1d6ddde36",
+    "plugin.yaml": "ebf4d3c5408a02f3cd6909a03ccdde3c8c01187be0e6bdedd8f3526c99a04534"
+  }
+}

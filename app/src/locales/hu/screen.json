@@ -1,0 +1,223 @@
+{
+  "screen": {
+    "hint": {
+      "noAnswer": "A motor nem válaszolt az engedélyek lekérdezésére.",
+      "notInstalled": "A képernyőkezelő segédprogram (cua-driver) nincs telepítve.",
+      "local": "Minden lépés jóváhagyással",
+      "off": "A bot nem nyit weboldalt és appot",
+      "auto": "Előbb böngésző, ha kell, ez a gép",
+      "browser": "Csak weboldalak"
+    },
+    "step": {
+      "click": {
+        "done": "Kattintott",
+        "now": "Kattint",
+        "ask": "kattintana",
+        "noun": "kattintás"
+      },
+      "doubleClick": {
+        "done": "Duplán kattintott",
+        "now": "Duplán kattint",
+        "ask": "duplán kattintana",
+        "noun": "dupla kattintás"
+      },
+      "rightClick": {
+        "done": "Jobb gombbal kattintott",
+        "now": "Jobb gombbal kattint",
+        "ask": "jobb gombbal kattintana",
+        "noun": "jobb kattintás"
+      },
+      "middleClick": {
+        "done": "Középső gombbal kattintott",
+        "now": "Középső gombbal kattint",
+        "ask": "középső gombbal kattintana",
+        "noun": "középső kattintás"
+      },
+      "drag": {
+        "done": "Áthúzott",
+        "now": "Áthúz",
+        "ask": "áthúzna valamit",
+        "noun": "húzás"
+      },
+      "scroll": {
+        "done": "Görgetett",
+        "now": "Görget",
+        "ask": "görgetne",
+        "noun": "görgetés"
+      },
+      "type": {
+        "done": "Beírta",
+        "now": "Beírja",
+        "ask": "beírná",
+        "noun": "gépelés"
+      },
+      "key": {
+        "done": "Lenyomta",
+        "now": "Lenyomja",
+        "ask": "lenyomná",
+        "noun": "billentyű"
+      },
+      "setValue": {
+        "done": "Beállította",
+        "now": "Beállítja",
+        "ask": "beállítana egy értéket",
+        "noun": "érték beállítása"
+      },
+      "focusApp": {
+        "done": "Megnyitotta",
+        "now": "Megnyitja",
+        "ask": "megnyitná",
+        "noun": "megnyitás"
+      },
+      "capture": {
+        "done": "Képernyőképet készített",
+        "now": "Képernyőképet készít",
+        "ask": "képernyőképet készítene",
+        "noun": "képernyőkép"
+      },
+      "wait": {
+        "done": "Várt",
+        "now": "Vár",
+        "ask": "várna",
+        "noun": "várakozás"
+      },
+      "listApps": {
+        "done": "Lekérte az appok listáját",
+        "now": "Lekéri az appok listáját",
+        "ask": "lekérné az appokat",
+        "noun": "appok listája"
+      },
+      "listWindows": {
+        "done": "Lekérte az ablakok listáját",
+        "now": "Lekéri az ablakok listáját",
+        "ask": "lekérné az ablakokat",
+        "noun": "ablakok listája"
+      },
+      "element": "#{{n}} elem",
+      "up": "felfelé",
+      "down": "lefelé"
+    },
+    "approvalTitle": "A bot {{ask}}",
+    "note": {
+      "waiting": "rád vár",
+      "failed": "nem sikerült",
+      "lookedOnly": "csak nézte",
+      "always": "mindig engedélyezve",
+      "session": "erre a beszélgetésre",
+      "approved": "jóváhagyva"
+    },
+    "ago": {
+      "seconds": "{{n}} mp-e",
+      "minutes": "{{n}} perce",
+      "hours": "{{n}} órája"
+    },
+    "notice": {
+      "answerFailed": "A válasz nem ment el: a kérés már lezárult.",
+      "stopFailed": "A leállítás nem sikerült.",
+      "takeFailed": "Az átvétel nem sikerült.",
+      "giveFailed": "A visszaadás nem sikerült."
+    },
+    "now": "most",
+    "placeLabel": "Hol dolgozzon",
+    "fullTitle": "Teljes képernyő: a bot közben dolgozik tovább",
+    "full": "Teljes képernyő",
+    "intro": {
+      "offTitle": "A bot nem fér hozzá ehhez a géphez",
+      "browserTitle": "A bot csak a böngészőben dolgozik",
+      "offText": "Se a böngésző, se a gép nincs engedélyezve. Válaszd ki, hol dolgozhat; bármikor visszaveheted.",
+      "browserText": "A gépedhez és az appjaidhoz nem nyúl. Ha kell, válaszd az Automatikus vagy az Ez a gép lehetőséget.",
+      "defaultNote": "Ez a bot alapbeállítása (Botok › a bot oldala › Eszközök). Egy beszélgetésre a beviteli mező ◍ gombjával is átállíthatod.",
+      "idleTitle": "A bot még nem dolgozott ezen a gépen",
+      "idleText": "Amikor a bot appot nyit vagy kattint, itt látod élőben a képernyőt és a lépéseit. Minden kattintás és gépelés előtt jóváhagyást kér."
+    },
+    "shotAlt": "A bot képernyője",
+    "shotLoading": "Kép betöltése…",
+    "pill": {
+      "approval": "Szünetel · jóváhagyásra vár",
+      "live": "Élő · {{ago}} frissült",
+      "last": "Utolsó kép · {{ago}}",
+      "viewOnly": "Csak nézet"
+    },
+    "approve": {
+      "bodyFront": "A gépeden az előtérben történne, jóváhagyásig a bot nem lép tovább.",
+      "bodyBack": "A gépeden a háttérben történne, jóváhagyásig a bot nem lép tovább.",
+      "label": "Jóváhagyás kell",
+      "waiting": "Jóváhagyásra vár",
+      "alsoInbox": "Rám vár-ban is · {{time}}",
+      "approve": "Jóváhagyás",
+      "deny": "Elutasítás",
+      "always": "Mindig engedélyezem ezt a műveletet",
+      "more": "Több válasz",
+      "session": "Erre a beszélgetésre",
+      "everywhereFront": "Minden alkalmazásban: {{action}}, előtérben",
+      "everywhereBack": "Minden alkalmazásban: {{action}}, háttérben"
+    },
+    "paused": "Szünetel",
+    "control": {
+      "held": "A bot megáll, amíg vissza nem adod.",
+      "current": "A bot {{step}}",
+      "working": "A bot dolgozik…",
+      "idle": "A bot most nem dolgozik."
+    },
+    "handsOff": "A bot keze szünetel, amíg te használod a gépet",
+    "stop": "Leállítás",
+    "steps": "Lépések",
+    "withShots": "Képernyőképekkel ›",
+    "ok": "Rendben",
+    "placeUnreadable": "A hely beállítása nem olvasható.",
+    "setFailed": "A beállítás nem sikerült.",
+    "hold": {
+      "pill": "Te irányítod a gépet",
+      "paused": "{{bot}} gépes lépései szünetelnek",
+      "refused_one": "{{count}} kérését elutasítottam",
+      "refused_other": "{{count}} kérését elutasítottam",
+      "autoBefore": ". Visszaadás automatikusan ",
+      "autoAfter": " múlva, ha nem használod a gépet."
+    },
+    "place": {
+      "auto": {
+        "title": "Automatikus",
+        "desc": "Feladatonként választ: weboldalhoz a böngészőt, apphoz ezt a gépet (jóváhagyással)."
+      },
+      "browser": {
+        "title": "Csak böngésző",
+        "desc": "A beépített böngésző. A gépedhez és a fájljaidhoz nem nyúl."
+      },
+      "local": {
+        "title": "Ez a gép",
+        "desc": "A fájljaid és az appjaid. Minden kattintás és gépelés előtt megkérdez."
+      },
+      "off": {
+        "title": "Kikapcsolva",
+        "desc": "Se böngésző, se gép. Keresni és fájlokat írni továbbra is tud."
+      },
+      "desktop": {
+        "title": "Saját asztal",
+        "desc": "Elkülönített Linux-asztal, nem látja a fájljaidat."
+      }
+    },
+    "later": "Később",
+    "perm": {
+      "recording": "Képernyőfelvétel",
+      "recordingDesc": "Ebből látja a bot, mi van a képernyőn.",
+      "accessibility": "Kisegítő hozzáférés",
+      "accessibilityDesc": "Ezzel kattint és gépel, a kurzorodat nem veszi el.",
+      "checked": "Ellenőrizve: ma {{time}}",
+      "title": "A bot még nem látja ezt a gépet",
+      "introBefore": "{{article}} „{{label}}” módhoz a macOS két engedélyt kér. A Rendszerbeállításokban ",
+      "introAfter": " néven találod: ez a segédprogram, amivel a bot kattint és képernyőképet készít.",
+      "article": "A",
+      "articleVowel": "Az",
+      "granted": "Megadva",
+      "missing": "Hiányzik",
+      "openSettings": "Beállítások megnyitása",
+      "recheck": "Újraellenőrzés",
+      "noRestart": "Engedélyezés után nem kell újraindítani az appot.",
+      "meanwhile": "Addig a bot a beépített böngészőben dolgozik, ha a feladat engedi. A gépedhez akkor sem nyúl magától: minden kattintás és gépelés előtt jóváhagyást kér.",
+      "details": "Részletek",
+      "noDetails": "Nincs további részlet."
+    },
+    "placeAria": "Hol dolgozzon: {{place}}",
+    "failRetry": "Nem sikerült. Próbáld újra."
+  }
+}

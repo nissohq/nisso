@@ -1,0 +1,189 @@
+{
+  "settings": {
+    "general": {
+      "title": "Általános",
+      "language": "Nyelv",
+      "languageDesc": "Az Automatikus a Mac nyelvét követi.",
+      "ownerName": "Megszólítás",
+      "ownerNameDesc": "Így szólít az app és a botok.",
+      "documentRoots": "Dokumentummappák",
+      "documentRootsDesc": "Ezeket mutatják a dokumentumnézetek.",
+      "addDocumentRoot": "Dokumentummappa hozzáadása",
+      "add": "Hozzáadás",
+      "remove": "Eltávolítás: {{path}}",
+      "noFolders": "Nincs mappa.",
+      "macOnly": "Csak a Macen módosítható.",
+      "failed": "Nem sikerült.",
+      "profileTitle": "Profil",
+      "profileDesc": "Melyik bot beállításait szerkeszted. Váltáskor szól, ha mentetlen változásod van.",
+      "activeProfile": "Aktív profil",
+      "appTitle": "Az app",
+      "launchAtLogin": "Indítás bejelentkezéskor",
+      "launchUnavailable": "Csak az Alkalmazások mappába telepítve érhető el.",
+      "notifications": "Értesítések",
+      "brief": "Reggeli összefoglaló",
+      "briefDesc": "Csak akkor szól, ha van mire.",
+      "briefTime": "Reggeli összefoglaló időpontja",
+      "accountTitle": "Fiók",
+      "signOut": "Kijelentkezés",
+      "signOutDesc": "Megerősítést kér.",
+      "signOutConfirm": "Biztosan kijelentkezel?"
+    },
+    "sections": {
+      "groups": {
+        "app": {
+          "sub": "Ez a Mac",
+          "badge": "{{productInitial}}",
+          "label": "{{product}}"
+        },
+        "knowledge": {
+          "label": "Tudás és eszközök",
+          "sub": "Profilonként",
+          "badge": "T"
+        },
+        "bots": {
+          "label": "Botok",
+          "badge": "B"
+        }
+      },
+      "general": {
+        "label": "Általános",
+        "intro": "Hogyan viselkedik a {{product}} ezen a Macen."
+      },
+      "model": {
+        "label": "Modell",
+        "intro": "Melyik modellel dolgozik a bot. Az új sessionökre lesz érvényes."
+      },
+      "phone": {
+        "label": "Telefon",
+        "intro": "A {{product}} elérése a telefonodról. Csak a Macen állítható."
+      },
+      "look": {
+        "label": "Megjelenés",
+        "intro": "Hogyan néz ki az app: a téma, a háttér és a chat."
+      },
+      "skills": {
+        "label": "Skillek",
+        "intro": "Kattints egy skillre: megnyílik a SKILL.md, ott szerkesztheted (a zárolt skill csak olvasható)."
+      },
+      "mcp": {
+        "label": "MCP",
+        "intro": "MCP-szerverek és a toolok, amiket a profil használhat. Az új sessionökre lesz érvényes."
+      },
+      "memory": {
+        "label": "Memória",
+        "intro": "Amit a botjaid tudnak rólad és a munkádról."
+      },
+      "vault": {
+        "label": "Vault",
+        "intro": "Jelszavak és kulcsok, amiket a botok használhatnak. Kulcsonként állítod, melyik bot férhet hozzá."
+      },
+      "bots": {
+        "label": "Botok és csatornák",
+        "intro": "Botonként: hol érhető el (Telegram), milyen modellel fut. A részletek a bot oldalán, a Beállítások › Üzenetküldés fülön vannak."
+      },
+      "perms": {
+        "label": "Engedélyek",
+        "intro": "Mit tehetnek a botok jóváhagyás nélkül. A jóváhagyásra váró kérések a Rám várban jelennek meg."
+      },
+      "usage": {
+        "label": "Használat",
+        "intro": "Botonként a körök, tokenek, eszközhívások és a becsült költség. Ez volt eddig a Használat oldal; most csak itt él."
+      },
+      "scope": {
+        "mac": "Ez a Mac",
+        "allProfiles": "Minden profilra érvényes",
+        "allBots": "Minden bot, ezen a gépen"
+      }
+    },
+    "page": {
+      "navLabel": "Beállítások szakaszai",
+      "search": "Beállítások keresése",
+      "noResults": "Nincs találat.",
+      "botCount_one": "{{count}} bot",
+      "botCount_other": "{{count}} bot"
+    },
+    "look": {
+      "chat": "Chat",
+      "fontSize": "A chat betűmérete",
+      "preview": "Előnézet",
+      "sample": "Így fognak kinézni a chatüzenetek.",
+      "size": {
+        "small": "Kicsi",
+        "normal": "Normál",
+        "large": "Nagy",
+        "xlarge": "Nagyon nagy"
+      },
+      "themeTitle": "Téma",
+      "theme": "Világos vagy sötét",
+      "themeDesc": "A Rendszer a Mac beállítását követi.",
+      "themeFailed": "Nem sikerült menteni a témát.",
+      "themes": {
+        "system": "Rendszer",
+        "light": "Világos",
+        "dark": "Sötét"
+      },
+      "background": "Háttér",
+      "backgroundDesc": "A Kezdőlap, a Rám vár és a beszélgetések mögött látszik.",
+      "backgrounds": {
+        "rings": "Körívek",
+        "mosaic": "Mozaik",
+        "ringMosaic": "Körmozaik",
+        "ringGrid": "Körrács",
+        "plain": "Alap"
+      }
+    },
+    "bots": {
+      "team": "Csapat",
+      "teamDesc": "A csatorna-változás a bot gatewayének újraindítása után él.",
+      "none": "Nincs bot.",
+      "noChannel": "Nincs bekötött csatorna.",
+      "running": "fut",
+      "asleep": "alszik",
+      "open": "Megnyitás ›",
+      "openBot": "Megnyitás: {{name}}",
+      "perBot": "Botonként",
+      "perBotDesc": "Eszközök és kulcsok – a bot oldalán szerkeszthető.",
+      "toolsOn_one": "{{count}} eszköz bekapcsolva",
+      "toolsOn_other": "{{count}} eszköz bekapcsolva",
+      "keys_one": "{{count}} kulcs",
+      "keys_other": "{{count}} kulcs",
+      "tools": "Eszközök ›",
+      "toolsFor": "Eszközök: {{name}}",
+      "approval": "Jóváhagyás",
+      "needsYou": "Rám vár",
+      "waiting_one": "{{count}} jóváhagyás vár rád most",
+      "waiting_other": "{{count}} jóváhagyás vár rád most",
+      "nothingWaiting": "Most nincs jóváhagyás, ami rád várna."
+    },
+    "usage": {
+      "period": "Időszak",
+      "showLast": "Mutasd az utolsó",
+      "days_one": "{{count}} nap",
+      "days_other": "{{count}} nap",
+      "perBot": "Botonként",
+      "perBotDesc": "Becsült költség; a napi oszlopok a tokeneket mutatják.",
+      "tableLabel": "Használat botonként",
+      "colBot": "Bot",
+      "colRounds": "Körök",
+      "colTokens": "Tokenek",
+      "colToolCalls": "Eszközhívások",
+      "colCost": "Költség (USD)",
+      "colDaily": "Naponta",
+      "total": "Összesen",
+      "loadFailed": "Nem sikerült betölteni.",
+      "noData": "Nincs adat erre az időszakra.",
+      "noCost": "– : ez a szolgáltató nem ad költséget.",
+      "barTitle": "{{date}}: {{tokens}} token",
+      "subscription": "Előfizetés",
+      "subscriptionDesc": "Ugyanaz a keret, ami az oldalsáv alján is látszik.",
+      "window": {
+        "session": "Ötórás keret",
+        "week": "Heti keret",
+        "opusWeek": "Opus heti keret",
+        "sonnetWeek": "Sonnet heti keret"
+      },
+      "resetsIn": "{{time}} múlva áll vissza"
+    }
+  }
+}

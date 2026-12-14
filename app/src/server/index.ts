@@ -1,0 +1,337 @@
+import { SERVER_ENV, VPS_USER } from '../shared/legacy-names'
+import fs from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import webpush from 'web-push'
+import { createBroadcaster } from '../main/broadcast'
+import { wireBackground } from '../main/background-wiring'
+import { ChatSocket } from '../main/chat/socket'
+import { setCurrentEngine } from '../main/engine/current'
+import { createBuiltinEngine } from '../main/engine/builtin'
+import { serveTokenStore } from '../main/engine/create'
+import { builtinLayout } from '../main/engine/paths'
+import { memoryPackActiveIn } from '../main/engine/state'
+import type { Engine } from '../main/engine/types'
+import { setSensitiveDirs } from '../main/files/fs-service'
+import { createHome, fetchStuckTasks } from '../main/home'
+import { CronPoller } from '../main/inbox/cron-poller'
+import { KanbanFeed } from '../main/inbox/kanban-feed'
+import { StuckPoller } from '../main/inbox/stuck-poller'
+import { InboxTimers } from '../main/inbox/timers'
+import { DEFAULT_MCP_PORT, loadMcpConfig, saveMcpConfig } from '../main/mcp/config'
+import { startAppMcp } from '../main/mcp/server'
+import { DeviceStore } from '../main/mobile/devices'
+import { createBridgeAuth } from '../main/mobile/auth'
+import { AUTH_LOG_FILE } from '../core/auth/audit'
+import { machineId } from '../core/homebase/machine-id'
+import { createPusher, loadOrCreateVapid } from '../main/mobile/push'
+import { startBridge, type BridgeOpts } from '../main/mobile/server'
+import { DEFAULT_MOBILE_PORT } from '../main/mobile/tailscale'
+import { planNotifications, type PlannedNotification } from '../main/notify-policy'
+import { Prefs } from '../main/prefs'
+import { LedgerWatcher } from '../main/skills/ledger-watcher'
+import { StateFile } from '../main/state-file'
+import { listProfiles } from '../main/vault/service'
+import { setShareLookup } from '../main/share-lock'
+import { GuestStore } from '../main/sharing/guests'
+import { ShareStore } from '../main/sharing/store'
+import type { InboxItem } from '../shared/inbox'
+import { nodeExec, type Exec } from '../core/exec'
+import { systemdEngine } from '../core/vps/systemd-engine'
+import { VPS_PATHS } from '../core/vps/units'
+import { clearHomebaseItem, raiseHomebaseItem, syncConflictItem } from '../core/homebase/items'
+import { startCertWatch } from './edge'
+import { findResting, restingDue } from '../core/move/local-side'
+import { computeStartPlan, type StartPlan } from '../core/homebase/start-plan'
+import { remoteHandlers } from '../core/remote-handlers'
+import { createCoreServices } from '../core/services'
+import { homeKanban, startHandsWatch } from './hands'
+import { bridgeHomebase } from '../main/mobile/home-route'
+import { serverHost } from './host'
+import { hubSide } from './sync-wiring'
+
+export interface ServerOptions {
+  /** The brain's state dir (on the VPS `~VPS_USER/brain`); the engine lives in `<data>/engine` like the Mac's. */
+  dataDir: string
+  env: NodeJS.ProcessEnv
+  /** External commands of the systemd engine (`SERVER_ENV.ENGINE=systemd`); default `nodeExec()`. */
+  exec?: Exec
+  /** The engine to run; default the built-in engine on `builtinLayout(dataDir)`. */
+  engine?: Engine
+}
+
+export interface RunningServer {
+  /** Idempotent: stops the timers, the bridge, the MCP and (if this server started it) the engine. */
+  stop(): Promise<void>
+  ports: { bridge: number; mcp: number; public: number | null }
+  plan: StartPlan
+  /** The "waiting for the Mac" watch runs (home, hands set up, at least one hands bot). */
+  handsWatch: boolean
+}
+
+/** The public listener (the edge's upstream), spec https pairing §4. */
+export const DEFAULT_PUBLIC_PORT = 47805
+
+function portFrom(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+  const raw = env[name]
+  if (raw === undefined || raw === '') return fallback
+  const n = Number(raw)
+  if (!Number.isInteger(n) || n < 0 || n > 65535) throw new Error(`${name} must be a port number, got: ${raw}`)
+  return n
+}
+
+/** The web UI for phones and the VPS view: beside the brain in the server pack, or the checkout's `out/renderer`. */
+export function staticDirOf(env: NodeJS.ProcessEnv, here: string): string {
+  const set = env[SERVER_ENV.STATIC_DIR]
+  if (set) return set
+  const packed = join(here, 'renderer')
+  return fs.existsSync(join(packed, 'mobile.html')) ? packed : join(here, '../renderer')
+}
+
+/** `SERVER_ENV.PUBLIC_ORIGINS` (spec https pairing §7.5): `https://<ip>[:port][,https://<domain>]`; bad entries dropped. */
+export function publicOrigins(env: NodeJS.ProcessEnv): string[] {
+  return String(env[SERVER_ENV.PUBLIC_ORIGINS] ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => {
+      try {
+        const u = new URL(s)
+        return u.protocol === 'https:' && u.origin === s
+      } catch {
+        return false
+      }
+    })
+}
+
+/**
+ * The headless brain: core services, the phone bridge with push and the app MCP, all on 127.0.0.1. The bridge's
+ * tailnet listener is published by `tailscale serve`; its public listener (only with SERVER_ENV.PUBLIC_ORIGINS) by the
+ * edge (Caddy), spec https pairing §4. The engine and the background timers start only when this machine is the home (`startPlan`).
+ */
+export async function startServer(o: ServerOptions): Promise<RunningServer> {
+  const dataDir = o.dataDir
+  fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 })
+  const bridgePort = portFrom(o.env, SERVER_ENV.BRIDGE_PORT, DEFAULT_MOBILE_PORT)
+  const mcpPort = portFrom(o.env, SERVER_ENV.MCP_PORT, DEFAULT_MCP_PORT)
+  const host = serverHost(dataDir)
+  const prefs = new Prefs(new StateFile(join(dataDir, 'prefs.json')), { backupDir: join(dataDir, 'backups'), memoryPackActive: () => memoryPackActiveIn(builtinLayout(dataDir)) })
+  const crypto = { encrypt: (s: string) => host.secretBox.seal(s), decrypt: (b: Buffer) => host.secretBox.open(b) }
+  const engine =
+    o.engine ??
+    (() => {
+      const layout = builtinLayout(dataDir)
+      // The VPS units: systemd supervises the engine, the brain only asks it (sudoers drop-in).
+      if (o.env[SERVER_ENV.ENGINE] === 'systemd') return systemdEngine({ layout, exec: o.exec ?? nodeExec(), appId: o.env[SERVER_ENV.APP_ID] || VPS_USER, memoryBackend: () => prefs.get().engine.memory, packDir: VPS_PATHS.enginePack })
+      return createBuiltinEngine({ layout, memoryBackend: () => prefs.get().engine.memory, tokenStore: serveTokenStore(layout, crypto) })
+    })()
+  setCurrentEngine(engine)
+  // As on the Mac: the file viewers never show the app's own data (tokens, device keys, the engine's home).
+  setSensitiveDirs([dataDir])
+  // The phone's rename of a bot that has shares is refused from the stored shares (this process has no share service).
+  setShareLookup(() => new ShareStore(dataDir).list(), () => new GuestStore(dataDir).load().guests.map((g) => g.name))
+
+  let bridge: Awaited<ReturnType<typeof startBridge>> | null = null
+  // A visible phone is "someone looking" (there is no window here).
+  const visibleDevices = (): Set<string> => bridge?.visibleDeviceIds() ?? new Set()
+  let restingDueNow = false
+  const plan = computeStartPlan({
+    mode: engine.mode,
+    userData: dataDir,
+    kind: 'server',
+    // C1: a VPS is a guest until a move commits there (its units only start as home anyway).
+    freshIsGuest: o.env[SERVER_ENV.ENGINE] === 'systemd',
+    onState: () => {
+      restingDueNow = findResting(dataDir).some((r) => restingDue(r.at, Date.now()))
+    }
+  })
+  const core = createCoreServices({
+    host,
+    engine,
+    baseUrl: await engine.baseUrl(),
+    tokenFile: join(dataDir, 'tokens.bin'),
+    isRendererAttentive: () => visibleDevices().size > 0,
+    prefs
+  })
+  syncConflictItem(core.inbox, plan.conflict)
+  // Spec 2026-12-12: shared mode with a paired Mac: the sync hub, and this machine's own gateway loop.
+  let shared: ReturnType<typeof hubSide> = null
+  try {
+    shared = hubSide({ dataDir, core, engine, packDir: o.env[SERVER_ENV.ENGINE] === 'systemd' ? VPS_PATHS.enginePack : undefined })
+  } catch (e) {
+    console.error('Sync hub setup failed:', e instanceof Error ? e.message : e)
+  }
+  // A guest: a home.json names another machine (not a conflict, not today's no-homebase case).
+  const guest = !plan.engine && !plan.conflict && engine.mode === 'builtin'
+  if (restingDueNow) raiseHomebaseItem(core.inbox, 'resting')
+
+  const stops: (() => void | Promise<void>)[] = []
+  if (shared) {
+    const sh = shared
+    stops.push(() => sh.stop())
+  }
+  const devices = new DeviceStore(new StateFile(join(dataDir, 'mobile-devices.json')))
+  const origins = publicOrigins(o.env)
+  const publicPort = origins.length ? portFrom(o.env, SERVER_ENV.PUBLIC_PORT, DEFAULT_PUBLIC_PORT) : null
+  const auth = createBridgeAuth({ id: machineId(dataDir), devices, origins: () => origins, logFile: join(dataDir, AUTH_LOG_FILE) })
+  stops.push(() => auth.dispose())
+
+  // Web Push is optional, as on the Mac: a failure leaves push off and the rest running.
+  let push: BridgeOpts['push']
+  let notifyPhone: (plans: PlannedNotification[]) => void = () => undefined
+  try {
+    const vapid = loadOrCreateVapid(new StateFile(join(dataDir, 'mobile-vapid.json')))
+    if (!vapid) throw new Error('no VAPID keys')
+    const pusher = createPusher({
+      devices,
+      vapid,
+      send: (sub, payload, opts) => webpush.sendNotification(sub, payload, opts),
+      items: () => core.inbox.items(),
+      isEnabled: () => true,
+      // No desk here: the owner is always "away" from the server.
+      isAway: () => true,
+      visibleDeviceIds: visibleDevices
+    })
+    push = {
+      publicKey: pusher.publicKey,
+      subscribe: (id, sub) => void devices.setPush(id, sub),
+      unsubscribe: (id) => void devices.setPush(id, null),
+      test: pusher.test
+    }
+    // Only the home pushes.
+    if (plan.push) notifyPhone = (plans) => pusher.notify(plans)
+  } catch (e) {
+    console.error('Push setup failed:', e instanceof Error ? e.message : e)
+  }
+  host.setNotifySink((plans) => notifyPhone(plans))
+  stops.push(() => host.setNotifySink(null))
+
+  const stopAll = async (): Promise<void> => {
+    for (const s of stops.splice(0).reverse()) {
+      try {
+        await s()
+      } catch (e) {
+        console.error('Server stop step failed:', e instanceof Error ? e.message : e)
+      }
+    }
+  }
+
+  try {
+    bridge = await startBridge({
+      handlers: remoteHandlers(core),
+      devices,
+      broadcaster: createBroadcaster(() => []),
+      chat: core.chat,
+      snapshot: () => ({ conn: core.connection.getState(), inbox: core.inbox.items() }),
+      staticDir: staticDirOf(o.env, import.meta.dirname),
+      // The Tailscale identity allowed in (tailscale serve sets the same owner header as on the Mac).
+      ownerLogin: () => o.env[SERVER_ENV.OWNER_LOGIN] || null,
+      devMode: false,
+      port: bridgePort,
+      legacyTokens: o.env[SERVER_ENV.LEGACY_TOKENS] !== 'off',
+      push,
+      // 30: /api/home; a guest server forwards the phone to the home (a home never proxies).
+      ...bridgeHomebase(dataDir, guest),
+      sync: shared ? (req, res, pathname, principal) => shared.hub.handle(req, res, pathname, principal) : null,
+      auth,
+      publicPort
+    })
+    const b = bridge
+    stops.push(() => b.close())
+
+    const mcp = await startAppMcp({
+      asks: core.asks,
+      profiles: () => listProfiles(),
+      config: loadMcpConfig(dataDir, undefined, mcpPort || DEFAULT_MCP_PORT),
+      saveConfig: (c) => saveMcpConfig(dataDir, c),
+      port0: mcpPort === 0
+    })
+    stops.push(() => mcp.stop())
+    const mcpListenPort = Number(new URL(mcp.url).port)
+
+    core.connection.start()
+    stops.push(() => core.connection.stop())
+
+    if (plan.background) {
+      const notify = (plans: PlannedNotification[]): void => notifyPhone(plans)
+      const wiring = wireBackground({
+        auth: core.auth,
+        http: core.http,
+        store: core.inbox,
+        createFeed: (getCursor, onAuthRejected) => new KanbanFeed(core.baseUrl, core.http, getCursor, { onAuthRejected }),
+        createPoller: () => new CronPoller(core.http, core.inbox),
+        createStuckPoller: () => new StuckPoller(() => fetchStuckTasks(core.http, { strict: true }), core.inbox),
+        createSkillWatcher: () => new LedgerWatcher({ root: engine.home(), store: core.inbox, isChatSession: () => false }),
+        createTimers: () => new InboxTimers(core.inbox, core.inboxActions, notify),
+        notify,
+        createChatSocket: (onAuthRejected) => new ChatSocket(core.baseUrl, core.http, { onAuthRejected }),
+        chat: core.chat,
+        onFeedHealth: (h) => core.connection.setFeed(h)
+      })
+      stops.push(() => wiring.stop())
+      const onAskItems = (items: InboxItem[]) => notify(planNotifications(items))
+      core.asks.on('items', onAskItems)
+      stops.push(() => void core.asks.off('items', onAskItems))
+    }
+
+    let handsWatch = false
+    if (plan.background) {
+      const w = startHandsWatch({ dataDir, engine, inbox: core.inbox, kanban: homeKanban(createHome(core.http)) })
+      if (w) {
+        handsWatch = true
+        stops.push(() => w.stop())
+      }
+    }
+
+    if (plan.engine) {
+      // §8 start gate: the platforms the Mac owns are off before the gateway (re)starts.
+      try {
+        shared?.gate()
+      } catch (e) {
+        console.error('Sync start gate failed:', e instanceof Error ? e.message : e)
+      }
+      void engine.start().catch((e) => console.error('Engine start failed:', e instanceof Error ? e.message : e))
+      // Under systemd the engine units outlive a brain restart (a restart must not bounce the gateway); go-guest stops them.
+      if (o.env[SERVER_ENV.ENGINE] !== 'systemd') stops.push(() => engine.stop())
+    }
+
+    shared?.start()
+
+    // Spec https pairing §7.6: the edge's certificate, every 6 hours (a public install only).
+    if (origins.length) {
+      const watch = startCertWatch({
+        env: o.env,
+        log: auth.log,
+        onFailing: (failing) => (failing ? raiseHomebaseItem(core.inbox, 'certFailing') : clearHomebaseItem(core.inbox, 'certFailing'))
+      })
+      stops.push(() => watch.stop())
+    }
+
+    let stopping: Promise<void> | null = null
+    return {
+      plan,
+      handsWatch,
+      ports: { bridge: b.port, mcp: mcpListenPort, public: b.publicPort },
+      stop: () => (stopping ??= stopAll())
+    }
+  } catch (e) {
+    await stopAll()
+    throw e
+  }
+}
+
+/** Run as a program (`node out/server/index.mjs …`): the CLI, then exit with its code. */
+function isEntry(): boolean {
+  const arg = process.argv[1]
+  if (!arg) return false
+  try {
+    return import.meta.url === pathToFileURL(fs.realpathSync(arg)).href
+  } catch {
+    return false
+  }
+}
+
+if (isEntry()) {
+  void import('./cli')
+    .then(({ main }) => main(process.argv.slice(2), { stdout: (s) => void process.stdout.write(s), env: process.env }))
+    .then((code) => process.exit(code))
+}

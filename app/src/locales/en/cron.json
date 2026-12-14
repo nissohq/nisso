@@ -1,0 +1,275 @@
+{
+  "cron": {
+    "weekday": {
+      "short": {
+        "0": "Sun",
+        "1": "Mon",
+        "2": "Tue",
+        "3": "Wed",
+        "4": "Thu",
+        "5": "Fri",
+        "6": "Sat"
+      },
+      "mini": {
+        "0": "S",
+        "1": "M",
+        "2": "T",
+        "3": "W",
+        "4": "T",
+        "5": "F",
+        "6": "S"
+      },
+      "every": {
+        "0": "Sundays",
+        "1": "Mondays",
+        "2": "Tuesdays",
+        "3": "Wednesdays",
+        "4": "Thursdays",
+        "5": "Fridays",
+        "6": "Saturdays"
+      },
+      "on": {
+        "0": "Sunday",
+        "1": "Monday",
+        "2": "Tuesday",
+        "3": "Wednesday",
+        "4": "Thursday",
+        "5": "Friday",
+        "6": "Saturday"
+      }
+    },
+    "action": {
+      "edit": "Edit",
+      "log": "Log",
+      "pause": "Pause",
+      "resume": "Resume",
+      "rerun": "Run again",
+      "runNow": "Run now"
+    },
+    "bot": {
+      "all": "All bots",
+      "label": "Bot"
+    },
+    "cal": {
+      "block": "{{time}} {{name}}",
+      "blockFailed": "{{time}} {{name}}, failed",
+      "bots": "Bots",
+      "day": "Day",
+      "week": "Week",
+      "today": "Today",
+      "monthTitle": "{{month}} {{year}}",
+      "nextDay": "Next day",
+      "prevDay": "Previous day",
+      "nextWeek": "Next week",
+      "prevWeek": "Previous week",
+      "nextMonth": "Next month",
+      "prevMonth": "Previous month",
+      "range": "Time range",
+      "sideLabel": "Month and bots"
+    },
+    "confirmDelete": "Delete {{name}} for good?",
+    "date": {
+      "dayLabel": "{{weekday}}, {{date}}"
+    },
+    "desc": {
+      "daily": "daily at {{times}}",
+      "everyMinutesBetween_one": "every minute, between {{range}} h",
+      "everyMinutesBetween_other": "every {{count}} minutes, between {{range}} h",
+      "hourlyAt": "hourly at :{{minute}}",
+      "monthly": "monthly on day {{day}} at {{times}}"
+    },
+    "dialog": {
+      "advanced": "Advanced: model, skills, time zone, repeat count",
+      "atMinute": "at minute",
+      "create": "Create",
+      "createdNotRun": "The routine was created, but starting it failed",
+      "createdNotRunWhy": "The routine was created, but starting it failed: {{why}}",
+      "day": "Day",
+      "days": "Days",
+      "deliver": "Where should it send the result?",
+      "editTitle": "Edit routine",
+      "newTitle": "New routine",
+      "errDay": "Pick at least one day.",
+      "errPrompt": "Describe what the routine should do.",
+      "errSchedule": "A schedule is required.",
+      "everyMinutes": "every (min)",
+      "expr": "Cron expression",
+      "failed": "That did not work.",
+      "fireAt": "{{weekday}}, {{date}} at {{time}}",
+      "kind": {
+        "custom": "Custom (cron)",
+        "daily": "Daily",
+        "hourly": "Hourly",
+        "minutes": "Every few minutes",
+        "monthly": "Monthly",
+        "weekly": "Weekly"
+      },
+      "kindLabel": "Schedule type",
+      "minute": "Minute",
+      "minutes": "Minutes",
+      "model": "Model",
+      "provider": "Provider",
+      "monthDayPre": "on day",
+      "monthDayPost": "of the month",
+      "name": "Name",
+      "nameSuggested": "suggested from the description",
+      "next": "next: {{first}}",
+      "nextThen": "next: {{first}}, then {{rest}}",
+      "prompt": "What should it do?",
+      "repeat": "Repeat count",
+      "runNow": "Run it once right after creating",
+      "skills": "Skills (comma-separated)",
+      "templates": "Template:",
+      "time": "time",
+      "timeLabel": "Time",
+      "timezone": "Time zone",
+      "tpl": {
+        "morning": "Morning summary",
+        "morningPrompt": "Summarize briefly what happened yesterday and what is coming up today.",
+        "weekly": "Weekly report",
+        "weeklyPrompt": "Write a short report on what changed over the past week.",
+        "watch": "Watcher every 15 minutes",
+        "watchPrompt": "Check whether anything needs attention, and only speak up if it does."
+      },
+      "when": "When should it run?",
+      "who": "Who runs it?"
+    },
+    "duration": {
+      "hoursMinutes": "{{h}} h {{m}} min",
+      "minutes": "{{n}} min",
+      "seconds": "{{n}} s"
+    },
+    "err": {
+      "delete": "Could not delete",
+      "load": "Could not load.",
+      "pause": "Could not pause",
+      "resume": "Could not resume",
+      "trigger": "Could not start",
+      "pauseSome_one": "Could not pause {{count}} job.",
+      "pauseSome_other": "Could not pause {{count}} jobs."
+    },
+    "filter": {
+      "all": "All",
+      "bad": "Failed"
+    },
+    "list": {
+      "empty": "No such job.",
+      "jobCount_one": "{{count}} job",
+      "jobCount_other": "{{count}} jobs",
+      "switchLabel": "{{name}} enabled"
+    },
+    "menu": {
+      "onlyBad": "Failed only",
+      "pauseAll": "Pause all",
+      "showAll": "Show all jobs"
+    },
+    "more": "More",
+    "panel": {
+      "label": "Job details",
+      "neverRan": "Has not run yet.",
+      "nextRun": "Next run",
+      "paused": "paused",
+      "recentRuns": "Recent runs",
+      "runFailed": "Error: {{why}}",
+      "runLive": "Running now",
+      "runOk": "OK",
+      "runOkIn": "OK, {{duration}}",
+      "runningNow": "Running now.",
+      "tomorrowAt": "tomorrow ({{weekday}}) at {{time}}",
+      "unknown": "unknown"
+    },
+    "range": {
+      "cross": "{{from}} – {{to}}",
+      "day": "{{month}} {{day}}",
+      "sameMonth": "{{month}} {{from}}–{{to}}"
+    },
+    "runs": {
+      "allJobs": "All routines",
+      "back": "‹ Runs",
+      "breadcrumb": "Breadcrumb",
+      "clearDay": "Clear the day filter",
+      "continueChat": "Continue in chat",
+      "count_one": "{{count}} run",
+      "count_other": "{{count}} runs",
+      "cron": "Cron",
+      "dayCount_one": "{{count}} run",
+      "dayCount_other": "{{count}} runs",
+      "failed": "Failed",
+      "failedCount_one": "{{count}} failed",
+      "failedCount_other": "{{count}} failed",
+      "job": "Routine",
+      "last30": "Last 30 days",
+      "last7": "Last 7 days",
+      "listLabel": "List of runs",
+      "live": "Running now",
+      "liveLower": "running now",
+      "loadMore": "Load earlier runs",
+      "metaDuration": "DURATION",
+      "metaLabel": "Run details",
+      "metaModel": "MODEL",
+      "metaToolCalls": "TOOL CALLS",
+      "next": "Next ›",
+      "noLog": "No log.",
+      "noMatch": "No runs match the filter.",
+      "noOutput": "No output.",
+      "noneSelected": "No run selected.",
+      "ok": "Succeeded",
+      "period": "Period",
+      "prev": "‹ Previous",
+      "search": "Search the outputs…",
+      "tabMessages": "Messages",
+      "tabResult": "Result",
+      "title": "Runs",
+      "today": "Today",
+      "unknownError": "unknown error",
+      "yesterday": "Yesterday"
+    },
+    "sched": {
+      "and": "{{list}} and {{last}}",
+      "daily": "Every day at {{time}}",
+      "dayAt": "{{day}} at {{time}}",
+      "enterExpr": "Enter the cron expression",
+      "everyMinutes_one": "Every minute",
+      "everyMinutes_other": "Every {{count}} minutes",
+      "hourly": "Hourly",
+      "hourlyAt": "Hourly at :{{minute}}",
+      "monthly": "Monthly on day {{day}} at {{time}}",
+      "pickDay": "Pick at least one day",
+      "weekdays": "Weekdays at {{time}}",
+      "weeklyEvery": "Every {{days}} at {{time}}"
+    },
+    "schedule": {
+      "calendar": "Calendar",
+      "confirmPause_one": "Pause {{count}} job?",
+      "confirmPause_other": "Pause {{count}} jobs?",
+      "list": "List",
+      "loadingRuns": "Loading runs…",
+      "new": "New",
+      "none": "No scheduled jobs yet.",
+      "removeBadFilter": "Remove the Failed filter",
+      "title": "Scheduled jobs",
+      "view": "View"
+    },
+    "started": "Started",
+    "status": {
+      "lastFailed": "The last run failed",
+      "lastFailedWhy": "The last run failed: {{why}}",
+      "lastRun": "last ran {{when}}",
+      "neverRan": "has not run yet",
+      "on": "On · {{last}}",
+      "onNext": "On · {{last}} · next {{next}}",
+      "paused": "Paused · {{last}}"
+    },
+    "table": {
+      "runsOnVps": "runs on the VPS",
+      "runsOnMac": "runs on the Mac"
+    },
+    "when": {
+      "dateAt": "{{date}} at {{time}}",
+      "today": "today {{time}}",
+      "tomorrow": "tomorrow {{time}}",
+      "yesterday": "yesterday {{time}}"
+    },
+    "withReason": "{{what}}: {{why}}"
+  }
+}

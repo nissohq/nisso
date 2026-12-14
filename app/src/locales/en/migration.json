@@ -1,0 +1,18 @@
+{
+  "migration": {
+    "quitOld": {
+      "title": "The old app is still running",
+      "body": "Quit the old {{legacyProduct}} (Cmd+Q) before I take over your data.",
+      "retry": "Done, continue",
+      "quit": "Quit"
+    },
+    "done": "Taken over from the old {{legacyProduct}}, {{date}} · The old data stayed here: {{path}}",
+    "perms": {
+      "title": "macOS asks for these again",
+      "screen": "Screen Recording",
+      "notifications": "Notifications",
+      "automation": "Automation"
+    },
+    "loginItem": "Turn off the old app's login item: System Settings › General › Login Items."
+  }
+}

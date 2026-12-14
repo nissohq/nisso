@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Campaigns – Sample Ads</title>
+<!-- Local test page for the Browser tab (dev only, NISSO_BROWSER_FIXTURES). Synthetic data, not a real ads page. -->
+<style>
+body{margin:0;font:12px system-ui,-apple-system,sans-serif;color:#1f1f1f;background:#fff}
+.top{height:44px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid #e6e6e6}
+.brand{font-size:15px;color:#5f6368}.brand b{color:#1a73e8;font-weight:600}
+.acct{font-size:12px;color:#5f6368;margin-left:6px}.av{margin-left:auto;width:24px;height:24px;border-radius:12px;background:#7c5cd6;color:#fff;font-size:10px;display:flex;align-items:center;justify-content:center}
+.wrap{display:flex;height:calc(100vh - 45px)}.side{width:46px;border-right:1px solid #eee;display:flex;flex-direction:column;align-items:center;gap:16px;padding-top:14px;color:#5f6368}
+.main{flex:1;padding:14px 16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #e6e6e6;border-radius:8px;overflow:hidden}.kpis div{padding:8px 10px}.kpis small{display:block;color:#5f6368;font-size:11px}.kpis b{font-size:16px;font-weight:500}
+.tbl{border:1px solid #e6e6e6;border-radius:8px;overflow:hidden}.row{display:grid;grid-template-columns:1fr 92px 70px 62px 64px;padding:8px 10px;border-top:1px solid #eee}
+.row.h{background:#f8f9fa;color:#5f6368;font-size:11px;padding:7px 10px;border-top:0}.row a{color:#1a73e8;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.hl{background:#e8f0fe;box-shadow:inset 0 0 0 2px #2f7fd8}.note{color:#5f6368;font-size:11px}
+</style></head><body>
+<div class="top"><span class="brand"><b>Sample</b> Ads</span><span class="acct">Sample Ltd · 000-000-0000</span><span class="av">S</span></div>
+<div class="wrap"><div class="side"><span>⌂</span><span style="color:#1a73e8">▤</span><span>◎</span><span>⚙</span></div>
+<div class="main">
+<div style="display:flex;align-items:baseline;gap:10px"><b style="font-size:17px;font-weight:500">Campaigns</b><span style="color:#5f6368">Dec 1 – Dec 9</span></div>
+<div class="kpis"><div style="border-top:3px solid #1a73e8"><small>Clicks</small><b>412</b></div><div style="border-top:3px solid #d93025"><small>Impressions</small><b>18.6K</b></div><div style="border-top:3px solid #f9ab00"><small>Cost</small><b>$358.40</b></div><div style="border-top:3px solid #188038"><small>Conversions</small><b>23</b></div></div>
+<div class="tbl">
+<div class="row h"><span>Campaign</span><span>Status</span><span>Cost</span><span>Clicks</span><span>Conv.</span></div>
+<div class="row"><a href="#c1" id="c1">Garden tools – Sampletown</a><span style="color:#188038">Eligible</span><span>$182.10</span><span>231</span><span>14</span></div>
+<div class="row hl"><a href="#c2" id="c2">Summer sale</a><span style="color:#b06000">Limited</span><span>$134.70</span><span>142</span><span>7</span></div>
+<div class="row"><a href="#c3" id="c3">Brand – Sample Shop</a><span style="color:#188038">Eligible</span><span>$41.60</span><span>39</span><span>2</span></div>
+<div class="row"><a href="#c4" id="c4">Winter clearance</a><span style="color:#5f6368">Paused</span><span>$0</span><span>0</span><span>0</span></div>
+</div>
+<div class="note" id="note">The "Summer sale" campaign is limited by its budget: $30 a day, used up before 1:00 PM every day since Dec 6.</div>
+</div></div>
+<script>document.querySelectorAll('.row a').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();document.getElementById('note').textContent='Opened: '+a.textContent}))</script>
+</body></html>

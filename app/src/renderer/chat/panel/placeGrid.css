@@ -1,0 +1,41 @@
+/* ---- "Where it works" tiles (Screen tab header, bot page Tools card) ---- */
+
+.pg { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)); gap: 8px; }
+.pg-compact { grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 6px; }
+.pg-tile {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--foreground) 3%, transparent);
+  box-shadow: inset 0 0 0 .5px var(--edge);
+  color: var(--foreground);
+  cursor: pointer;
+  user-select: none;
+}
+.pg-compact .pg-tile { padding: 7px 10px; }
+.pg-tile:hover { background: var(--neutral-btn); }
+.pg-tile:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 1px; }
+.pg-tile.is-on { background: color-mix(in srgb, var(--accent-blue) 10%, transparent); box-shadow: inset 0 0 0 1.5px var(--accent-blue); }
+.pg-tile.is-later { opacity: .45; cursor: default; }
+.pg-tile.is-later:hover { background: color-mix(in srgb, var(--foreground) 3%, transparent); }
+.pg[aria-disabled='true'] .pg-tile { cursor: default; }
+.pg-head { display: flex; min-width: 0; align-items: center; gap: 7px; }
+.pg-ico { flex: none; color: var(--muted-foreground); }
+.pg-tile.is-on .pg-ico, .pg-check { color: var(--accent-text); }
+.pg-title { min-width: 0; overflow: hidden; font-weight: var(--fw-medium); text-overflow: ellipsis; white-space: nowrap; }
+.pg-compact .pg-title { font-size: 12.5px; }
+.pg-check { flex: none; margin-left: auto; }
+.pg-later {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: var(--r-md);
+  background: var(--neutral-btn);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 550;
+}
+.pg-desc { color: var(--muted-foreground); font-size: 12px; line-height: 16px; }

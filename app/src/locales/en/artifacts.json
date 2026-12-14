@@ -1,0 +1,14 @@
+{
+  "artifacts": {
+    "kind": {
+      "file": "Files",
+      "image": "Images",
+      "url": "Links",
+      "html": "HTML",
+      "code": "Code"
+    },
+    "session": "Session",
+    "codeTitle_one": "{{name}} · {{count}} line",
+    "codeTitle_other": "{{name}} · {{count}} lines"
+  }
+}

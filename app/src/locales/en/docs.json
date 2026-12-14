@@ -1,0 +1,287 @@
+{
+  "docs": {
+    "when": {
+      "now": "now",
+      "minutesAgo": "{{n}} min ago",
+      "today": "today {{time}}",
+      "yesterday": "yesterday"
+    },
+    "author": {
+      "you": "You",
+      "unknown": "Unknown"
+    },
+    "history": {
+      "verb": {
+        "stash": "set aside this text at a conflict",
+        "youCreate": "created",
+        "youRestore": "restored",
+        "youMerge": "merged",
+        "youEdit": "edited",
+        "botCreate": "created",
+        "botRestore": "restored",
+        "botEdit": "edited"
+      }
+    },
+    "stashLabel": "You (unsaved)",
+    "sidebar": {
+      "label": "Places and folders",
+      "searchPlaceholder": "Search…",
+      "searchLabel": "Search documents",
+      "favorites": "Favorites",
+      "places": "Places",
+      "folders": "Folders",
+      "dropChip_one": "{{count}} item → {{name}}",
+      "dropChip_other": "{{count}} items → {{name}}",
+      "showHidden": "Show hidden files"
+    },
+    "panel": {
+      "label": "Side panel",
+      "history": "History",
+      "links": "Related",
+      "close": "Close panel",
+      "noVersions": "No saved versions yet.",
+      "view": "View",
+      "restore": "Restore",
+      "historyNote": "History holds the saved versions of the .md file; a restore is added as a new version too.",
+      "incoming": "Linked from",
+      "outgoing": "Links in this",
+      "noLinks": "This document links to no other, and no other links to it.",
+      "notFound": "Not found",
+      "headerOnly": "Only the header (icon, cover) changed."
+    },
+    "conflict": {
+      "diskName": "The one on disk",
+      "missingMine": "(none – not in your version)",
+      "missingDisk": "(none – not in the version on disk)",
+      "missingTheirs": "(none – not in {{name}}'s version)",
+      "kept": "✓ Kept",
+      "keep": "Keep this",
+      "label": "Compare versions",
+      "yours": "Your version",
+      "unsavedAt": "unsaved, {{time}}",
+      "onDiskAt": "on disk, {{time}}",
+      "diskVersion": "The version on disk",
+      "theirVersion": "{{name}}'s version",
+      "same": "identical",
+      "ownerDisk": "from the version on disk",
+      "ownerNamed": "from {{name}}",
+      "foot": "{{mine}} from you, {{theirs}} {{owner}} · saving creates a new version in History; your unsaved text (“{{stash}}”) and {{version}} are both there too, so you can restore from it",
+      "saveMerged": "Save merged version"
+    },
+    "share": {
+      "quotePrefix": "“{{quote}}” – ",
+      "label": "Share with a bot",
+      "title": "Which bot should work on it?",
+      "noBots": "No bot available.",
+      "messageLabel": "Message to the bot",
+      "messagePlaceholder": "Update the Channels table with the December numbers and add the January budget.",
+      "note": "The bot gets a message with the document link and edits this same .md file. You see its changes live here and can restore them from History.",
+      "handOver": "Hand over to {{name}}"
+    },
+    "tools": {
+      "label": "Document tools",
+      "desc": "doc_write, doc_append: the bot can write .md files in the Documents places, under its own name in History. Applies to new sessions.",
+      "switchLabel": "Enabled: document tools"
+    },
+    "move": {
+      "title": "Move",
+      "heading_one": "Move {{count}} item",
+      "heading_other": "Move {{count}} items",
+      "searchPlaceholder": "Search folders…",
+      "searchLabel": "Search folders",
+      "target": "Target folder",
+      "current": "current",
+      "to": "To:",
+      "newFolderName": "New folder name",
+      "newFolderHere": "+ New folder here",
+      "confirm": "Move"
+    },
+    "list": {
+      "items": "Items",
+      "empty": "This folder is empty.",
+      "colName": "Name",
+      "colWho": "Last modified by",
+      "colSize": "Size",
+      "newFolderDefault": "New folder",
+      "select": "Select {{name}}",
+      "newName": "New name",
+      "editing": "{{name}} is editing…",
+      "unfavorite": "Remove from favorites",
+      "favorite": "Add to favorites",
+      "more": "More",
+      "truncated": "Only the first 5000 items are shown."
+    },
+    "menu": {
+      "open": "Open",
+      "openNewTab": "Open in a new tab",
+      "rename": "Rename",
+      "move": "Move…",
+      "reveal": "Show in Finder",
+      "copyPath": "Copy path",
+      "openAsRoot": "Open as root"
+    },
+    "page": {
+      "title": "Documents",
+      "untitled": "Untitled document",
+      "moved_one": "{{count}} item moved to {{name}}",
+      "moved_other": "{{count}} items moved to {{name}}",
+      "trashed_one": "{{count}} item moved to the Trash (you can bring it back from Finder).",
+      "trashed_other": "{{count}} items moved to the Trash (you can bring them back from Finder).",
+      "path": "Path",
+      "favorite": "Favorite",
+      "view": "View",
+      "viewList": "List",
+      "viewGrid": "Grid",
+      "newFolder": "+ New folder",
+      "newDoc": "+ New document",
+      "itemCount_one": "{{count}} item",
+      "itemCount_other": "{{count}} items",
+      "openHint": "double-click to open here",
+      "selection": "Selection",
+      "selected_one": "{{count}} selected",
+      "selected_other": "{{count}} selected",
+      "dragHint": "drag onto a folder, or:",
+      "favoriteSelected": "★ Add to favorites",
+      "clearSelection": "Clear selection",
+      "undo": "Undo",
+      "results": "Results for “{{query}}”",
+      "noResults": "No results."
+    },
+    "block": {
+      "text": {
+        "title": "Text",
+        "desc": "Plain paragraph"
+      },
+      "h1": {
+        "title": "Heading 1",
+        "desc": "Large section title"
+      },
+      "h2": {
+        "title": "Heading 2",
+        "desc": "Medium title"
+      },
+      "h3": {
+        "title": "Heading 3",
+        "desc": "Small title"
+      },
+      "bullet": {
+        "title": "Bulleted list",
+        "desc": "Simple list"
+      },
+      "ordered": {
+        "title": "Numbered list",
+        "desc": "List with numbers"
+      },
+      "todo": {
+        "title": "To-do list",
+        "desc": "Rows you can tick off"
+      },
+      "quote": {
+        "title": "Quote",
+        "desc": "Highlighted quote"
+      },
+      "code": {
+        "title": "Code",
+        "desc": "Code block with a language"
+      },
+      "table": {
+        "title": "Table",
+        "desc": "Markdown table"
+      },
+      "image": {
+        "title": "Image",
+        "desc": "Upload or paste"
+      },
+      "divider": {
+        "title": "Divider",
+        "desc": "Horizontal line"
+      },
+      "callout": {
+        "title": "Callout",
+        "desc": "Colored box with an icon"
+      }
+    },
+    "editor": {
+      "changedBy": "{{name}} edited it",
+      "viewChange": "View the change",
+      "placeholder": "Write, or press / for blocks…",
+      "imageSavedAt": "saved at: {{path}}",
+      "readOnlyDefault": "This document is read-only.",
+      "readOnlyNote": "The file is not written back, so its original content stays untouched.",
+      "openRaw": "Open as raw md",
+      "exportPdf": "Export as PDF",
+      "status": {
+        "conflict": "Unsaved · autosave is paused",
+        "saving": "Saving…",
+        "dirty": "Edited",
+        "saveFailed": "Could not save",
+        "openFailed": "Cannot be opened",
+        "readonly": "Read-only",
+        "saved": "Saved"
+      },
+      "hideSide": "Hide folders",
+      "showSide": "Show folders",
+      "working": "{{name}} is working on this document",
+      "share": "@ Share with a bot",
+      "documentLine": "Document: {{path}}",
+      "conflict": {
+        "savedBy": "{{name}} saved this document in the meantime",
+        "changedOnDisk": "The document changed on disk in the meantime",
+        "body": "We did not overwrite your unsaved text and set it aside in History (“{{stash}}”). Review the two versions and decide block by block what to keep.",
+        "closeCompare": "Close comparison",
+        "keepMine": "Keep mine",
+        "loadTheirs": "Load {{name}}’s version",
+        "loadDisk": "Load the version on disk"
+      },
+      "changeCover": "Change cover",
+      "remove": "Remove",
+      "addIcon": "☺ Icon",
+      "addCover": "▧ Cover",
+      "changeIcon": "Change icon",
+      "icon": "Icon",
+      "titleLabel": "Title",
+      "words_one": "{{n}} word",
+      "words_other": "{{n}} words",
+      "uploading": "Uploading {{name}}…",
+      "addBlock": "Add block",
+      "moveBlock": "Move block",
+      "linkPlaceholder": "https://… or a relative path",
+      "bold": "Bold",
+      "italic": "Italic",
+      "link": "🔗 Link",
+      "toBot": "@ To a bot",
+      "blocks": "Blocks",
+      "basicBlocks": "Basic blocks",
+      "noBlock": "No such block",
+      "blockType": "Block type",
+      "back": "Back"
+    },
+    "size": {
+      "rows_one": "{{n}} row",
+      "rows_other": "{{n}} rows",
+      "words_one": "{{n}} word",
+      "words_other": "{{n}} words",
+      "images_one": "{{n}} image",
+      "images_other": "{{n}} images",
+      "items_one": "{{n}} item",
+      "items_other": "{{n}} items"
+    },
+    "change": {
+      "intro": "Introduction",
+      "cover": "Cover or icon",
+      "added_one": "+{{count}} paragraph",
+      "added_other": "+{{count}} paragraphs",
+      "removed_one": "−{{count}} paragraph",
+      "removed_other": "−{{count}} paragraphs"
+    },
+    "version": {
+      "created": "Created",
+      "earlier": "Earlier version",
+      "stash": "Your unsaved version (conflict)",
+      "untitled": "Untitled document",
+      "changedOnDisk": "Changed on disk",
+      "restored": "Restored: {{when}}"
+    },
+    "imageFallbackAlt": "image"
+  }
+}

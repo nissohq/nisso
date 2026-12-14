@@ -1,0 +1,41 @@
+{
+  "notify": {
+    "title": {
+      "approval": "Waiting for approval",
+      "blocked": "Stuck",
+      "failed": "Failed",
+      "done": "Done",
+      "cron": "Scheduled job ran",
+      "stuck": "Stuck task",
+      "ask": "A question is waiting for you",
+      "botMessage": "Message from a bot",
+      "default": "Needs you",
+      "takeover": "Take over the browser",
+      "engine": "The engine stopped",
+      "homebase": "Home: a decision is needed",
+      "guestJoin": "A guest wants to join"
+    },
+    "reminder": "Still waiting for your answer",
+    "expired": "Closed: no answer for 3 days",
+    "morning": {
+      "title": "Today's summary",
+      "todo": "{{count}} waiting for you",
+      "failing": "{{count}} routines failing"
+    },
+    "summary": {
+      "reminders": "{{count}} items still waiting for your answer",
+      "expired": "{{count}} items closed: no answer for 3 days",
+      "snoozed": "{{count}} snoozed items are back",
+      "todo": "{{count}} items waiting for you",
+      "burst": "{{count}} new items waiting for you"
+    },
+    "test": {
+      "title": "Test notification",
+      "body": "{{product}} notifications are working."
+    },
+    "importDone": {
+      "title": "The import is done",
+      "body": "See what came over and what was left out."
+    }
+  }
+}

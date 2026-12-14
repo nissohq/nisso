@@ -1,0 +1,7 @@
+{
+  "repo": "NousResearch/hermes-official-plugins",
+  "commit": "f814c83d070944b376f16b20379867d64cef3d4b",
+  "path": "agent-importers/skills/openclaw-migration/scripts/openclaw_to_hermes.py",
+  "license": { "path": "LICENSE", "spdx": "MIT", "sha256": "5f79d321c17de8ef6e5f34967dc5b484afebeeefd87180890d9741941f6b815f" },
+  "sha256": "b61a09f4914b88903a3b7ed63de0ea44201bcf589c427c5448564d62cd0048e3"
+}

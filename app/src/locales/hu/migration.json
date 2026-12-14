@@ -1,0 +1,18 @@
+{
+  "migration": {
+    "quitOld": {
+      "title": "A régi app még fut",
+      "body": "Lépj ki a régi {{legacyProduct}}ból (Cmd+Q), mielőtt átveszem az adataidat.",
+      "retry": "Kiléptem, mehet",
+      "quit": "Kilépés"
+    },
+    "done": "Átvéve a régi {{legacyProduct}}ból, {{date}} · A régi adatok itt maradtak: {{path}}",
+    "perms": {
+      "title": "A macOS ezeket újra kéri",
+      "screen": "Képernyőfelvétel",
+      "notifications": "Értesítések",
+      "automation": "Automatizálás"
+    },
+    "loginItem": "A régi app bejelentkezési elemét kapcsold ki: Rendszerbeállítások › Általános › Bejelentkezési elemek."
+  }
+}

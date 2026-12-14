@@ -1,0 +1,2 @@
+name: nisso_memory
+description: Light local memory (SQLite full-text search, optional embeddings, daily log)

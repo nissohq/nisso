@@ -1,0 +1,41 @@
+{
+  "sessions": {
+    "group": {
+      "today": "Ma",
+      "yesterday": "Tegnap",
+      "week": "Elmúlt 1 hét",
+      "older": "Régebbi"
+    },
+    "yesterday": "tegnap",
+    "untitled": "Névtelen beszélgetés",
+    "failed": "Nem sikerült.",
+    "newFolder": "Új mappa",
+    "openInTab": "Megnyitás új lapon",
+    "unpin": "Kitűzés megszüntetése",
+    "pin": "Kitűzés felülre",
+    "rename": "Átnevezés",
+    "intoFolder": "Mappába",
+    "newFolderEllipsis": "Új mappába…",
+    "removeFromFolder": "Kivétel a mappából",
+    "confirmDelete": "Biztosan törlöd? (végleges)",
+    "renameFolder": "Mappa átnevezése",
+    "deleteFolder": "Mappa törlése",
+    "confirmDeleteFolder": "Törlöd? (a beszélgetések maradnak)",
+    "newTitle": "Új cím",
+    "pinned": "Kitűzve",
+    "newReply": "Új válasz",
+    "listLabel": "Sessionök",
+    "new": "Új beszélgetés",
+    "search": "Keresés a sessionökben…",
+    "noResults": "Nincs találat.",
+    "noRuns": "Nincs futás.",
+    "empty": "Nincs még beszélgetés.",
+    "pinnedGroup": "Kitűzött",
+    "folders": "Mappák",
+    "folderLabel": "Mappa: {{name}}",
+    "folderName": "Mappa neve",
+    "starting": "A motor még indul, a beszélgetések hamarosan megjelennek.",
+    "busy": "A beszélgetések most nem tölthetők be.",
+    "retry": "Újra"
+  }
+}

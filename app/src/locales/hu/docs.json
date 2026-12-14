@@ -1,0 +1,287 @@
+{
+  "docs": {
+    "when": {
+      "now": "most",
+      "minutesAgo": "{{n}} perce",
+      "today": "ma {{time}}",
+      "yesterday": "tegnap"
+    },
+    "author": {
+      "you": "Te",
+      "unknown": "Ismeretlen"
+    },
+    "history": {
+      "verb": {
+        "stash": "ütközéskor félretett szöveg",
+        "youCreate": "létrehoztad",
+        "youRestore": "visszaállítottad",
+        "youMerge": "összefésülted",
+        "youEdit": "szerkesztetted",
+        "botCreate": "létrehozta",
+        "botRestore": "visszaállította",
+        "botEdit": "módosította"
+      }
+    },
+    "stashLabel": "Te (mentetlen)",
+    "sidebar": {
+      "label": "Helyek és mappák",
+      "searchPlaceholder": "Keresés…",
+      "searchLabel": "Keresés a dokumentumok között",
+      "favorites": "Kedvencek",
+      "places": "Helyek",
+      "folders": "Mappák",
+      "dropChip_one": "{{count}} elem → {{name}}",
+      "dropChip_other": "{{count}} elem → {{name}}",
+      "showHidden": "Rejtett fájlok mutatása"
+    },
+    "panel": {
+      "label": "Oldalpanel",
+      "history": "Előzmények",
+      "links": "Kapcsolódó",
+      "close": "Panel bezárása",
+      "noVersions": "Még nincs mentett változat.",
+      "view": "Megnézés",
+      "restore": "Visszaállítás",
+      "historyNote": "Az előzmények a .md fájl mentett változatai; a visszaállítás is új változatként kerül be.",
+      "incoming": "Hivatkozik rá",
+      "outgoing": "Hivatkozások ebben",
+      "noLinks": "Ez a dokumentum nem hivatkozik másikra, és rá sem hivatkozik más.",
+      "notFound": "Nem található",
+      "headerOnly": "Csak a fejléc (ikon, borító) változott."
+    },
+    "conflict": {
+      "diskName": "A lemezen lévő",
+      "missingMine": "(nincs – a te változatodban nem szerepel)",
+      "missingDisk": "(nincs – a lemezen lévő változatban nem szerepel)",
+      "missingTheirs": "(nincs – {{name}} változatában nem szerepel)",
+      "kept": "✓ Ez marad",
+      "keep": "Ezt tartom",
+      "label": "Összevetés",
+      "yours": "A te változatod",
+      "unsavedAt": "mentetlen, {{time}}",
+      "onDiskAt": "lemezen, {{time}}",
+      "diskVersion": "A lemezen lévő változat",
+      "theirVersion": "{{name}} változata",
+      "same": "azonos",
+      "ownerDisk": "a lemezen lévőé",
+      "ownerNamed": "{{possessive}}",
+      "foot": "{{mine}} blokk a tiéd, {{theirs}} {{owner}} · a mentés új változat lesz az Előzményekben; a mentetlen szöveged („{{stash}}”) és {{version}} is ott van, onnan visszaállítható",
+      "saveMerged": "Összefésült változat mentése"
+    },
+    "share": {
+      "quotePrefix": "„{{quote}}” – ",
+      "label": "Megosztás a bottal",
+      "title": "Melyik bot dolgozzon rajta?",
+      "noBots": "Nincs elérhető bot.",
+      "messageLabel": "Üzenet a botnak",
+      "messagePlaceholder": "Frissítsd a Csatornák táblázatot a decemberi számokkal, és írd be a januári keretet.",
+      "note": "A bot a dokumentum linkjével kap egy üzenetet, és ugyanezt a .md fájlt szerkeszti. A változásait itt élőben látod, és az Előzményekből visszaállíthatod.",
+      "handOver": "Átadás: {{name}}"
+    },
+    "tools": {
+      "label": "Dokumentum-eszközök",
+      "desc": "doc_write, doc_append: a bot a Dokumentumok helyein írhat .md fájlt, az Előzményekben a nevével. Az új sessionökre lesz érvényes.",
+      "switchLabel": "Bekapcsolva: dokumentum-eszközök"
+    },
+    "move": {
+      "title": "Áthelyezés",
+      "heading_one": "{{count}} elem áthelyezése",
+      "heading_other": "{{count}} elem áthelyezése",
+      "searchPlaceholder": "Mappa keresése…",
+      "searchLabel": "Mappa keresése",
+      "target": "Célmappa",
+      "current": "jelenlegi",
+      "to": "Ide:",
+      "newFolderName": "Az új mappa neve",
+      "newFolderHere": "+ Új mappa itt",
+      "confirm": "Áthelyezés"
+    },
+    "list": {
+      "items": "Elemek",
+      "empty": "Ez a mappa üres.",
+      "colName": "Név",
+      "colWho": "Utoljára módosította",
+      "colSize": "Méret",
+      "newFolderDefault": "Új mappa",
+      "select": "{{name}} kijelölése",
+      "newName": "Új név",
+      "editing": "{{name}} szerkeszti…",
+      "unfavorite": "Eltávolítás a kedvencekből",
+      "favorite": "Kedvencnek jelölés",
+      "more": "Továbbiak",
+      "truncated": "Csak az első 5000 elem látszik."
+    },
+    "menu": {
+      "open": "Megnyitás",
+      "openNewTab": "Megnyitás új lapon",
+      "rename": "Átnevezés",
+      "move": "Áthelyezés…",
+      "reveal": "Megjelenítés a Finderben",
+      "copyPath": "Útvonal másolása",
+      "openAsRoot": "Megnyitás gyökérként"
+    },
+    "page": {
+      "title": "Dokumentumok",
+      "untitled": "Névtelen dokumentum",
+      "moved_one": "{{count}} elem áthelyezve ide: {{name}}",
+      "moved_other": "{{count}} elem áthelyezve ide: {{name}}",
+      "trashed_one": "{{count}} elem a Kukába került (a Finderből visszahozható).",
+      "trashed_other": "{{count}} elem a Kukába került (a Finderből visszahozható).",
+      "path": "Útvonal",
+      "favorite": "Kedvenc",
+      "view": "Nézet",
+      "viewList": "Lista",
+      "viewGrid": "Rács",
+      "newFolder": "+ Új mappa",
+      "newDoc": "+ Új dokumentum",
+      "itemCount_one": "{{count}} elem",
+      "itemCount_other": "{{count}} elem",
+      "openHint": "dupla kattintásra itt nyílnak meg",
+      "selection": "Kijelölés",
+      "selected_one": "{{count}} kijelölve",
+      "selected_other": "{{count}} kijelölve",
+      "dragHint": "húzd egy mappára, vagy:",
+      "favoriteSelected": "★ Kedvencnek",
+      "clearSelection": "Kijelölés megszüntetése",
+      "undo": "Visszavonás",
+      "results": "Találatok: „{{query}}”",
+      "noResults": "Nincs találat."
+    },
+    "block": {
+      "text": {
+        "title": "Szöveg",
+        "desc": "Sima bekezdés"
+      },
+      "h1": {
+        "title": "Címsor 1",
+        "desc": "Nagy fejezetcím"
+      },
+      "h2": {
+        "title": "Címsor 2",
+        "desc": "Közepes cím"
+      },
+      "h3": {
+        "title": "Címsor 3",
+        "desc": "Kis cím"
+      },
+      "bullet": {
+        "title": "Felsorolás",
+        "desc": "Egyszerű lista"
+      },
+      "ordered": {
+        "title": "Számozott lista",
+        "desc": "Sorszámozott lista"
+      },
+      "todo": {
+        "title": "Teendőlista",
+        "desc": "Kipipálható sorok"
+      },
+      "quote": {
+        "title": "Idézet",
+        "desc": "Kiemelt idézet"
+      },
+      "code": {
+        "title": "Kód",
+        "desc": "Kódblokk nyelvvel"
+      },
+      "table": {
+        "title": "Táblázat",
+        "desc": "Markdown-táblázat"
+      },
+      "image": {
+        "title": "Kép",
+        "desc": "Feltöltés vagy beillesztés"
+      },
+      "divider": {
+        "title": "Elválasztó",
+        "desc": "Vízszintes vonal"
+      },
+      "callout": {
+        "title": "Kiemelés",
+        "desc": "Színes doboz ikonnal"
+      }
+    },
+    "editor": {
+      "changedBy": "{{name}} módosította",
+      "viewChange": "Változás megnézése",
+      "placeholder": "Írj, vagy nyomd meg a / gombot a blokkokhoz…",
+      "imageSavedAt": "mentés helye: {{path}}",
+      "readOnlyDefault": "Ez a dokumentum csak olvasható.",
+      "readOnlyNote": "A fájlt nem mentjük vissza, így az eredeti tartalma érintetlen marad.",
+      "openRaw": "Megnyitás nyers md-ként",
+      "exportPdf": "Exportálás PDF-be",
+      "status": {
+        "conflict": "Mentetlen · az automatikus mentés szünetel",
+        "saving": "Mentés…",
+        "dirty": "Szerkesztve",
+        "saveFailed": "Nem sikerült menteni",
+        "openFailed": "Nem nyitható meg",
+        "readonly": "Csak olvasható",
+        "saved": "Mentve"
+      },
+      "hideSide": "Mappák elrejtése",
+      "showSide": "Mappák megjelenítése",
+      "working": "{{name}} ezen a dokumentumon dolgozik",
+      "share": "@ Megosztás a bottal",
+      "documentLine": "Dokumentum: {{path}}",
+      "conflict": {
+        "savedBy": "{{name}} közben elmentette ezt a dokumentumot",
+        "changedOnDisk": "A dokumentum közben megváltozott a lemezen",
+        "body": "A te mentetlen szövegedet nem írtuk felül, és félretettük az Előzményekben („{{stash}}”). Nézd át a két változatot, és döntsd el blokkonként, mi maradjon.",
+        "closeCompare": "Összevetés bezárása",
+        "keepMine": "Az enyém marad",
+        "loadTheirs": "{{possessive}} töltődjön be",
+        "loadDisk": "A lemezen lévő töltődjön be"
+      },
+      "changeCover": "Borító cseréje",
+      "remove": "Eltávolítás",
+      "addIcon": "☺ Ikon",
+      "addCover": "▧ Borító",
+      "changeIcon": "Ikon cseréje",
+      "icon": "Ikon",
+      "titleLabel": "Cím",
+      "words_one": "{{n}} szó",
+      "words_other": "{{n}} szó",
+      "uploading": "{{name}} feltöltése…",
+      "addBlock": "Blokk hozzáadása",
+      "moveBlock": "Blokk mozgatása",
+      "linkPlaceholder": "https://… vagy relatív útvonal",
+      "bold": "Félkövér",
+      "italic": "Dőlt",
+      "link": "🔗 Link",
+      "toBot": "@ Botnak",
+      "blocks": "Blokkok",
+      "basicBlocks": "Alapblokkok",
+      "noBlock": "Nincs ilyen blokk",
+      "blockType": "Blokk típusa",
+      "back": "Vissza"
+    },
+    "size": {
+      "rows_one": "{{n}} sor",
+      "rows_other": "{{n}} sor",
+      "words_one": "{{n}} szó",
+      "words_other": "{{n}} szó",
+      "images_one": "{{n}} kép",
+      "images_other": "{{n}} kép",
+      "items_one": "{{n}} elem",
+      "items_other": "{{n}} elem"
+    },
+    "change": {
+      "intro": "Bevezető",
+      "cover": "Borító vagy ikon",
+      "added_one": "+{{count}} bekezdés",
+      "added_other": "+{{count}} bekezdés",
+      "removed_one": "−{{count}} bekezdés",
+      "removed_other": "−{{count}} bekezdés"
+    },
+    "version": {
+      "created": "Létrehozva",
+      "earlier": "Korábbi változat",
+      "stash": "Mentetlen változatod (ütközés)",
+      "untitled": "Névtelen dokumentum",
+      "changedOnDisk": "Módosult a lemezen",
+      "restored": "Visszaállítás: {{when}}"
+    },
+    "imageFallbackAlt": "kép"
+  }
+}

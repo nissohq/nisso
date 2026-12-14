@@ -1,0 +1,223 @@
+{
+  "screen": {
+    "hint": {
+      "noAnswer": "The engine did not answer the permission check.",
+      "notInstalled": "The screen helper (cua-driver) is not installed.",
+      "local": "Every step with approval",
+      "off": "The bot does not open websites or apps",
+      "auto": "Browser first, this Mac if needed",
+      "browser": "Websites only"
+    },
+    "step": {
+      "click": {
+        "done": "Clicked",
+        "now": "Clicking",
+        "ask": "click",
+        "noun": "click"
+      },
+      "doubleClick": {
+        "done": "Double-clicked",
+        "now": "Double-clicking",
+        "ask": "double-click",
+        "noun": "double click"
+      },
+      "rightClick": {
+        "done": "Right-clicked",
+        "now": "Right-clicking",
+        "ask": "right-click",
+        "noun": "right click"
+      },
+      "middleClick": {
+        "done": "Middle-clicked",
+        "now": "Middle-clicking",
+        "ask": "middle-click",
+        "noun": "middle click"
+      },
+      "drag": {
+        "done": "Dragged",
+        "now": "Dragging",
+        "ask": "drag something",
+        "noun": "drag"
+      },
+      "scroll": {
+        "done": "Scrolled",
+        "now": "Scrolling",
+        "ask": "scroll",
+        "noun": "scroll"
+      },
+      "type": {
+        "done": "Typed",
+        "now": "Typing",
+        "ask": "type",
+        "noun": "typing"
+      },
+      "key": {
+        "done": "Pressed",
+        "now": "Pressing",
+        "ask": "press",
+        "noun": "key"
+      },
+      "setValue": {
+        "done": "Set",
+        "now": "Setting",
+        "ask": "set a value",
+        "noun": "set value"
+      },
+      "focusApp": {
+        "done": "Opened",
+        "now": "Opening",
+        "ask": "open",
+        "noun": "open"
+      },
+      "capture": {
+        "done": "Took a screenshot",
+        "now": "Taking a screenshot",
+        "ask": "take a screenshot",
+        "noun": "screenshot"
+      },
+      "wait": {
+        "done": "Waited",
+        "now": "Waiting",
+        "ask": "wait",
+        "noun": "wait"
+      },
+      "listApps": {
+        "done": "Listed the apps",
+        "now": "Listing the apps",
+        "ask": "list the apps",
+        "noun": "app list"
+      },
+      "listWindows": {
+        "done": "Listed the windows",
+        "now": "Listing the windows",
+        "ask": "list the windows",
+        "noun": "window list"
+      },
+      "element": "element #{{n}}",
+      "up": "up",
+      "down": "down"
+    },
+    "approvalTitle": "The bot would {{ask}}",
+    "note": {
+      "waiting": "needs you",
+      "failed": "failed",
+      "lookedOnly": "only looked",
+      "always": "always allowed",
+      "session": "for this conversation",
+      "approved": "approved"
+    },
+    "ago": {
+      "seconds": "{{n}}s ago",
+      "minutes": "{{n}} min ago",
+      "hours": "{{n}}h ago"
+    },
+    "notice": {
+      "answerFailed": "The answer was not sent: the request is already closed.",
+      "stopFailed": "Could not stop it.",
+      "takeFailed": "Could not take over.",
+      "giveFailed": "Could not hand it back."
+    },
+    "now": "now",
+    "placeLabel": "Where it works",
+    "fullTitle": "Full screen: the bot keeps working meanwhile",
+    "full": "Full screen",
+    "intro": {
+      "offTitle": "The bot has no access to this Mac",
+      "browserTitle": "The bot works only in the browser",
+      "offText": "Neither the browser nor the Mac is allowed. Choose where it may work; you can take it back any time.",
+      "browserText": "It does not touch your Mac or your apps. If needed, choose Automatic or This Mac.",
+      "defaultNote": "This is the bot's default (Bots › the bot's page › Tools). For one conversation, change it with the ◍ button of the input field.",
+      "idleTitle": "The bot has not worked on this Mac yet",
+      "idleText": "When the bot opens an app or clicks, you see the screen and its steps here, live. It asks for approval before every click and keystroke."
+    },
+    "shotAlt": "The bot's screen",
+    "shotLoading": "Loading image…",
+    "pill": {
+      "approval": "Paused · waiting for approval",
+      "live": "Live · updated {{ago}}",
+      "last": "Last image · {{ago}}",
+      "viewOnly": "View only"
+    },
+    "approve": {
+      "bodyFront": "It would happen in the foreground on your Mac; the bot does not go on until you approve.",
+      "bodyBack": "It would happen in the background on your Mac; the bot does not go on until you approve.",
+      "label": "Approval needed",
+      "waiting": "Waiting for approval",
+      "alsoInbox": "Also in Needs you · {{time}}",
+      "approve": "Approve",
+      "deny": "Deny",
+      "always": "Always allow this action",
+      "more": "More answers",
+      "session": "For this conversation",
+      "everywhereFront": "In every app: {{action}}, in the foreground",
+      "everywhereBack": "In every app: {{action}}, in the background"
+    },
+    "paused": "Paused",
+    "control": {
+      "held": "The bot stops until you hand it back.",
+      "current": "The bot: {{step}}",
+      "working": "The bot is working…",
+      "idle": "The bot is not working now."
+    },
+    "handsOff": "The bot keeps its hands off while you use the Mac",
+    "stop": "Stop",
+    "steps": "Steps",
+    "withShots": "With screenshots ›",
+    "ok": "OK",
+    "placeUnreadable": "The place setting cannot be read.",
+    "setFailed": "The setting failed.",
+    "hold": {
+      "pill": "You're driving the Mac",
+      "paused": "{{bot}}'s steps on the Mac are paused",
+      "refused_one": "I refused {{count}} of its requests",
+      "refused_other": "I refused {{count}} of its requests",
+      "autoBefore": ". Handed back automatically in ",
+      "autoAfter": " if you do not use the Mac."
+    },
+    "place": {
+      "auto": {
+        "title": "Automatic",
+        "desc": "Chooses per task: the browser for a website, this Mac for an app (with approval)."
+      },
+      "browser": {
+        "title": "Browser only",
+        "desc": "The built-in browser. It does not touch your Mac or your files."
+      },
+      "local": {
+        "title": "This Mac",
+        "desc": "Your files and apps. It asks before every click and keystroke."
+      },
+      "off": {
+        "title": "Off",
+        "desc": "Neither browser nor Mac. It can still search and write files."
+      },
+      "desktop": {
+        "title": "Own desktop",
+        "desc": "An isolated Linux desktop; it cannot see your files."
+      }
+    },
+    "later": "Later",
+    "perm": {
+      "recording": "Screen Recording",
+      "recordingDesc": "This is how the bot sees what is on the screen.",
+      "accessibility": "Accessibility",
+      "accessibilityDesc": "This is how it clicks and types; it does not take your cursor.",
+      "checked": "Checked: today {{time}}",
+      "title": "The bot cannot see this Mac yet",
+      "introBefore": "The \"{{label}}\" mode needs two macOS permissions. In System Settings you find it as ",
+      "introAfter": ": the helper the bot uses to click and take screenshots.",
+      "article": "The",
+      "articleVowel": "The",
+      "granted": "Granted",
+      "missing": "Missing",
+      "openSettings": "Open Settings",
+      "recheck": "Check again",
+      "noRestart": "No need to restart the app after allowing it.",
+      "meanwhile": "Until then the bot works in the built-in browser if the task allows. Even then it never touches your Mac on its own: it asks for approval before every click and keystroke.",
+      "details": "Details",
+      "noDetails": "No further details."
+    },
+    "placeAria": "Where it works: {{place}}",
+    "failRetry": "That failed. Try again."
+  }
+}

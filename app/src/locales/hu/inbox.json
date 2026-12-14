@@ -1,0 +1,81 @@
+{
+  "inbox": {
+    "reason": {
+      "askQuestion": "Kérdez tőled",
+      "askInfo": "Üzent neked",
+      "approval": "Jóváhagyásodra vár",
+      "stuck": "Elakadt",
+      "failed": "Hibát jelzett",
+      "done": "Elkészült",
+      "cron": "Ütemezett eredmény",
+      "skill": "Új tudást tanult",
+      "app": "Közzétett egy appot",
+      "takeover": "Átvételt kér a böngészőben",
+      "engine": "Leállt",
+      "guestJoin": "Csatlakozna"
+    },
+    "guestJoin": "Csatlakozni szeretne a botjaidhoz",
+    "skill": {
+      "created": "Új tudást hozott létre",
+      "updated": "Frissítette ezt a tudását"
+    },
+    "recommended": "{{label}} (javasolt)",
+    "sender": {
+      "cron": "Ütemezett feladat",
+      "engine": "Motor"
+    },
+    "stuck": {
+      "fallback": "Elakadt feladat",
+      "kind": {
+        "staleRunning": "Beragadt futás: nincs életjel",
+        "repeatedFailures": "Ismétlődő hiba",
+        "repeatedCrashes": "Ismétlődő összeomlás",
+        "stuckInBlocked": "Régóta blokkolva, senki nem reagált",
+        "blockUnblockCycling": "Blokk és feloldás körbe-körbe",
+        "strandedInReady": "Nem indul el (ready-ben ragadt)",
+        "reviewDependencyDeadlock": "Függőségi holtpont",
+        "runningWithOpenParents": "Lezáratlan előzmény mellett fut",
+        "hallucinatedCards": "Nem létező kártyára hivatkozik",
+        "prosePhantomRefs": "Nem létező hivatkozás a szövegben",
+        "triageAuxUnavailable": "A triage modell nem elérhető"
+      }
+    },
+    "severity": {
+      "warning": "figyelmeztetés",
+      "error": "hiba",
+      "critical": "kritikus"
+    },
+    "filter": {
+      "all": "Mind",
+      "question": "Kérdés",
+      "approval": "Jóváhagyás",
+      "stuck": "Elakadt",
+      "failed": "Hiba",
+      "snoozed": "Halasztva"
+    },
+    "snooze": {
+      "tomorrow": "Holnap 9-ig",
+      "today": "Ma 18-ig",
+      "activity": "Amíg nincs új fejlemény"
+    },
+    "signal": {
+      "vaultKey": "Hiányzó kulcs: {{origin}} – {{reason}}",
+      "access": "Hozzáférés kell: {{target}} – {{reason}}",
+      "twoFa": "2FA-kód kell: {{origin}}",
+      "ask": "Kérdés a Rám várban: {{askId}}"
+    },
+    "title": {
+      "takeover": {
+        "signIn": "Vedd át: bejelentkezés kell",
+        "captcha": "Vedd át: ellenőrző kód (captcha) kell",
+        "payment": "Vedd át: fizetés kell",
+        "other": "Vedd át: segítség kell"
+      },
+      "engineDown": "A motor nem indul"
+    },
+    "ask": {
+      "taskLine": "Feladat: {{id}}",
+      "unknownBot": "ismeretlen bot"
+    }
+  }
+}

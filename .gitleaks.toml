@@ -1,0 +1,39 @@
+# gitleaks config: the default rules plus the release secrets' shapes.
+title = "nisso"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "apple-p8-private-key"
+description = "App Store Connect API key (.p8)"
+regex = '''-----BEGIN PRIVATE KEY-----'''
+
+[[rules]]
+id = "p12-certificate-base64"
+description = "A base64 PKCS#12 blob (CSC_LINK)"
+regex = '''MII[A-Za-z0-9+/]{200,}'''
+
+# No blanket allowlist for test files: a real secret pasted into a test must fail too. A synthetic value that trips a
+# rule is listed here by its exact text, or gets an inline `gitleaks:allow` comment on its line.
+# Values only, never `paths`: gitleaks skips a file named there as a whole.
+[[allowlists]]
+description = "Invented values in tests, and the sample key of RFC 6455"
+regexTarget = "match"
+regexes = [
+  '''sk-test-SECRET-123456''',
+  '''S3CRET-4f1c9a''',
+  '''tok_SECRET_123''',
+  '''sk-very-secret-1234567890''',
+  '''dGhlIHNhbXBsZSBub25jZQ==''',
+  '''"?key"?: "price_sourdough_v[12]"''',
+]
+
+[[allowlists]]
+description = "The secret patterns the published-apps scanner is tested with"
+regexTarget = "match"
+regexes = [
+  '''api_key=abcd1234efgh5678''',
+  '''AKIAABCDEFGHIJKLMNOP''',
+  '''^-----BEGIN RSA PRIVATE KEY-----'\]''',
+]

@@ -1,0 +1,97 @@
+{
+  "apps": {
+    "title": "Published apps",
+    "changeDraft": "I would like to change the “{{title}}” app ({{slug}}): ",
+    "when": {
+      "today": "today {{time}}",
+      "todayShort": "today",
+      "yesterday": "yesterday"
+    },
+    "kind": {
+      "app": "App",
+      "html": "HTML",
+      "image": "Image",
+      "file": "File",
+      "url": "Link",
+      "code": "Code"
+    },
+    "row": {
+      "openNewColumn": "Open in a new column"
+    },
+    "note": {
+      "linkCopied": "Link copied.",
+      "installed": "Installed in the Applications folder. While it runs, the Dock shows the {{product}} icon, not the app’s."
+    },
+    "menu": {
+      "openWindow": "Open in a new window",
+      "copyLink": "Copy link",
+      "uninstall": "Remove desktop app",
+      "install": "Install as a desktop app",
+      "askNamed": "Ask {{name}} to change it",
+      "ask": "Ask the bot to change it",
+      "details": "Details"
+    },
+    "versions": "Versions",
+    "versionN": "Version {{n}}",
+    "current": "Current",
+    "restoreThis": "Restore this",
+    "showLatest": "Only the latest 3",
+    "showAll": "All versions ({{count}})",
+    "rename": {
+      "label": "New app title"
+    },
+    "chip": {
+      "desktop": "Desktop app",
+      "local": "Local"
+    },
+    "confirmDelete": "Delete this app for good? Its versions and the desktop app are deleted too.",
+    "panel": {
+      "close": "Close preview",
+      "label": "{{title}} · preview",
+      "noTextPreview": "No text preview.",
+      "publicPage": "Public page.",
+      "localPage": "Local page: opens in the panel.",
+      "address": "Address",
+      "place": "Location",
+      "language": "Language",
+      "session": "Conversation",
+      "openSession": "Open the conversation",
+      "newColumn": "New column ⌘",
+      "inFinder": "In Finder",
+      "externalHint": "Public page: it opens in your browser, because most sites do not allow embedding."
+    },
+    "view": {
+      "all": "All",
+      "apps": "Apps",
+      "arts": "Artifacts"
+    },
+    "intro": {
+      "all": "Apps, and what the bots made in conversations. Click an app to open it in a new tab; for an artifact, a preview; ⌘-click: in a new column.",
+      "apps": "Small apps built by your bots. Click to open one in a new tab; the rest is in the ⋯ menu. They run on this machine only.",
+      "arts": "Apps, and what the bots made in conversations. Click: preview; ⌘-click: in a new column."
+    },
+    "loadFailed": "Could not load.",
+    "countLabel_one": "{{count}} item",
+    "countLabel_other": "{{count}} items",
+    "profile": "Profile",
+    "allBots": "All bots",
+    "type": "Type",
+    "all": "All",
+    "byKind": "By type",
+    "bySession": "By conversation",
+    "retry": "Try again",
+    "empty": {
+      "label": "No published app",
+      "title": "No published app yet.",
+      "hint": "Ask a bot to build one."
+    },
+    "artifactsUnavailable": "Artifacts are not available right now.",
+    "artifactsLoading": "Loading artifacts…",
+    "launchers": {
+      "label": "Published app launchers",
+      "desc": "Some launchers still use the old address.",
+      "button": "Update launchers",
+      "done": "{{count}} launchers updated."
+    }
+  }
+}

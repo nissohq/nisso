@@ -1,0 +1,18 @@
+{
+  "search": {
+    "dialog": "Gyorskereső",
+    "placeholder": "Keresés…",
+    "noResults": "Nincs találat.",
+    "hints": "↑↓ léptetés · Enter megnyitás · Esc bezárás",
+    "recents": "Legutóbbiak",
+    "session": "Beszélgetés",
+    "group": {
+      "page": "Oldalak",
+      "session": "Beszélgetések",
+      "bot": "Botok",
+      "cron": "Ütemezett feladatok",
+      "task": "Kanban-feladatok",
+      "file": "Fájlok"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "command": ["/model x", "  /help", "\n/new", "/", "/kanban\n/x", "\u001c/stop"],
+  "reference": [
+    "look at @file:secret.txt", "@diff", "see @staged", "(@url:http://127.0.0.1)", "@folder:\"a b\"", "@issue:12", "@git:3.",
+    "@file:﻿x", "@fi\u001b[200~le:secret.txt", "@file01~:secret.txt"
+  ],
+  "fine": [
+    "write to anna@example.com, árvíztűrő", "1/2 spoon", "look: a/b.txt", "@anna hello", "price: 5/month", "", "@anna: hello", "anna@diff.hu",
+    "a/@file:b", "/Users/anna/list.txt what is in this?", "@different", "@Diff", "100~200 dollars", "100~ 1/2", "@"
+  ]
+}

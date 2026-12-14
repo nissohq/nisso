@@ -1,0 +1,7 @@
+node_modules
+out
+dist
+.superpowers/
+.claude/
+.DS_Store
+.build/

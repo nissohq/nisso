@@ -1,0 +1,83 @@
+{
+  "tasks": {
+    "tabs": {
+      "active": "Aktív",
+      "you": "Neked kell",
+      "done": "Kész"
+    },
+    "list": {
+      "filter": "Szűrő",
+      "empty": "Nincs ilyen feladat."
+    },
+    "meta": {
+      "comments_one": "{{count}} komment",
+      "comments_other": "{{count}} komment"
+    },
+    "need": {
+      "review": "Neked kell: nézd át az eredményt",
+      "reviewFix": "Átnézés",
+      "blocked": "Elakadt",
+      "blockedWith": "Elakadt: {{reason}}",
+      "blockedFix": "Válasz"
+    },
+    "rel": {
+      "now": "most",
+      "minutes_one": "{{count}} perce",
+      "minutes_other": "{{count}} perce",
+      "hours_one": "{{count}} órája",
+      "hours_other": "{{count}} órája",
+      "yesterday": "tegnap",
+      "days_one": "{{count}} napja",
+      "days_other": "{{count}} napja"
+    },
+    "when": {
+      "doneAgo": "{{when}} kész",
+      "blockedSince": "{{when}} óta áll",
+      "blockedFor": "{{when}} áll",
+      "runningFor": "{{when}} fut",
+      "justStarted": "most indult"
+    },
+    "stamp": {
+      "today": "ma {{time}}"
+    },
+    "panel": {
+      "editTitle": "Cím szerkesztése",
+      "titleLabel": "Cím",
+      "noAssignee": "Nincs felelős",
+      "copyId": "Azonosító másolása",
+      "copied": "Másolva",
+      "reviewNeed": "Neked kell: nézd át az eredményt, és tedd Kész-be.",
+      "markDone": "Kész",
+      "blockReason": "Elakadás oka",
+      "status": "Állapot",
+      "statusLocked": "futás közben nem állítható",
+      "assignee": "Felelős",
+      "none": "Nincs",
+      "priority": "Prioritás",
+      "created": "Létrehozva",
+      "started": "Indult",
+      "completed": "Befejezve",
+      "workspace": "Munkamappa",
+      "description": "Leírás",
+      "editDescription": "Leírás szerkesztése",
+      "edit": "Szerkesztés",
+      "noDescription": "Nincs leírás.",
+      "result": "Eredmény",
+      "latestSummary": "Legutóbbi összefoglaló",
+      "lastError": "Utolsó hiba",
+      "attachments": "Csatolmányok",
+      "linkedCards": "Kapcsolt kártyák",
+      "predecessor": "előzmény",
+      "successor": "követő",
+      "runs_one": "Futások ({{count}})",
+      "runs_other": "Futások ({{count}})",
+      "eventLog_one": "Eseménynapló ({{count}})",
+      "eventLog_other": "Eseménynapló ({{count}})",
+      "commentsCount_one": "Kommentek ({{count}})",
+      "commentsCount_other": "Kommentek ({{count}})",
+      "newComment": "Új komment",
+      "commentPlaceholder": "Írj kommentet… (⌘+Enter: küldés)",
+      "send": "Küldés"
+    }
+  }
+}

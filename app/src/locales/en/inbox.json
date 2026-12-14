@@ -1,0 +1,81 @@
+{
+  "inbox": {
+    "reason": {
+      "askQuestion": "Asks you",
+      "askInfo": "Messaged you",
+      "approval": "Waiting for your approval",
+      "stuck": "Stuck",
+      "failed": "Reported a failure",
+      "done": "Finished",
+      "cron": "Scheduled result",
+      "skill": "Learned a new skill",
+      "app": "Published an app",
+      "takeover": "Asks you to take over the browser",
+      "engine": "Stopped",
+      "guestJoin": "Asks to join"
+    },
+    "guestJoin": "Wants to join your bots",
+    "skill": {
+      "created": "Created a new skill",
+      "updated": "Updated this skill"
+    },
+    "recommended": "{{label}} (recommended)",
+    "sender": {
+      "cron": "Scheduled job",
+      "engine": "Engine"
+    },
+    "stuck": {
+      "fallback": "Stuck task",
+      "kind": {
+        "staleRunning": "Stuck run: no heartbeat",
+        "repeatedFailures": "Repeated failure",
+        "repeatedCrashes": "Repeated crash",
+        "stuckInBlocked": "Blocked for a long time, nobody reacted",
+        "blockUnblockCycling": "Cycling between blocked and unblocked",
+        "strandedInReady": "Won't start (stuck in ready)",
+        "reviewDependencyDeadlock": "Dependency deadlock",
+        "runningWithOpenParents": "Running with an unfinished predecessor",
+        "hallucinatedCards": "Refers to a card that does not exist",
+        "prosePhantomRefs": "Refers to something that does not exist in the text",
+        "triageAuxUnavailable": "The triage model is unavailable"
+      }
+    },
+    "severity": {
+      "warning": "warning",
+      "error": "error",
+      "critical": "critical"
+    },
+    "filter": {
+      "all": "All",
+      "question": "Question",
+      "approval": "Approval",
+      "stuck": "Stuck",
+      "failed": "Failed",
+      "snoozed": "Snoozed"
+    },
+    "snooze": {
+      "tomorrow": "Until 9 tomorrow",
+      "today": "Until 6 pm today",
+      "activity": "Until something new happens"
+    },
+    "signal": {
+      "vaultKey": "Missing key: {{origin}} – {{reason}}",
+      "access": "Access needed: {{target}} – {{reason}}",
+      "twoFa": "2FA code needed: {{origin}}",
+      "ask": "Question in Needs you: {{askId}}"
+    },
+    "title": {
+      "takeover": {
+        "signIn": "Take over: sign-in needed",
+        "captcha": "Take over: verification code (captcha) needed",
+        "payment": "Take over: payment needed",
+        "other": "Take over: help needed"
+      },
+      "engineDown": "The engine won't start"
+    },
+    "ask": {
+      "taskLine": "Task: {{id}}",
+      "unknownBot": "unknown bot"
+    }
+  }
+}

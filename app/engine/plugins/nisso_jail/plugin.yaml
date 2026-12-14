@@ -1,0 +1,4 @@
+name: nisso_jail
+version: 0.1.0
+kind: backend
+description: Runs a shared bot's commands and file tools locked into one folder with macOS Seatbelt.

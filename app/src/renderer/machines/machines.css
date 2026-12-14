@@ -1,0 +1,62 @@
+/* The machine switcher (top of the sidebar), its menu, the add dialog and the main-area strip. Tokens from theme.css;
+   the VPS's violet and the guest hosts' orange are the literals (the owner's mockup). */
+.mc, .mc-dialog, .mc-strip { --mc-mac: var(--accent-blue); --mc-vps: #6b4fd8; --mc-guest: #c2410c; }
+.mc { position: relative; display: flex; flex: 1; min-width: 0; -webkit-app-region: no-drag; }
+/* Closed: no border, no background; light grey while the menu is open. */
+.sb .mc-current { display: flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; height: 34px; padding: 0 8px 0 5px; border: 0; border-radius: var(--r-lg); background: transparent; }
+.sb .mc-current:hover, .sb .mc-current[aria-expanded='true'] { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
+.mc-ico { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--r-md); color: #fff; font-size: 13px; font-weight: var(--fw-semibold); line-height: 1; }
+.mc-ico-dot { position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; box-sizing: content-box; border: 2px solid var(--rail); border-radius: var(--r-full); background: var(--ink-3); }
+.mc-ico-dot.is-ok { background: var(--ok); }
+.mc-ico-dot.is-down { background: var(--warn); }
+.mc-short { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: var(--fw-semibold); }
+.mc-ico.is-mac, .mc-tile.is-mac { background: var(--mc-mac); }
+.mc-ico.is-vps, .mc-tile.is-vps { background: var(--mc-vps); }
+.mc-ico.is-guest, .mc-tile.is-guest { background: var(--mc-guest); }
+.mc-text { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 1px; }
+.mc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: var(--fw-semibold); }
+.mc-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); font-size: 12px; }
+.mc-chev { flex: none; color: var(--muted-foreground); }
+.mc-dot { flex: none; width: 7px; height: 7px; border-radius: var(--r-full); background: var(--muted-foreground); }
+.mc-dot.is-ok { background: var(--ok); }
+.mc-dot.is-down { background: var(--warn); }
+.mc-dot.is-dim { background: var(--ink-3); }
+.mc-dot.is-guest { width: 8px; height: 8px; background: var(--mc-guest); }
+
+.mc-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; display: flex; width: 330px; box-sizing: border-box; flex-direction: column; gap: 2px; padding: 8px; border-radius: var(--r-xl); background: var(--popover); box-shadow: var(--shadow-pop); animation: rise var(--dur) var(--ease-out); }
+.mc-group { display: flex; flex-direction: column; gap: 2px; }
+.mc-label { padding: 6px 10px 4px; color: var(--muted-foreground); font-size: 11px; font-weight: var(--fw-semibold); letter-spacing: .04em; text-transform: uppercase; }
+.mc-sep { height: .5px; margin: 6px 4px; background: var(--edge); }
+.sb .mc-item { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 8px 10px; border: 0; border-radius: var(--r-lg); background: transparent; }
+.sb .mc-item:hover, .sb .mc-item:focus-visible { background: color-mix(in srgb, var(--foreground) 5%, transparent); }
+.sb .mc-item[aria-checked='true'] { background: color-mix(in srgb, var(--foreground) 7%, transparent); }
+.mc-item .mc-name { font-weight: var(--fw-medium); }
+.mc-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--r-lg); color: #fff; font-size: 12px; font-weight: var(--fw-semibold); }
+.mc-status { display: flex; flex: none; align-items: center; gap: 5px; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
+.sb .mc-add { color: var(--accent-text); font-size: 14px; font-weight: var(--fw-medium); }
+
+/* The add dialog: the settings dialog, wider, with two tabs (the segmented look of .st-seg). */
+.st-dialog.mc-dialog { width: 560px; gap: 14px; padding: 22px 24px 20px; }
+.mc-dialog-head { display: flex; align-items: center; justify-content: space-between; }
+.mc-dialog-title { font-size: 17px; }
+.mc-x { display: inline-flex; padding: 2px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--muted-foreground); cursor: pointer; }
+.mc-x:hover { color: var(--foreground); }
+.mc-x:focus-visible, .mc-tab:focus-visible { outline: 1.5px solid var(--accent-blue); }
+.mc-tabs { display: flex; gap: 4px; padding: 3px; border-radius: var(--r-lg); background: var(--muted); }
+.mc-tab { flex: 1; height: 32px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--muted-foreground); font: inherit; font-size: 13px; font-weight: var(--fw-medium); cursor: pointer; }
+.mc-tab[aria-selected='true'] { background: var(--card); box-shadow: var(--shadow-card); color: var(--foreground); }
+.mc-tab:disabled { cursor: default; opacity: .5; }
+.mc-form { display: flex; flex-direction: column; gap: 10px; }
+.mc-form label.st-dialog-body { display: flex; flex-direction: column; gap: 4px; }
+.mc-steps { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--r-lg); background: var(--muted); font-size: 12.5px; line-height: 18px; }
+.mc-steps b { font-weight: var(--fw-semibold); }
+.mc-invite { height: 40px; font-size: 15px; letter-spacing: .04em; }
+
+/* The main-area strip: a host's machine (sharing), or the VPS that did not answer. */
+.mc-strip { display: flex; flex: none; align-items: center; gap: 10px; padding: 8px 12px 8px 20px; background: color-mix(in srgb, var(--mc-guest) 9%, var(--card)); box-shadow: inset 0 -0.5px 0 var(--edge); color: var(--foreground); font-size: 13px; }
+.mc-strip.is-down { background: color-mix(in srgb, var(--warn) 12%, var(--card)); }
+.mc-strip-text { flex: 1; min-width: 0; }
+.mc-strip-text b { font-weight: var(--fw-semibold); }
+.mc-strip-btn { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-lg); background: var(--card); box-shadow: var(--ring-edge); color: var(--foreground); font: inherit; font-size: 12.5px; cursor: pointer; }
+.mc-strip-btn:hover { background: var(--hover); }
+.mc-strip-btn:focus-visible { outline: 1.5px solid var(--accent-blue); }

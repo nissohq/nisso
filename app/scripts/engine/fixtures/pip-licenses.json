@@ -1,0 +1,6 @@
+[
+  { "Name": "fastapi", "Version": "0.115.0", "License": "MIT", "LicenseText": "MIT License\n\nCopyright (c) Sebastián Ramírez" },
+  { "Name": "psycopg", "Version": "3.2.1", "License": "LGPL-3.0-only", "LicenseText": "GNU LESSER GENERAL PUBLIC LICENSE" },
+  { "Name": "agpl-db", "Version": "1.0", "License": "AGPL-3.0", "LicenseText": "GNU AFFERO GENERAL PUBLIC LICENSE" },
+  { "Name": "unlabelled", "Version": "0.1", "License": "UNKNOWN", "LicenseText": "UNKNOWN" }
+]

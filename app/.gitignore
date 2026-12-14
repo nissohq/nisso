@@ -1,0 +1,11 @@
+node_modules
+out
+dist
+.vitest
+/release
+build/THIRD_PARTY_NOTICES.txt
+# generated from build/icon.png by scripts/make-icon.sh
+build/icon.icns
+engine/.venv/
+engine/uv.lock
+__pycache__/

@@ -1,0 +1,49 @@
+{
+  "updates": {
+    "banner": {
+      "downloading": "Downloading a new Nisso version ({{version}})… {{percent}}%",
+      "readyTitle": "New version ready ({{version}}).",
+      "readyBody": "After a restart the new Nisso runs, and your conversations stay.",
+      "installing": "Restarting…",
+      "installingBody": "Preparing the new version. Nisso will close and start again by itself; this can take a little while.",
+      "available": "New version available ({{version}})",
+      "download": "Download",
+      "notes": "What's new?",
+      "later": "Later",
+      "restart": "Restart now",
+      "manual": "Nisso cannot update itself in this folder, so the new version was opened. Drag the Nisso icon to the Applications folder."
+    },
+    "pill": "New version",
+    "pillLabel": "New Nisso version: open Updates",
+    "busy": {
+      "title": "A bot is working",
+      "body": "Restarting now stops the running turn.",
+      "confirm": "Restart now",
+      "cancel": "Later"
+    },
+    "settings": {
+      "label": "Updates",
+      "intro": "Which Nisso runs now, and what comes in the next version.",
+      "currentTitle": "You are using",
+      "current": "Nisso {{current}}",
+      "status": {
+        "ready": "New version ready: {{version}}. One restart and it runs.",
+        "checking": "Looking for a new version…",
+        "downloading": "Downloading the new version ({{version}})… {{percent}}%",
+        "available": "New version available: {{version}}.",
+        "idle": "This is the latest version. Last checked: {{time}}.",
+        "never": "This is the latest version I know of. Not checked yet.",
+        "error": "Could not check right now. I'll try again later.",
+        "disabled": "This Nisso does not update itself (development build)."
+      },
+      "check": "Check for updates",
+      "restart": "Restart and update",
+      "download": "Download",
+      "autoTitle": "Automatic download",
+      "auto": "Download updates automatically",
+      "autoDesc": "Nisso checks for a new version a few times a day and downloads it in the background. It installs only when you restart.",
+      "autoFailed": "Could not save the setting.",
+      "notesTitle": "What's new in {{version}}?"
+    }
+  }
+}

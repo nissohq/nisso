@@ -1,0 +1,14 @@
+/* The pattern behind Home, the inbox and the conversations (Settings › Appearance). */
+.main:has(> .bgp),
+.chat:has(> .bgp) { isolation: isolate; }
+.bgp { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+/* A conversation's pattern starts under its header row (.view-head: 32px row + padding + line). */
+.chat > .bgp:has(+ .view-head) { top: calc(32px + 2 * var(--sp-2) + .5px); }
+/* Home scrolls inside .main: a zero-height sticky line carries the sheet. Sticky offsets count from inside the padding, hence the negative top. */
+.bgp-page { position: sticky; inset: calc(-1 * var(--sp-4)) auto auto; height: 0; margin: calc(-1 * var(--sp-4)) calc(-1 * var(--main-pad-x)) var(--sp-4); overflow: visible; }
+.bgp-sheet { position: absolute; top: 0; left: 0; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, #000, #0003 26%, #0003 74%, #000); mask-image: linear-gradient(90deg, #000, #0003 26%, #0003 74%, #000); }
+.bgp-sheet svg,
+.bgp-sample svg { display: block; width: 100%; height: 100%; }
+.bgp-fill { fill: var(--foreground); }
+.bgp-line { fill: none; stroke: var(--foreground); stroke-width: 1.2; }
+.bgp-sample { display: block; aspect-ratio: 21 / 13; overflow: hidden; border-radius: var(--r-lg); background: var(--background); box-shadow: 0 0 0 1px var(--edge); }

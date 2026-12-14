@@ -1,0 +1,402 @@
+import { DOCS_PLACE_LABEL } from '../shared/docs'
+import { OLD_DOCS_PLACE_LABEL } from '../shared/legacy-names'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { isThemeSetting, type AppPrefs, type AppPrefsPatch, type DocumentRoot, type ThemeSetting } from '../shared/admin'
+import { isEngineMode, isMemoryBackend, type EngineMode, type MemoryBackend } from '../shared/engine'
+import { isOnboardingStatus, type OnboardingStatus } from '../shared/onboarding'
+import { isLanguageSetting, resolveLanguage, type Lang, type LanguageSetting } from '../shared/i18n/lang'
+import type { StateFile } from './state-file'
+import { assertNotEngineHome } from './engine-home-guard'
+import { defaultOwnerName, userName } from './user-name'
+import { ownerSlug } from '../shared/fold'
+import { OWNER_OVERLAY } from '../shared/owner-overlay'
+import { APP_NAMES } from '../shared/coexist'
+
+/** App-level settings, persisted in userData/prefs.json (never under ~/.hermes). */
+export interface PrefsData {
+  notificationsEnabled: boolean
+  loginItemConfigured: boolean
+  /** The phone bridge (Phone access) was on at last quit; restored on start. */
+  mobileEnabled: boolean
+  /** 'HH:MM' of the morning summary notification, '' = off. */
+  briefTime: string
+  /** Bot profile names hidden from the sidebar. */
+  hiddenBots: string[]
+  language: LanguageSetting
+  /** Light, dark or the Mac's own setting (Settings › Appearance). */
+  theme: ThemeSetting
+  /** 29: download a found app update in the background (Settings › Updates); default on. */
+  autoDownloadUpdates: boolean
+  /** Your name: how the app and the bots address the owner. */
+  ownerName: string
+  documentRoots: DocumentRoot[]
+  /** Absent in files written before 26 (legacy); 1 from 26; 2 from 27 (engine). */
+  prefsVersion: number
+  /** 27: which engine the app runs on (null = not chosen yet, fresh install) and whether the built-in memory runs. */
+  engine: EnginePrefs
+  /** Round 24: bots the app paused (ms epoch, and the cron job ids it paused, which the resume switches back on). */
+  pausedBots: Record<string, PausedBot>
+  /** 28: the first-run wizard. Existing installs migrate to 'done' so they never see it. */
+  onboarding: OnboardingPrefs
+  /**
+   * The slug of the legacy inbox tool aliases (`ask_<slug>`, …), frozen at the first load so a later rename never
+   * changes the names existing bot skills call. A fresh install freezes `owner` (no aliases); an older file without
+   * one freezes the slug of its owner name (stored or default). An install's overlay pin wins over it.
+   */
+  toolAliasSlug?: string
+}
+
+/** A stored alias slug: lowercase letters, digits and `_`. */
+export const TOOL_ALIAS_SLUG = /^[a-z0-9]+(?:_[a-z0-9]+)*$/
+
+/** The private overlay's pinned alias slug, if valid; none in the public build. */
+function pinnedAliasSlug(): string | null {
+  const pin = OWNER_OVERLAY.toolAliasSlug
+  return typeof pin === 'string' && TOOL_ALIAS_SLUG.test(pin) ? pin : null
+}
+
+export interface OnboardingPrefs {
+  status: OnboardingStatus
+}
+
+/** A valid stored status is kept, except 'done' without the built-in engine (a file that used the Mac's own engine):
+ * the wizard has to set the built-in one up. Absent or invalid: 'pending' while no engine mode is chosen. */
+function onboardingOf(v: unknown, mode: EngineMode | null): OnboardingPrefs {
+  const s = v && typeof v === 'object' && !Array.isArray(v) ? (v as { status?: unknown }).status : undefined
+  if (isOnboardingStatus(s) && !(s === 'done' && mode === null)) return { status: s }
+  return { status: mode === null ? 'pending' : 'done' }
+}
+
+export interface EnginePrefs {
+  mode: EngineMode | null
+  /** The built-in engine's memory backend (default 'nisso'; the wizard and Settings › Engine set it). */
+  memory: MemoryBackend
+}
+
+/** Spec §11: the 28-era boolean migrates by the memory pack (true + an active Hindsight pack → hindsight, true without
+ * one → nisso, false → none); a valid backend is kept; anything else, and a fresh file, is nisso. An absent key in an
+ * existing file meant the old default (true). */
+function memoryOf(v: unknown, fresh: boolean, memoryPackActive: () => boolean): MemoryBackend {
+  if (isMemoryBackend(v)) return v
+  if (v === false) return 'none'
+  if (fresh || (v !== true && v !== undefined)) return 'nisso'
+  let hindsight = false
+  try {
+    hindsight = memoryPackActive()
+  } catch {
+    hindsight = false
+  }
+  return hindsight ? 'hindsight' : 'nisso'
+}
+
+/** The app runs only its own built-in engine. A file from a version that could use another one on the Mac ('external',
+ * or any file before prefsVersion 2) reads as null: the wizard then runs once more and sets the built-in engine up. */
+function engineOf(v: unknown, fresh: boolean, version: number | null, memoryPackActive: () => boolean): EnginePrefs {
+  const e = v && typeof v === 'object' && !Array.isArray(v) ? (v as { mode?: unknown; memory?: unknown }) : {}
+  const memory = memoryOf(e.memory, fresh, memoryPackActive)
+  if (fresh) return { mode: null, memory }
+  return { mode: version !== null && version >= 2 && e.mode === 'builtin' ? 'builtin' : null, memory }
+}
+
+export interface PausedBot {
+  at: number
+  jobs: string[]
+}
+
+function pausedOf(v: unknown): Record<string, PausedBot> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
+  const out: Record<string, PausedBot> = {}
+  for (const [k, e] of Object.entries(v as Record<string, unknown>)) {
+    if (!k || !e || typeof e !== 'object') continue
+    const x = e as { at?: unknown; jobs?: unknown }
+    if (typeof x.at !== 'number' || !Number.isFinite(x.at)) continue
+    out[k] = { at: x.at, jobs: names(x.jobs) }
+  }
+  return out
+}
+
+/** Where the defaults come from; injected so tests need neither Electron nor the real account. */
+export interface PrefsEnv {
+  home: string
+  osLocale: () => string
+  /** The account's full name (macOS `id -F`). */
+  fullName: () => string
+  /** 29: where an older prefs.json is copied (`prefs-v<n>.json`) before the load migrates it. Unset: no backup. */
+  backupDir?: string
+  /**
+   * The install's pinned tool-alias slug: wins over the stored and derived one, always. Default: the private overlay's
+   * (owner-overlay.ts), none in the public build. null = no pin (tests).
+   */
+  aliasSlugPin?: string | null
+  /** Whether the built-in engine has an active Hindsight (memory) pack: only the boolean `engine.memory` migration asks
+   * (spec §11). Default: none. */
+  memoryPackActive?: () => boolean
+}
+
+/** Copies the stored file's raw bytes to `<dir>/prefs-v<stored ?? 0>.json` once. Never overwrites, never throws. */
+function backupOlderPrefs(file: StateFile, dir: string, stored: number | null): void {
+  try {
+    fs.mkdirSync(dir, { recursive: true })
+    fs.copyFileSync(file.path, path.join(dir, `prefs-v${stored ?? 0}.json`), fs.constants.COPYFILE_EXCL)
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException)?.code === 'EEXIST') return
+    console.warn('prefs backup failed:', e instanceof Error ? e.message : e)
+  }
+}
+
+export const PREFS_VERSION = 2
+const MAX_ROOTS = 20
+const MAX_OWNER = 60
+
+const isLanguage = (v: unknown): v is LanguageSetting => isLanguageSetting(v)
+
+/** Trimmed, 1..60 characters; null otherwise. */
+export function validOwnerName(v: unknown): string | null {
+  if (typeof v !== 'string') return null
+  const t = v.trim()
+  return t.length >= 1 && t.length <= MAX_OWNER ? t : null
+}
+
+const insideEngineHome = (p: string, home: string): boolean => {
+  try {
+    assertNotEngineHome(p, home)
+    return false
+  } catch {
+    return true
+  }
+}
+
+/** Absolute paths outside ~/.hermes, non-empty labels, at most 20, duplicates by path dropped (first wins); null when invalid. */
+export function validDocumentRoots(v: unknown, home: string = os.homedir()): DocumentRoot[] | null {
+  if (!Array.isArray(v) || v.length > MAX_ROOTS) return null
+  const out: DocumentRoot[] = []
+  const seen = new Set<string>()
+  for (const r of v) {
+    if (!r || typeof r !== 'object') return null
+    const { label, path: p } = r as Partial<DocumentRoot>
+    if (typeof label !== 'string' || !label.trim() || typeof p !== 'string' || !path.isAbsolute(p) || insideEngineHome(p, home)) return null
+    const norm = path.resolve(p)
+    if (seen.has(norm)) continue
+    seen.add(norm)
+    // Files written before the rename carry the old label.
+    out.push({ label: label.trim() === OLD_DOCS_PLACE_LABEL ? DOCS_PLACE_LABEL : label.trim(), path: norm })
+  }
+  return out
+}
+
+/** A new install, and a file without usable places: only the app's documents folder. */
+const freshRoots = (home: string): DocumentRoot[] => [{ label: APP_NAMES.documentsFolder, path: path.join(home, 'Documents', APP_NAMES.documentsFolder) }]
+
+const names = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x !== ''))] : [])
+
+export const BRIEF_TIME = /^([01]\d|2[0-3]):[0-5]\d$|^$/
+
+const DEFAULTS: Omit<PrefsData, 'language' | 'ownerName' | 'documentRoots' | 'prefsVersion' | 'engine' | 'onboarding'> = { notificationsEnabled: true, loginItemConfigured: false, mobileEnabled: false, briefTime: '08:00', hiddenBots: [], pausedBots: {}, theme: 'system', autoDownloadUpdates: true }
+
+export class Prefs {
+  private data: PrefsData
+  private readonly env: PrefsEnv
+
+  constructor(
+    private readonly file: StateFile,
+    env: Partial<PrefsEnv> = {}
+  ) {
+    this.env = {
+      home: env.home ?? os.homedir(),
+      osLocale: env.osLocale ?? (() => Intl.DateTimeFormat().resolvedOptions().locale),
+      fullName: env.fullName ?? userName,
+      backupDir: env.backupDir,
+      aliasSlugPin: env.aliasSlugPin === undefined ? pinnedAliasSlug() : env.aliasSlugPin,
+      memoryPackActive: env.memoryPackActive
+    }
+    const raw = file.read<unknown>(null)
+    const o = raw && typeof raw === 'object' ? (raw as Partial<PrefsData>) : {}
+    // Only a missing file is a new install. A file without a numeric version, or one that cannot be parsed,
+    // predates 26.
+    const fresh = raw === null && !file.exists()
+    const versioned = typeof o.prefsVersion === 'number'
+    const stored = versioned ? (o.prefsVersion as number) : null
+    if (this.env.backupDir && file.exists() && (stored === null || stored < PREFS_VERSION)) backupOlderPrefs(file, this.env.backupDir, stored)
+    const home = this.env.home
+    const engine = engineOf(o.engine, fresh, versioned ? (o.prefsVersion as number) : null, this.env.memoryPackActive ?? (() => false))
+    this.data = {
+      notificationsEnabled: typeof o.notificationsEnabled === 'boolean' ? o.notificationsEnabled : DEFAULTS.notificationsEnabled,
+      loginItemConfigured: typeof o.loginItemConfigured === 'boolean' ? o.loginItemConfigured : DEFAULTS.loginItemConfigured,
+      mobileEnabled: typeof o.mobileEnabled === 'boolean' ? o.mobileEnabled : DEFAULTS.mobileEnabled,
+      briefTime: typeof o.briefTime === 'string' && BRIEF_TIME.test(o.briefTime) ? o.briefTime : DEFAULTS.briefTime,
+      hiddenBots: names(o.hiddenBots),
+      // A new install starts in English (the setup does not ask); an older one without a choice keeps following the Mac.
+      language: isLanguage(o.language) ? o.language : fresh ? 'en' : 'auto',
+      theme: isThemeSetting(o.theme) ? o.theme : DEFAULTS.theme,
+      autoDownloadUpdates: typeof o.autoDownloadUpdates === 'boolean' ? o.autoDownloadUpdates : DEFAULTS.autoDownloadUpdates,
+      ownerName: validOwnerName(o.ownerName) ?? defaultOwnerName(this.env.fullName(), this.env.osLocale()),
+      documentRoots: (versioned ? validDocumentRoots(o.documentRoots, home) : null) ?? freshRoots(home),
+      prefsVersion: PREFS_VERSION,
+      pausedBots: pausedOf(o.pausedBots),
+      engine,
+      onboarding: onboardingOf(o.onboarding, engine.mode)
+    }
+    // A new install has no bot skills calling an owner-named tool: its aliases are frozen off from the start.
+    // An older install freezes its owner name's slug now, before any rename can happen.
+    if (fresh) this.data.toolAliasSlug = 'owner'
+    else this.data.toolAliasSlug = typeof o.toolAliasSlug === 'string' && TOOL_ALIAS_SLUG.test(o.toolAliasSlug) ? o.toolAliasSlug : ownerSlug(this.data.ownerName) || 'owner'
+    // The first start fixes the state: later starts read a versioned file and never migrate again.
+    if (JSON.stringify(raw) !== JSON.stringify(this.data)) this.file.write(this.data)
+  }
+
+  get(): PrefsData {
+    const pausedBots = Object.fromEntries(Object.entries(this.data.pausedBots).map(([k, v]) => [k, { at: v.at, jobs: [...v.jobs] }]))
+    return { ...this.data, hiddenBots: [...this.data.hiddenBots], documentRoots: this.data.documentRoots.map((r) => ({ ...r })), pausedBots, engine: { ...this.data.engine }, onboarding: { ...this.data.onboarding } }
+  }
+
+  setEngineMode(mode: EngineMode): void {
+    if (!isEngineMode(mode)) return
+    this.set({ engine: { ...this.data.engine, mode } })
+  }
+
+  setOnboardingStatus(status: OnboardingStatus): void {
+    if (!isOnboardingStatus(status)) return
+    this.set({ onboarding: { status } })
+  }
+
+  setEngineMemory(b: MemoryBackend): void {
+    if (!isMemoryBackend(b)) return
+    this.set({ engine: { ...this.data.engine, memory: b } })
+  }
+
+  /** The legacy tool-alias slug: the install's pin if it has one, else the one frozen in prefs at the first load. */
+  toolAliasSlug(): string {
+    return this.env.aliasSlugPin ?? (this.data.toolAliasSlug as string)
+  }
+
+  /** The home folder the defaults and the ~/.hermes guard are based on. */
+  homeDir(): string {
+    return this.env.home
+  }
+
+  /** The language in use: the setting resolved against the OS locale. */
+  languageResolved(): Lang {
+    return resolveLanguage(this.data.language, this.env.osLocale())
+  }
+
+  set(patch: Partial<PrefsData>): void {
+    this.data = { ...this.data, ...patch }
+    this.file.write(this.data)
+  }
+}
+
+/** First launch only, and never in dev: register the app as a hidden login item. */
+export function configureLoginItemOnce(
+  prefs: Prefs,
+  isDev: boolean,
+  setLoginItemSettings: (s: { openAtLogin: boolean; openAsHidden: boolean }) => void
+): void {
+  if (isDev || prefs.get().loginItemConfigured) return
+  setLoginItemSettings({ openAtLogin: true, openAsHidden: true })
+  prefs.set({ loginItemConfigured: true })
+}
+
+/** Launched by the login item: create the window but keep it hidden (tray + notifications still run). */
+export function startHidden(settings: { wasOpenedAtLogin?: boolean } | undefined): boolean {
+  return settings?.wasOpenedAtLogin === true
+}
+
+/** The system login item; `available` is false unless packaged and installed in /Applications. */
+export interface LoginItemPort {
+  available: boolean
+  get(): boolean
+  set(openAtLogin: boolean): void
+}
+
+const ownerNameListeners = new Set<() => void>()
+
+/** Texts that carry the owner's name outside a prompt built per call (the inbox-signals skill) rewrite themselves. */
+export function onOwnerNameChanged(fn: () => void): () => void {
+  ownerNameListeners.add(fn)
+  return () => void ownerNameListeners.delete(fn)
+}
+
+/** The Settings tab's app prefs: notifications live in prefs.json, the login item in the system. */
+export function createAppPrefs(prefs: Prefs, login: LoginItemPort, onLanguage?: (lang: Lang) => void, migratedFrom: () => { from: string; at: number } | null = () => null, onTheme?: (theme: ThemeSetting) => void) {
+  const get = (): AppPrefs => {
+    const d = prefs.get()
+    return {
+      launchAtLogin: login.available ? login.get() : false,
+      launchAtLoginAvailable: login.available,
+      notificationsEnabled: d.notificationsEnabled,
+      briefTime: d.briefTime,
+      hiddenBots: d.hiddenBots,
+      language: d.language,
+      languageResolved: prefs.languageResolved(),
+      ownerName: d.ownerName,
+      documentRoots: d.documentRoots,
+      engineMode: d.engine.mode,
+      onboardingStatus: d.onboarding.status,
+      migratedFrom: migratedFrom(),
+      theme: d.theme
+    }
+  }
+  const set = (patch: AppPrefsPatch): AppPrefs => {
+    const p = patch && typeof patch === 'object' ? patch : {}
+    const langBefore = prefs.languageResolved()
+    const ownerBefore = prefs.get().ownerName
+    if (isLanguage(p.language)) prefs.set({ language: p.language })
+    const owner = validOwnerName(p.ownerName)
+    if (owner !== null) prefs.set({ ownerName: owner })
+    const roots = validDocumentRoots(p.documentRoots, prefs.homeDir())
+    if (roots !== null) prefs.set({ documentRoots: roots })
+    if (typeof p.notificationsEnabled === 'boolean') prefs.set({ notificationsEnabled: p.notificationsEnabled })
+    if (typeof p.briefTime === 'string' && BRIEF_TIME.test(p.briefTime)) prefs.set({ briefTime: p.briefTime })
+    if (Array.isArray(p.hiddenBots)) prefs.set({ hiddenBots: names(p.hiddenBots) })
+    if (isThemeSetting(p.theme) && p.theme !== prefs.get().theme) {
+      prefs.set({ theme: p.theme })
+      onTheme?.(p.theme)
+    }
+    if (typeof p.launchAtLogin === 'boolean' && login.available) {
+      login.set(p.launchAtLogin)
+      prefs.set({ loginItemConfigured: true })
+    }
+    const langAfter = prefs.languageResolved()
+    if (langAfter !== langBefore) onLanguage?.(langAfter)
+    if (prefs.get().ownerName !== ownerBefore) for (const fn of ownerNameListeners) fn()
+    return get()
+  }
+  return { get, set }
+}
+
+let current: Prefs | null = null
+
+/** services.ts registers the app's one Prefs; other main modules read the owner and language through it. */
+export function setCurrentPrefs(prefs: Prefs): void {
+  current = prefs
+}
+
+/** Your name for prompts and notifications. */
+export function currentOwnerName(): string {
+  return current ? current.get().ownerName : defaultOwnerName(userName(), Intl.DateTimeFormat().resolvedOptions().locale)
+}
+
+let unregisteredSlug: string | null = null
+
+/**
+ * The slug of the legacy inbox tool aliases (Prefs.toolAliasSlug). Without app prefs: the install's pin, else the
+ * owner name's slug frozen at the first call (never recomputed).
+ */
+export function currentToolAliasSlug(): string {
+  if (typeof current?.toolAliasSlug === 'function') return current.toolAliasSlug()
+  return pinnedAliasSlug() ?? (unregisteredSlug ??= ownerSlug(currentOwnerName()) || 'owner')
+}
+
+/** The document roots (Files / Documents places, publish roots, project names), for main modules. */
+export function currentDocumentRoots(): DocumentRoot[] {
+  return current ? current.get().documentRoots : []
+}
+
+/** The UI language in use, for main-side copy (notifications, tray, prompts). */
+export function currentLanguage(): Lang {
+  return current ? current.languageResolved() : resolveLanguage('auto', Intl.DateTimeFormat().resolvedOptions().locale)
+}
+
+export type AppPrefsController = ReturnType<typeof createAppPrefs>

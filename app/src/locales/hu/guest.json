@@ -1,0 +1,273 @@
+{
+  "guest": {
+    "tab": "Mások botjai",
+    "someHost": "A gazda",
+    "someBot": "Megosztott bot",
+    "hostGroup": "{{host}} Nissója",
+    "runsAt": "{{host}} gépén fut",
+    "botAt": "{{name}}, {{host}} gépén fut",
+    "newChat": "Új beszélgetés",
+    "until": "{{date}}-ig",
+    "noEnd": "Nincs lejárata",
+    "join": {
+      "intro": "Csatlakozz egy másik gépen futó Nissóhoz, és használd a veled megosztott botokat.",
+      "title": "Meghívót kaptál?",
+      "label": "Illeszd be a teljes meghívót, amit a gazdától kaptál.",
+      "join": "Csatlakozás",
+      "busy": "Csatlakozás…",
+      "know": "Jó tudni",
+      "there": "A botok a gazda gépén futnak",
+      "thereDesc": "Csak akkor érhetők el, ha az a gép be van kapcsolva.",
+      "read": "A gazda elolvashatja a beszélgetéseket",
+      "readDesc": "Nála tárolódnak. A te gépedről csak azt látja, amit a botnak megadsz."
+    },
+    "wait": {
+      "title": "Várjuk, hogy a gazda beengedjen",
+      "read": "Ha a gazda rákérdez, olvasd fel neki ezt a számot:",
+      "closable": "Nem kell itt várnod: ha beengedett, a botjai megjelennek bal oldalt.",
+      "cancel": "Mégsem csatlakozom",
+      "close": "Bezárás",
+      "refused": "Nem sikerült csatlakozni",
+      "refusedText": "A gazda nem engedett be, vagy túl sokáig nem válaszolt. Kérj tőle új meghívót.",
+      "ok": "Rendben",
+      "in": "{{host}} beengedett",
+      "inText": "A megosztott botokat bal oldalt találod, a sajátjaid alatt.",
+      "next": "Tovább"
+    },
+    "conn": {
+      "intro": "Azok a Nissók, amelyekhez csatlakoztál.",
+      "add": "Másik Nisso hozzáadása",
+      "state": "Állapot",
+      "seenNow": "Utoljára most láttuk.",
+      "seen": "Utoljára láttuk: {{when}}.",
+      "valid": "Érvényes",
+      "open": "Megnyitás",
+      "openBot": "{{name}} megnyitása",
+      "leave": "Lecsatlakozás",
+      "leaveDesc": "A botok eltűnnek nálad. Újra csatlakozni új meghívóval tudsz.",
+      "leaveFrom": "{{what}}: {{host}}",
+      "number": "A számod",
+      "show": "Mutasd"
+    },
+    "forget": {
+      "title": "Lecsatlakozol innen: {{host}}?",
+      "text": "{{host}} botjai eltűnnek nálad, és a velük folytatott beszélgetéseidet sem éred el többé. Ami {{host}} gépén van, az ott marad. Újra csatlakozni csak új meghívóval tudsz.",
+      "yes": "Lecsatlakozás",
+      "titleEnded": "Leveszed a listáról: {{host}}?",
+      "textEnded": "{{host}} botjai eltűnnek innen. A velük folytatott beszélgetéseket már most sem éred el.",
+      "yesEnded": "Eltávolítás",
+      "textNever": "Ez a meghívó már nem használható, így semmit sem veszítesz."
+    },
+    "ended": {
+      "title": "Már nem éred el {{host}} botjait",
+      "titleUnknown": "Ez a kapcsolat már nincs meg",
+      "short": "Már nem éred el",
+      "text": "{{host}} visszavonta a hozzáférésed, vagy ez a gép nem tudja már megnyitni. Egy új meghívóval újra csatlakozhatsz. A te saját botjaidat és fájljaidat ez nem érinti.",
+      "remove": "Eltávolítás",
+      "invite": "Új meghívó beillesztése",
+      "textGone": "A botjai és a velük folytatott beszélgetések innen már nem érhetők el. A te saját botjaidat és fájljaidat ez nem érinti."
+    },
+    "state": {
+      "connecting": "Kapcsolódunk {{host}} gépéhez…",
+      "unreachable": "{{host}} gépe nem elérhető.",
+      "seen": "Utoljára láttuk: {{when}}.",
+      "again": "Magától újracsatlakozunk.",
+      "retry": "Próbáld most",
+      "suspended": "{{host}} most szünetelteti a hozzáférésed.",
+      "expired": "Lejárt a hozzáférésed. Kérj hosszabbítást a gazdától: {{host}}.",
+      "tooOld": "A két gépen nem egyforma a {{product}}. Frissítsétek mindkettőt.",
+      "gone": "{{host}} ezt a botot már nem osztja meg veled.",
+      "stopped": "Ez a bot most nem elérhető {{host}} gépén.",
+      "quota": "Elfogyott a mai {{limit}} üzeneted. Holnap folytathatod."
+    },
+    "short": {
+      "joining": "csatlakozás",
+      "connecting": "kapcsolódás",
+      "live": "csatlakozva",
+      "unreachable": "nem elérhető",
+      "suspended": "szünetel",
+      "expired": "lejárt",
+      "ended": "megszűnt",
+      "tooOld": "frissítés kell",
+      "never": "nem jött létre"
+    },
+    "pill": {
+      "joining": "Csatlakozás",
+      "connecting": "Kapcsolódás",
+      "live": "Csatlakozva",
+      "unreachable": "Nem elérhető",
+      "suspended": "Szünetel",
+      "expired": "Lejárt",
+      "ended": "Megszűnt",
+      "tooOld": "Frissítés kell",
+      "never": "Nem jött létre"
+    },
+    "memory": {
+      "shared": {
+        "label": "Közös memória",
+        "desc": "Amit itt tanítasz neki, azt {{host}} is látja."
+      },
+      "read": {
+        "label": "Közös memória",
+        "desc": "Ismeri, amit {{host}} tanított neki. Amit te mondasz, azt nem jegyzi meg."
+      },
+      "own": {
+        "label": "Külön memória",
+        "desc": "Csak azt jegyzi meg, amit itt tanítasz neki."
+      }
+    },
+    "bot": {
+      "rules": "Mit tehet",
+      "rulesDesc": "Ezt {{host}} állítja be, te nem tudod módosítani.",
+      "yes": "Elérhető",
+      "no": "Nincs",
+      "readOnly": "Csak olvassa",
+      "mcpDesc": "Külső szolgáltatás, {{host}} kötötte be.",
+      "web": "Webkeresés",
+      "files": "Fájlok",
+      "noFolder": "Ehhez a bothoz nem kaptál mappát.",
+      "reads": "Ezt a mappát olvassa: {{folder}}. Amiről beszél belőle, azt le is töltheted.",
+      "writes": "Ebben a mappában dolgozik: {{folder}}. Küldhetsz bele fájlt, és le is tölthetsz.",
+      "terminal": "Terminál",
+      "terminalDesc": "Parancsokat futtat, csak a megosztott mappában.",
+      "limits": "Korlátok",
+      "today": "Mai keret",
+      "messages": "{{used}} / {{limit}} üzenet",
+      "access": "Hozzáférés",
+      "chats": "Beszélgetések",
+      "noChats": "Még nem beszélgettetek.",
+      "older": "Régebbiek",
+      "about": "{{host}} leírása a botról",
+      "guestMcp": "A saját MCP-id",
+      "guestMcpDesc": "Csak azokat éri el, amelyeket kölcsönadsz neki, és minden használat előtt megkérdezünk, hacsak nem engedted mindig. Ezt a Beállítások › Megosztás › Mások botjai alatt állítod be."
+    },
+    "sum": {
+      "shared": "közös memória",
+      "read": "csak olvassa a memóriát",
+      "own": "külön memória",
+      "reads": "olvas ebben: {{folder}}",
+      "writes": "olvas és ír ebben: {{folder}}",
+      "noFolder": "nincs mappa",
+      "web": "webkeresés",
+      "terminal": "terminál"
+    },
+    "chat": {
+      "placeholder": "Írj neki: {{name}}…",
+      "offline": "Üzenni akkor tudsz, ha {{host}} gépe újra elérhető.",
+      "off": "Most nem tudsz üzenni.",
+      "today": "{{used}} / {{limit}} üzenet ma",
+      "waiting": "{{host}} jóváhagyására vár",
+      "unanswered": "{{host}} nem válaszolt időben, ezért a bot nem tehette meg, amihez az engedélye kellett. Ha még szükséged van rá, kérd meg újra.",
+      "readable": "{{host}} elolvashatja ezt a beszélgetést.",
+      "readOnly": "Ezt a beszélgetést most csak olvashatod."
+    },
+    "link": {
+      "title": "Megnyitod ezt a hivatkozást?",
+      "leads": "Ide vezet:",
+      "care": "Ezt a bot írta. Csak akkor nyisd meg, ha ismered ezt a címet.",
+      "open": "Megnyitás"
+    },
+    "file": {
+      "list": "Fájlok a válaszból",
+      "get": "Letöltés",
+      "getNamed": "Letöltés: {{name}}",
+      "saving": "Letöltés…",
+      "saved": "Letöltve"
+    },
+    "login": "Másoktól kapott botok",
+    "paste": "Meghívó beillesztése",
+    "gone": {
+      "title": "Ez a bot már nem érhető el",
+      "text": "{{host}} ezt a botot már nem osztja meg veled. A te saját botjaidat és fájljaidat ez nem érinti.",
+      "connections": "Kapcsolatok"
+    },
+    "unsent": {
+      "title": "Nem ment el",
+      "again": "Újra",
+      "drop": "Törlés"
+    },
+    "mcp": {
+      "row": "Saját MCP-k",
+      "rowDesc": "Kölcsönadhatod {{host}} botjainak a saját botod MCP-it.",
+      "open": "Beállítás",
+      "openFor": "Saját MCP-k beállítása: {{host}}",
+      "title": "Saját MCP-k {{host}} Nissójában",
+      "back": "Vissza",
+      "intro": "Amit bekapcsolsz, azt {{host}} botjai használhatják. Minden használat előtt megkérdezünk, hacsak nem engedted mindig.",
+      "servers": "A saját botod MCP-i",
+      "none": "A saját botodnak nincs kölcsönadható MCP-je.",
+      "tools_one": "{{count}} eszközt ad kölcsön",
+      "tools_other": "{{count}} eszközt ad kölcsön",
+      "leftOutAll": "Most nincs kölcsönadva: egyszerre legfeljebb 16 MCP-t és 64 eszközt lehet kölcsönadni. Kapcsold ki azt, amelyikre kevésbé van szükséged.",
+      "leftOutSome_one": "{{lent}} eszközt ad kölcsön, {{count}} kimarad: egyszerre legfeljebb 64 eszközt lehet kölcsönadni.",
+      "leftOutSome_other": "{{lent}} eszközt ad kölcsön, {{count}} kimarad: egyszerre legfeljebb 64 eszközt lehet kölcsönadni.",
+      "starting": "Indul…",
+      "failed": "Nem indult el. Kapcsold ki, majd be, és újra megpróbáljuk.",
+      "waits": "Akkor indul, ha {{host}} Nissója elérhető.",
+      "off": "Nincs kölcsönadva.",
+      "always": "{{server}}: mindig engedélyezve",
+      "alwaysOne": "Csak ennél a botnál: {{bot}}",
+      "alwaysMany": "Ezeknél a botoknál: {{bots}}. A Visszavonás mindegyiknél visszavonja.",
+      "forget": "Visszavonás",
+      "forgetTool": "Visszavonás: {{tool}}",
+      "refused": "Nem adható kölcsön",
+      "why": {
+        "oauth": "bejelentkezést kér, ezt még nem tudod kölcsönadni",
+        "sse": "régebbi kapcsolódási módot (SSE) használ, ezt még nem tudod kölcsönadni",
+        "variable": "hiányzik hozzá egy érték a .env fájlból",
+        "app": "a Nisso saját MCP-je, ezt nem adhatod kölcsön",
+        "broken": "hibás a beállítása"
+      },
+      "know": "Jó tudni",
+      "runs": "Nálad fut, a jelszavaid nálad maradnak",
+      "runsDesc": "Csak amíg a Nissód nyitva van.",
+      "reads": "{{host}} elolvashatja, amit a bot visszakap",
+      "readsDesc": "Az eredmény az ő gépén megy át.",
+      "memory": "Az ilyen beszélgetés nem ír a közös memóriába",
+      "memoryDesc": "Így a leveleid nem kerülnek a bot emlékei közé.",
+      "encoded": "Ha egy szerver más formában adja vissza a jelszavad, például felolvas egy .env fájlt, azt nem tudjuk elrejteni."
+    },
+    "tool": {
+      "wants": "A {{bot}} a te {{server}}-edből szeretné ezt: {{tool}}",
+      "readOnly": "Csak olvas (a szerver szerint)",
+      "once": "Engedélyezem",
+      "refuse": "Elutasítom",
+      "always": "{{tool}}: mindig engedélyezem",
+      "alwaysNote": "A „mindig” csak erre a botra vonatkozik: {{bot}}.",
+      "args": "Ezt adná át",
+      "more": "Mutasd az egészet",
+      "open": "Beszélgetés megnyitása",
+      "stack": "A botok a saját MCP-idet használnák",
+      "banner": "Ebben a beszélgetésben a bot eléri a saját MCP-idet, ezért ez a beszélgetés már nem ír a közös memóriába."
+    }
+  },
+  "errors": {
+    "guest": {
+      "refused": "Ehhez már nincs hozzáférésed.",
+      "suspended": "A hozzáférésed most szünetel. Szólj annak, aki a botot megosztotta veled.",
+      "expired": "A hozzáférésed lejárt. Kérj hosszabbítást attól, aki a botot megosztotta veled.",
+      "notReady": "Ez a bot most nem elérhető a másik gépen.",
+      "limit": "Elfogyott a mai kereted. Holnap folytathatod.",
+      "badText": "Ezt az üzenetet így nem lehet elküldeni: perjeles parancs vagy @-os hivatkozás van benne. Fogalmazd át.",
+      "tooBig": "Ez túl nagy. Egy fájl legfeljebb 25 MB lehet.",
+      "readOnlyFolder": "Ebbe a mappába nem tölthetsz fel, csak olvashatod.",
+      "oldConversation": "A bot szabályai azóta megváltoztak, ezért ez a beszélgetés már csak olvasható. Kezdj egy újat.",
+      "notFound": "Ez már nincs meg a másik gépen.",
+      "busy": "A másik gép most foglalt. Próbáld újra egy kicsit később.",
+      "failed": "A másik gépen ez most nem sikerült. Próbáld újra.",
+      "protocol": "A két gépen nem egyforma a {{product}}. Frissítsétek mindkettőt.",
+      "unreachable": "A másik gép most nem érhető el. Próbáld újra egy kicsit később.",
+      "badAnswer": "A másik gép olyat válaszolt, amit az app nem ért.",
+      "badInvite": "Ez nem érvényes meghívó. Másold be újra az egészet.",
+      "inviteRefused": "Ez a meghívó már nem használható. Kérj egy újat.",
+      "cannotStore": "Az app most nem tudja biztonságosan elmenteni a kapcsolatot ezen a gépen.",
+      "storeBroken": "A kapcsolataid listája sérült, ezért most egyik sem használható.",
+      "cannotSave": "Ide nem sikerült elmenteni a fájlt. Válassz másik helyet.",
+      "unknown": "Ez a kapcsolat már nincs meg.",
+      "notHere": "Ez olyan botnál, amely egy másik gépen fut, nem használható.",
+      "mcpStart": "A(z) {{name}} MCP nem indult el. Nézd meg, hogy a saját botoddal működik-e.",
+      "mcpBroken": "A kölcsönadott MCP-id listája sérült, ezért most egyiket sem tudod kölcsönadni.",
+      "mcpUnknown": "Ezt az MCP-t nem tudod kölcsönadni, vagy a saját botodnál már nincs meg."
+    }
+  }
+}

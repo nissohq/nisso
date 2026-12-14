@@ -1,0 +1,162 @@
+/* Round 24 bot actions: the ⋯ menu (BotCreate-14), the delete dialog (15), the toast (16), the live-session confirm. */
+.bot-actions-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent);
+  color: color-mix(in srgb, var(--foreground) 80%, transparent);
+  cursor: pointer;
+}
+.bot-actions-btn:hover, .bot-actions-btn[aria-expanded='true'] { background: var(--hover); color: var(--foreground); }
+.bot-actions-btn:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 1px; }
+.bot-actions-panel { width: 28px; height: 28px; }
+
+.ba-menu {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  width: 298px;
+  box-sizing: border-box;
+  flex-direction: column;
+  padding: 6px;
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--foreground) 4%, var(--card));
+  box-shadow: 0 14px 40px color-mix(in srgb, black 45%, transparent), inset 0 0 0 .5px color-mix(in srgb, var(--foreground) 14%, transparent);
+  font-size: 13px;
+  animation: rise var(--dur) var(--ease-out);
+}
+.ba-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ba-item:hover, .ba-item:focus-visible { background: color-mix(in srgb, var(--foreground) 7%, transparent); outline: none; }
+.ba-item.is-danger { color: color-mix(in srgb, var(--bad) 75%, var(--foreground)); }
+.ba-ico { width: 18px; flex-shrink: 0; font-size: 12px; line-height: 19px; text-align: center; opacity: .8; }
+.ba-item-text { display: flex; flex-direction: column; gap: 1px; }
+.ba-item-text > span:first-child { line-height: 19px; }
+.ba-item-d { font-size: 12px; white-space: nowrap; color: color-mix(in srgb, var(--foreground) 50%, transparent); }
+.ba-sep { height: .5px; margin: 5px 6px; background: color-mix(in srgb, var(--foreground) 12%, transparent); }
+
+.ba-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, black 60%, transparent);
+}
+.ba-delete, .ba-confirm {
+  display: flex;
+  width: 608px;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 24px 20px;
+  border-radius: var(--r-2xl);
+  background: color-mix(in srgb, var(--card) 80%, var(--background));
+  box-shadow: 0 24px 70px color-mix(in srgb, black 60%, transparent), inset 0 0 0 .5px color-mix(in srgb, var(--foreground) 14%, transparent);
+  color: var(--foreground);
+  font-size: 13px;
+  animation: rise var(--dur-rise) var(--ease-out);
+}
+.ba-confirm { width: 460px; }
+.ba-head { display: flex; flex-direction: column; gap: 4px; }
+.ba-title { font-size: 14px; font-weight: var(--fw-semibold); line-height: 1.35; }
+.ba-title.is-big { font-size: 17px; }
+.ba-sub { line-height: 19px; color: color-mix(in srgb, var(--foreground) 62%, transparent); }
+.ba-cols { display: flex; gap: 12px; }
+.ba-col { display: flex; flex: 1; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--r-xl); }
+.ba-col > b { font-size: 12px; font-weight: var(--fw-semibold); }
+.ba-col.is-gone { background: color-mix(in srgb, var(--bad) 6%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--bad) 25%, transparent); }
+.ba-col.is-gone > b { color: color-mix(in srgb, var(--bad) 60%, var(--foreground)); }
+.ba-col.is-kept { background: color-mix(in srgb, var(--ok) 9%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--ok) 26%, transparent); }
+.ba-col.is-kept > b { color: color-mix(in srgb, var(--ok) 70%, var(--foreground)); }
+.ba-line { display: flex; flex-direction: column; line-height: 17px; }
+.ba-line-d { font-size: 11.5px; color: color-mix(in srgb, var(--foreground) 50%, transparent); }
+.ba-export {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: calc(var(--r-lg) + var(--r-xs));
+  background: color-mix(in srgb, var(--foreground) 4%, var(--card));
+  font-size: 12.5px;
+  color: color-mix(in srgb, var(--foreground) 70%, transparent);
+}
+.ba-export > span { flex: 1; }
+.ba-confirm-field { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: color-mix(in srgb, var(--foreground) 66%, transparent); }
+.ba-mono { font-family: var(--mono); color: var(--foreground); }
+.ba-input {
+  height: 34px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: var(--background);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 16%, transparent);
+  color: var(--foreground);
+  font-family: var(--mono);
+  font-size: 13px;
+  outline: none;
+}
+.ba-input:focus { box-shadow: inset 0 0 0 1px var(--accent-blue); }
+.ba-err { font-size: 12px; color: color-mix(in srgb, var(--bad) 70%, var(--foreground)); }
+.ba-foot { display: flex; align-items: center; gap: 8px; padding-top: 2px; }
+.ba-flex { flex: 1; }
+.ba-link { padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; font-weight: var(--fw-medium); cursor: pointer; }
+.ba-link:disabled { opacity: .5; cursor: default; }
+.ba-btn {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent);
+  color: var(--foreground);
+  font: inherit;
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ba-btn:hover:not(:disabled) { background: var(--hover); }
+.ba-btn.is-sm { height: 28px; padding: 0 10px; background: color-mix(in srgb, var(--foreground) 8%, var(--card)); box-shadow: none; }
+.ba-btn.is-danger { background: color-mix(in srgb, var(--bad) 85%, black); box-shadow: none; color: white; font-weight: 550; }
+.ba-btn.is-danger:disabled { background: color-mix(in srgb, var(--bad) 30%, transparent); color: color-mix(in srgb, white 50%, transparent); cursor: default; }
+.ba-btn:focus-visible, .ba-link:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 1px; }
+
+.ba-toast-host { position: fixed; z-index: 90; bottom: 22px; left: 50%; transform: translateX(-50%); pointer-events: none; }
+.ba-toast {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--foreground) 6%, var(--card));
+  box-shadow: 0 12px 36px color-mix(in srgb, black 45%, transparent), inset 0 0 0 .5px color-mix(in srgb, var(--foreground) 14%, transparent);
+  color: var(--foreground);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: auto;
+  animation: rise var(--dur-rise) var(--ease-out);
+}
+.ba-toast.is-bad { color: color-mix(in srgb, var(--bad) 60%, var(--foreground)); }
+.ba-toast-act { padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; font-weight: var(--fw-medium); cursor: pointer; }
+.ba-toast-act:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 2px; }

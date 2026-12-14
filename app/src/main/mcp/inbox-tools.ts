@@ -1,0 +1,192 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import * as z from 'zod'
+import type { AskService } from '../inbox/asks'
+import { currentOwnerName, currentToolAliasSlug } from '../prefs'
+import { uiNames } from '../reply-language'
+import { advertise, safe, type Args } from './tool-kit'
+import { IDENTITY } from '../../shared/identity'
+import { APP_NAMES } from '../../shared/coexist'
+
+export type AskToolsService = Pick<AskService, 'message' | 'ask' | 'getAnswer' | 'pendingAnswers'>
+
+export const INBOX_TOOL_NAMES = ['message_owner', 'ask_owner', 'get_owner_answer'] as const
+export type InboxToolName = (typeof INBOX_TOOL_NAMES)[number]
+
+/**
+ * Old tool names still called by existing bot skills, named after the owner (`message_<slug>`, `ask_<slug>`,
+ * `get_<slug>_answer`); registered as aliases of the new tools. The slug is the one frozen in prefs
+ * (`toolAliasSlug`, from the owner name at first use), so a rename never changes them. None when the slug is empty or
+ * `owner`. Keyed by the new name.
+ */
+export function legacyInboxToolAliases(slug: string = currentToolAliasSlug()): Partial<Record<InboxToolName, string>> {
+  if (!slug || slug === 'owner') return {}
+  return { message_owner: `message_${slug}`, ask_owner: `ask_${slug}`, get_owner_answer: `get_${slug}_answer` }
+}
+export const rateLimitText = (): string => `You have already sent 10 messages to ${currentOwnerName()} this hour. Do not try again, put it in your reply.`
+// English and Hungarian words for a secret: the bot may ask in either language.
+export const SECRET_REQUEST = /jelsz(?:ó|o|av)|passw(?:or)?d|\btoken\b|api[\s_-]?(?:key|kulcs)/i
+const SECRET_REFUSAL =
+  `You cannot ask for a password, key or token this way. Use the vault signal: block the task as the ${APP_NAMES.signalSkill} skill says (vault-key, access or 2fa).`
+
+const MAX_TEXT = 2000
+const MAX_LABEL = 120
+const MAX_DESCRIPTION = 300
+
+/** Rolling-window call counter per profile (message_owner + ask_owner and their legacy aliases share it). `now` is unix seconds. */
+export class RateLimiter {
+  private readonly hits = new Map<string, number[]>()
+
+  constructor(
+    private readonly max = 10,
+    private readonly windowS = 3600,
+    private readonly now: () => number = () => Math.floor(Date.now() / 1000)
+  ) {}
+
+  private recent(profile: string): number[] {
+    const cutoff = this.now() - this.windowS
+    const r = (this.hits.get(profile) ?? []).filter((t) => t > cutoff)
+    if (r.length) this.hits.set(profile, r)
+    else this.hits.delete(profile)
+    return r
+  }
+
+  full(profile: string): boolean {
+    return this.recent(profile).length >= this.max
+  }
+
+  release(profile: string): void {
+    this.hits.get(profile)?.pop()
+  }
+
+  hit(profile: string): void {
+    const r = this.recent(profile)
+    r.push(this.now())
+    this.hits.set(profile, r)
+  }
+}
+
+const bad = (m: string): never => { throw new Error(m) }
+
+function text(v: unknown, empty: string, long: string): string {
+  const t = typeof v === 'string' ? v.trim() : ''
+  if (!t) return bad(empty)
+  return t.length > MAX_TEXT ? bad(long) : t
+}
+
+function optString(v: unknown, name: string): string | undefined {
+  if (v === undefined || v === null) return undefined
+  if (typeof v !== 'string') return bad(`${name} must be text.`)
+  return v.trim() === '' ? undefined : v.trim()
+}
+
+type Option = { label: string; description?: string; recommended?: boolean }
+
+function parseOptions(a: Args): Option[] | undefined {
+  const raw = a.options
+  if (raw === undefined || raw === null) {
+    if (a.multi_select === true) bad('multi_select can only be used with options.')
+    if (a.recommended !== undefined && a.recommended !== null) bad('recommended must be the label of an option.')
+    return undefined
+  }
+  if (!Array.isArray(raw) || raw.length < 2 || raw.length > 6) return bad('Give 2–6 options.')
+  const out = raw.map((o): Option => {
+    const r = (o && typeof o === 'object' ? o : {}) as Record<string, unknown>
+    const label = typeof r.label === 'string' ? r.label.trim() : ''
+    if (!label || label.length > MAX_LABEL) return bad('An option label cannot be empty and can be at most 120 characters.')
+    const opt: Option = { label }
+    if (r.description !== undefined && r.description !== null) {
+      if (typeof r.description !== 'string' || r.description.length > MAX_DESCRIPTION) return bad('An option description can be at most 300 characters.')
+      if (r.description.trim() !== '') opt.description = r.description.trim()
+    }
+    return opt
+  })
+  if (a.recommended !== undefined && a.recommended !== null) {
+    const hit = out.find((o) => o.label === (typeof a.recommended === 'string' ? a.recommended.trim() : a.recommended))
+    if (!hit) return bad('recommended must be the label of an option.')
+    hit.recommended = true
+  }
+  return out
+}
+
+const MESSAGE_SCHEMA = advertise({
+  message: z.string().describe('The message to the owner (non-empty, at most 2000 characters).'),
+  task_id: z.string().optional().describe('Id of the related kanban task (optional, reference only).')
+})
+const ASK_SCHEMA = advertise({
+  question: z.string().describe('The question (non-empty, at most 2000 characters).'),
+  options: z.array(z.object({
+    label: z.string().describe('Option label (non-empty, at most 120 characters).'),
+    description: z.string().optional().describe('Short explanation (at most 300 characters).')
+  })).optional().describe('2–6 possible answers; without them the answer is free text.'),
+  multi_select: z.boolean().optional().describe('More than one option can be chosen (only with options).'),
+  task_id: z.string().optional().describe('The task the question blocks; you get the answer as a comment.'),
+  board: z.string().optional().describe('The task\'s board; only needed when the task_id exists on more than one board.'),
+  recommended: z.string().optional().describe('Label of the recommended option.')
+})
+const ANSWER_SCHEMA = advertise({
+  ask_id: z.string().optional().describe('Id of the question; without it, every new answer not fetched yet comes back.')
+})
+
+export function registerInboxTools(server: McpServer, asks: AskToolsService, profile: string, limiter: RateLimiter): void {
+  const guarded = async <T>(call: () => Promise<T>): Promise<T> => {
+    if (limiter.full(profile)) return bad(rateLimitText())
+    // Reserve the slot before the awaited call (parallel calls must not slip past the limit); a failed call gives it back.
+    limiter.hit(profile)
+    try {
+      return await call()
+    } catch (e) {
+      limiter.release(profile)
+      throw e
+    }
+  }
+
+  const owner = currentOwnerName()
+  const needsYou = uiNames.needsYou()
+  const aliases = legacyInboxToolAliases()
+  /** The tool and, right after it, its owner-named legacy alias (if any). */
+  const register = (name: InboxToolName, description: string, inputSchema: ReturnType<typeof advertise>, handler: ReturnType<typeof safe>): void => {
+    server.registerTool(name, { description, inputSchema }, handler)
+    const legacy = aliases[name]
+    if (legacy) server.registerTool(legacy, { description: `Deprecated alias of ${name}. ${description}`, inputSchema }, handler)
+  }
+
+  const messageDescription =
+    `One-way notification to ${owner} (it goes to the ${needsYou} list of ${IDENTITY.productName}, without a reply): finished work, a warning, useful information. ` +
+    'If you need a decision or an answer from them, use ask_owner. At most 10 calls per hour (message_owner + ask_owner together). ' +
+    `Do not send a password, key or code this way: use the vault signal (${APP_NAMES.signalSkill} skill).`
+  const messageHandler = safe(async (a: Args) => {
+    const message = text(a.message, 'The message cannot be empty.', 'The message can be at most 2000 characters.')
+    const taskId = optString(a.task_id, 'task_id')
+    await guarded(() => asks.message(profile, { message, taskId }))
+    return { ok: true }
+  })
+  register('message_owner', messageDescription, MESSAGE_SCHEMA, messageHandler)
+
+  const askDescription =
+    `Asks ${owner} a question: it shows up as a card on the ${needsYou} list, and they answer on the card. Use it when you need a decision or missing information and cannot go on at your own discretion. ` +
+    'With options (2–6) the answer comes faster. If you give a task_id, block the task, and you get the answer as a comment; without a task, get_owner_answer returns it. ' +
+    'A newer question on the same task (without a task: from the same bot) replaces the old one. At most 10 calls per hour (message_owner + ask_owner together). ' +
+    `You NEVER ask for a password, key, token or code this way: use a vault signal (${APP_NAMES.signalSkill} skill: vault-key, access, 2fa).`
+  const askHandler = safe(async (a: Args) => {
+    const question = text(a.question, 'The question cannot be empty.', 'The question can be at most 2000 characters.')
+    const options = parseOptions(a)
+    const taskId = optString(a.task_id, 'task_id')
+    const board = optString(a.board, 'board')
+    if (SECRET_REQUEST.test(question) || options?.some((o) => SECRET_REQUEST.test(o.label) || SECRET_REQUEST.test(o.description ?? ''))) return bad(SECRET_REFUSAL)
+    const r = await guarded(() => asks.ask(profile, { question, options, multiSelect: a.multi_select === true ? true : undefined, taskId, board }))
+    const out: Record<string, unknown> = { ask_id: r.askId, status: 'waiting' }
+    if (r.supersededAskId) out.superseded_ask_id = r.supersededAskId
+    out.note =
+      'If there is a task_id: block the task with needs_input, with the {"type":"ask","ask_id":"<id>"} signal in the block reason. You get the answer as a comment. Without a task, get_owner_answer returns it.'
+    return out
+  })
+  register('ask_owner', askDescription, ASK_SCHEMA, askHandler)
+
+  const answerDescription =
+    `Fetches ${owner}'s answer to one of your questions (ask_id), or without ask_id every new answer not fetched yet. An answer comes back in the list only once. It does not count toward the hourly limit.`
+  const answerHandler = safe((a: Args) => {
+    const id = optString(a.ask_id, 'ask_id')
+    return id ? asks.getAnswer(profile, id) : { answers: asks.pendingAnswers(profile) }
+  })
+  register('get_owner_answer', answerDescription, ANSWER_SCHEMA, answerHandler)
+}

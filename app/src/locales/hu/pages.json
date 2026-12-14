@@ -1,0 +1,55 @@
+{
+  "pages": {
+    "usage": {
+      "title": "Használat"
+    },
+    "cron": {
+      "new": "Új rutin"
+    },
+    "inbox": {
+      "title": "Rám vár",
+      "back": "Vissza (Esc)",
+      "prev": "Előző",
+      "prevHint": "Előző (K)",
+      "next": "Következő",
+      "nextHint": "Következő (J)",
+      "details": "Tétel részletei",
+      "more": "Továbbiak",
+      "snoozed": "Halasztva",
+      "openInChat": "Megnyitás a chatben",
+      "closeNoAnswer": "Lezárás válasz nélkül",
+      "confirmClose": "Biztos? A bot válasz nélkül folytatja.",
+      "confirmCloseYes": "Igen, lezárom",
+      "closed": "Lezárva"
+    },
+    "sessions": {
+      "allBotsLower": "minden bot",
+      "title": "Beszélgetések · {{label}}",
+      "botLabel": "Bot:",
+      "botFilter": "Bot szűrő"
+    },
+    "tasks": {
+      "title": "Feladatok",
+      "board": "Tábla",
+      "allBoards": "Minden tábla",
+      "bot": "Bot",
+      "allBots": "Minden bot",
+      "view": "Nézet",
+      "viewList": "Lista",
+      "viewBoard": "Tábla",
+      "dismissMessage": "Üzenet bezárása",
+      "panel": "Feladat adatlapja"
+    },
+    "profile": {
+      "title": "Profil",
+      "account": "Mac-fiók: {{name}}",
+      "team_one": "{{count}} bot a csapatban",
+      "team_other": "{{count}} bot a csapatban",
+      "aboutTitle": "Rólad",
+      "rhythmTitle": "Napi ritmus",
+      "allSettings": "Minden beállítás",
+      "loadFailed": "Nem sikerült betölteni a profilt.",
+      "saveFailed": "Nem sikerült menteni."
+    }
+  }
+}

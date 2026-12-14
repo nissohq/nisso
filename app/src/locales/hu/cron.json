@@ -1,0 +1,275 @@
+{
+  "cron": {
+    "weekday": {
+      "short": {
+        "0": "V",
+        "1": "H",
+        "2": "K",
+        "3": "Sze",
+        "4": "Cs",
+        "5": "P",
+        "6": "Szo"
+      },
+      "mini": {
+        "0": "V",
+        "1": "H",
+        "2": "K",
+        "3": "Sz",
+        "4": "Cs",
+        "5": "P",
+        "6": "Sz"
+      },
+      "every": {
+        "0": "Vasárnaponként",
+        "1": "Hétfőnként",
+        "2": "Keddenként",
+        "3": "Szerdánként",
+        "4": "Csütörtökönként",
+        "5": "Péntekenként",
+        "6": "Szombatonként"
+      },
+      "on": {
+        "0": "vasárnap",
+        "1": "hétfőn",
+        "2": "kedden",
+        "3": "szerdán",
+        "4": "csütörtökön",
+        "5": "pénteken",
+        "6": "szombaton"
+      }
+    },
+    "action": {
+      "edit": "Szerkesztés",
+      "log": "Napló",
+      "pause": "Szüneteltetés",
+      "resume": "Folytatás",
+      "rerun": "Újrafuttatás",
+      "runNow": "Futtatás most"
+    },
+    "bot": {
+      "all": "Minden bot",
+      "label": "Bot"
+    },
+    "cal": {
+      "block": "{{time}} {{name}}",
+      "blockFailed": "{{time}} {{name}}, hibás",
+      "bots": "Botok",
+      "day": "Nap",
+      "week": "Hét",
+      "today": "Ma",
+      "monthTitle": "{{year}}. {{month}}",
+      "nextDay": "Következő nap",
+      "prevDay": "Előző nap",
+      "nextWeek": "Következő hét",
+      "prevWeek": "Előző hét",
+      "nextMonth": "Következő hónap",
+      "prevMonth": "Előző hónap",
+      "range": "Időtartam",
+      "sideLabel": "Hónap és botok"
+    },
+    "confirmDelete": "Biztosan törlöd: {{name}}?",
+    "date": {
+      "dayLabel": "{{date}}, {{weekday}}"
+    },
+    "desc": {
+      "daily": "naponta {{times}}",
+      "everyMinutesBetween_one": "{{count}} percenként, {{range}} óra között",
+      "everyMinutesBetween_other": "{{count}} percenként, {{range}} óra között",
+      "hourlyAt": "óránként, :{{minute}}",
+      "monthly": "minden hónap {{day}}. napján {{times}}"
+    },
+    "dialog": {
+      "advanced": "Haladó: modell, skillek, időzóna, ismétlésszám",
+      "atMinute": "ennyi perckor",
+      "create": "Létrehozás",
+      "createdNotRun": "A rutin létrejött, de az indítás nem sikerült",
+      "createdNotRunWhy": "A rutin létrejött, de az indítás nem sikerült: {{why}}",
+      "day": "Nap",
+      "days": "Napok",
+      "deliver": "Hova küldje az eredményt?",
+      "editTitle": "Rutin szerkesztése",
+      "newTitle": "Új rutin",
+      "errDay": "Válassz legalább egy napot.",
+      "errPrompt": "Írd le, mit csináljon a rutin.",
+      "errSchedule": "Az ütemezés kötelező.",
+      "everyMinutes": "percenként",
+      "expr": "Cron kifejezés",
+      "failed": "Nem sikerült.",
+      "fireAt": "{{date}} {{weekday}} {{time}}",
+      "kind": {
+        "custom": "Egyéni (cron)",
+        "daily": "Naponta",
+        "hourly": "Óránként",
+        "minutes": "Percenként",
+        "monthly": "Havonta",
+        "weekly": "Hetente"
+      },
+      "kindLabel": "Ütemezés típusa",
+      "minute": "Perc",
+      "minutes": "Percek",
+      "model": "Modell",
+      "provider": "Provider",
+      "monthDayPre": "a hónap",
+      "monthDayPost": ". napján",
+      "name": "Név",
+      "nameSuggested": "a leírásból javasolva",
+      "next": "következő: {{first}}",
+      "nextThen": "következő: {{first}}, utána {{rest}}",
+      "prompt": "Mit csináljon?",
+      "repeat": "Ismétlésszám",
+      "runNow": "Létrehozás után futtasd le egyszer most",
+      "skills": "Skillek (vesszővel)",
+      "templates": "Minta:",
+      "time": "időpont",
+      "timeLabel": "Időpont",
+      "timezone": "Időzóna",
+      "tpl": {
+        "morning": "Reggeli összefoglaló",
+        "morningPrompt": "Foglald össze röviden, mi történt tegnap, és mi vár ma.",
+        "weekly": "Heti riport",
+        "weeklyPrompt": "Írj rövid riportot az elmúlt hét változásairól.",
+        "watch": "Figyelő 15 percenként",
+        "watchPrompt": "Nézd meg, történt-e valami, ami figyelmet igényel; csak akkor jelezz, ha igen."
+      },
+      "when": "Mikor fusson?",
+      "who": "Ki futtassa?"
+    },
+    "duration": {
+      "hoursMinutes": "{{h}} ó {{m}} perc",
+      "minutes": "{{n}} perc",
+      "seconds": "{{n}} mp"
+    },
+    "err": {
+      "delete": "Nem sikerült törölni",
+      "load": "Nem sikerült betölteni.",
+      "pause": "Nem sikerült szüneteltetni",
+      "resume": "Nem sikerült folytatni",
+      "trigger": "Nem sikerült elindítani",
+      "pauseSome_one": "{{count}} feladatot nem sikerült szüneteltetni.",
+      "pauseSome_other": "{{count}} feladatot nem sikerült szüneteltetni."
+    },
+    "filter": {
+      "all": "Mind",
+      "bad": "Hibás"
+    },
+    "list": {
+      "empty": "Nincs ilyen feladat.",
+      "jobCount_one": "{{count}} feladat",
+      "jobCount_other": "{{count}} feladat",
+      "switchLabel": "{{name}} bekapcsolva"
+    },
+    "menu": {
+      "onlyBad": "Csak a hibásak",
+      "pauseAll": "Mind szüneteltetése",
+      "showAll": "Összes feladat mutatása"
+    },
+    "more": "Továbbiak",
+    "panel": {
+      "label": "Feladat részletei",
+      "neverRan": "Még nem futott.",
+      "nextRun": "Következő futás",
+      "paused": "szüneteltetve",
+      "recentRuns": "Legutóbbi futások",
+      "runFailed": "Hiba: {{why}}",
+      "runLive": "Fut most",
+      "runOk": "Rendben",
+      "runOkIn": "Rendben, {{duration}}",
+      "runningNow": "Most fut.",
+      "tomorrowAt": "holnap ({{weekday}}) {{time}}",
+      "unknown": "ismeretlen"
+    },
+    "range": {
+      "cross": "{{from}} – {{to}}",
+      "day": "{{month}} {{day}}.",
+      "sameMonth": "{{month}} {{from}}–{{to}}."
+    },
+    "runs": {
+      "allJobs": "Minden rutin",
+      "back": "‹ Futások",
+      "breadcrumb": "Útvonal",
+      "clearDay": "Napszűrő törlése",
+      "continueChat": "Folytatás chatben",
+      "count_one": "{{count}} futás",
+      "count_other": "{{count}} futás",
+      "cron": "Cron",
+      "dayCount_one": "{{count}} futás",
+      "dayCount_other": "{{count}} futás",
+      "failed": "Hibás",
+      "failedCount_one": "{{count}} hibás",
+      "failedCount_other": "{{count}} hibás",
+      "job": "Rutin",
+      "last30": "Elmúlt 30 nap",
+      "last7": "Elmúlt 7 nap",
+      "listLabel": "Futások listája",
+      "live": "Fut most",
+      "liveLower": "fut most",
+      "loadMore": "Korábbi futások betöltése",
+      "metaDuration": "IDŐTARTAM",
+      "metaLabel": "Futás adatai",
+      "metaModel": "MODELL",
+      "metaToolCalls": "ESZKÖZHÍVÁS",
+      "next": "Következő ›",
+      "noLog": "Nincs napló.",
+      "noMatch": "Nincs a szűrésnek megfelelő futás.",
+      "noOutput": "Nincs kimenet.",
+      "noneSelected": "Nincs kiválasztott futás.",
+      "ok": "Sikeres",
+      "period": "Időszak",
+      "prev": "‹ Előző",
+      "search": "Keresés a kimenetekben…",
+      "tabMessages": "Üzenetek",
+      "tabResult": "Eredmény",
+      "title": "Futások",
+      "today": "Ma",
+      "unknownError": "ismeretlen hiba",
+      "yesterday": "Tegnap"
+    },
+    "sched": {
+      "and": "{{list}} és {{last}}",
+      "daily": "Minden nap {{time}}",
+      "dayAt": "{{day}} {{time}}",
+      "enterExpr": "Add meg a cron kifejezést",
+      "everyMinutes_one": "{{count}} percenként",
+      "everyMinutes_other": "{{count}} percenként",
+      "hourly": "Óránként",
+      "hourlyAt": "Óránként, :{{minute}}",
+      "monthly": "Minden hónap {{day}}. napján {{time}}",
+      "pickDay": "Válassz legalább egy napot",
+      "weekdays": "Hétköznap {{time}}",
+      "weeklyEvery": "Minden {{days}} {{time}}"
+    },
+    "schedule": {
+      "calendar": "Naptár",
+      "confirmPause_one": "Biztosan szüneteltetsz {{count}} feladatot?",
+      "confirmPause_other": "Biztosan szüneteltetsz {{count}} feladatot?",
+      "list": "Lista",
+      "loadingRuns": "Futások betöltése…",
+      "new": "Új",
+      "none": "Még nincs ütemezett feladat.",
+      "removeBadFilter": "Hibás szűrő eltávolítása",
+      "title": "Ütemezett feladatok",
+      "view": "Nézet"
+    },
+    "started": "Elindítva",
+    "status": {
+      "lastFailed": "Az utolsó futás hibázott",
+      "lastFailedWhy": "Az utolsó futás hibázott: {{why}}",
+      "lastRun": "utoljára {{when}}",
+      "neverRan": "még nem futott",
+      "on": "Bekapcsolva · {{last}}",
+      "onNext": "Bekapcsolva · {{last}} · következő {{next}}",
+      "paused": "Szüneteltetve · {{last}}"
+    },
+    "table": {
+      "runsOnVps": "a VPS-en fut",
+      "runsOnMac": "a Macen fut"
+    },
+    "when": {
+      "dateAt": "{{date}} {{time}}",
+      "today": "ma {{time}}",
+      "tomorrow": "holnap {{time}}",
+      "yesterday": "tegnap {{time}}"
+    },
+    "withReason": "{{what}}: {{why}}"
+  }
+}

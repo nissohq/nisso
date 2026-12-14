@@ -1,0 +1,66 @@
+{
+  "machines": {
+    "switcher": "Machine switcher: {{name}}, {{status}}",
+    "own": "My own Nissos",
+    "joined": "Where I joined",
+    "add": "Add a machine…",
+    "mac": {
+      "name": "This Mac",
+      "detailUser": "{{name}}'s computer",
+      "detailHome": "Your home runs here",
+      "short": "Mac",
+      "detailBack": "Opens Settings › Home"
+    },
+    "vps": {
+      "name": "VPS",
+      "detailHome": "{{name}} · your home runs here",
+      "detailConflict": "{{name}} · two homes, pick one in Settings",
+      "detailShared": "{{name}} · the same bots"
+    },
+    "guest": {
+      "name": "{{host}}'s Nisso",
+      "detail_one": "as a guest · {{count}} bot lent to you",
+      "detail_other": "as a guest · {{count}} bots lent to you"
+    },
+    "status": {
+      "running": "running",
+      "reachable": "reachable",
+      "down": "unreachable",
+      "checking": "checking…",
+      "idle": "idle",
+      "conflict": "conflict",
+      "moving": "moving…"
+    },
+    "strip": {
+      "vpsTitle": "You're working on the VPS.",
+      "vpsText": "What you start here runs there.",
+      "guestTitle": "You're a guest on {{host}}'s Nisso.",
+      "guestText": "Your own files and bots don't show here.",
+      "back": "Back to the Mac",
+      "downTitle": "The VPS can't be reached right now.",
+      "retry": "Retrying…",
+      "macMeanwhile": "Meanwhile you can work on the Mac.",
+      "toMac": "Switch to the Mac",
+      "sharedTitle": "You are working on the VPS.",
+      "sharedText": "What you start here runs there. The bots are the same on both machines."
+    },
+    "addDialog": {
+      "title": "Add a machine",
+      "tabVps": "Your own VPS",
+      "tabJoin": "Join with an invite",
+      "vpsIntro": "Nisso installs itself on a server that is always on, so your bots keep working while the Mac sleeps. The connection goes over Tailscale; the server can't be seen from the internet.",
+      "stepsTitle": "What happens:",
+      "step1": "1. I connect to the server and check that it runs Linux and has enough space.",
+      "step2": "2. I upload and start Nisso's server.",
+      "step3": "3. I copy your bots, then both machines run. I ask where each messaging bot should run.",
+      "vpsExists": "You already have a VPS: {{name}}. Pick it in the machine switcher.",
+      "vpsUnavailable": "A VPS can only be added with the built-in engine.",
+      "joinIntro": "If someone shared their bots with you, they sent you an invite code. Enter it and their machine shows up in the switcher. You only see what they allowed.",
+      "code": "Invite code",
+      "joinUnavailable": "This app has no sharing.",
+      "vpsIntroHttps": "Nisso installs itself on a server that is always on, so your bots keep working while the Mac sleeps. The connection is encrypted, and only devices you pair can get in."
+    },
+    "waiting_one": "{{count}} waiting",
+    "waiting_other": "{{count}} waiting"
+  }
+}

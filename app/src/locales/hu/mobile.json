@@ -1,0 +1,87 @@
+{
+  "mobile": {
+    "tabs": {
+      "chat": "Chat",
+      "nav": "Fő navigáció",
+      "pending": "{{count}} függő",
+      "team": "Csapat",
+      "tools": "Eszközök"
+    },
+    "placeholder": "Ez a rész a következő frissítéssel érkezik a telefonra.",
+    "connecting": "Kapcsolódás…",
+    "inbox": {
+      "notFound": "Nem található.",
+      "forYou": "Neked",
+      "activity": "Tevékenység",
+      "snoozed": "Halasztva",
+      "doneToday": "Kész ma",
+      "sending": "Küldés…"
+    },
+    "bots": {
+      "seg": {
+        "chat": "Beszélgetés",
+        "runs": "Futások"
+      },
+      "idle": "tétlen",
+      "views": "Bot nézetek",
+      "working": "Most dolgozik",
+      "free": "Szabad",
+      "stuck": "Elakadt"
+    },
+    "pair": {
+      "title": "Telefon párosítása",
+      "homeScreenHint": "Add hozzá a főképernyőhöz: Megosztás → Főképernyőhöz adás, majd nyisd meg onnan.",
+      "code": "Párosítási kód",
+      "submit": "Párosítás"
+    },
+    "push": {
+      "title": "Értesítések",
+      "error": "Hiba",
+      "unsupported": "Ezen az eszközön nem érhetők el értesítések.",
+      "notStandalone": "Az értesítésekhez nyisd meg a főképernyőre tett appot.",
+      "denied": "Az értesítések tiltva vannak. Engedélyezd: iPhone Beállítások → Értesítések → {{product}}.",
+      "enabling": "Bekapcsolás…",
+      "enable": "Értesítések bekapcsolása",
+      "on": "Bekapcsolva ezen a telefonon.",
+      "testSent": "Próba értesítés elküldve.",
+      "test": "Próba értesítés",
+      "disable": "Kikapcsolás"
+    },
+    "strip": {
+      "stuck_one": "{{count}} elakadt",
+      "stuck_other": "{{count}} elakadt",
+      "failedCron_one": "{{count}} hibás cron",
+      "failedCron_other": "{{count}} hibás cron",
+      "working_one": "{{count}} bot dolgozik",
+      "working_other": "{{count}} bot dolgozik"
+    },
+    "banner": {
+      "macDown": "A Mac nem elérhető",
+      "signedOut": "A {{product}} nincs bejelentkezve. A Macen jelentkezz be.",
+      "engineDown": "A motor nem fut a Macen"
+    },
+    "unpair": {
+      "title": "Ez a telefon",
+      "desc": "Eltávolítja ezt a telefont a VPS-ről. Később újra párosíthatod.",
+      "sure": "Az újracsatlakozáshoz új párosítási kód kell a Macről. Megszünteted a párosítást?",
+      "go": "Párosítás megszüntetése",
+      "confirm": "Igen, megszüntetem"
+    },
+    "back": "Vissza",
+    "home": {
+      "online": "Elérhető",
+      "offline": "Nem elérhető",
+      "search": "Keresés a beszélgetésekben"
+    },
+    "conv": {
+      "with": "Kinek szól?"
+    },
+    "all": {
+      "noMatch": "Nincs találat.",
+      "older": "Korábbiak"
+    },
+    "composer": {
+      "more": "További lehetőségek"
+    }
+  }
+}

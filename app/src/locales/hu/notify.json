@@ -1,0 +1,41 @@
+{
+  "notify": {
+    "title": {
+      "approval": "Jóváhagyásra vár",
+      "blocked": "Elakadt",
+      "failed": "Hiba",
+      "done": "Kész",
+      "cron": "Ütemezett feladat lefutott",
+      "stuck": "Elakadt feladat",
+      "ask": "Kérdés vár rád",
+      "botMessage": "Üzenet egy bottól",
+      "default": "Rám vár",
+      "takeover": "Vedd át a böngészőt",
+      "engine": "A motor leállt",
+      "homebase": "Otthon: döntés kell",
+      "guestJoin": "Vendég szeretne csatlakozni"
+    },
+    "reminder": "Még mindig a válaszodra vár",
+    "expired": "Lezártam, mert 3 napig nem jött válasz",
+    "morning": {
+      "title": "Mai összefoglaló",
+      "todo": "{{count}} vár rád",
+      "failing": "{{count}} rutin hibás"
+    },
+    "summary": {
+      "reminders": "{{count}} tétel még mindig a válaszodra vár",
+      "expired": "{{count}} tételt lezártam, mert 3 napig nem jött válasz",
+      "snoozed": "{{count}} halasztott tétel visszajött",
+      "todo": "{{count}} tétel vár rád",
+      "burst": "{{count}} új tétel vár rád"
+    },
+    "test": {
+      "title": "Próba értesítés",
+      "body": "A {{product}} értesítései működnek."
+    },
+    "importDone": {
+      "title": "Kész az áthozatal",
+      "body": "Nézd meg, mi jött át, és mi maradt ki."
+    }
+  }
+}

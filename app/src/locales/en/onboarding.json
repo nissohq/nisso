@@ -1,0 +1,185 @@
+{
+  "onboarding": {
+    "team": {
+      "developer": {
+        "title": "Developer",
+        "desc": "Reads and writes code in your project folders, runs it, and explains what it changed.",
+        "tools": "Files, code execution, web"
+      },
+      "writer": {
+        "title": "Writer",
+        "desc": "Writes and edits posts, emails and articles in your documents folder.",
+        "tools": "Files, web"
+      },
+      "researcher": {
+        "title": "Researcher",
+        "desc": "Searches the web and your documents, and writes short, sourced summaries.",
+        "tools": "Web, browser, files"
+      },
+      "question": "Do you want team members next to your main assistant?",
+      "hint": "Optional. Each one is created as a separate bot with its own tools.",
+      "bundle": {
+        "title": "Agency bundle",
+        "desc": "All three team members at once: developer, writer and researcher."
+      },
+      "skip": "Skip, later on the Bots page",
+      "creating": "Creating…",
+      "failed": "Couldn't create: {{names}}. You can try again later on the Bots page."
+    },
+    "firstTask": {
+      "defaultMessage": "Introduce yourself briefly and ask what I'm working on.",
+      "ready": "Done. Ask your main assistant for something.",
+      "hint": "After the first reply the setup closes and the conversation opens.",
+      "send": "Send",
+      "waiting": "Waiting for the reply…",
+      "openLogs": "Open the log",
+      "retry": "Retry",
+      "messageLabel": "The first message"
+    },
+    "title": "First setup",
+    "back": "Back",
+    "next": "Next",
+    "stepOf": "{{n}} / {{total}}",
+    "relaunching": "The app is restarting…",
+    "loadFailed": "The setup didn't load. Restart the app.",
+    "step": {
+      "owner": "Your name",
+      "mode": "Engine and memory",
+      "model": "Model and key",
+      "import": "Bring things over",
+      "folders": "Folders",
+      "assistant": "Your main assistant",
+      "team": "Team",
+      "phone": "Phone",
+      "firstTask": "Your first task"
+    },
+    "owner": {
+      "question": "What should your bots call you?",
+      "hint": "This is how your main assistant and your team address you.",
+      "placeholder": "e.g. Anna"
+    },
+    "engine": {
+      "label": "Engine",
+      "phase": {
+        "download": "Downloading the engine",
+        "verify": "Verifying",
+        "extract": "Unpacking",
+        "selftest": "Test start",
+        "done": "The engine is ready"
+      },
+      "progress": "{{pct}}% · {{mb}} MB left",
+      "starting": "The engine download is starting…",
+      "retry": "Retry"
+    },
+    "mode": {
+      "builtinInfo": "The app downloads its own engine (about {{mb}} MB).",
+      "memoryTitle": "Memory",
+      "memoryNisso": "{{product}} memory (recommended, light)",
+      "memoryNissoHint": "Your bots remember, with no extra download.",
+      "memoryHindsight": "Hindsight (Pro: for stronger machines, ~{{mb}} MB download)",
+      "memoryHindsightNoSize": "Hindsight (Pro: for stronger machines)",
+      "memoryHindsightHint": "Deeper memory, but it needs more disk space and computing power.",
+      "memoryNone": "No memory",
+      "memoryNoneHint": "Your bots don't remember earlier conversations.",
+      "memoryDownloading": "Downloading Hindsight: {{pct}}%",
+      "localDownloading": "Downloading the local search model: {{pct}}%",
+      "memoryCancel": "Cancel",
+      "memoryCancelled": "You stopped the download.",
+      "memoryRetry": "Retry",
+      "hindsightFallback": "The Hindsight download did not finish, so {{product}} memory stays on. You can switch later in Settings.",
+      "builtinInfoNoSize": "The app downloads its own engine."
+    },
+    "model": {
+      "waitingEngine": "Waiting for the engine to start. The download progress is shown below.",
+      "waitingEngineStart": "Waiting for the engine to start.",
+      "pick": "Which provider's model should your assistant use?",
+      "more": "More providers",
+      "keyLabel": "API key ({{name}})",
+      "paste": "Paste",
+      "whereKey": "Where do I get a key?",
+      "save": "Check and save",
+      "saving": "Checking…",
+      "saved": "{{model}} is set",
+      "oauthLater": "Sign-in will be available later.",
+      "loadFailed": "The provider list didn't load.",
+      "current": "It uses {{model}} now. Keep it, or enter a new key.",
+      "subOrKey": "Subscription or API key",
+      "keyOnly": "API key",
+      "method": "How to sign in",
+      "subClaude": "With a Claude subscription (Pro/Max)",
+      "subOpenai": "With a ChatGPT subscription",
+      "methodKey": "With an API key",
+      "claudeChecking": "Checking Claude Code…",
+      "claudeMissing": "This needs Claude Code on this Mac. Install it in Terminal with this command, then click Check again:",
+      "claudeOutdated": "Claude Code is too old ({{version}}). Update it in Terminal:",
+      "recheck": "Check again",
+      "copy": "Copy",
+      "copied": "Copied",
+      "claudeLoginHint": "You sign in to your Claude account in the browser. Nisso gets a sign-in of its own; Claude Code's own sign-in is left alone.",
+      "claudeLogin": "Sign in to Claude",
+      "claudeWaiting": "Sign in in the browser window that opened.",
+      "reopen": "Open the browser again",
+      "cancel": "Cancel",
+      "claudeLoggedIn": "Signed in: {{plan}}",
+      "claudeLoggedInNoPlan": "Signed in to Claude",
+      "useThis": "Use this",
+      "claudeNote": "Uses your Claude subscription's allowance, through the official Claude Code. Anthropic's terms restrict subscription use in other apps; an API key is the alternative.",
+      "deviceStart": "Sign in with ChatGPT",
+      "deviceCodeHint": "Enter this code on the page that opened:",
+      "deviceCode": "Sign-in code",
+      "openPage": "Open the page",
+      "deviceWaiting": "Waiting for your approval…",
+      "deviceExpired": "The code expired.",
+      "deviceFailed": "The sign-in failed.",
+      "deviceNew": "Get a new code",
+      "claudeCodeLabel": "If the browser shows a code, paste it here:",
+      "claudeCodeSend": "Submit",
+      "claudeCodeSent": "Checking the code…",
+      "claudeCodeBad": "That does not look like the sign-in code. Copy it again from the browser.",
+      "claudeLoginFailed": "The sign-in did not work (the code expired or was wrong). Start again."
+    },
+    "folders": {
+      "docTitle": "Documents folder",
+      "docHint": "Your bots write documents here. If the folder doesn't exist yet, I create it.",
+      "change": "Another folder…",
+      "none": "None selected."
+    },
+    "assistant": {
+      "name": "Name",
+      "tone": "Tone",
+      "business": "What do you do?",
+      "businessPlaceholder": "e.g. web agency, 3 people",
+      "businessHint": "Optional. It tells your main assistant what it can help with.",
+      "tones": {
+        "concise": "Short and to the point",
+        "friendly": "Friendly",
+        "detailed": "Detailed"
+      },
+      "toneDesc": {
+        "concise": "Short answers that lead with the result.",
+        "friendly": "Warm, but doesn't waste time.",
+        "detailed": "Explains the steps and the reasons."
+      },
+      "soulEdited": "You changed your main assistant's personality (SOUL.md) on the Bots page. Overwrite it with the setup's version?",
+      "soulKeep": "Keep the current one",
+      "soulOverwrite": "Overwrite",
+      "imported": "Its personality came from your old assistant, and we keep it. Here you only give it a name.",
+      "writeNew": "Write a new personality instead",
+      "keepImported": "Keep the one I brought over",
+      "replacesImported": "When you press Next, the new personality replaces the one you brought over."
+    },
+    "phone": {
+      "question": "Do you want to reach it from your phone too?",
+      "hint": "You can also pair later in Settings › General › Phone.",
+      "later": "Later",
+      "pairNow": "Pair now"
+    },
+    "rerun": "Run the setup again",
+    "rerunDesc": "Go through the first-run setup again. Your current values are filled in.",
+    "rerunConfirm": "The setup walks you through the settings again. Nothing changes until you move on. Start?",
+    "rerunFailed": "The setup didn't start.",
+    "exit": "Leave the setup",
+    "retry": "Retry",
+    "relaunchStuck": "If the app doesn't restart by itself, quit it (⌘Q) and open it again."
+  }
+}

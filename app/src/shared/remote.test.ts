@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest'
+import { IPC } from './ipc'
+import { SHARING_GUEST_METHODS } from './sharing-guest'
+import { SHARING_HOST_METHODS } from './sharing-host'
+import { LOCAL_ONLY_PUSH, PUSH_CHANNELS, REMOTE_POLICY, decodeArgs, encodeArgs, isRemoteChannel } from './remote'
+
+const WINDOW_ONLY = ['openItem', 'openHome', 'paneCloseRequest', 'mobileDevicesChanged', 'appsChanged', 'botCreateProgress', 'engineInfoChanged', 'engineProgress', 'onboardingStateChanged', 'updateStateChanged', 'homebaseMoveProgress', 'homebaseVpsSetupChanged', 'sharingChanged', 'guestChanged', 'guestToolAsk', 'guestToolDone', 'guestMcpChanged', 'importStateChanged', 'openImport']
+
+describe('remote policy', () => {
+  it('every IPC request key has a policy', () => {
+    const pushKeys = new Set(Object.values(PUSH_CHANNELS))
+    const missing = Object.keys(IPC).filter((k) => !pushKeys.has(k) && !WINDOW_ONLY.includes(k) && !REMOTE_POLICY[k])
+    expect(missing).toEqual([])
+  })
+
+  it('the language push reaches windows and phones', () => {
+    expect(PUSH_CHANNELS.onLanguage).toBe('language')
+    expect(IPC).toHaveProperty('language')
+  })
+
+  it('push channels point at real IPC keys', () => {
+    for (const key of Object.values(PUSH_CHANNELS)) expect(IPC).toHaveProperty(key)
+  })
+
+  it("Anna's sensitive list is denied", () => {
+    for (const k of ['vaultAdd', 'vaultSetAccess', 'vaultChangePassword', 'vaultRemove', 'adminSetEnvKey', 'adminDeleteEnvKey', 'login', 'signOut'])
+      expect(REMOTE_POLICY[k], k).toBe('denied')
+  })
+
+  it('on-the-go actions are remote', () => {
+    for (const k of ['restartServer', 'vaultOverview', 'adminEnvKeys'])
+      expect(REMOTE_POLICY[k], k).toBe('remote')
+  })
+
+  it('the new inbox actions are remote', () => {
+    for (const k of ['inboxSnooze', 'inboxCloseNoAnswer', 'inboxAnswerBlocked', 'inboxAnswerAsk', 'inboxRestartStuck', 'inboxReleaseStuck'])
+      expect(REMOTE_POLICY[k], k).toBe('remote')
+  })
+
+  it('Mac-only is denied', () => {
+    for (const k of ['revealInFinder', 'openExternalPath', 'pickFolder', 'paneCloseResult', 'skillCopy', 'skillArchive'])
+      expect(REMOTE_POLICY[k], k).toBe('denied')
+  })
+
+  it('openExternal and copyText are client', () => {
+    expect(REMOTE_POLICY.openExternal).toBe('client')
+    expect(REMOTE_POLICY.copyText).toBe('client')
+  })
+
+  it('bot lifecycle writes are denied', () => {
+    for (const k of ['botPause', 'botResume', 'botGatewayStart', 'botCreate', 'botDeletePreview', 'botDelete', 'botExport'])
+      expect(REMOTE_POLICY[k], k).toBe('denied')
+    expect(REMOTE_POLICY.botLifecycle).toBe('remote')
+    expect(LOCAL_ONLY_PUSH).toContain('onBotCreateProgress')
+    expect(REMOTE_POLICY.botCreateProgress).toBeUndefined()
+  })
+
+  it('engine actions are denied, engineInfo is remote', () => {
+    expect(REMOTE_POLICY.engineInfo).toBe('remote')
+    for (const k of ['engineInstall', 'engineInstallCancel', 'engineRestart', 'engineRetry', 'engineOpenLogs', 'engineNotices', 'engineUpgradeRetry'])
+      expect(REMOTE_POLICY[k], k).toBe('denied')
+    expect(LOCAL_ONLY_PUSH).toEqual(expect.arrayContaining(['onEngineInfo', 'onEngineProgress']))
+  })
+
+  it('home, move and hands controls are denied', () => {
+    for (const k of ['homebaseInfo', 'homebaseAddVps', 'homebaseMove', 'homebaseResolveConflict', 'homebaseResetCorrupt', 'homebaseHandsStatus', 'homebaseHandsEnable', 'homebaseHandsRevoke', 'homebaseOpenRemoteLogin', 'homebaseDeleteResting', 'homebaseGuestView', 'homebasePeerReachable'])
+      expect(REMOTE_POLICY[k], k).toBe('denied')
+    expect(LOCAL_ONLY_PUSH).toContain('onHomebaseMoveProgress')
+    expect(REMOTE_POLICY.homebaseMoveProgress).toBeUndefined()
+  })
+
+  it('setting up a VPS by chatting: reading, confirming, starting and cancelling are denied', () => {
+    for (const k of ['homebaseVpsSetup', 'homebaseVpsSetupConfirm', 'homebaseVpsSetupStart', 'homebaseVpsSetupCancel']) expect(REMOTE_POLICY[k], k).toBe('denied')
+    expect(LOCAL_ONLY_PUSH).toContain('onHomebaseVpsSetup')
+    expect(Object.values(PUSH_CHANNELS)).not.toContain('homebaseVpsSetupChanged')
+  })
+
+  it('onboarding methods are denied', () => {
+    for (const k of ['onboardingState', 'onboardingAdvance', 'onboardingBack', 'onboardingProviders', 'onboardingSaveKey', 'onboardingFirstTask', 'onboardingRestart', 'onboardingCancel'])
+      expect(REMOTE_POLICY[k], k).toBe('denied')
+    expect(LOCAL_ONLY_PUSH).toContain('onOnboardingState')
+    expect(REMOTE_POLICY.onboardingStateChanged).toBeUndefined()
+  })
+
+  it('the import is denied', () => {
+    for (const k of ['importSources', 'importPickFolder', 'importScan', 'importHindsight', 'importStart', 'importCancel', 'importState']) expect(REMOTE_POLICY[k], k).toBe('denied')
+    expect(LOCAL_ONLY_PUSH).toEqual(expect.arrayContaining(['onImportState', 'onOpenImport']))
+    expect(REMOTE_POLICY.importStateChanged).toBeUndefined()
+  })
+
+  it('sharing is denied', () => {
+    for (const k of ['sharingAvailable', ...SHARING_HOST_METHODS, ...SHARING_GUEST_METHODS]) expect(REMOTE_POLICY[k], k).toBe('denied')
+    expect(LOCAL_ONLY_PUSH).toEqual(expect.arrayContaining(['onSharingChanged', 'onGuestChanged', 'onGuestToolAsk', 'onGuestToolDone', 'onGuestMcpChanged']))
+    for (const k of ['sharingChanged', 'guestChanged', 'guestToolAsk', 'guestToolDone', 'guestMcpChanged']) expect(REMOTE_POLICY[k], k).toBeUndefined()
+    for (const k of ['guestOwnMcp', 'guestLendMcp', 'guestForgetAlways', 'guestAnswerTool']) expect(SHARING_GUEST_METHODS, k).toContain(k)
+  })
+
+  it('isRemoteChannel is true only for remote', () => {
+    expect(isRemoteChannel('inbox')).toBe(true)
+    expect(isRemoteChannel('login')).toBe(false)
+    expect(isRemoteChannel('copyText')).toBe(false)
+    expect(isRemoteChannel('nope')).toBe(false)
+  })
+
+  it('bytes round-trip', () => {
+    const out = decodeArgs(JSON.parse(JSON.stringify(encodeArgs([new Uint8Array([0, 255, 7]), 'x', { a: new Uint8Array([1]) }]))))
+    expect(out).toEqual([new Uint8Array([0, 255, 7]), 'x', { a: new Uint8Array([1]) }])
+  })
+})
+
+it('the update push is window-only (the phone has no update banner)', () => {
+  expect(LOCAL_ONLY_PUSH).toContain('onUpdateState')
+})

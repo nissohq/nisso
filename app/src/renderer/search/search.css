@@ -1,0 +1,35 @@
+/* Cmd+K quick search palette. Colors, radii and rings come from theme.css tokens only. */
+.qs-backdrop {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; justify-content: center; align-items: flex-start;
+  padding-top: 14vh;
+  background: color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+.qs-card {
+  display: flex; flex-direction: column;
+  width: 640px; max-width: calc(100vw - 32px); max-height: 70vh;
+  border: 0; border-radius: var(--r-card);
+  background: var(--card); color: var(--foreground);
+  box-shadow: var(--shadow-pop); /* includes the 0.5px --edge ring */
+  overflow: hidden;
+  animation: rise var(--dur-panel) var(--ease-out) both;
+}
+.qs-input {
+  height: 52px; padding: 0 18px; border: 0; outline: none;
+  background: transparent; color: var(--foreground);
+  font: var(--fw-regular) 15px var(--font);
+}
+.qs-input::placeholder { color: var(--muted-foreground); }
+.qs-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; }
+.qs-group-head { padding: 10px 10px 4px; font: 500 12px var(--font); color: var(--muted-foreground); }
+.qs-row {
+  display: flex; align-items: center; gap: 10px;
+  height: 34px; padding: 0 10px; border-radius: var(--r-lg);
+  cursor: pointer; color: var(--foreground);
+}
+.qs-row.on { background: var(--hover); }
+.qs-row svg { flex: none; color: var(--muted-foreground); }
+.qs-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qs-hint { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted-foreground); }
+.qs-empty { padding: 18px 10px; color: var(--muted-foreground); }
+.qs-foot { padding: 8px 18px; font-size: 12px; color: var(--muted-foreground); box-shadow: 0 -.5px 0 var(--edge); }

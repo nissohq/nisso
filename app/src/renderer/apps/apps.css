@@ -1,0 +1,163 @@
+/* Published apps + Artifacts: one page, `All | Apps | Artifacts`, picture cards, rows, preview panel. Tokens only. */
+/* The apps route is flush (no main padding, no scroll): the page lays itself out. */
+.ap-page { line-height: normal; --ap-inset: color-mix(in srgb, var(--foreground) 3%, var(--background)); --ap-ring: color-mix(in srgb, var(--foreground) 10%, transparent); display: flex; flex: 1; height: 100%; min-height: 0; overflow: hidden; }
+.ap-main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.ap-grow { flex: 1; }
+
+/* Header: title + count, profile, view switch; one muted intro line; kind chips. */
+.ap-head { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 10px; padding: 18px 24px 4px; }
+.ap-h1 { margin: 0; font: var(--fw-semibold) 18px var(--font); white-space: nowrap; }
+.ap-count { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: var(--r-xl); background: var(--neutral-btn); color: var(--muted-foreground); font: 12px var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ap-profile { position: relative; display: inline-flex; align-items: center; height: 30px; border-radius: var(--r-lg); background: var(--neutral-btn); color: var(--foreground); }
+.ap-profile select { appearance: none; field-sizing: content; height: 30px; padding: 0 20px 0 10px; border: 0; border-radius: var(--r-lg); background: transparent; color: inherit; font: 13px var(--font); cursor: pointer; }
+.ap-profile select:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 1px; }
+.ap-caret { display: inline-block; margin-left: 3px; font-size: 10px; line-height: 1; color: var(--muted-foreground); }
+.ap-caret::before { content: '▾'; }
+.ap-profile-caret { position: absolute; right: 7px; margin: 0; pointer-events: none; }
+.ap-seg { display: flex; padding: 2px; border-radius: var(--r-lg); background: var(--rail); box-shadow: 0 0 0 .5px var(--edge); }
+.ap-seg button { height: 26px; padding: 0 12px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--muted-foreground); font: var(--fw-regular) 13px var(--font); cursor: pointer; }
+.ap-seg button[aria-pressed="true"] { background: var(--hover); color: var(--foreground); font-weight: 600; }
+.ap-seg button:focus-visible, .ap-kind:focus-visible, .ap-by:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 1px; }
+.ap-intro { flex: none; margin: 0; padding: 0 24px 12px; color: var(--muted-foreground); font-size: 13px; }
+.ap-chips-row { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 24px 14px; }
+.ap-kind { height: 28px; padding: 0 11px; border: 0; border-radius: var(--r-full); background: transparent; color: var(--muted-foreground); font: var(--fw-regular) 13px var(--font); white-space: nowrap; cursor: pointer; }
+.ap-kind[aria-pressed="true"] { background: var(--hover); color: var(--foreground); font-weight: 600; }
+.ap-kind-n { color: var(--ink-3); font-weight: var(--fw-regular); }
+.ap-by { height: 28px; padding: 0 6px; border: 0; border-radius: var(--r-lg); background: none; color: var(--muted-foreground); font: 13px var(--font); white-space: nowrap; cursor: pointer; }
+
+/* Body: sections of cards / rows. */
+.ap-scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; padding: 0 24px 24px; overflow-y: auto; }
+.ap-sec { display: flex; flex-direction: column; gap: 8px; }
+.ap-sec-h { margin: 0; color: var(--muted-foreground); font: var(--fw-semibold) 13px var(--font); }
+.ap-sec-h span { color: var(--ink-3); font-weight: var(--fw-regular); }
+.ap-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 18px; }
+
+/* Server error: inline banner with Try again. */
+.ap-banner { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-xl); background: color-mix(in srgb, var(--bad) 8%, var(--background)); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--bad) 30%, transparent); color: color-mix(in srgb, var(--bad) 70%, var(--foreground)); font-size: 13px; }
+.ap-banner-icon { flex: none; color: var(--bad); }
+.ap-banner-text { flex: 1; min-width: 0; }
+.ap-banner-btn { flex: none; height: 28px; padding: 0 10px; font-size: 12px; }
+
+/* Empty state: centred, icon tile, the plan's copy in two lines. */
+.ap-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 80px 24px; text-align: center; }
+.ap-empty-icon { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: 10px; border-radius: var(--r-2xl); background: color-mix(in srgb, var(--accent-blue) 10%, transparent); color: var(--accent-text); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--accent-blue) 22%, transparent); }
+.ap-empty-title { margin: 0; font: var(--fw-semibold) 15px/1.35 var(--font); }
+.ap-empty-hint { margin: 0; max-width: 360px; font-size: 13px; color: var(--muted-foreground); text-wrap: balance; }
+
+/* Card: flush thumbnail on top, body below; the ring sits above the content so a picture does not hide it. */
+.ap-card { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: var(--r-2xl); background: var(--card); overflow: hidden; cursor: pointer; transition: background-color var(--dur) var(--ease-out); }
+.ap-card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 .5px var(--ap-ring); pointer-events: none; }
+.ap-card { transition: background-color var(--dur) var(--ease-out), transform var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out); }
+.ap-card:hover { background: color-mix(in srgb, var(--hover) 40%, var(--card)); transform: translateY(-2px); box-shadow: var(--shadow-pop); }
+.ap-card:hover::after { box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--foreground) 22%, transparent); }
+.ap-card.is-selected::after { box-shadow: inset 0 0 0 1.5px var(--accent-blue); }
+.ap-card.is-active { overflow: visible; }
+.ap-thumb { position: relative; flex: none; aspect-ratio: 16 / 10; overflow: hidden; background: linear-gradient(160deg, color-mix(in srgb, var(--ap-bot) 33%, transparent) 0%, var(--ap-inset) 70%); box-shadow: inset 0 -.5px 0 var(--edge); }
+.ap-thumb.is-image { background: linear-gradient(135deg, var(--ap-bot) 0%, color-mix(in srgb, var(--warn) 45%, var(--card)) 55%, var(--ap-inset) 100%); }
+.ap-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.ap-skel { position: absolute; inset: 10px 12px; display: flex; flex-direction: column; gap: 5px; }
+.ap-skel-bar { display: block; border-radius: var(--r-sm); background: color-mix(in srgb, var(--foreground) 55%, transparent); }
+.ap-skel-bar.a { height: 6px; width: 40%; }
+.ap-skel-bar.b { height: 4px; width: 70%; border-radius: var(--r-xs); background: color-mix(in srgb, var(--foreground) 25%, transparent); }
+.ap-skel-tiles { display: flex; gap: 5px; margin-top: 4px; }
+.ap-skel-tiles span { flex: 1; height: 26px; border-radius: var(--r-md); background: color-mix(in srgb, var(--foreground) 12%, transparent); }
+.ap-skel-cta { display: block; height: 10px; width: 30%; border-radius: var(--r-sm); background: var(--accent-blue); opacity: .8; }
+.ap-body { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px 16px 16px; }
+.ap-desc { margin: 0; overflow: hidden; color: var(--muted-foreground); font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
+.ap-ver { flex: none; margin-left: auto; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ap-title { margin: 0; overflow: hidden; font: var(--fw-semibold) 15px var(--font); white-space: nowrap; text-overflow: ellipsis; }
+.ap-meta { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 6px 0 0; font-size: 12px; color: var(--muted-foreground); }
+.ap-meta .ap-avatar, .ap-p-who .ap-avatar { flex: none; background: var(--ap-bot); }
+.ap-meta-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ap-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.ap-chip, .ap-p-chip { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: var(--r-xl); background: var(--ap-inset); box-shadow: inset 0 0 0 .5px var(--ap-ring); color: color-mix(in srgb, var(--foreground) 72%, transparent); font: 11px var(--font); white-space: nowrap; }
+.ap-media { position: relative; flex: none; }
+.ap-more { position: absolute; top: 10px; right: 10px; z-index: 2; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--r-full); background: color-mix(in srgb, var(--background) 72%, transparent); backdrop-filter: blur(8px); box-shadow: 0 0 0 .5px var(--ap-ring); color: var(--foreground); opacity: 0; cursor: pointer; transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
+.ap-card:hover .ap-more, .ap-card:focus-within .ap-more, .ap-card.is-active .ap-more, .ap-more:focus-visible, .ap-more[aria-expanded="true"] { opacity: 1; }
+@media (hover: none) { .ap-more { opacity: 1; } }
+.ap-more:hover { background: var(--background); }
+.ap-more:focus-visible, .ap-card:focus-visible, .ap-round:focus-visible, .ap-pbtn:focus-visible, .ap-p-x:focus-visible, .ap-p-item:focus-visible, .ap-row:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 1px; }
+.ap-menu { position: absolute; top: 46px; right: 10px; z-index: 5; display: flex; flex-direction: column; min-width: 230px; padding: 4px; border-radius: var(--r-lg); background: var(--card); box-shadow: var(--shadow-pop); cursor: default; animation: rise var(--dur-fast) var(--ease-out); }
+.ap-menu-item { display: block; width: 100%; padding: 7px 10px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--foreground); font: 13px var(--font); text-align: left; cursor: pointer; }
+.ap-menu-item:hover, .ap-menu-item:focus-visible { background: var(--accent); outline: none; }
+.ap-menu-item.is-bad { color: var(--bad); }
+.ap-menu-sep { height: .5px; margin: 4px 6px; background: var(--edge); }
+
+/* Inline forms and notes inside a card or the panel. */
+.ap-rename { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; cursor: default; }
+.ap-rename .ap-in { flex: 1 1 140px; }
+.ap-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 12px; color: var(--muted-foreground); cursor: default; }
+.ap-card .confirm-row, .ap-card .ap-error, .ap-panel .confirm-row, .ap-panel .ap-error { cursor: default; font-size: 12px; }
+
+/* Rows: files, links and code in one card. */
+.ap-list { overflow: hidden; border-radius: var(--r-2xl); background: var(--card); box-shadow: var(--ring-edge); }
+.ap-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; box-shadow: inset 0 -.5px 0 var(--edge); cursor: pointer; }
+.ap-row:last-child { box-shadow: none; }
+.ap-row:hover { background: color-mix(in srgb, var(--foreground) 3.5%, transparent); }
+.ap-row.is-selected { background: color-mix(in srgb, var(--foreground) 5%, transparent); }
+.ap-row-ico { display: flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--ap-bot) 20%, transparent); color: color-mix(in srgb, var(--foreground) 80%, transparent); }
+.ap-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ap-row-title { overflow: hidden; font-size: 14px; white-space: nowrap; text-overflow: ellipsis; }
+.ap-row-sub { overflow: hidden; color: var(--ink-3); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.ap-row-btns { display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); }
+.ap-row:hover .ap-row-btns, .ap-row:focus-within .ap-row-btns { opacity: 1; }
+@media (hover: none) { .ap-row-btns { opacity: 1; } }
+.ap-round { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-full); background: var(--neutral-btn); color: var(--muted-foreground); cursor: pointer; }
+.ap-round:hover { background: var(--hover); color: var(--foreground); }
+
+/* Preview panel: 360 px on the rail colour. */
+.ap-panel { flex: 0 0 360px; width: 360px; display: flex; flex-direction: column; overflow: hidden; background: var(--rail); box-shadow: inset .5px 0 0 color-mix(in srgb, var(--foreground) 12%, transparent); animation: panel-in var(--dur-panel) var(--ease-out); }
+.ap-p-head { display: flex; align-items: center; gap: 8px; padding: 14px 14px 10px 18px; }
+.ap-p-kind { flex: 1; color: var(--ink-3); font-size: 12px; }
+.ap-p-x { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-full); background: none; color: var(--muted-foreground); cursor: pointer; }
+.ap-p-x:hover { background: var(--neutral-btn); }
+.ap-p-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 0 18px 18px; overflow-y: auto; }
+.ap-p-thumb { flex: none; border-radius: var(--r-xl); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--foreground) 12%, transparent); }
+.ap-p-pre { position: relative; box-sizing: border-box; flex: none; max-height: 204px; margin: 0; padding: 12px; overflow: hidden; border-radius: var(--r-xl); background: var(--ap-inset); box-shadow: inset 0 0 0 .5px var(--ap-ring); color: color-mix(in srgb, var(--foreground) 85%, transparent); font: 12px/18px var(--mono); white-space: pre; }
+.ap-p-pre::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 28px; background: linear-gradient(to bottom, transparent, var(--ap-inset)); pointer-events: none; }
+.ap-p-titles { display: flex; flex-direction: column; gap: 4px; }
+.ap-p-title { font: var(--fw-semibold) 16px var(--font); word-break: break-word; }
+.ap-p-who { display: flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 12px; }
+.ap-p-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.ap-p-chip { padding: 2px 8px; border-radius: var(--r-xl); font-size: 12px; color: color-mix(in srgb, var(--foreground) 75%, transparent); }
+.ap-p-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.ap-pbtn { height: 30px; padding: 0 12px; border: 0; border-radius: var(--r-lg); background: color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--foreground); font: 13px var(--font); cursor: pointer; }
+.ap-pbtn:hover:not(.btn) { background: var(--hover); }
+.ap-pbtn.btn { border: 0; background: var(--btn-bg); color: var(--btn-fg); font-weight: 600; }
+.ap-p-list { display: flex; flex-direction: column; padding: 4px 0; border-radius: var(--r-xl); background: var(--card); box-shadow: inset 0 0 0 .5px var(--ap-ring); }
+.ap-p-item { display: flex; align-items: center; width: 100%; min-height: 30px; padding: 0 12px; border: 0; background: none; color: var(--foreground); font: 13px var(--font); text-align: left; cursor: pointer; }
+.ap-p-item:hover { background: var(--neutral-btn); }
+.ap-p-item.is-link { color: var(--accent-text); }
+.ap-p-item.is-bad { color: var(--bad); }
+.ap-p-info { padding: 4px 0; border-radius: var(--r-xl); background: var(--card); box-shadow: inset 0 0 0 .5px var(--ap-ring); }
+.ap-p-line { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 12px; }
+.ap-p-key { flex: none; width: 96px; color: var(--ink-3); }
+.ap-p-val { min-width: 0; padding: 0; overflow: hidden; border: 0; background: none; color: var(--foreground); font: 13px var(--font); text-align: left; white-space: nowrap; text-overflow: ellipsis; }
+.ap-p-val.is-link { color: var(--accent-text); }
+button.ap-p-val { cursor: pointer; }
+.ap-p-val.is-mono { font: 12px var(--mono); }
+.ap-p-hint { color: var(--ink-3); font-size: 12px; }
+.ap-p-versions { display: flex; flex-direction: column; }
+.ap-p-versions ol { margin: 0; padding: 0; list-style: none; }
+.ap-p-vhead { padding-bottom: 4px; color: var(--muted-foreground); font: 600 12px var(--font); }
+.ap-p-ver { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; box-shadow: inset 0 -.5px 0 var(--edge); }
+.ap-p-vn { flex: none; width: 84px; font-weight: var(--fw-medium); }
+.ap-p-vnote { flex: 1; min-width: 0; overflow: hidden; color: color-mix(in srgb, var(--foreground) 70%, transparent); white-space: nowrap; text-overflow: ellipsis; }
+.ap-p-more { align-self: flex-start; margin-top: 6px; padding: 0; border: 0; background: none; color: var(--accent-text); font: 12px var(--font); cursor: pointer; }
+.ap-p-vact { flex: none; padding: 0; border: 0; background: none; color: var(--accent-text); font: 12px var(--font); cursor: pointer; }
+.ap-p-vact.is-current { color: var(--ok); cursor: default; }
+.ap-p-vact:disabled { opacity: .5; cursor: default; }
+
+/* Narrow window: the panel goes under the list. */
+@media (max-width: 900px) {
+  .ap-page { flex-direction: column; overflow-y: auto; }
+  .ap-main { flex: none; overflow: visible; }
+  .ap-scroll { overflow: visible; }
+  .ap-panel { flex: none; width: auto; box-shadow: inset 0 .5px 0 color-mix(in srgb, var(--foreground) 12%, transparent); }
+}
+
+/* Form field and messages of the apps pages. */
+.ap-muted { color: var(--muted-foreground); }
+.ap-error { color: var(--bad); }
+.ap-in { box-sizing: border-box; width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: var(--r-lg); background: var(--card); color: var(--foreground); font: 13px var(--font); box-shadow: var(--shadow-card); }
+.ap-in:focus { outline: none; box-shadow: var(--focus); }

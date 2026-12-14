@@ -1,0 +1,233 @@
+{
+  "chat": {
+    "turn": {
+      "seconds": "{{s}} mp",
+      "minSec": "{{m}} p {{s}} mp",
+      "tokens": "{{n}} token",
+      "kTokens": "{{n}} ezer token",
+      "cost": "{{usd}} $",
+      "steps_one": "{{count}} lépés",
+      "steps_other": "{{count}} lépés",
+      "errors_one": "{{count}} hiba",
+      "errors_other": "{{count}} hiba",
+      "working": "Dolgozik · {{clock}}",
+      "workingBare": "Dolgozik",
+      "total": "Összesen {{duration}}"
+    },
+    "tool": {
+      "edit": "Fájl szerkesztése",
+      "search": "Keresés",
+      "read": "Fájl olvasása",
+      "shell": "Parancs futtatása",
+      "web": "Weboldal megnyitása",
+      "memory": "Emlékezet",
+      "skill": "Tudás használata",
+      "agent": "Delegálás",
+      "plan": "Terv frissítése",
+      "image": "Kép elemzése",
+      "mcp": "{{name}} eszköz",
+      "other": "Eszköz"
+    },
+    "imagePlaceholder": "[kép]",
+    "attach": {
+      "failed": "A(z) {{name}} feltöltése nem sikerült.",
+      "failedWhy": "A(z) {{name}} feltöltése nem sikerült: {{why}}.",
+      "button": "Fájl csatolása",
+      "remove": "{{name}} eltávolítása"
+    },
+    "slash": {
+      "category": {
+        "session": "Munkamenet",
+        "configuration": "Beállítások",
+        "info": "Információ",
+        "tools": "Eszközök",
+        "plugins": "Bővítmények",
+        "user": "Saját parancsok",
+        "skills": "Skillek"
+      },
+      "takesArg": "+ szöveg",
+      "pick": "választás",
+      "run": "futtatás",
+      "close": "bezárás",
+      "label": "Parancsok",
+      "none": "Nincs ilyen parancs.",
+      "running": "fut…",
+      "noOutputParen": "(nincs kimenet)",
+      "noOutput": "/{{name}}: nincs kimenet"
+    },
+    "ctx": {
+      "output": "Kimenet {{n}}",
+      "calls_one": "{{count}} hívás",
+      "calls_other": "{{count}} hívás",
+      "compressions": "{{n}}× tömörítve",
+      "label": "Kontextus-használat",
+      "breakdown": "Kontextus bontása",
+      "afterFirst": "Az első üzenet után látszik, mi tölti a kontextust.",
+      "unavailable": "A bontás most nem érhető el.",
+      "counting": "Számolás…",
+      "estimatedTitle": "A kategóriák helyi becslések, nem a szolgáltató számai.",
+      "estimated": "becslés"
+    },
+    "reasoning": "Gondolkodás",
+    "image": {
+      "openExternal": "Külső kép megnyitása",
+      "failed": "A kép nem tölthető be",
+      "title": "Kép"
+    },
+    "skill": {
+      "archived": "Visszavonva: a tudás az archívumba került.",
+      "copied": "Átmásolva: {{list}}.",
+      "label": "Új tudás",
+      "learned": "{{bot}} új tudást tanult:",
+      "updated": "{{bot}} frissítette a tudását:",
+      "undo": "Visszavonás",
+      "share": "Megosztás más botokkal",
+      "noOthers": "Nincs másik bot.",
+      "exists": "Már van ilyen tudás: {{list}}. Felülírod?",
+      "overwrite": "Felülírom",
+      "cancel": "Mégsem",
+      "copy": "Másolás"
+    },
+    "asked": {
+      "tool": "Eszköz",
+      "command": "Parancs",
+      "argument": "Argumentum",
+      "reason": "Leírás",
+      "hidden": "Nem mutatható meg belőle minden, ezért csak elutasíthatod.",
+      "mixed": "Több ábécé betűiből álló név. A kiemelt betű nem az, aminek látszik:",
+      "refuseOnly": "Csak elutasíthatod, mert az engedély nem csak egyszer szólna.",
+      "subfolder": "A parancs a megosztott mappa bármelyik almappájában futhat.",
+      "seeAll": "Akkor engedélyezheted, ha az egészet végignézted."
+    },
+    "approval": {
+      "subtitle": "Engedélyt kér",
+      "once": "Engedélyezem egyszer",
+      "session": "Engedélyezem erre a sessionre",
+      "always": "Mindig",
+      "deny": "Elutasítom",
+      "sending": "Válasz küldése…"
+    },
+    "clarify": {
+      "label": "Kérdés",
+      "send": "Válasz küldése",
+      "skip": "Kihagyom"
+    },
+    "secret": {
+      "sudo": {
+        "aria": "Jelszókérés",
+        "title": "A bot sudo jelszót kér",
+        "label": "Sudo jelszó"
+      },
+      "login": {
+        "thePage": "az oldal",
+        "aria": "Belépési adatok kérése",
+        "title": "A bot belépési adatokat kér",
+        "label": "Jelszó",
+        "note": "A jelszótárba menti ehhez az oldalhoz; a beszélgetésbe nem kerül be."
+      },
+      "unlock": {
+        "manager": "Jelszókezelő",
+        "aria": "Jelszókezelő feloldása",
+        "title": "A bot fel akarja oldani: {{name}}",
+        "label": "{{name}} mesterjelszó"
+      },
+      "code": {
+        "aria": "Egyszeri kód kérése",
+        "title": "A bot egyszeri kódot kér",
+        "label": "Kód"
+      },
+      "value": {
+        "aria": "Titkos érték kérése",
+        "title": "A bot titkos értéket kér",
+        "label": "Titkos érték",
+        "savesTo": "A {{key}} kulcsba menti."
+      },
+      "identifier": "E-mail vagy felhasználónév",
+      "submit": "Megadom"
+    },
+    "notice": {
+      "password": "A bot jelszót kér; a Mac-en add meg.",
+      "forwarded": "Az üzenet a gateway sorába került; a válasz ott fut."
+    },
+    "readOnly": {
+      "elsewhere": "Ez a session most máshol fut (pl. CLI), csak olvasható.",
+      "automatic": "Automatikus futás átirata – csak olvasható.",
+      "oldRules": "Ez a beszélgetés még a régi szabályokkal indult, ezért csak olvasható. Kezdj egy újat.",
+      "guest": "Ez a vendég beszélgetése, csak olvashatod."
+    },
+    "typing": "Válaszol",
+    "failed": "A válasz hibával szakadt meg.",
+    "steer": {
+      "label": "Küldés a futó válasznak",
+      "title": "Küldés: a bot a következő lépésnél megkapja"
+    },
+    "send": "Küldés",
+    "placeholder": {
+      "bot": "Írj {{name}} botnak…",
+      "keys": " (↵ küldés · ⇧↵ új sor · ⌘⇧M modellváltás)"
+    },
+    "defaultProfile": "Alap",
+    "cmd": {
+      "newName": "uj",
+      "modelName": "modell",
+      "tabName": "lap",
+      "model": "Modellváltás"
+    },
+    "status": {
+      "unsupported": "Nem támogatott motorkapcsolat",
+      "connecting": "Kapcsolódás…"
+    },
+    "messages_one": "{{count}} üzenet",
+    "messages_other": "{{count}} üzenet",
+    "openInColumn": "Megnyitás lapon",
+    "loadOlder": "Korábbi üzenetek betöltése",
+    "effort": {
+      "low": "Alacsony",
+      "medium": "Közepes",
+      "high": "Magas"
+    },
+    "modelAria": "Modell: {{model}} · {{label}}",
+    "info": {
+      "label": "Információk",
+      "button": "Infó",
+      "tasks": "Feladatok",
+      "artifacts": "Artifactok",
+      "browser": "Böngésző",
+      "screen": "Képernyő",
+      "taskSheet": "Feladat adatlapja",
+      "resize": "Panel átméretezése"
+    },
+    "dot": {
+      "watch": "A bot dolgozik",
+      "perm": "Engedély hiányzik"
+    },
+    "artifacts": {
+      "empty": "Ebben a beszélgetésben még nincs artifact.",
+      "here": "Ebben a beszélgetésben",
+      "all": "Összes artifact a Közzétett appoknál ›",
+      "public": "Nyilvános oldal.",
+      "local": "Helyi oldal: a panelen nyílik meg.",
+      "openBrowser": "Megnyitás böngészőben",
+      "newColumn": "Új oszlopban ⌘",
+      "finder": "Finderben",
+      "copied": "Másolva",
+      "publicNote": "Nyilvános oldal: a böngésződben nyílik meg, mert a legtöbb oldal nem engedi a beágyazást."
+    },
+    "task": {
+      "doneAgo": "{{when}} kész",
+      "runningAgo": "{{when}} fut",
+      "stuckSince": "{{when}} óta áll",
+      "noOwner": "nincs gazdája",
+      "review": "Neked kell: nézd át",
+      "empty": "Ebben a beszélgetésben még nincs feladat.",
+      "openTasks": "Megnyitás a Feladatoknál ›"
+    },
+    "truncated_one": "[csonkolva, {{count}} karakter]",
+    "truncated_other": "[csonkolva, {{count}} karakter]",
+    "fullOutput": "Teljes kimenet",
+    "media": {
+      "open": "{{name}} – megnyitás",
+      "more": "+{{count}} további"
+    }
+  }
+}

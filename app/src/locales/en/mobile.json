@@ -1,0 +1,87 @@
+{
+  "mobile": {
+    "tabs": {
+      "chat": "Chat",
+      "nav": "Main navigation",
+      "pending": "{{count}} pending",
+      "team": "Team",
+      "tools": "Tools"
+    },
+    "placeholder": "This section arrives on the phone with the next update.",
+    "connecting": "Connecting…",
+    "inbox": {
+      "notFound": "Not found.",
+      "forYou": "For you",
+      "activity": "Activity",
+      "snoozed": "Snoozed",
+      "doneToday": "Done today",
+      "sending": "Sending…"
+    },
+    "bots": {
+      "seg": {
+        "chat": "Conversation",
+        "runs": "Runs"
+      },
+      "idle": "idle",
+      "views": "Bot views",
+      "working": "Working now",
+      "free": "Free",
+      "stuck": "Stuck"
+    },
+    "pair": {
+      "title": "Pair this phone",
+      "homeScreenHint": "Add it to your Home Screen: Share → Add to Home Screen, then open it from there.",
+      "code": "Pairing code",
+      "submit": "Pair"
+    },
+    "push": {
+      "title": "Notifications",
+      "error": "Error",
+      "unsupported": "Notifications are not available on this device.",
+      "notStandalone": "To get notifications, open the app from your Home Screen.",
+      "denied": "Notifications are blocked. Allow them in iPhone Settings → Notifications → {{product}}.",
+      "enabling": "Turning on…",
+      "enable": "Turn on notifications",
+      "on": "On for this phone.",
+      "testSent": "Test notification sent.",
+      "test": "Test notification",
+      "disable": "Turn off"
+    },
+    "strip": {
+      "stuck_one": "{{count}} stuck",
+      "stuck_other": "{{count}} stuck",
+      "failedCron_one": "{{count}} failed job",
+      "failedCron_other": "{{count}} failed jobs",
+      "working_one": "{{count}} bot working",
+      "working_other": "{{count}} bots working"
+    },
+    "banner": {
+      "macDown": "Can't reach the Mac",
+      "signedOut": "{{product}} is signed out. Sign in on the Mac.",
+      "engineDown": "The engine is not running on the Mac"
+    },
+    "unpair": {
+      "title": "This phone",
+      "desc": "Removes this phone from the VPS. You can pair it again later.",
+      "sure": "You will need a new pairing code from the Mac to connect again. Unpair now?",
+      "go": "Unpair this phone",
+      "confirm": "Yes, unpair"
+    },
+    "back": "Back",
+    "home": {
+      "online": "Reachable",
+      "offline": "Not reachable",
+      "search": "Search conversations"
+    },
+    "conv": {
+      "with": "Who is it for?"
+    },
+    "all": {
+      "noMatch": "No matches.",
+      "older": "Show older"
+    },
+    "composer": {
+      "more": "More options"
+    }
+  }
+}

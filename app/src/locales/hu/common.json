@@ -1,0 +1,24 @@
+{
+  "common": {
+    "language": {
+      "auto": "Automatikus"
+    },
+    "close": "Bezárás",
+    "cancel": "Mégse",
+    "save": "Mentés",
+    "delete": "Törlés",
+    "loading": "Betöltés…",
+    "unavailable": "Nem elérhető.",
+    "langCode": "hu",
+    "time": {
+      "now": "most",
+      "minutes_one": "{{count}} perce",
+      "minutes_other": "{{count}} perce",
+      "hours_one": "{{count}} órája",
+      "hours_other": "{{count}} órája",
+      "yesterday": "tegnap",
+      "days_one": "{{count}} napja",
+      "days_other": "{{count}} napja"
+    }
+  }
+}

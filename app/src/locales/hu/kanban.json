@@ -1,0 +1,17 @@
+{
+  "kanban": {
+    "card": {
+      "comments": "Megjegyzések"
+    },
+    "column": {
+      "triage": "Beérkező",
+      "todo": "Teendő",
+      "scheduled": "Ütemezett",
+      "ready": "Indítható",
+      "running": "Fut",
+      "blocked": "Elakadt",
+      "review": "Ellenőrzésre vár",
+      "done": "Kész"
+    }
+  }
+}

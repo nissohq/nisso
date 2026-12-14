@@ -1,0 +1,144 @@
+# Nisso
+
+Nisso is a macOS app for a team of AI bots that work on your own computer. You talk to them, give them tasks and
+scheduled jobs, and they ask you when something needs your decision.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/home-light.png">
+  <img src="docs/images/home.png" alt="The Nisso home page: recent conversations, what the bots finished, and two things waiting for approval">
+</picture>
+
+Nisso is an early release. It is developed by a very small team and things still change. Please read
+[What is experimental](#what-is-experimental) before you rely on it.
+
+## What it does
+
+- **Bots.** Each bot has its own role, model, memory, skills and tools. Start from a template or describe your own.
+- **Chat.** Talk to a bot, attach files, see each step it takes, and approve or refuse what it asks for. You can also
+  reach a bot through Telegram and other channels.
+- **Needs you.** One inbox for every approval, question and stuck task.
+- **Tasks and scheduled jobs.** Give a bot a task and follow it on a list or a board, or let it run every morning.
+- **Memory.** Bots remember what matters. You can search it, see it on a map and a timeline, and correct the notes.
+- **Documents.** Choose a folder of Markdown files; you and the bots work on the same documents.
+- **Published apps.** A bot can publish a small web page or tool on your Mac. You open it in Nisso or install it as a
+  desktop app.
+- **Browser and vault.** A bot can use a browser of its own, and you can take it over, for example to sign in. Passwords
+  are kept in a vault and given out bot by bot.
+- **Phone.** The same bots and inbox on your phone, with notifications, over [Tailscale](https://tailscale.com).
+- **Server (VPS).** Run the bots on your own Linux server so that they also work while the Mac is asleep. The Mac
+  connects over HTTPS with device pairing, or over Tailscale.
+- **Sharing.** Lend a bot to another person who uses Nisso, with limits you set.
+- **Import.** Bring your agents, skills, MCP servers, memories and conversations over from Hermes or OpenClaw. The old
+  install is only read.
+
+The app is in English and Hungarian.
+
+| | |
+|---|---|
+| ![A chat where a bot compares two weeks of sales in a table](docs/images/chat.png) | ![The Bots page: five bots, three of them working](docs/images/bots.png) |
+| A chat with a bot | The team |
+| ![The scheduled jobs of each bot, with the last and next run](docs/images/scheduled-jobs.png) | ![The memory view: a searchable list of what a bot remembers](docs/images/memory.png) |
+| Scheduled jobs | What a bot remembers |
+| ![Three small apps the bots published](docs/images/published-apps.png) | <img src="docs/images/phone.png" width="260" alt="The inbox on a phone: two items waiting for approval"> |
+| Published apps | On the phone |
+
+The pictures show the real app with invented data.
+
+## Requirements
+
+- A Mac with Apple Silicon and macOS 13 or later (macOS 14 or later to share bots with other people). There is no
+  Intel, Windows or Linux version of the app.
+- A few gigabytes of free disk space. At first start Nisso downloads its engine (about 250 MB).
+- Access to a language model:
+  - **an API key** from Anthropic, OpenAI, OpenRouter or another provider the engine supports;
+  - a ChatGPT subscription;
+  - a Claude subscription, see below.
+
+The provider charges you for use; Nisso does not.
+
+**About the Claude subscription.** It runs through the official Claude Code with your own sign-in. Nisso is not affiliated
+with or endorsed by Anthropic, and [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) restrict the
+use of subscription plans through third-party apps. It may therefore stop working or affect your Claude account. The
+alternative is an API key.
+
+## Install
+
+1. Download the `.dmg` from the [latest release](https://github.com/nissohq/nisso-releases/releases/latest), open it and drag Nisso into
+   Applications.
+2. Open Nisso. **macOS will refuse the first time**, because the app is not signed with an Apple developer certificate
+   and Apple has not checked it (it is not notarized). To open it anyway:
+   - **macOS 15 or later:** close the warning, open **System Settings › Privacy & Security**, scroll down to the message
+     about Nisso and click **Open Anyway**.
+   - **macOS 13 and 14:** Control-click Nisso in Applications, choose **Open**, then **Open** again.
+
+You only do this once. Do it only if you trust where the file came from: without notarization, macOS cannot tell you
+who built it. Each release contains `latest-nisso.json` with the SHA-256 of the `.dmg`; compare it with
+`shasum -a 256 Nisso-*.dmg`. If you would rather not trust our build, [build it yourself](#build-from-source).
+
+After that Nisso updates itself from GitHub: it downloads a new version in the background and asks before it restarts.
+It checks every update and engine pack before installing it and refuses one that fails the check. There is no automatic
+way back to an older version.
+
+## What is experimental
+
+- **Server (VPS) and using two machines together.** New, and not yet proven in real use: we know of no completed
+  installation on a real server. Needs Ubuntu 24.04 or Debian 12 or later, 4 GB of memory and 20 GB of disk. Keep a
+  backup.
+- **Sharing a bot with another person.** New, and not yet proven in real use between two people. Both sides need
+  Tailscale. A shared bot runs its commands in a macOS sandbox, but treat it as a way to work with people you trust, not
+  as protection against an attacker.
+
+Bots can make mistakes, and they can run commands and change files on your Mac. Text from a web page, an e-mail or a
+document can try to mislead them. Look at what you approve, and keep backups.
+
+## Privacy
+
+- Your conversations, memory, documents and settings stay on your Mac, or on your own server if you set one up.
+- What you write, and what a bot reads for a task, goes to the model provider you chose.
+- Nisso itself has no telemetry, no analytics and no account.
+- The engine also makes a few requests of its own. They contain no chats, keys or names; as with any web request, the
+  other side sees your IP address.
+  - [models.dev](https://models.dev): public model sizes and prices.
+  - The engine's maker, Nous Research: a public list of add-ons, at start.
+  - Nous Research and OpenRouter: public model data, when you open the list of all providers, for example at first
+    setup. With OpenRouter set up, also in normal use.
+- If you bring agents over from Hermes or OpenClaw, Nisso reads that install on your Mac: in its usual place, or in the
+  folder you pick. An old Hindsight memory is read from its server on this Mac (a loopback address) only. Keys of MCP
+  servers and Telegram come over only if you tick that; keys of model providers never do.
+- Nisso contacts GitHub for updates and for the engine, and the services you turn on: Telegram and other channels,
+  Tailscale, Let's Encrypt for a server's certificate, and your phone maker's push service for notifications.
+
+## Build from source
+
+You need macOS on Apple Silicon, the Xcode command line tools, Node.js 22 and pnpm 10.
+
+```sh
+git clone https://github.com/nissohq/nisso.git
+cd nisso/app
+pnpm install
+pnpm test         # all tests of the app
+pnpm typecheck
+pnpm dist:local   # builds release/mac-arm64/Nisso.app
+```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to run the app while you work on it, and
+[docs/architecture.md](docs/architecture.md) how it is put together.
+
+## Help
+
+- Found a bug or have an idea: open an [issue](https://github.com/nissohq/nisso/issues).
+- Security problems: see [SECURITY.md](SECURITY.md). Please do not open an issue for them.
+- Anything else: hello@nisso.app
+
+## Credits and licence
+
+The engine that runs the bots is **[Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research** (MIT
+licence). Nisso is an independent project that packages it with a desktop app; it is not made or endorsed by Nous
+Research.
+
+The optional second memory system is [Hindsight](https://github.com/hindsightai/hindsight) by Vectorize (MIT). Nisso's
+own memory includes code from [Marveen](https://github.com/Szotasz/marveen) by Szotasz (MIT).
+
+Nisso is licensed under the [Apache License 2.0](LICENSE). [NOTICE](NOTICE) lists the main third-party parts; the app
+contains the full list in `THIRD_PARTY_NOTICES.txt`. Product names and logos of other companies belong to them and are
+used only to name their services.

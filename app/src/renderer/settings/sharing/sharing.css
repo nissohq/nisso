@@ -1,0 +1,79 @@
+/* Settings › Sharing. Tokens from theme.css only. Loaded before settings.css: what overrides a class of that names both. */
+.sh-tabs { display: flex; padding: 0 16px; }
+.st-btn.sh-primary { background: var(--accent-blue); box-shadow: none; color: #fff; }
+.st-btn.sh-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-blue) 88%, var(--foreground)); }
+.sh-ok { color: var(--ok); }
+.sh-bad { margin: 0; color: var(--bad); }
+.sh-problem .st-row-label { color: var(--warn); }
+.sh-problem:not(.st-card) + .st-row { box-shadow: inset 0 .5px 0 var(--edge); }
+.sh-details { display: block; margin-top: 4px; }
+
+/* ---- rules: a page of its own in place of the section's head and column ---- */
+.st-col:has(> .sh-page) { max-width: 760px; }
+.st-col:has(> .sh-page) > .st-head { display: none; }
+.sh-page { container-type: inline-size; display: flex; flex-direction: column; gap: 22px; }
+.sh-page-head { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px 16px 0; }
+.sh-page-head p { margin: 0; }
+.sh-page-head .st-title:focus { outline: none; }
+.sh-back { font-size: 13px; }
+.st-link:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 1px; border-radius: var(--r-sm); }
+.sh-rules { display: flex; align-items: flex-start; gap: 20px; }
+.sh-form { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.sh-form > .st-group .st-note { padding: 0 16px 12px; }
+.st-row.sh-radio { align-items: flex-start; cursor: pointer; }
+.sh-radio input { width: 16px; height: 16px; flex: none; margin: 2px 0 0; accent-color: var(--accent-blue); }
+.sh-path { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.sh-summary { width: 220px; flex: none; position: sticky; top: 0; box-sizing: border-box; margin-top: 25px; padding: 18px; display: flex; flex-direction: column; gap: 12px; border-radius: var(--r-xl); background: color-mix(in srgb, var(--accent-blue) 8%, var(--background)); }
+.sh-summary h3, .sh-h3 { margin: 0; font-size: 13px; font-weight: var(--fw-semibold); }
+.sh-summary ul { margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; list-style: none; }
+.sh-summary li { display: flex; gap: 8px; line-height: 19px; overflow-wrap: anywhere; }
+.sh-summary li span { min-width: 0; }
+.sh-summary li svg { flex: none; margin-top: 2px; }
+.sh-summary ul + h3 { margin-top: 8px; }
+.sh-dim { color: var(--muted-text); }
+@container (max-width: 600px) {
+  .sh-rules { flex-direction: column; align-items: stretch; }
+  .sh-summary { width: auto; position: static; margin-top: 0; }
+}
+
+/* ---- dialogs (outside .st: they hang from the body) ---- */
+.st-dialog.sh-dialog { width: 460px; max-height: calc(100vh - 48px); overflow-y: auto; gap: 12px; line-height: normal; letter-spacing: normal; outline: none; }
+.st-dialog.sh-dialog-wide { width: 540px; }
+.st-dialog-title.sh-dialog-title { margin: 0; }
+.sh-dialog button { cursor: pointer; }
+.sh-dialog button:disabled { cursor: default; }
+.sh-h3 { margin-top: 4px; }
+.sh-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; list-style: decimal; line-height: 19px; color: var(--muted-text); }
+.sh-steps .st-link { display: inline; }
+.sh-code { margin: 8px 0; padding: 12px; border-radius: var(--r-lg); background: var(--rail); box-shadow: inset 0 0 0 .5px var(--edge); color: var(--foreground); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.sh-code:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 1px; }
+.sh-invite { margin: 0; font-size: 13px; user-select: all; }
+.sh-copy { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.sh-who { display: flex; flex-direction: column; gap: 16px; }
+.sh-fieldset { display: flex; flex-direction: column; gap: 6px; font-weight: var(--fw-medium); }
+.sh-fieldset > * { font-weight: var(--fw-regular); }
+.sh-fieldset > label, .sh-fieldset > span { font-weight: var(--fw-medium); }
+.sh-fieldset > .sh-hint { margin: 0; color: var(--muted-text); }
+.sh-until { display: flex; align-items: center; gap: 8px; }
+.st-field.sh-date { width: 160px; }
+.sh-bots > .st-note { padding: 12px 16px; }
+
+/* ---- guests ---- */
+.sh-text { margin: 0; line-height: 20px; color: var(--muted-text); }
+.sh-warn, .st-row-desc.sh-warn { color: var(--warn); }
+.sh-under { margin-left: 26px; }
+.sh-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; list-style: disc; line-height: 20px; overflow-wrap: anywhere; }
+.sh-check { display: flex; align-items: center; gap: 10px; margin-top: 4px; font-weight: var(--fw-medium); cursor: pointer; }
+.sh-check input { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--accent-blue); }
+.sh-kv { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; margin: 0; line-height: 20px; }
+.sh-kv dt { color: var(--muted-text); }
+.sh-kv dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.sh-number { padding: 16px; border-radius: var(--r-xl); background: var(--rail); color: var(--foreground); font: var(--fw-semibold) 32px/40px var(--mono); letter-spacing: .08em; text-align: center; user-select: text; }
+.sh-plain { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sh-dialog-title:focus, .sh-kept:focus { outline: none; }
+.sh-memory { overflow-wrap: anywhere; }
+.sh-more { display: flex; justify-content: center; padding: 10px; box-shadow: inset 0 .5px 0 var(--edge); }
+.st-row.sh-share { flex-wrap: wrap; }
+.sh-share > .st-row-text { flex: 1 1 260px; }
+.sh-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.st-row-btn:disabled { opacity: .5; cursor: default; }

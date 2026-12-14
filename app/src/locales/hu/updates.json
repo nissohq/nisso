@@ -1,0 +1,49 @@
+{
+  "updates": {
+    "banner": {
+      "downloading": "Új Nisso-verzió töltődik le ({{version}})… {{percent}}%",
+      "readyTitle": "Új verzió kész ({{version}}).",
+      "readyBody": "Újraindítás után már az új Nisso fut, a beszélgetéseid megmaradnak.",
+      "installing": "Újraindítás…",
+      "installingBody": "Előkészítem az új verziót, a Nisso mindjárt bezárul és magától újraindul. Ez eltarthat egy kis ideig.",
+      "available": "Új verzió érhető el ({{version}})",
+      "download": "Letöltés",
+      "notes": "Mi változott?",
+      "later": "Később",
+      "restart": "Újraindítás most",
+      "manual": "Ebbe a mappába a Nisso nem tudja magát frissíteni, ezért megnyitottam az új verziót. Húzd át a Nisso ikonját az Alkalmazások mappába."
+    },
+    "pill": "Új verzió",
+    "pillLabel": "Új Nisso-verzió: Frissítések megnyitása",
+    "busy": {
+      "title": "Egy bot éppen dolgozik",
+      "body": "Ha most újraindítasz, a futó kör megszakad.",
+      "confirm": "Újraindítás most",
+      "cancel": "Később"
+    },
+    "settings": {
+      "label": "Frissítések",
+      "intro": "Melyik Nisso fut most, és mi jön a következő verzióban.",
+      "currentTitle": "Ezt használod most",
+      "current": "Nisso {{current}}",
+      "status": {
+        "ready": "Új verzió kész: {{version}}. Egy újraindítás, és már az fut.",
+        "checking": "Keresem az új verziót…",
+        "downloading": "Töltöm le az új verziót ({{version}})… {{percent}}%",
+        "available": "Új verzió érhető el: {{version}}.",
+        "idle": "Ez a legújabb verzió. Utoljára ellenőrizve: {{time}}.",
+        "never": "Ez a legújabb verzió, amiről tudok. Még nem kerestem újat.",
+        "error": "Most nem sikerült ellenőrizni. Később újra próbálom.",
+        "disabled": "Ez a Nisso nem frissíti magát (fejlesztői változat)."
+      },
+      "check": "Frissítés keresése",
+      "restart": "Újraindítás és frissítés",
+      "download": "Letöltés",
+      "autoTitle": "Automatikus letöltés",
+      "auto": "Frissítések automatikus letöltése",
+      "autoDesc": "A Nisso naponta párszor megnézi, van-e új verzió, és a háttérben letölti. Csak akkor telepíti, amikor te újraindítod.",
+      "autoFailed": "Nem sikerült menteni a beállítást.",
+      "notesTitle": "Mi változott {{article}} {{version}}-{{suffix}}?"
+    }
+  }
+}

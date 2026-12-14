@@ -1,0 +1,304 @@
+{
+  "homebase": {
+    "reason": "Home",
+    "conflict": {
+      "title": "Conflict: two homes. Choose the real one.",
+      "summary": "Neither machine starts the engine until you choose."
+    },
+    "resting": {
+      "title": "May I delete the resting home?",
+      "summary": "The home has moved"
+    },
+    "macOffline": {
+      "title": "The Mac is not reachable",
+      "summary": "Waiting for the Mac"
+    },
+    "step": {
+      "prepare": "Preparing",
+      "pause": "Pausing",
+      "backup": "Backing up",
+      "transfer": "Transferring",
+      "restore": "Restoring",
+      "verify": "Checking",
+      "switch": "Switching"
+    },
+    "install": {
+      "check": "Checking the server",
+      "download": "Downloading the server pack",
+      "user": "Creating the user",
+      "tailscale": "Installing Tailscale",
+      "tailscaleUp": "Joining the tailnet",
+      "firewall": "Setting up the firewall",
+      "unpack": "Unpacking the app",
+      "units": "Starting the services",
+      "serve": "Publishing on the tailnet",
+      "handsKey": "Creating the key for the Mac's browser",
+      "sudoers": "Setting permissions",
+      "closeSsh": "Closing public SSH",
+      "seed": "Copying the bots",
+      "packages": "Installing packages",
+      "edge": "Setting up the secure address",
+      "device": "Pairing this Mac",
+      "reach": "Checking the server from the internet"
+    },
+    "section": {
+      "label": "Home",
+      "intro": "Where the engine and the app's brain run."
+    },
+    "group": {
+      "where": "Where it runs",
+      "moving": "Moving"
+    },
+    "home": {
+      "mac": "Home: This Mac",
+      "vps": "Home: VPS ({{name}})",
+      "guestNote": "This machine is a guest now: the home runs elsewhere."
+    },
+    "addVps": "Add a VPS",
+    "addVpsDesc": "A server of your own where the engine and the app's brain keep running while the Mac sleeps.",
+    "form": {
+      "host": "Address (IP or name)",
+      "user": "User",
+      "keyFile": "SSH key file",
+      "authKey": "Tailscale auth key",
+      "authKeyHint": "Only needed for the install; the app does not store it.",
+      "name": "Name",
+      "submit": "Install",
+      "installing": "Installing…",
+      "advanced": "Advanced",
+      "domain": "Use my own domain (optional)",
+      "domainHint": "Point an A record at the server first. Without a domain the server's IP address is used.",
+      "useTailscale": "Connect over Tailscale",
+      "check": "Check the server",
+      "checking": "Checking…"
+    },
+    "rolledBack": "The move failed; everything was restored.",
+    "externalReadOnly": "Moving needs the built-in engine.",
+    "conflictPick": "This is the real one",
+    "restingDesc": "A copy of the old home. It can be deleted only after the new home is verified.",
+    "restingDelete": "Delete",
+    "restingConfirm": "The resting home is deleted for good. This cannot be undone.",
+    "hands": {
+      "title": "The Mac's browser for the VPS",
+      "desc": "The bots you choose can use Nisso's browser on this Mac while they run on the VPS. This access opens no command line on the Mac.",
+      "toggle": "Allow the browser",
+      "remoteLoginOff": "Turn on Remote Login; the app cannot do it for you.",
+      "openSettings": "Open System Settings",
+      "revoke": "Stop access",
+      "revokeConfirm": "Stop access? The VPS can no longer reach this Mac's browser."
+    },
+    "where": {
+      "label": "Where it works:",
+      "home": "Home (VPS)",
+      "hands": "With the Mac's browser"
+    },
+    "moved": {
+      "push": "The home has moved"
+    },
+    "stepState": {
+      "pending": "Waiting",
+      "running": "In progress",
+      "done": "Done",
+      "failed": "Failed",
+      "rolledBack": "Restored"
+    },
+    "corrupt": {
+      "title": "The home state file is damaged",
+      "body": "home.json cannot be read, so nothing was started. You can make this Mac the home; the damaged file is kept aside.",
+      "reset": "Make this Mac the home",
+      "confirm": "This Mac becomes the home. If the VPS also runs as home, it is told to stand down at the next start. Continue?"
+    },
+    "peerUnchecked": {
+      "title": "The VPS did not answer at start",
+      "summary": "Started from the local state; it is checked again at the next start."
+    },
+    "gatewayOther": {
+      "title": "A messaging bot runs on two machines",
+      "summary": "Another program uses this messaging bot too. A bot can be watched from one place only."
+    },
+    "syncSkew": {
+      "title": "The Mac and the VPS run different Nisso versions",
+      "summary": "Update the VPS. Until then the bots are not kept the same on both."
+    },
+    "clockSkew": {
+      "title": "The Mac and the VPS clocks differ",
+      "summary": "They are more than ten minutes apart. Set the correct time on both machines."
+    },
+    "shared": {
+      "both": "The Mac and the VPS both run",
+      "title": "Two machines",
+      "desc": "Both machines run. The bots and the scheduled jobs run on the machine you select at the top left.",
+      "mac": "Mac",
+      "vps": "VPS",
+      "skew": "The Mac and the VPS run different Nisso versions. Update the VPS.",
+      "update": "Update the VPS",
+      "repairTitle": "Repair",
+      "rebuild": "Rebuild the VPS from this Mac",
+      "rebuildDesc": "I copy the Mac's bots to the VPS again. The VPS keeps its chats and schedules.",
+      "rebuildConfirm": "The Mac and the VPS get the same bots again. Choose whose bots stay; the other machine's differing files are set aside, not deleted.",
+      "rebuildGo": "Rebuild",
+      "keepTitle": "Whose bots should stay?",
+      "keepBody": "The VPS already has bots. The other machine's differing files are set aside, not deleted.",
+      "keepMac": "The Mac's bots",
+      "keepVps": "The VPS's bots",
+      "runsOn": "The bots and scheduled jobs run here now: {{machine}}",
+      "runsOnUnknown": "Where the bots and scheduled jobs run is not known yet.",
+      "backTitle": "Switch back to the Mac?",
+      "backBody": "The VPS is not reachable now, and the bots and scheduled jobs run there. If you switch back, they run on this Mac. When the VPS is back, it checks this first and does not start them.",
+      "back": "Switch back to the Mac",
+      "conflictsTitle": "Changed on both machines",
+      "conflictsDesc": "You saved the same file on the Mac and on the VPS. The later save stayed; you can restore the other one.",
+      "conflictRow": "{{file}} · kept: {{kept}}",
+      "restore": "Restore",
+      "ok": "OK",
+      "syncOn": "Changes to the bots reach both machines.",
+      "syncWaiting": "Changes to the bots wait for the other machine; they go over as soon as it answers.",
+      "syncImporting": "While the import is running, changes to the bots and their new memories do not go over to the other machine. They go over by themselves afterwards.",
+      "memoryOn": "The bots remember the same things on both machines.",
+      "memoryWaiting": "The bots' new memories wait for the other machine; they go over as soon as it answers. Meanwhile this machine works with its own copy.",
+      "memoryDiffersNote": "The two machines use a different memory, so memories do not go over. Choose which one it should be."
+    },
+    "configConflict": {
+      "title": "The {{bot}} bot was changed on both machines",
+      "summary": "You changed it on the Mac and on the VPS. The later save stays ({{machine}}). You can restore the other one under Settings › Home."
+    },
+    "syncLoop": {
+      "title": "A file changes too often",
+      "summary": "The {{bot}} bot's {{file}} changed more than thirty times in ten minutes. I stop copying it to the other machine for a while."
+    },
+    "botDeleted": {
+      "title": "You deleted the {{bot}} bot on the other machine",
+      "summary": "I set it aside on this machine too. It can be brought back for thirty days."
+    },
+    "tooBig": {
+      "title": "Some files are too big to copy",
+      "summary": "{{count}} file(s) of the {{bot}} bot are too big (5 MB per file, 100 MB per bot), so they stay on this machine only."
+    },
+    "cronRefused": {
+      "title": "The {{job}} scheduled job cannot run on this machine: {{machine}}",
+      "summary": "This job of the {{bot}} bot needs something that is not here, most often a folder or a script. Copy it here to the same place, or change the job so that it does not need it. I try again every hour. Until then it runs as you set it up only when the other machine is selected."
+    },
+    "memoryDiffers": {
+      "title": "The two machines use a different memory",
+      "summary": "The two machines use a different memory. Choose which one it should be: set the same memory in Settings on both machines."
+    },
+    "certFailing": {
+      "title": "The VPS certificate is not renewing",
+      "summary": "Fewer than 48 hours are left. Port 80 or 443 may have been taken on the server. Open Settings › Home › Repair."
+    },
+    "macRevoked": {
+      "title": "This Mac was removed from the VPS",
+      "summary": "The VPS no longer accepts this Mac. Open Settings › Home › Repair connection."
+    },
+    "edge": {
+      "free443": "Port 443 is free, so Nisso uses https://{{host}}.",
+      "taken443": "Something already uses port 443 on this server, so Nisso uses port {{port}}. Nothing of yours changes.",
+      "bothTaken": "Ports 80 and 443 are both in use, so no public certificate can be requested. Your Mac connects on port {{port}} and checks the server's own key. Phones can't connect until the certificate requests are forwarded; after the install, Settings › Home shows how.",
+      "forwarded": "Your web server forwards the certificate requests, so Nisso uses port {{port}} with a public certificate.",
+      "uses80": "Port 80 is used only for certificate requests.",
+      "nat": "The server is behind its provider's address translation. Allow port {{port}} in the provider's firewall.",
+      "passwordAuth": "This server accepts SSH logins with a password. Turning that off is safer."
+    },
+    "access": {
+      "title": "Who has access",
+      "desc": "Only the devices listed here can reach the VPS.",
+      "noPhones": "Phones cannot connect yet: the VPS has no public certificate. Forward the certificate requests as shown below.",
+      "pairDesc": "Shows a QR code for the phone camera. The code works once, for five minutes.",
+      "pairHint": "Scan the code, or open https://{{host}}/pair on the phone. Add the page to the home screen, open it from there, and type in the code.",
+      "newDevice": "New device paired: {{name}} (from {{ip}})",
+      "revoke": "Revoke",
+      "revokeTitle": "Revoke {{name}}?",
+      "revokeBody": "It is disconnected at once. To use it again, pair it again.",
+      "rotateTitle": "Replace the sync key too?",
+      "rotateBody": "The removed Mac also had the key of the sync. If it was lost or stolen, replace the key.",
+      "rotate": "Replace the key",
+      "thisMac": "this Mac",
+      "lastSeen": "last seen {{date}}",
+      "kind": {
+        "mac": "Mac",
+        "phone": "Phone",
+        "view": "VPS view in this app"
+      },
+      "log": "Access log",
+      "logEmpty": "No entries yet.",
+      "logOpen": "Show",
+      "event": {
+        "pair": "device paired",
+        "pairFail": "wrong pairing code",
+        "session": "connected",
+        "sessionFail": "connection refused",
+        "revoke": "access revoked",
+        "ratelimit": "too many attempts, blocked",
+        "certRenewed": "certificate renewed",
+        "certFailing": "certificate is not renewing",
+        "edgeDown": "the public address did not answer"
+      },
+      "pairPower": "Pair only your own phone: whoever uses this phone has full control of Nisso on the VPS."
+    },
+    "repair": {
+      "title": "Connection to the VPS",
+      "address": "Address: {{host}}",
+      "publish": "Also reach the VPS without Tailscale",
+      "publishDesc": "The VPS gets a public, encrypted address that only your paired devices can use. Tailscale keeps working.",
+      "publishGo": "Set up",
+      "publishBody": "Nisso checks the new address from this Mac first, and switches only if it works. Leave the fields empty unless the server is behind address translation or you use your own domain.",
+      "publicHost": "The server's public IP address (optional)",
+      "connection": "Repair connection",
+      "connectionDesc": "Pairs this Mac with the VPS again, over SSH.",
+      "go": "Repair",
+      "edge": "Check ports and certificate",
+      "edgeDesc": "If another program took the port, Nisso moves to a free one. Phones then pair again.",
+      "edgeGo": "Check",
+      "moved": "The VPS's address changed",
+      "movedDesc": "Give the new address; the server must be the same one.",
+      "movedGo": "Change",
+      "movedBody": "Nisso checks the server's SSH key first, so it cannot connect to another machine by mistake.",
+      "newHost": "New address (IP or name)",
+      "forwardDesc": "To let phones connect, add this to your web server on port 80 (nginx or Caddy), then check again. Everything else on your site stays as it is.",
+      "forwardDone": "My web server forwards the requests",
+      "forwardGo": "Check again",
+      "start": "Start",
+      "working": "Working… this can take two minutes.",
+      "newAddress": "The VPS is now at {{url}}. Pair your phones again.",
+      "newAddressNoPhones": "The VPS is now at {{url}}. Phones cannot connect until the certificate requests are forwarded.",
+      "sameAddress": "The connection works. The address did not change: {{url}}"
+    },
+    "hostKey": {
+      "title": "Is this really your server?",
+      "body": "This is the first connection, so please compare the server's fingerprint once. That way we are sure we are not installing on someone else's machine.",
+      "changed": "Careful: this server's fingerprint has changed.",
+      "changedBody": "If you reinstalled the server recently, that is expected, but compare it again. If you did not, do not continue: another machine may be answering.",
+      "label": "The server's fingerprint",
+      "how": "Open the server on your provider's website (the button called Console), log in, and run this command. The part that starts with SHA256: must match the one above letter for letter.",
+      "mismatch": "If it does not match, or you are not sure, press Cancel.",
+      "matches": "It matches, continue",
+      "matchesAgain": "I reinstalled it, and it matches"
+    },
+    "setup": {
+      "title": "VPS set-up",
+      "collapse": "Collapse",
+      "expand": "Expand",
+      "askedBy": "{{bot}} proposes this server. Nothing starts until you press the buttons.",
+      "host": "Address",
+      "user": "User",
+      "domain": "Own domain",
+      "name": "Name",
+      "keyFile": "SSH key file",
+      "check": "Checking the server…",
+      "known": "You accepted this server on this Mac before. Compare it again anyway.",
+      "changedHere": "It cannot be accepted here. If you reinstalled the server yourself, add it under Settings › Home › Add a VPS. If you did not, do not continue.",
+      "copyTitle": "This is copied to this server: {{host}}",
+      "copyBody": "These bots, with their settings, skills, memories, and saved keys and passwords: {{bots}}",
+      "copyWarn": "Install only if this is your own server.",
+      "install": "Install on this server",
+      "installing": "Installing… this can take 5 to 15 minutes. Keep the Mac on.",
+      "keep": "The VPS already has bots. Choose whose bots stay; the other machine's differing files are set aside, not deleted.",
+      "checkFailed": "The check failed. Ask the bot what to do; nothing changed on the server.",
+      "done": "Done, the VPS is added.",
+      "failed": "The set-up failed.",
+      "cancelled": "Cancelled.",
+      "expired": "The proposal expired. Ask the bot to send it again.",
+      "step": "Now: {{step}}"
+    }
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "browser": {
+    "kind": {
+      "signIn": "bejelentkezés kell",
+      "captcha": "ellenőrző kód (captcha) kell",
+      "payment": "fizetés kell",
+      "other": "segítség kell"
+    },
+    "bar": {
+      "youDrive": "Te irányítasz",
+      "youDriveText": "Kattints és gépelj az oldalon, mint egy rendes böngészőben.",
+      "waiting": "Rád vár",
+      "stopped": "{{bot}} megállt: {{kind}}",
+      "takeOver": "Átvétel",
+      "botsBrowser": "{{bot}} böngészője",
+      "opening": "{{bot}} megnyitja: {{title}}",
+      "workingOn": "{{bot}} ezen az oldalon dolgozik: {{title}}",
+      "watching": "Figyelés"
+    },
+    "waitsFor_one": "még {{count}} percig vár",
+    "waitsFor_other": "még {{count}} percig vár",
+    "waitsForShort_one": "{{count}} percig vár",
+    "waitsForShort_other": "{{count}} percig vár",
+    "card": {
+      "title": "Vedd át: {{kind}}",
+      "note": "A jelszót te írod be az oldalba, {{bot}} nem látja."
+    },
+    "takeOverNow": "Átveszem",
+    "use": "Böngésző használata",
+    "hint": {
+      "overridden": "{{bot}} most egy másik böngészőt használ (BROWSER_CDP_URL)",
+      "own": "{{bot}} saját böngészője",
+      "off": "Kikapcsolva: {{bot}} nem nyit weboldalt"
+    },
+    "profileTitle": "Böngészőprofil: csak ez a bot használja",
+    "profileOf": "{{bot}} profilja",
+    "offTitle": "A böngésző ki van kapcsolva",
+    "offText": "Kapcsold be, és itt látod élőben, ahogy {{bot}} weboldalakat nyit meg. Bármikor átveheted, például bejelentkezéshez.",
+    "turnOn": "Böngésző bekapcsolása",
+    "offFoot": "Saját profil, saját sütik: a belépések megmaradnak, de a te Chrome-odhoz nem nyúl. Kikapcsolva {{bot}} nem nyit weboldalt (a webes keresés működik).",
+    "noPage": "Nincs nyitott oldal",
+    "noPageText": "Amikor {{bot}} megnyit egy weboldalt, itt jelenik meg, és élőben követheted.",
+    "fact": {
+      "signIns": "Belépések",
+      "signInsText": "ebben a profilban maradnak, újraindítás után is",
+      "profile": "Profil",
+      "profileText": "{{bot}} profilja · csak ez a bot használja"
+    },
+    "openPage": "Oldal megnyitása",
+    "tabs": "Böngészőfülek",
+    "newTabTitle": "Új lap",
+    "youDriveDot": "Te irányítod",
+    "closeTab": "Fül bezárása",
+    "newTab": "Új fül",
+    "back": "Vissza",
+    "forward": "Előre",
+    "reload": "Újratöltés",
+    "handsOff": "{{bot}} keze szünetel, amíg te irányítasz",
+    "ask": {
+      "title": "{{bot}} azt kéri: vedd át",
+      "note": "A jelszót te írod be az oldalba. {{bot}} közben semmit nem lát és nem csinál."
+    },
+    "fillFromVault": "Kitöltés a Vaultból",
+    "confirmClear": "Törlöd {{bot}} böngészőprofilját? Minden belépés és süti elvész, a fülek bezárulnak.",
+    "held": {
+      "text": "{{bot}} most csak néz: nem kattint és nem gépel.",
+      "autoBefore": "Visszaadás automatikusan ",
+      "autoAfter": " múlva, ha nem csinálsz semmit.",
+      "soon": "Ha abbahagyod, néhány másodperc múlva visszakapja."
+    },
+    "typeCode": "Kód beírása…",
+    "handBack": "Visszaadás",
+    "address": "Böngésző címsor",
+    "loading": "betöltés…",
+    "soon": "Hamarosan",
+    "type": {
+      "secretLabel": "Jelszó vagy kód",
+      "textLabel": "Szöveg",
+      "secretPlaceholder": "Jelszó vagy kód (nem mentjük)",
+      "textPlaceholder": "Szöveg a kijelölt mezőbe",
+      "send": "Beírás"
+    },
+    "menuLabel": "Böngésző menü",
+    "menu": {
+      "typeText": "Szöveg beírása…",
+      "notSaved": "nem mentjük",
+      "typeSecret": "Jelszó vagy kód beírása…",
+      "importChrome": "Belépés importálása Chrome-ból…",
+      "pageSize": "Oldalméret: Asztali (1280×800) ▸",
+      "zoom": "Kicsinyítés / nagyítás ▸",
+      "ownWindow": "Külön ablakban",
+      "signInsKept": "belépések maradnak",
+      "restart": "Böngésző újraindítása…",
+      "clear": "Profil törlése…"
+    }
+  }
+}

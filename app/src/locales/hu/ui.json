@@ -1,0 +1,8 @@
+{
+  "ui": {
+    "errorBoundary": {
+      "failed": "Hiba történt a megjelenítésben.",
+      "reload": "Újratöltés"
+    }
+  }
+}

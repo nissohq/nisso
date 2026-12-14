@@ -1,0 +1,83 @@
+{
+  "tasks": {
+    "tabs": {
+      "active": "Active",
+      "you": "Needs you",
+      "done": "Done"
+    },
+    "list": {
+      "filter": "Filter",
+      "empty": "No matching tasks."
+    },
+    "meta": {
+      "comments_one": "{{count}} comment",
+      "comments_other": "{{count}} comments"
+    },
+    "need": {
+      "review": "Needs you: review the result",
+      "reviewFix": "Review",
+      "blocked": "Blocked",
+      "blockedWith": "Blocked: {{reason}}",
+      "blockedFix": "Reply"
+    },
+    "rel": {
+      "now": "just now",
+      "minutes_one": "{{count}} min ago",
+      "minutes_other": "{{count}} min ago",
+      "hours_one": "{{count}} h ago",
+      "hours_other": "{{count}} h ago",
+      "yesterday": "yesterday",
+      "days_one": "{{count}} d ago",
+      "days_other": "{{count}} d ago"
+    },
+    "when": {
+      "doneAgo": "done {{when}}",
+      "blockedSince": "blocked since {{when}}",
+      "blockedFor": "blocked {{when}}",
+      "runningFor": "started {{when}}",
+      "justStarted": "just started"
+    },
+    "stamp": {
+      "today": "today {{time}}"
+    },
+    "panel": {
+      "editTitle": "Edit title",
+      "titleLabel": "Title",
+      "noAssignee": "No assignee",
+      "copyId": "Copy ID",
+      "copied": "Copied",
+      "reviewNeed": "Needs you: review the result and mark it Done.",
+      "markDone": "Done",
+      "blockReason": "Why it is blocked",
+      "status": "Status",
+      "statusLocked": "cannot be changed while running",
+      "assignee": "Assignee",
+      "none": "None",
+      "priority": "Priority",
+      "created": "Created",
+      "started": "Started",
+      "completed": "Completed",
+      "workspace": "Workspace folder",
+      "description": "Description",
+      "editDescription": "Edit description",
+      "edit": "Edit",
+      "noDescription": "No description.",
+      "result": "Result",
+      "latestSummary": "Latest summary",
+      "lastError": "Last error",
+      "attachments": "Attachments",
+      "linkedCards": "Linked cards",
+      "predecessor": "previous",
+      "successor": "next",
+      "runs_one": "Runs ({{count}})",
+      "runs_other": "Runs ({{count}})",
+      "eventLog_one": "Event log ({{count}})",
+      "eventLog_other": "Event log ({{count}})",
+      "commentsCount_one": "Comments ({{count}})",
+      "commentsCount_other": "Comments ({{count}})",
+      "newComment": "New comment",
+      "commentPlaceholder": "Write a comment… (⌘+Enter to send)",
+      "send": "Send"
+    }
+  }
+}

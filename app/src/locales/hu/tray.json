@@ -1,0 +1,8 @@
+{
+  "tray": {
+    "open": "Megnyitás",
+    "needsYou": "Rám vár ({{count}})",
+    "signOut": "Kijelentkezés",
+    "quit": "Kilépés"
+  }
+}

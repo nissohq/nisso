@@ -1,0 +1,14 @@
+{
+  "artifacts": {
+    "kind": {
+      "file": "Fájlok",
+      "image": "Képek",
+      "url": "Linkek",
+      "html": "HTML",
+      "code": "Kód"
+    },
+    "session": "Session",
+    "codeTitle_one": "{{name}} · {{count}} sor",
+    "codeTitle_other": "{{name}} · {{count}} sor"
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "corpus_sha256": "e7bf48c9c22699544c479aeeb2310e7747648a34ed6b5d1047500b8a9ae43a76",
+  "identities": {
+    "local:multilingual-e5-small-int8@384": {
+      "margin": 0.12,
+      "small_corpus_min": 0.85,
+      "w_fts": 1.0,
+      "w_vec": 2.0,
+      "lexical_floor": 0.55,
+      "require_both": true,
+      "measured": {
+        "split": "held out by expected-note group: queries sharing an expected note (e.g. a hu/en pair) form one group, every third group (in file order) is held out; nonsense queries: index % 3 == 2. Held-out queries share no expected note with the tune queries",
+        "tune": {
+          "recall@5": 0.712,
+          "mrr": 0.731,
+          "inject_precision": 1.0,
+          "inject_recall": 0.25,
+          "nonsense_false_rate": 0.0,
+          "injected": 7
+        },
+        "held_out": {
+          "recall@5": 0.679,
+          "mrr": 0.714,
+          "inject_precision": 1.0,
+          "inject_recall": 0.214,
+          "nonsense_false_rate": 0.0,
+          "injected": 3
+        },
+        "all": {
+          "recall@5": 0.7,
+          "mrr": 0.725,
+          "inject_precision": 1.0,
+          "inject_recall": 0.237,
+          "nonsense_false_rate": 0.0,
+          "injected": 10
+        }
+      },
+      "date": "2026-12-11"
+    },
+    "none": {
+      "margin": 0.1,
+      "small_corpus_min": 0.85,
+      "w_fts": 1.0,
+      "w_vec": 1.0,
+      "lexical_floor": 0.55,
+      "require_both": false,
+      "measured": {
+        "split": "held out by expected-note group: queries sharing an expected note (e.g. a hu/en pair) form one group, every third group (in file order) is held out; nonsense queries: index % 3 == 2. Held-out queries share no expected note with the tune queries",
+        "tune": {
+          "recall@5": 0.673,
+          "mrr": 0.606,
+          "inject_precision": 1.0,
+          "inject_recall": 0.096,
+          "nonsense_false_rate": 0.0,
+          "injected": 3
+        },
+        "held_out": {
+          "recall@5": 0.679,
+          "mrr": 0.625,
+          "inject_precision": 1.0,
+          "inject_recall": 0.071,
+          "nonsense_false_rate": 0.0,
+          "injected": 1
+        },
+        "all": {
+          "recall@5": 0.675,
+          "mrr": 0.613,
+          "inject_precision": 1.0,
+          "inject_recall": 0.087,
+          "nonsense_false_rate": 0.0,
+          "injected": 4
+        }
+      },
+      "date": "2026-12-11"
+    }
+  }
+}
