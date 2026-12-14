@@ -15,7 +15,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** Tracked here, never public. A name ending in `/` is a folder. */
-export const EXCLUDED = ['CLAUDE.md', 'docs/superpowers/', 'docs/releases/']
+export const EXCLUDED = ['CLAUDE.md', 'docs/']
 
 /** Never public wherever they are, even if somebody starts tracking them (their tests and build do not need them). */
 const FORBIDDEN = /(^|\/)(CLAUDE(\.local)?\.md|AGENTS\.md|HANDOFF\.md|\.claude|\.superpowers|superpowers|\.env(\.(?!example$)[^/]*)?|\.DS_Store|node_modules|[^/]+\.(p8|p12|pem|key|mobileprovision))(\/|$)/

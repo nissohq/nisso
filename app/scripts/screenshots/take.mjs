@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Retakes the README pictures (macOS only) from the real app, with demo data:
 //
-//   pnpm build && node scripts/screenshots/take.mjs --work <empty folder> --out ../docs/images [--only chat,bots]
+//   pnpm build && node scripts/screenshots/take.mjs --work <empty folder> --out ../.github/images [--only chat,bots]
 //
 // It starts the built, unpackaged app against the mock engine (demo-data.mjs). The app runs in a macOS sandbox with a
 // throwaway home folder: it cannot reach the internet, Tailscale, or your own engine and app data. The pictures are

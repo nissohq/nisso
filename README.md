@@ -4,8 +4,8 @@ Nisso is a macOS app for a team of AI bots that work on your own computer. You t
 scheduled jobs, and they ask you when something needs your decision.
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/home-light.png">
-  <img src="docs/images/home.png" alt="The Nisso home page: recent conversations, what the bots finished, and two things waiting for approval">
+  <source media="(prefers-color-scheme: light)" srcset=".github/images/home-light.png">
+  <img src=".github/images/home.png" alt="The Nisso home page: recent conversations, what the bots finished, and two things waiting for approval">
 </picture>
 
 Nisso is an early release. It is developed by a very small team and things still change. Please read
@@ -35,11 +35,11 @@ The app is in English and Hungarian.
 
 | | |
 |---|---|
-| ![A chat where a bot compares two weeks of sales in a table](docs/images/chat.png) | ![The Bots page: five bots, three of them working](docs/images/bots.png) |
+| ![A chat where a bot compares two weeks of sales in a table](.github/images/chat.png) | ![The Bots page: five bots, three of them working](.github/images/bots.png) |
 | A chat with a bot | The team |
-| ![The scheduled jobs of each bot, with the last and next run](docs/images/scheduled-jobs.png) | ![The memory view: a searchable list of what a bot remembers](docs/images/memory.png) |
+| ![The scheduled jobs of each bot, with the last and next run](.github/images/scheduled-jobs.png) | ![The memory view: a searchable list of what a bot remembers](.github/images/memory.png) |
 | Scheduled jobs | What a bot remembers |
-| ![Three small apps the bots published](docs/images/published-apps.png) | <img src="docs/images/phone.png" width="260" alt="The inbox on a phone: two items waiting for approval"> |
+| ![Three small apps the bots published](.github/images/published-apps.png) | <img src=".github/images/phone.png" width="260" alt="The inbox on a phone: two items waiting for approval"> |
 | Published apps | On the phone |
 
 The pictures show the real app with invented data.
@@ -121,8 +121,7 @@ pnpm typecheck
 pnpm dist:local   # builds release/mac-arm64/Nisso.app
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md) explains how to run the app while you work on it, and
-[docs/architecture.md](docs/architecture.md) how it is put together.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to run the app while you work on it.
 
 ## Help
 

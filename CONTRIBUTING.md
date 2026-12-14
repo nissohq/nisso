@@ -36,13 +36,26 @@ pnpm test:py     # only if you changed app/engine
 
 - Add or change a test with every change in behaviour.
 - Every text a user sees goes into the locale files, in Hungarian and English. If you do not speak one of them, say so in
-  the pull request. See [docs/translating.md](docs/translating.md).
+  the pull request. See [Translating](#translating).
 - Keep a pull request to one subject, and write code comments and commit messages in English.
 - A new dependency must have a licence that allows it; `scripts/engine/notices.mjs` checks this at every build.
 - Use invented names, addresses and keys in tests and screenshots.
 
-[docs/architecture.md](docs/architecture.md) explains how the code is put together. To retake the pictures in the README,
-see `app/scripts/screenshots/take.mjs`.
+To retake the pictures in the README, see `app/scripts/screenshots/take.mjs`.
+
+## Translating
+
+The app ships in Hungarian and English. All its text is in `app/src/locales/<language>/`, and a new language needs no
+code:
+
+1. Copy `app/src/locales/en` to a folder named after the new language's code, for example `de`.
+2. In its `meta.json`, set `name` to the language's own name ("Deutsch") and `intl` to its tag for dates and numbers
+   ("de-DE").
+3. Translate the values in the other files. Keep the keys and the `{{placeholders}}`. Plural endings (`_one`, `_other`)
+   follow your language's rules, so it may need more of them, such as `_few`.
+4. Run `pnpm test` in `app/`. It tells you about missing files, keys and empty values.
+
+To fix a translation, change only the value.
 
 ## Licence
 

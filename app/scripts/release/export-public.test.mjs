@@ -37,11 +37,11 @@ beforeEach(() => {
   repo = path.join(tmp, 'repo')
   fs.mkdirSync(repo)
   git(repo, 'init', '-q')
-  put('README.md', '# Nisso\n![home](docs/images/home.png) [code](app)\n')
+  put('README.md', '# Nisso\n![home](.github/images/home.png) [code](app)\n')
   put('CLAUDE.md', 'internal')
   put('.gitleaks.toml', 'title = "x"\n')
   put('.gitignore', 'ignored/\n')
-  put('docs/images/home.png', Buffer.from([1, 0, 2, 255]))
+  put('.github/images/home.png', Buffer.from([1, 0, 2, 255]))
   put('docs/superpowers/plans/a.md', 'internal')
   put('docs/releases/next.json', '{}')
   put('app/package.json', '{"version":"0.1.0"}')
@@ -58,8 +58,8 @@ describe('export-public', () => {
   it('makes one commit of the tracked files, without the internal ones', () => {
     const r = run()
     const names = git(r.dir, 'ls-files').split('\n')
-    expect(names.sort()).toEqual(['.gitignore', '.gitleaks.toml', 'README.md', 'app/ignored/kept.txt', 'app/late.txt', 'app/package.json', 'app/run.sh', 'docs/images/home.png'])
-    expect(fs.readdirSync(path.join(r.dir, 'docs'))).toEqual(['images'])
+    expect(names.sort()).toEqual(['.github/images/home.png', '.gitignore', '.gitleaks.toml', 'README.md', 'app/ignored/kept.txt', 'app/late.txt', 'app/package.json', 'app/run.sh'])
+    expect(fs.existsSync(path.join(r.dir, 'docs'))).toBe(false)
     expect(fs.statSync(path.join(r.dir, 'app/run.sh')).mode & 0o111).not.toBe(0)
     expect(git(r.dir, 'log', '--all', '--format=%an|%ae|%cn|%ce|%s')).toBe('Nisso|hello@nisso.app|Nisso|hello@nisso.app|Nisso 0.1.0')
     expect(git(r.dir, 'remote')).toBe('')
@@ -91,7 +91,7 @@ describe('export-public', () => {
 
   it.each([
     ['an e-mail address', () => put('app/a.ts', `// ask ${at('jane', 'mail-provider.com')}`), /app\/a\.ts:1: e-mail address ja\.\.\./],
-    ['the address of a committer, even in a picture', () => put('docs/images/home.png', Buffer.concat([Buffer.from([0, 1]), Buffer.from(COMMITTER)])), /home\.png: an address that commits/],
+    ['the address of a committer, even in a picture', () => put('.github/images/home.png', Buffer.concat([Buffer.from([0, 1]), Buffer.from(COMMITTER)])), /home\.png: an address that commits/],
     ['a real home folder', () => put('app/a.ts', `const p = '/${'Users'}/jane/x'`), /app\/a\.ts:1: home folder/],
     ["this computer's user", () => put('app/a.ts', 'log in as RealPerson'), /the name of this computer's user/],
     ['an internal file in another place', () => put('app/CLAUDE.md', 'x'), /app\/CLAUDE\.md: this path must not be exported/],
@@ -163,5 +163,5 @@ it('the script cannot push: no remote command in it, and the image is the one CI
   expect(text).toContain("'--network', 'none'")
   const ci = YAML.parse(fs.readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8'))
   expect(JSON.stringify(ci)).toContain(GITLEAKS)
-  expect(EXCLUDED).toEqual(['CLAUDE.md', 'docs/superpowers/', 'docs/releases/'])
+  expect(EXCLUDED).toEqual(['CLAUDE.md', 'docs/'])
 })

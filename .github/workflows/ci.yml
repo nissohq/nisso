@@ -2,7 +2,7 @@
 #
 # Safe for pull requests from forks: the trigger is `pull_request` (never `pull_request_target`), no secret is used,
 # the token can only read, and every action is pinned to a commit. Releases are not made here: a maintainer builds and
-# publishes them from a Mac (docs/architecture.md, Releases).
+# publishes them from a Mac.
 name: ci
 
 on:
