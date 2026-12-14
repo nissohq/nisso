@@ -65,7 +65,7 @@ Nisso can read an existing Hermes Agent or OpenClaw install on your Mac and brin
 
 The old install is only read, never changed, so you can keep it and compare. Nisso looks in the usual place, or in a folder you pick. Keys of MCP servers and Telegram come over only if you tick that box; keys of model providers never do.
 
-What you get on top: one window with every bot, an inbox for approvals and questions, tasks and scheduled jobs, and a memory you can search and correct. What you give up for now: Nisso runs on Apple silicon Macs only, has no Windows or Linux desktop app, and has far fewer chat channels than OpenClaw. See the [comparison](docs/comparison.md) for the details, including where the others are the better choice.
+What you get on top: one window with every bot, an inbox for approvals and questions, tasks and scheduled jobs, and a memory you can search and correct. What you give up for now: Nisso runs on Apple silicon Macs only, has no Windows or Linux desktop app, and has far fewer chat channels than OpenClaw. See the [comparison with OpenClaw](https://nisso.app/alternatives/openclaw) for the details, including where OpenClaw is the better choice.
 
 Look through what came over before you rely on it. Nisso is an early release.
 
