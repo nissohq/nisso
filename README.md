@@ -136,8 +136,7 @@ The engine that runs the bots is **[Hermes Agent](https://github.com/NousResearc
 licence). Nisso is an independent project that packages it with a desktop app; it is not made or endorsed by Nous
 Research.
 
-The optional second memory system is [Hindsight](https://github.com/hindsightai/hindsight) by Vectorize (MIT). Nisso's
-own memory includes code from [Marveen](https://github.com/Szotasz/marveen) by Szotasz (MIT).
+The optional second memory system is [Hindsight](https://github.com/hindsightai/hindsight) by Vectorize (MIT).
 
 Nisso is licensed under the [Apache License 2.0](LICENSE). [NOTICE](NOTICE) lists the main third-party parts; the app
 contains the full list in `THIRD_PARTY_NOTICES.txt`. Product names and logos of other companies belong to them and are
