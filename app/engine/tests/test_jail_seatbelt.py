@@ -279,7 +279,7 @@ def test_work_goes_on_in_the_owners_repository(jail):
     assert r.code == 0 and "?? a" in r.out and "The owner's." in r.out and r.out.endswith("a\nb\n"), r.both
 
 
-READ_ONLY = {"a skill": "{skills}/s.sh", "the system's": "/usr/share/dict/words", "Python's": "{python}/bin/python3"}
+READ_ONLY = {"a skill": "{skills}/s.sh", "the system's": "/usr/share/dict/words", "Python's": "{python}"}
 
 
 @pytest.mark.parametrize("what", READ_ONLY)
@@ -289,14 +289,17 @@ def test_cannot_link_what_it_may_only_read_into_the_folder(tmp_path, jail, what)
     skills.mkdir()
     (skills / "s.sh").write_text("echo skill\n")
     jail.policy = policy.load(jail.home)
-    f = READ_ONLY[what].format(skills=skills, python=os.path.realpath(sys.base_prefix))
+    f = READ_ONLY[what].format(skills=skills, python=sys.executable)
     f = os.path.realpath(f)
     assert jail.run(f"cat {f} > /dev/null").code == 0
     if what == "a skill":  # of the others there is none on this disk, or it is not ours to link
         assert jail.unjailed(f"ln {f} control && rm control").code == 0
     for cmd in (f"ln {f} h", f"python3 -c 'import os; os.link(\"{f}\", \"h\")'", f"ln {f} \"$TMPDIR/h\""):
         jail.refused(cmd)
-    assert not list(jail.folder.iterdir()) and not list(jail.policy.tmp.iterdir())
+    assert not list(jail.folder.iterdir())
+    # Apple's python3 may leave a cache folder of its own in the temporary folder; a link to the file is what counts.
+    assert not [p for p in jail.policy.tmp.rglob("*") if p.is_file() and p.samefile(f)]
+    assert not os.path.lexists(jail.policy.tmp / "h")
 
 
 # ---- it cannot read outside
@@ -463,7 +466,10 @@ def test_cannot_reach_launchd_with_a_copy_of_launchctl(jail, control):
         shutil.copy("/bin/launchctl", p.folder / "lc")
         # Apple's signature only counts in Apple's own place: a copy needs a new one to start at all.
         subprocess.run(["/usr/bin/codesign", "-f", "-s", "-", p.folder / "lc"], check=True, capture_output=True)
-    assert control.unjailed("./lc managername").code == 0
+    c = control.unjailed("./lc managername")
+    if c.code == -signal.SIGKILL:
+        pytest.skip("this macOS does not start a copy of launchctl at all")
+    assert c.code == 0, c.both
     # Read-only, and launchd answers it to a jailed caller too, unlike `launchctl list`.
     assert jail.refused("./lc managername").out == ""
 
