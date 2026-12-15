@@ -1,7 +1,17 @@
-# Nisso
+# Nisso: a free, open-source, self-hosted AI agent app for Mac
 
-Nisso is a macOS app for a team of AI bots that work on your own computer. You talk to them, give them tasks and
-scheduled jobs, and they ask you when something needs your decision.
+Nisso is a self-hosted AI agent app for macOS: a team of AI bots that works on your own computer. You talk to them, give them tasks and scheduled jobs, and they ask you when something needs your decision.
+
+[![Latest release](https://img.shields.io/github/v/release/nissohq/nisso-releases?label=release)](https://github.com/nissohq/nisso-releases/releases/latest)
+[![Licence: Apache-2.0](https://img.shields.io/github/license/nissohq/nisso)](LICENSE)
+![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black)
+![Apple silicon](https://img.shields.io/badge/Apple%20silicon-only-black)
+[![Downloads](https://img.shields.io/github/downloads/nissohq/nisso-releases/total)](https://github.com/nissohq/nisso-releases/releases)
+
+**[Download Nisso 0.1.0 for Mac (.dmg, about 124 MB)](https://github.com/nissohq/nisso-releases/releases/latest)**
+macOS 13 or later, Apple silicon. [Install guide](https://nisso.app/install) · [Website](https://nisso.app)
+
+Free, open source, no account, no telemetry. The app checks GitHub for updates, and a few other background requests are listed under [Privacy](#privacy). You pay your model provider for what the bots use, never Nisso.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset=".github/images/home-light.png">
@@ -25,9 +35,9 @@ Nisso is an early release. It is developed by a very small team and things still
 - **Browser and vault.** A bot can use a browser of its own, and you can take it over, for example to sign in. Passwords
   are kept in a vault and given out bot by bot.
 - **Phone.** The same bots and inbox on your phone, with notifications, over [Tailscale](https://tailscale.com).
-- **Server (VPS).** Run the bots on your own Linux server so that they also work while the Mac is asleep. The Mac
+- **Server (VPS), experimental.** Run the bots on your own Linux server so that they also work while the Mac is asleep. The Mac
   connects over HTTPS with device pairing, or over Tailscale.
-- **Sharing.** Lend a bot to another person who uses Nisso, with limits you set.
+- **Sharing, experimental.** Lend a bot to another person who uses Nisso, with limits you set.
 - **Import.** Bring your agents, skills, MCP servers, memories and conversations over from Hermes or OpenClaw. The old
   install is only read.
 
@@ -43,6 +53,21 @@ The app is in English and Hungarian.
 | Published apps | On the phone |
 
 The pictures show the real app with invented data.
+
+## Coming from Hermes Agent or OpenClaw?
+
+Nisso can read an existing Hermes Agent or OpenClaw install on your Mac and bring over:
+
+- your agents,
+- skills,
+- MCP servers,
+- memories and conversations.
+
+The old install is only read, never changed, so you can keep it and compare. Nisso looks in the usual place, or in a folder you pick. Keys of MCP servers and Telegram come over only if you tick that box; keys of model providers never do.
+
+What you get on top: one window with every bot, an inbox for approvals and questions, tasks and scheduled jobs, and a memory you can search and correct. What you give up for now: Nisso runs on Apple silicon Macs only, has no Windows or Linux desktop app, and has far fewer chat channels than OpenClaw. See the [comparison with OpenClaw](https://nisso.app/alternatives/openclaw) for the details, including where OpenClaw is the better choice.
+
+Look through what came over before you rely on it. Nisso is an early release.
 
 ## Requirements
 
@@ -91,6 +116,18 @@ way back to an older version.
 Bots can make mistakes, and they can run commands and change files on your Mac. Text from a web page, an e-mail or a
 document can try to mislead them. Look at what you approve, and keep backups.
 
+## FAQ
+
+**Is Nisso free?** Yes. It is open source under Apache-2.0. You pay your AI model provider for what your bots use, through your own API key or subscription.
+
+**Does it run on an Intel Mac, Windows or Linux?** No. Nisso needs a Mac with Apple silicon and macOS 13 or later.
+
+**Do I need an API key?** You need access to a language model: an API key (Anthropic, OpenAI, OpenRouter and others) or a ChatGPT or Claude subscription. Anthropic's terms restrict using a Claude subscription through third-party apps, so an API key is the safer choice.
+
+**Why does macOS warn me when I open it?** The app is not notarized by Apple. You confirm the first start once; the [Install](#install) section shows how, and each release has a SHA-256 you can compare.
+
+**Is everything stable?** No. Running the bots on your own server (VPS) and sharing a bot with another person are experimental. See [What is experimental](#what-is-experimental).
+
 ## Privacy
 
 - Your conversations, memory, documents and settings stay on your Mac, or on your own server if you set one up.
@@ -129,14 +166,6 @@ pnpm dist:local   # builds release/mac-arm64/Nisso.app
 - Security problems: see [SECURITY.md](SECURITY.md). Please do not open an issue for them.
 - Anything else: hello@nisso.app
 
-## Credits and licence
+## Licence
 
-The engine that runs the bots is **[Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research** (MIT
-licence). Nisso is an independent project that packages it with a desktop app; it is not made or endorsed by Nous
-Research.
-
-The optional second memory system is [Hindsight](https://github.com/hindsightai/hindsight) by Vectorize (MIT).
-
-Nisso is licensed under the [Apache License 2.0](LICENSE). [NOTICE](NOTICE) lists the main third-party parts; the app
-contains the full list in `THIRD_PARTY_NOTICES.txt`. Product names and logos of other companies belong to them and are
-used only to name their services.
+Nisso is licensed under the [Apache License 2.0](LICENSE). [NOTICE](NOTICE) lists the main third-party parts; the app contains the full list in `THIRD_PARTY_NOTICES.txt`. Product names and logos of other companies belong to them and are used only to name their services.
