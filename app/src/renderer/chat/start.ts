@@ -6,4 +6,6 @@ export interface ChatStart {
   model?: string
   /** The first message is an engine `/command` or skill, to be run and not sent as text. */
   command?: boolean
+  /** The project that the conversation is linked to when it is first stored. */
+  project?: string
 }

@@ -43,6 +43,8 @@ export const Choice = z.strictObject({
       conversations: z.enum(['all', '90d', 'none']),
       automatic: z.boolean(),
       schedules: z.boolean(),
+      /** A run from before there was this choice did not ask for them. */
+      tasks: z.boolean().default(false),
       telegram: z.boolean()
     })
   ),

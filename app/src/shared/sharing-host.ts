@@ -1,5 +1,6 @@
 // The host's main process and its screens: the guests, and the bots lent to them. Shared: no Node imports.
 import type { Share, ShareRules } from './sharing'
+import type { DoorName } from './sharing-protocol'
 
 /** `unpublish`: sharing is off, but its address on the tailnet could not be taken back yet. `otherAccount`: one is left
  * under another Tailscale account. Both come with a `text` to show. */
@@ -14,7 +15,10 @@ export interface GuestView {
   id: string
   name: string
   device: string
+  /** Their Tailscale account; of one who comes in by the public door, nothing to show. */
   login: string
+  /** Absent: over Tailscale. */
+  door?: DoorName
   state: 'active' | 'suspended' | 'expired' | 'ending'
   connected: boolean
   lastSeenAt: number | null
@@ -30,6 +34,7 @@ export interface JoinRequest {
   guestName: string
   device: string
   login: string
+  door?: DoorName
   number: string
   /** What the invite lends. */
   bots: string[]
@@ -43,6 +48,16 @@ export interface InviteView {
   guestName: string
   expiresAt: number
   bots: string[]
+  door?: DoorName
+}
+
+/** Why guests cannot come in by the public door. `link`: where Tailscale lets it be allowed. `text`: what went wrong. */
+export type DoorProblem = 'noTailscale' | 'tailscaleOff' | 'notAllowed' | 'noCerts' | 'noFreePort' | 'portTaken' | 'failed' | 'timeout'
+export interface DoorView {
+  /** It is open only while somebody may come in by it. `opening`: until it was reached from outside. */
+  state: 'closed' | 'opening' | 'open' | 'failed'
+  address: string | null
+  problem: { code: DoorProblem; text?: string; link?: string; ports?: number[] } | null
 }
 
 export interface SharingOverview {
@@ -54,6 +69,8 @@ export interface SharingOverview {
   guests: GuestView[]
   requests: JoinRequest[]
   invites: InviteView[]
+  /** The door from the internet; absent where there is none. `address` and `problem` above are of the one on the tailnet. */
+  door?: DoorView
   /** The list of guests cannot be read: what is above is not `none`, and `on` is what it last was. */
   unreadable?: true
 }
@@ -94,6 +111,12 @@ export interface GuestMemory {
   kind: 'memory' | 'log'
 }
 
+export interface InviteAsk {
+  guestName: string
+  accessUntil: number | null
+  shares: { sourceProfile: string; rules: ShareRules }[]
+}
+
 /** The push is `sharingChanged` (a SharingOverview). */
 export interface SharingHostApi {
   sharingGet(): Promise<SharingOverview>
@@ -102,7 +125,17 @@ export interface SharingHostApi {
   sharingPickFolder(): Promise<string | null>
   /** Null when it may be shared, else the error message. `share`: the one it is for, whose own folder it may be. */
   sharingCheckFolder(path: string, share?: string): Promise<string | null>
-  sharingInvite(o: { guestName: string; accessUntil: number | null; shares: { sourceProfile: string; rules: ShareRules }[] }): Promise<{ invite: string; expiresAt: number }>
+  /** For a guest who comes in over Tailscale. */
+  sharingInvite(o: InviteAsk): Promise<{ invite: string; expiresAt: number }>
+  /**
+   * For one who comes in by the public door. It is made once that is open, which may take minutes; `SharingOverview.door`
+   * tells how it goes meanwhile. Null: the wait was cancelled, and there is no invite.
+   */
+  sharingInvitePublic(o: InviteAsk): Promise<{ id: string; invite: string; expiresAt: number } | null>
+  /** Ends the wait of `sharingInvitePublic`. */
+  sharingCancelPrepare(): Promise<void>
+  /** Tries the public door again at once. */
+  sharingDoorRetry(): Promise<void>
   sharingCancelInvite(id: string): Promise<void>
   /** Gives the id of the guest it became; null when refused. May take minutes, as the bots are made meanwhile; what goes
    * wrong with one of those is its share's `reason`. */
@@ -130,7 +163,7 @@ export interface SharingHostApi {
 /** A table, so that the compiler misses none. */
 const METHODS: Record<keyof SharingHostApi, true> = {
   sharingGet: true, sharingSetOn: true, sharingSources: true, sharingPickFolder: true, sharingCheckFolder: true,
-  sharingInvite: true, sharingCancelInvite: true, sharingAnswer: true,
+  sharingInvite: true, sharingInvitePublic: true, sharingCancelPrepare: true, sharingDoorRetry: true, sharingCancelInvite: true, sharingAnswer: true,
   sharingAddShare: true, sharingUpdateShare: true, sharingStartShare: true, sharingEndShare: true,
   sharingSetGuest: true, sharingSuspend: true, sharingRevoke: true,
   sharingLog: true, sharingMemories: true, sharingForget: true, sharingPutAway: true, sharingEnded: true, sharingKept: true, sharingDeleteKept: true

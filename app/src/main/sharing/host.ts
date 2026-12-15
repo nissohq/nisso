@@ -2,7 +2,7 @@ import { basename } from 'node:path'
 import { encodeError, LocalizedError } from '../../shared/i18n/errors'
 import { GUEST_JOIN_TITLE, type InboxItem } from '../../shared/inbox'
 import { SHARE_PROFILE, type Share, type ShareRules } from '../../shared/sharing'
-import type { EndedShare, GuestMemory, GuestView, JoinRequest, SharingHostApi, SharingLogRow, SharingOverview, SharingProblem, SharingSource, ShareView } from '../../shared/sharing-host'
+import type { EndedShare, GuestMemory, GuestView, InviteAsk, JoinRequest, SharingHostApi, SharingLogRow, SharingOverview, SharingProblem, SharingSource, ShareView } from '../../shared/sharing-host'
 import { makeInvite } from '../../shared/sharing-protocol'
 import { tMain } from '../i18n'
 import type { InboxStore } from '../inbox/store'
@@ -11,6 +11,7 @@ import type { GuestServer } from './guest-server'
 import type { GuestSessions } from './guest-sessions'
 import type { GuestBook } from './guests'
 import type { SharingLog } from './log'
+import type { PublicDoor } from './public-door'
 import type { Published, PublishedStore } from './published'
 import type { ShareService } from './service'
 
@@ -39,6 +40,8 @@ export interface SharingHostDeps {
   published: Pick<PublishedStore, 'load' | 'save'>
   /** The guests' server's. */
   port: number
+  /** The one from the internet, where there is one. */
+  door?: Pick<PublicDoor, 'up' | 'down' | 'look' | 'wake' | 'view' | 'left' | 'isUp' | 'prepare' | 'cancel' | 'retry' | 'putAway'>
   startServer(o: { onConnected(guest: string): void }): Promise<GuestServer>
   /** Why this Mac cannot share at all. */
   cannot(): keyof typeof ERROR | null
@@ -46,7 +49,7 @@ export interface SharingHostDeps {
   botName(profile: string): string
   /** Throws when it may not be shared. */
   checkFolder(path: string, share?: string): void | Promise<void>
-  memories(share: Lent): GuestMemory[]
+  memories(share: Lent): GuestMemory[] | Promise<GuestMemory[]>
   forget(share: Lent, id: string): Promise<void>
   /** The share profiles on the disk. */
   profiles(): string[]
@@ -59,7 +62,7 @@ const tailnetOf = (dnsName: string): string => dnsName.slice(dnsName.indexOf('.'
 
 /** Whether it was published under another account, or in another tailnet, than this Mac is in now, or seems so: both
  * may also have got another name. */
-function isElsewhere(p: Published, now: TailscaleState): boolean {
+export function isElsewhere(p: Published, now: TailscaleState): boolean {
   const differ = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && a !== b
   if (p.dnsName && p.dnsName === now.dnsName) return false // the account only has another address
   return differ(p.loginName, now.loginName) || differ(p.dnsName && tailnetOf(p.dnsName), now.dnsName && tailnetOf(now.dnsName))
@@ -119,6 +122,7 @@ export class SharingHost implements Omit<SharingHostApi, 'sharingPickFolder'> {
       } catch {
         // it cannot be told now
       }
+      this.d.door?.look()
       this.tell()
     }
     this.unsubscribe = [this.d.book.onChange(changed), this.d.shares.onChange(changed)]
@@ -134,11 +138,12 @@ export class SharingHost implements Omit<SharingHostApi, 'sharingPickFolder'> {
   /** The Mac woke up: Tailscale may have changed. */
   wake(): void {
     if (this.retry) void this.sync()
+    this.d.door?.wake()
   }
 
   /** Whether something has to be put away before the app quits. */
   isUp(): boolean {
-    return this.server !== null || this.published || this.queued > 0
+    return this.server !== null || this.published || this.queued > 0 || this.d.door?.isUp() === true
   }
 
   /** At quit: the shares are still on, but nobody comes in. */
@@ -190,6 +195,8 @@ export class SharingHost implements Omit<SharingHostApi, 'sharingPickFolder'> {
       this.d.log.start()
       if (this.isClosed) await this.takeDown()
       await this.bringUp()
+      // Whatever became of the other door; but it needs the same server.
+      if (!this.quitting) this.d.door?.up(this.server)
     }
     if ((isOn !== false || this.left) && !this.quitting) {
       this.retry = setTimeout(() => void this.sync(), LOOK_MS)
@@ -241,7 +248,7 @@ export class SharingHost implements Omit<SharingHostApi, 'sharingPickFolder'> {
       this.problem = null
       this.lookForOthers(state)
     } catch (e) {
-      if (isNew) {
+      if (isNew && !this.d.door) {
         this.server = null
         await server.close()
       }
@@ -253,12 +260,14 @@ export class SharingHost implements Omit<SharingHostApi, 'sharingPickFolder'> {
     this.address = null
     this.problem = null
     const { server } = this
+    const other = this.d.door?.down() // never fails
     try {
       await this.unpublish()
     } catch (e) {
       log(e)
       this.left = { code: 'unpublish', text: encodeError('sharing.unpublish') }
     }
+    await other
     this.server = null
     this.isClosed = false
     await server?.close()
@@ -338,6 +347,10 @@ export class SharingHost implements Omit<SharingHostApi, 'sharingPickFolder'> {
 
   // ---- what the screens are told
 
+  doorChanged(): void {
+    this.tell()
+  }
+
   private tell(): void {
     if (this.quitting) return
     this.telling ??= setTimeout(() => {
@@ -378,16 +391,18 @@ export class SharingHost implements Omit<SharingHostApi, 'sharingPickFolder'> {
     const { book } = this.d
     const cannot = this.d.cannot()
     const ours = cannot ? { code: cannot } : this.problem
-    const problem = ours ?? this.left
-    const also = ours && this.left ? { also: this.left } : {}
+    const left = this.left ?? this.d.door?.left() ?? null
+    const problem = ours ?? left
+    const also = ours && left ? { also: left } : {}
+    const door = this.d.door ? { door: this.d.door.view() } : {}
     try {
       const on = book.isOn()
       const guests = book.guests().map((g): GuestView => ({
         ...g, connected: this.server?.connected(g.id) === true, shares: book.sharesOf(g.id).map((s) => this.viewOf(s))
       }))
-      return { on, problem, ...also, address: this.address, guests, requests: book.requests(), invites: book.invites() }
+      return { on, problem, ...also, ...door, address: this.address, guests, requests: book.requests(), invites: book.invites() }
     } catch (e) {
-      return { on: this.wasOn && !this.wantsOff, unreadable: true, problem: { code: 'broken', text: messageOf(e) }, ...(this.left ? { also: this.left } : {}), address: null, guests: [], requests: [], invites: [] }
+      return { on: this.wasOn && !this.wantsOff, unreadable: true, problem: { code: 'broken', text: messageOf(e) }, ...(left ? { also: left } : {}), ...door, address: null, guests: [], requests: [], invites: [] }
     }
   }
 
@@ -413,9 +428,9 @@ export class SharingHost implements Omit<SharingHostApi, 'sharingPickFolder'> {
   }
 
   /** How many memories there are; null when that cannot be told. */
-  private countOf(share: Lent): number | null {
+  private async countOf(share: Lent): Promise<number | null> {
     try {
-      return this.d.memories(share).length
+      return (await this.d.memories(share)).length
     } catch {
       return null
     }
@@ -458,11 +473,30 @@ export class SharingHost implements Omit<SharingHostApi, 'sharingPickFolder'> {
     }
   }
 
-  async sharingInvite(o: { guestName: string; accessUntil: number | null; shares: { sourceProfile: string; rules: ShareRules }[] }): Promise<{ invite: string; expiresAt: number }> {
+  async sharingInvite(o: InviteAsk): Promise<{ invite: string; expiresAt: number }> {
     const { address } = this
     if (this.d.book.isOn() && address === null) throw new LocalizedError('sharing.notReachable')
-    const { code, expiresAt } = this.d.book.invite(o)
+    const { code, expiresAt } = this.d.book.invite({ ...o, door: 'tailnet' })
     return { invite: makeInvite(address!, code), expiresAt }
+  }
+
+  /** Its time starts once the door was reached. Until then nothing is stored. */
+  async sharingInvitePublic(o: InviteAsk): Promise<{ id: string; invite: string; expiresAt: number } | null> {
+    const { door, book } = this.d
+    if (!door) throw new LocalizedError('sharing.unavailable')
+    if (!book.isOn()) throw new LocalizedError('sharing.off')
+    return door.prepare((address) => {
+      const { id, code, expiresAt } = book.invite({ ...o, door: 'public' })
+      return { id, invite: makeInvite(address, code, 'public'), expiresAt }
+    })
+  }
+
+  async sharingCancelPrepare(): Promise<void> {
+    this.d.door?.cancel()
+  }
+
+  async sharingDoorRetry(): Promise<void> {
+    this.d.door?.retry()
   }
 
   async sharingCancelInvite(id: string): Promise<void> {
@@ -546,15 +580,17 @@ export class SharingHost implements Omit<SharingHostApi, 'sharingPickFolder'> {
     })
     this.queue = done.catch(log)
     await done
+    await this.d.door?.putAway()
     this.tell()
     return this.overview()
   }
 
   async sharingEnded(): Promise<EndedShare[]> {
-    return this.d.book.ended().flatMap(({ share, sourceProfile, guestName, endedAt }) => {
-      const memories = this.countOf({ id: share, sourceProfile, ended: true })
+    const all = await Promise.all(this.d.book.ended().map(async ({ share, sourceProfile, guestName, endedAt }) => {
+      const memories = await this.countOf({ id: share, sourceProfile, ended: true })
       return memories === 0 ? [] : [{ share, botName: this.d.botName(sourceProfile), guestName, endedAt, memories }]
-    })
+    }))
+    return all.flat()
   }
 
   async sharingKept(): Promise<{ profile: string; botName: string | null; guestName: string | null; endedAt: number | null }[]> {

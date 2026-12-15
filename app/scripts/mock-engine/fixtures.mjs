@@ -177,7 +177,9 @@ export function makeSessions() {
     row('20261123_030000_s1s1s1', 'subagent', 'Subtask: compress images', 'Three images compressed.', 'nim', 21 * H, 2),
     row('20261124_064500_k6k6k6', 'kanban', 'Acme W48: preview of two articles', 'Run: check the preview', 'mira', 2 * H, 2),
     row('20261124_020000_c5c5c5', 'cron', 'Weekly SEO report', 'The W47 SEO report is ready.', 'mira', 7 * H, 2),
-    row('20261122_200000_k7k7k7', 'kanban', 'Keyword audit', 'Run: keyword audit', 'mira', 40 * H, 2)
+    row('20261122_200000_k7k7k7', 'kanban', 'Keyword audit', 'Run: keyword audit', 'mira', 40 * H, 2),
+    // Archived: only lists that ask for archived ones show it.
+    { ...row('20261101_101500_ar1ar1', 'gui', 'Old blog ideas', 'Ten ideas for the first month.', 'nim', 23 * 24 * H, 2), archived: true }
   ]
   const messages = {
     [sessions[0].id]: [
@@ -451,4 +453,64 @@ export function applySettingsDemo(admin) {
     { source: 'memory', body: 'Quotes to Acme always go out with net prices' },
     { source: 'profile', body: 'Anna: likes short, informal answers' }
   )
+}
+
+/**
+ * The owner's projects as the app keeps them (`<userData>/nisso-projects.json`), linked to the sessions, jobs and boards
+ * above: two active projects, an archived one, items without a project and one proposal of a bot that waits.
+ */
+export function makeProjects() {
+  const ms = Date.now()
+  const D = 24 * H * 1000
+  const project = (id, name, color, description, extra = {}) => ({
+    id,
+    slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+    name,
+    color,
+    description,
+    folder: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+    board: null,
+    createdBy: null,
+    createdAt: ms - 10 * D,
+    updatedAt: ms - 2 * D,
+    archived: false,
+    ...extra
+  })
+  return {
+    v: 1,
+    enabled: true,
+    projects: [
+      project('p_mock_fair', 'Spring fair', '#2f7d4f', 'Our stand at the spring fair in March: banner, flyers and the booking of the stand.', { board: 'clients' }),
+      project('p_mock_blog', 'Acme blog', '#126fd4', 'The new blog of Acme: template, the first articles and their images. Everything goes out in English.'),
+      project('p_mock_bf', 'Black Friday campaign', '#b3261e', 'Last year\'s Black Friday ads.', { archived: true, createdAt: ms - 30 * D })
+    ],
+    links: {
+      'session:default/20261123_164501_d4e5f6': 'p_mock_fair',
+      'job:abby/cron_weekly': 'p_mock_fair',
+      'session:nim/20261121_083000_ddeeff': 'p_mock_blog',
+      'session:nim/20261120_101500_n0n0n1': 'p_mock_blog',
+      'task:product/t_bl2': 'p_mock_blog',
+      'task:product/t_mx48': 'p_mock_blog',
+      'session:default/20261122_142233_aabbcc': 'p_mock_bf'
+    },
+    proposals: [
+      {
+        id: 'pp_mock_seo',
+        profile: 'mira',
+        session: '20261123_091500_m1m1m1',
+        name: 'Blog SEO',
+        color: '#5b5bd6',
+        description: 'Keywords and meta descriptions for the blog posts, and the weekly SEO report.',
+        items: [
+          { kind: 'session', key: 'mira/20261123_091500_m1m1m1' },
+          { kind: 'session', key: 'mira/20261122_111500_m2m2m2' },
+          { kind: 'task', key: 'product/t_sch1' }
+        ],
+        docs: [],
+        titles: { 'product/t_sch1': 'Collect the Search Console errors' },
+        status: 'waiting',
+        at: ms - 3 * H * 1000
+      }
+    ]
+  }
 }

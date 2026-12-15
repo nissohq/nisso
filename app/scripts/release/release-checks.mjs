@@ -1,0 +1,106 @@
+// What the release command checks before anything is public: does this commit need new engine or server packs, and which
+// lines of the waiting notes are released.
+import { execFileSync } from 'node:child_process'
+
+const LOCK = 'app/engine.lock.json'
+const SYNC = 'app/src/shared/sync.ts'
+/** Pack content that both the core and the memory pack take. */
+const SHARED = ['app/scripts/engine/build-pack.sh', 'app/scripts/engine/pack_helpers.py']
+
+/** Each pinned pack, where its hash is in engine.lock.json, and the files it is built from. */
+const PACKS = [
+  {
+    name: 'engine core pack',
+    sha: (l) => l.packs?.['darwin-arm64']?.core?.sha256,
+    paths: ['app/engine/plugins', 'app/engine/importer', 'app/scripts/engine/build-pack-linux.sh', 'app/scripts/engine/openclaw-importer.lock.json', ...SHARED]
+  },
+  {
+    name: 'memory pack',
+    sha: (l) => l.packs?.['darwin-arm64']?.memory?.sha256,
+    paths: ['app/scripts/engine/hindsight-models.json', 'app/scripts/engine/hindsight-plugin-requirements.txt', 'app/scripts/engine/hindsight-plugin.lock.json', 'app/scripts/engine/hindsight-requirements-all.txt', 'app/scripts/engine/hindsight-requirements-onnx.txt', 'app/scripts/engine/models_selfcheck.py', ...SHARED]
+  },
+  {
+    name: 'local memory pack',
+    sha: (l) => l.packs?.['darwin-arm64']?.['memory-local']?.sha256,
+    paths: ['app/scripts/engine/memory-local-models.json', 'app/scripts/engine/memory-local-requirements.txt']
+  },
+  {
+    name: 'server pack (x64)',
+    sha: (l) => l.server?.['linux-x64']?.sha256,
+    paths: ['app/scripts/server'],
+    server: true
+  },
+  {
+    name: 'server pack (arm64)',
+    sha: (l) => l.server?.['linux-arm64']?.sha256,
+    paths: ['app/scripts/server'],
+    server: true
+  }
+]
+/** Server code in the pack; an older pack still works with a newer app while the sync protocol is the same. */
+const SERVER_CODE = ['app/src/server', 'app/src/core/vps', 'app/src/renderer/mobile', 'app/vite.server.config.ts']
+
+const isTest = (p) => /\.test\.[a-z]+$|(^|\/)(tests?|fixtures|__pycache__)\//.test(p)
+
+export const gitAt = (cwd) => (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+
+export const lockAt = (git, ref) => JSON.parse(git('show', `${ref}:${LOCK}`))
+
+/** The commits that wrote the pin `ref` has now: they have its hash and none of their parents has. A pack is pinned right
+ * after it is built, so whatever changed in its files after such a commit is not in the pack. */
+export function pinCommits(git, ref, sha) {
+  const at = (c) => {
+    try {
+      return sha(lockAt(git, c))
+    } catch {
+      return undefined
+    }
+  }
+  const now = at(ref)
+  if (!now) return []
+  const rows = git('log', '--full-history', '--format=%H %P', ref, '--', LOCK).split('\n').filter(Boolean)
+  return rows.map((l) => l.trim().split(' ')).filter(([c, ...parents]) => at(c) === now && !parents.some((p) => at(p) === now)).map(([c]) => c)
+}
+
+const changed = (git, from, to, paths) => git('diff', '--name-only', from, to, '--', ...paths).split('\n').filter((p) => p && !isTest(p))
+
+/** The wire protocol number of the Mac and VPS sync at a commit; a commit without it, or a moved line, stops the release. */
+export function syncProtocol(git, ref) {
+  const m = /export const SYNC_PROTOCOL\s*=\s*(\d+)/.exec(git('show', `${ref}:${SYNC}`))
+  if (!m) throw new Error(`no SYNC_PROTOCOL in ${SYNC} at ${ref}: tell release-checks.mjs where it is now`)
+  return Number(m[1])
+}
+
+/** `problems`: this commit needs a new pack. `broken`: without a new pack the release would break users, whatever the
+ * maintainer thinks of the change. `warnings`: a pack is older than the code but still works. */
+export function packReport(git, ref) {
+  const problems = []
+  const broken = []
+  const warnings = []
+  for (const p of PACKS) {
+    const pins = pinCommits(git, ref, p.sha)
+    if (!pins.length) {
+      broken.push(`${p.name}: not pinned in ${LOCK}`)
+      continue
+    }
+    const since = (paths) => [...new Set(pins.flatMap((pin) => changed(git, pin, ref, paths)))]
+    const files = since(p.paths)
+    if (files.length) problems.push(`${p.name}: changed after it was pinned (${pins.map((c) => c.slice(0, 7)).join(', ')}): ${files.join(', ')}`)
+    if (!p.server) continue
+    const is = syncProtocol(git, ref)
+    const was = pins.map((pin) => syncProtocol(git, pin)).find((n) => n !== is)
+    if (was !== undefined) broken.push(`${p.name}: speaks sync protocol ${was}, the app speaks ${is}; the app alone would stop the Mac and VPS sync`)
+    const code = since(SERVER_CODE)
+    if (code.length) warnings.push(`${p.name}: ${code.length} file(s) of the server or the phone view are newer than the pack`)
+  }
+  return { problems, broken, warnings }
+}
+
+/** Every pinned file as `{ url, size }`. */
+export const pinnedFiles = (lock) => [...Object.values(lock.packs).flatMap((p) => Object.values(p)), ...Object.values(lock.server ?? {})].map(({ url, size }) => ({ url, size }))
+
+/** The waiting notes without the released lines: lines that came to main after the release was prepared stay. */
+export function removeReleased(next, released) {
+  const rest = (k) => (next[k] ?? []).filter((l) => !released[k].includes(l.trim()))
+  return { hu: rest('hu'), en: rest('en') }
+}

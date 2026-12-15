@@ -39,3 +39,9 @@
 .ht-more svg { transition: transform var(--dur) var(--ease-out); }
 .ht-more[aria-expanded='true'] svg { transform: rotate(180deg); }
 .ht-link:focus-visible, .ht-more:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: -1.5px; }
+
+/* With projects a row has two lines, and its project on the right. */
+.has-projects .ht-done-text { display: flex; flex: 1; flex-direction: column; gap: 1px; }
+.has-projects .ht-done-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.has-projects .ht-done-text span { font-size: 12.5px; }
+.ht .pj-tag { flex: none; max-width: min(180px, 34%); }

@@ -9,7 +9,7 @@ interface Props {
   resumeKey: number
 }
 
-/** `#/chat` = all conversations, `#/chat/<bot>/<id|new>` = one conversation. Both cover the whole screen. */
+/** `#/chat` = all conversations, `#/chat/<bot>/<id|new[/<project>]>` = one conversation. Both cover the whole screen. */
 export function ChatScreen({ route, resumeKey }: Props) {
   const { t } = useT()
   const back = (): void => goBack({ tab: 'home' })
@@ -24,7 +24,9 @@ export function ChatScreen({ route, resumeKey }: Props) {
       backLabel={t('mobile.back')}
       onBack={back}
       onCreated={(session) => replaceRoute({ tab: 'chat', profile, session })}
-      onPickBot={(p) => replaceRoute({ tab: 'chat', profile: p })}
+      onPickBot={(p) => replaceRoute({ tab: 'chat', profile: p, ...(route.project && { project: route.project }) })}
+      project={route.project}
+      onProject={(id) => replaceRoute({ tab: 'chat', profile, ...(id && { project: id }) })}
     />
   )
 }

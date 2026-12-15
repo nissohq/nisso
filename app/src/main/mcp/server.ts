@@ -5,9 +5,10 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import type { McpConfig } from './config'
 import { registerInboxTools, RateLimiter, type AskToolsService } from './inbox-tools'
-import { registerAppTools, type AppToolsService } from './app-tools'
-import { registerDocTools, type DocToolsService } from './doc-tools'
+import { registerAppTools, type AppProjects, type AppToolsService } from './app-tools'
+import { registerDocTools, type DocProjects, type DocToolsService } from './doc-tools'
 import { registerTakeoverTools, type TakeoverToolsService } from './takeover-tools'
+import { registerProjectTools, type ProjectToolsService } from './project-tools'
 import { registerVpsTools, type VpsToolsService } from './vps-tools'
 import { SHARE_PROFILE } from '../../shared/sharing'
 import { APP_NAMES } from '../../shared/coexist'
@@ -29,6 +30,11 @@ export interface AppMcpOptions {
    * or a share's profile (a guest). A getter: it is wired with the IPC table.
    */
   vps?: () => VpsToolsService | null
+  /**
+   * Project tools (list_projects, propose_project, add_to_project), and the project of the calling conversation for the
+   * app and document tools. Nothing of it while the projects are off, for a profile-less (legacy) url or for a guest.
+   */
+  projects?: ProjectToolsService & AppProjects & DocProjects & { enabled(): boolean; projectContext(): boolean }
   /** Known profile names for /mcp/<secret>/<profile>. */
   profiles?: () => string[]
   config: McpConfig
@@ -95,6 +101,7 @@ export async function startAppMcp(opts: AppMcpOptions): Promise<AppMcp> {
   const { asks, apps, config, saveConfig, port0 } = opts
   const secret = Buffer.from(config.secret)
   const limiter = new RateLimiter()
+  const proposalLimiter = new RateLimiter()
   let port = 0
 
   const handle = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
@@ -115,11 +122,14 @@ export async function startAppMcp(opts: AppMcpOptions): Promise<AppMcp> {
     }
     const mcp = new McpServer({ name: APP_NAMES.appMcp, version: '1.0.0' })
     if (asks) registerInboxTools(mcp, asks, profile, limiter)
-    if (apps && profile !== 'unknown') registerAppTools(mcp, apps, profile)
-    if (opts.docs && profile !== 'unknown' && (opts.docs.enabled?.(profile) ?? true)) registerDocTools(mcp, opts.docs.service, profile, opts.docs.home)
+    const own = profile !== 'unknown' && !SHARE_PROFILE.test(profile.toLowerCase())
+    const projects = own && opts.projects?.enabled() ? opts.projects : undefined
+    if (projects) registerProjectTools(mcp, projects, profile, proposalLimiter, projects.projectContext())
+    if (apps && profile !== 'unknown') registerAppTools(mcp, apps, profile, projects)
+    if (opts.docs && profile !== 'unknown' && (opts.docs.enabled?.(profile) ?? true)) registerDocTools(mcp, opts.docs.service, profile, opts.docs.home, projects?.projectContext() ? projects : undefined)
     const takeover = profile !== 'unknown' ? opts.takeover?.() : null
     if (takeover) registerTakeoverTools(mcp, takeover, profile)
-    const vps = profile !== 'unknown' && !SHARE_PROFILE.test(profile.toLowerCase()) ? opts.vps?.() : null
+    const vps = own ? opts.vps?.() : null
     if (vps) registerVpsTools(mcp, vps, profile)
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,

@@ -78,7 +78,7 @@ const setup = () => {
     servePid: () => serve,
     macos: () => 14,
     memoryBackend: () => 'nisso',
-    packKnowsSharing: () => true,
+    packKnowsSharing: () => true, packKnowsHindsightShares: () => false,
     profileHome: (n) => `/e/home/profiles/${n}`,
     shareProfiles: () => [],
     checkFolder: (p) => p,
@@ -189,6 +189,8 @@ describe('start', () => {
     ['a source bot that is gone', 'sourceGone', () => { host.source = async () => null }, {}],
     ['a source memory that is not there yet', 'memoryNotReady', () => { host.source = async () => ({ ...SOURCE, memoryDbId: null }) }, { memory: 'read' }],
     ['another memory backend', 'memoryBackend', () => { host.memoryBackend = () => 'hindsight' }, { memory: 'shared' }],
+    ['no memory, with an engine that could bind Hindsight', 'memoryBackend', () => { host.memoryBackend = () => 'none'; host.packKnowsHindsightShares = () => true }, { memory: 'shared' }],
+    ['Hindsight memory with an engine that cannot share it', 'memoryBackend', () => { host.memoryBackend = () => 'hindsight'; host.packKnowsHindsightShares = () => false }, { memory: 'read' }],
     ['a failing jail', 'jailBroken', () => { does.selfTest = () => ({ ok: false, failed: ['loopback'] }) }, { folder: { path: '/f', write: false } }],
     ['an engine that does not run', 'notChecked', () => { serve = null }, {}],
     ['an engine that was started again meanwhile', 'notChecked', () => { does.offeredToolsets = () => { serve = 2; return [] } }, {}],
@@ -213,6 +215,12 @@ describe('start', () => {
   it.each<[string, Partial<Share>]>([['its own memory', { memory: 'own' }]])('runs on another memory backend with %s', async (_w, o) => {
     const s = await start(o)
     host.memoryBackend = () => 'none'
+    expect(await s.start(ID)).toMatchObject({ state: 'ready', reason: null })
+  })
+  it.each(['shared', 'read'] as const)("runs %s on Hindsight memory with an engine that can bind it to the source's bank", async (memory) => {
+    const s = await start({ memory })
+    host.memoryBackend = () => 'hindsight'
+    host.packKnowsHindsightShares = () => true
     expect(await s.start(ID)).toMatchObject({ state: 'ready', reason: null })
   })
   it('tests the jail only for a folder, after the files are there', async () => {

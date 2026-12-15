@@ -96,3 +96,20 @@ describe('pushRoute / backTo', () => {
     await settle('#/home')
   })
 })
+
+describe('a new conversation with its project', () => {
+  it('keeps the project in the address', () => {
+    const r: MobileRoute = { tab: 'chat', profile: 'neo', project: 'p_1' }
+    expect(toHash(r)).toBe('#/chat/neo/new/p_1')
+    expect(parseHash('#/chat/neo/new/p_1')).toEqual(r)
+  })
+
+  it('a stored conversation has none in its address', () => {
+    expect(toHash({ tab: 'chat', profile: 'neo', session: 's1', project: 'p_1' })).toBe('#/chat/neo/s1')
+    expect(parseHash('#/chat/neo/new')).toEqual({ tab: 'chat', profile: 'neo' })
+  })
+
+  it('a proposal item from a notification', () => {
+    expect(parseHash('#/inbox/project%3App_1')).toEqual({ tab: 'inbox', item: 'project:pp_1' })
+  })
+})

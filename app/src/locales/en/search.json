@@ -12,7 +12,10 @@
       "bot": "Bots",
       "cron": "Scheduled tasks",
       "task": "Kanban tasks",
-      "file": "Files"
-    }
+      "file": "Files",
+      "project": "Projects"
+    },
+    "project": "Project",
+    "projectArchived": "Archived project"
   }
 }

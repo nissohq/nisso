@@ -11,6 +11,7 @@ export interface AgentPick {
   range: 'all' | '90d'
   automatic: boolean
   schedules: boolean
+  tasks: boolean
   telegram: boolean
 }
 /** By agent id. */
@@ -33,6 +34,7 @@ const fullPick = (a: ImportAgent, isOn: boolean): AgentPick => ({
   range: 'all',
   automatic: false,
   schedules: true,
+  tasks: true,
   telegram: false
 })
 
@@ -64,7 +66,8 @@ const partTicks = (a: ImportAgent, p: AgentPick, kind?: ImportKind): Tick[] => [
   ...(a.mcp.length ? [partTick(p.mcp.length, a.mcp.length)] : []),
   ...(hasMemories(a) ? [p.memories ? 'on' : 'off'] as Tick[] : []),
   ...(hasConversations(a) ? [p.conversations ? 'on' : 'off'] as Tick[] : []),
-  ...(a.schedules && kind !== 'openclaw' ? [p.schedules ? 'on' : 'off'] as Tick[] : [])
+  ...(a.schedules && kind !== 'openclaw' ? [p.schedules ? 'on' : 'off'] as Tick[] : []),
+  ...(a.tasks ? [p.tasks ? 'on' : 'off'] as Tick[] : [])
 ]
 
 /** The main agent makes no bot of its own, so without any part nothing of it would come. */
@@ -97,6 +100,7 @@ export function toChoice(source: ImportSource, agents: ImportAgent[], picks: Pic
       automatic: conversations && p.automatic,
       // Those of OpenClaw cannot come: they are only listed in the result, so there is nothing to untick.
       schedules: a.schedules > 0 && (p.schedules || source.kind === 'openclaw'),
+      tasks: a.tasks > 0 && p.tasks,
       telegram: a.telegram && keys && p.telegram
     }
   }

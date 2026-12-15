@@ -39,7 +39,7 @@ const BIN_CANDIDATES = [
   '/Applications/Tailscale.app/Contents/MacOS/Tailscale'
 ]
 
-function defaultBin(): string {
+export function defaultBin(): string {
   return BIN_CANDIDATES.find((p) => fs.existsSync(p)) ?? BIN_CANDIDATES[0]
 }
 
@@ -49,21 +49,17 @@ interface StatusJson {
   User?: Record<string, { LoginName?: string }>
 }
 
-/** The phone's and sharing's calls of `serve` change the same thing, so they come one after the other. */
+/** The phone's and sharing's calls of `serve` and `funnel` change the same thing, so they come one after the other. */
 let serving: Promise<unknown> = Promise.resolve()
-function inTurn<T>(run: () => Promise<T>): Promise<T> {
+export function inTurn<T>(run: () => Promise<T>): Promise<T> {
   const p = serving.then(run)
   serving = p.catch(() => undefined)
   return p
 }
 
-/**
- * `strict`: nothing is changed while it cannot be told what is served (sharing: guests come in there). Otherwise what
- * cannot be told is taken for our own, so that the phone is not cut off by a status that cannot be read.
- */
-export function createTailscale(execRaw: Exec, bin: string = defaultBin(), timeoutMs: number = EXEC_TIMEOUT_MS, httpsPort: number = HTTPS_PORT, strict = false) {
-  /** Settles even if the exec never does (the controller queue must not wedge). */
-  const exec: Exec = (file, args) =>
+/** Settles even if the exec never does (the controller queue must not wedge). */
+export function guardedExec(execRaw: Exec, timeoutMs: number): Exec {
+  return (file, args) =>
     new Promise((resolve, reject) => {
       const t = setTimeout(
         () => reject(Object.assign(new Error('timeout'), { killed: true, code: 'ETIMEDOUT', stdout: '', stderr: '' })),
@@ -81,6 +77,20 @@ export function createTailscale(execRaw: Exec, bin: string = defaultBin(), timeo
         }
       )
     })
+}
+
+/** What the CLI says is to be opened to allow something on the tailnet, if its error holds such a link. */
+export function enableLink(err: unknown): string | null {
+  const e = err as { stdout?: string; stderr?: string; message?: string }
+  return ENABLE_URL.exec([e.stdout, e.stderr, e.message].filter(Boolean).join('\n'))?.[0] ?? null
+}
+
+/**
+ * `strict`: nothing is changed while it cannot be told what is served (sharing: guests come in there). Otherwise what
+ * cannot be told is taken for our own, so that the phone is not cut off by a status that cannot be read.
+ */
+export function createTailscale(execRaw: Exec, bin: string = defaultBin(), timeoutMs: number = EXEC_TIMEOUT_MS, httpsPort: number = HTTPS_PORT, strict = false) {
+  const exec = guardedExec(execRaw, timeoutMs)
 
   async function status(): Promise<TailscaleState> {
     let stdout: string
@@ -122,8 +132,8 @@ export function createTailscale(execRaw: Exec, bin: string = defaultBin(), timeo
   function serveError(err: unknown): LocalizedError {
     const e = err as { stdout?: string; stderr?: string; message?: string; killed?: boolean; code?: string }
     // Serve not yet allowed on the tailnet: the CLI prints the admin link and waits.
-    const link = ENABLE_URL.exec([e.stdout, e.stderr, e.message].filter(Boolean).join('\n'))
-    if (link) return new LocalizedError('mobile.serveNotEnabled', { link: link[0] })
+    const link = enableLink(err)
+    if (link) return new LocalizedError('mobile.serveNotEnabled', { link })
     if (e.killed || e.code === 'ETIMEDOUT') return new LocalizedError('mobile.serveTimeout', { seconds: Math.round(timeoutMs / 1000) })
     const first = (e.stderr || e.message || '').split('\n').find((l) => l.trim())?.trim() ?? 'unknown error'
     return new LocalizedError('mobile.serveFailed', { reason: first })

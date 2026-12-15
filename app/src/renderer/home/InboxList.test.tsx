@@ -13,14 +13,14 @@ const item = (o: Partial<InboxItem>): InboxItem => ({
 })
 
 async function setup(items: InboxItem[]) {
-  let push: (i: InboxItem[]) => void = () => {}
+  const listeners = new Set<(i: InboxItem[]) => void>()
   const api = {
     getConn: vi.fn(async () => ({ server: 'up', auth: 'signed-in' })),
     onConn: vi.fn(() => () => {}),
     onOpenItem: vi.fn(() => () => {}),
     onOpenHome: vi.fn(() => () => {}),
     inbox: vi.fn(async () => items),
-    onInbox: vi.fn((cb: (i: InboxItem[]) => void) => { push = cb; return () => {} }),
+    onInbox: vi.fn((cb: (i: InboxItem[]) => void) => { listeners.add(cb); return () => void listeners.delete(cb) }),
     bots: vi.fn(async () => []),
     recentSessions: vi.fn(async () => []),
     sessions: vi.fn(async () => []),
@@ -40,7 +40,7 @@ async function setup(items: InboxItem[]) {
   render(<App />)
   // The inbox lives on its own inbox page.
   await userEvent.click(await screen.findByRole('button', { name: 'Needs you' }))
-  return { api, push: (i: InboxItem[]) => act(() => push(i)) }
+  return { api, push: (i: InboxItem[]) => act(() => listeners.forEach((cb) => cb(i))) }
 }
 
 test('renders inbox header with count and rows longest-waiting first', async () => {

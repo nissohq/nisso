@@ -14,10 +14,11 @@ Every command also takes `--parent PID`: the helper ends by itself once that pro
              {"ok": true, "agents": [{id, main, name, description, has_soul, skills: [{id, name, bundled}],
               mcp: [{name, needs_keys, uses_source_path}], memories: {files, nisso},
               sessions: {people, automatic, people_90d}, sessions_error: null | "newer_schema" | "unreadable",
-              schedules, telegram, channels: [str], problems}]}
+              schedules, tasks, telegram, channels: [str], problems}]}
              `name` is the id when the agent has no shown name. `memories.files` counts the entries in both files.
              `people_90d` is what `sessions --since <90 days ago>` writes. `channels`: the other messaging channels
-             that are switched on or have their credentials, by name only ("discord"), sorted.
+             that are switched on or have their credentials, by name only ("discord"), sorted. `tasks`: those on all boards
+             of the install, told with the main agent; 0 with the others, and always for `openclaw`, which has no boards.
 
     stage    --kind K --source DIR --agent ID --out DIR [--with-keys]
              {"ok": true, "problems": [...], "left_out": [{skill, path}], "not_brought": [str]}.
@@ -55,11 +56,22 @@ Every command also takes `--parent PID`: the helper ends by itself once that pro
              compression come too. Another parent may be left out: the child still names it and the engine detaches it.
              --automatic adds the runs without a person (AUTOMATIC).
 
+    tasks    --kind hermes --source DIR --home DIR --bots JSON --work DIR
+             {"ok": true, "tasks": n, "existing": n, "paused": n, "unassigned": n, "models_cleared": n, "lost_files": n,
+              "unreadable": [str], "archived": [str]}. The one command that writes into Nisso's engine: --home is that
+             engine's home. Copies the tasks of all boards with their comments, links, history and files onto the boards of
+             the same slug; a task whose id is there (`existing`) is left alone, so it can be repeated.
+             --bots: {agent id: bot id}. An open task of an agent that is not in it comes without one (`unassigned`).
+             `paused`: the open tasks, which come as `scheduled`, so that no bot starts them; blocked ones stay blocked.
+             `models_cleared`: open tasks that had a model of their own. `lost_files`: attachments that are gone, or lie
+             outside the source. `unreadable`, `archived`: names of boards that did not come: damaged, or put away here.
+             Workspaces, logs and who is told of a task stay behind.
+
     retired  --db FILE --work DIR
              {"ok": true, "ids": [str]}: the conversations deleted in Nisso. Empty when there is no such file.
 
 `problems` names the parts that could not be read, as a whole or a piece of them (one MCP server, one job): config, env,
-profile, soul, persona, memories, nisso_memory, skills, cron, hindsight, workspace. On failure: exit 1 and
+profile, soul, persona, memories, nisso_memory, skills, cron, tasks, hindsight, workspace. On failure: exit 1 and
 {"ok": false, "error": code}, code being usage, bad_path, not_empty, no_source, no_agent, newer_schema, unreadable, engine
 or failed. stderr has at most an exception's type and place, never content.
 
@@ -94,7 +106,7 @@ What is different with `--kind openclaw`:
     import. There are no parents, and two conversations can have the same title.
 
 A source is a module with `open_source(root) -> object` that has `scan(work)`, `stage(agent, out, with_keys)`,
-`sessions(agent, work, out, since, automatic)` and `other_folders`, the places outside `root` that it reads.
+`sessions(agent, work, out, since, automatic)`, `tasks(work, home, bots)` when it has boards, and `other_folders`, the places outside `root` that it reads.
 """
 
 from __future__ import annotations
@@ -155,6 +167,7 @@ def _parser() -> argparse.ArgumentParser:
     sessions.add_argument("--agent", required=True)
     sessions.add_argument("--since", type=float)
     sessions.add_argument("--automatic", action="store_true")
+    source_command("tasks", "--home", "--work").add_argument("--bots", type=json.loads, required=True)
     command("retired", "--db", "--work")
     return p
 
@@ -196,7 +209,7 @@ def _run(a: argparse.Namespace) -> dict:
         return {"ids": _retired(a.db, a.work)}
     if not a.source.is_dir():
         raise Refused("no_source")
-    targets = [a.out if a.command == "stage" else a.work, *([a.out] if a.command == "sessions" else [])]
+    targets = [a.out if a.command == "stage" else a.work, *([a.out] if a.command == "sessions" else []), *([a.home] if a.command == "tasks" else [])]
     _outside(a.source, *targets)
     source = importlib.import_module(SOURCES[a.kind]).open_source(a.source)
     for folder in source.other_folders:
@@ -209,6 +222,10 @@ def _run(a: argparse.Namespace) -> dict:
     with _own_folder(a.work) as work:
         if a.command == "scan":
             return {"agents": source.scan(work)}
+        if a.command == "tasks":
+            if not a.home.is_dir() or not isinstance(a.bots, dict) or not hasattr(source, "tasks"):
+                raise Refused("usage")
+            return source.tasks(work, a.home, a.bots)
         return source.sessions(a.agent, work, a.out, a.since, a.automatic)
 
 

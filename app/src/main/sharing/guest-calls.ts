@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
 import type { ChatEvent, OpenedSession, ServerRequest, SessionListItem } from '../../shared/chat'
 import { decodeError } from '../../shared/i18n/errors'
-import type { Share } from '../../shared/sharing'
+import { isUnlimited, type Share } from '../../shared/sharing'
 import type { SharingLogRow } from '../../shared/sharing-host'
 import {
   forbiddenText, GUEST_EVENTS, GUEST_MCP_LIMITS, GUEST_MCP_SERVER, GUEST_PROTOCOL, parseOffer,
@@ -819,7 +819,8 @@ export class GuestCalls {
   }
 
   private left(s: Share): number {
-    return Math.max(0, s.dailyLimit - this.d.sessions.used(s.id))
+    // Without a limit it only tells how many were used, and never runs out.
+    return Math.max(isUnlimited(s.dailyLimit) ? 1 : 0, s.dailyLimit - this.d.sessions.used(s.id))
   }
 
   private remaining(c: Caller, session: unknown): number {

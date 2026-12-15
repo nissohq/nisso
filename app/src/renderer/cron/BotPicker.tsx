@@ -7,13 +7,14 @@ import './cronSchedule.css'
 export interface PickerBot {
   id: string
   label: string
-  count: number
+  /** How many it has in the list, where that is known. */
+  count?: number
 }
 
 const initial = (s: string) => s.slice(0, 1).toUpperCase()
 
 /** Compact bot filter: a pill (All bots / the picked bot) opening a small listbox popover. */
-export function BotPicker({ bots, total, value, onChange }: { bots: PickerBot[]; total: number; value: string; onChange(id: string): void }) {
+export function BotPicker({ bots, total, value, onChange }: { bots: PickerBot[]; total?: number; value: string; onChange(id: string): void }) {
   const { t } = useT()
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
@@ -85,7 +86,7 @@ export function BotPicker({ bots, total, value, onChange }: { bots: PickerBot[];
             >
               {o.id ? <span className="cs-avatar" style={{ background: botColor(o.id) }} aria-hidden="true">{initial(o.label)}</span> : <span className="cs-avatar none" aria-hidden="true" />}
               <span className="cs-opt-name">{o.label}</span>
-              <span className="cs-opt-n">{o.count}</span>
+              {o.count !== undefined && <span className="cs-opt-n">{o.count}</span>}
               <span className="cs-opt-check">{o.id === value && <Check size={14} aria-hidden="true" />}</span>
             </div>
           ))}

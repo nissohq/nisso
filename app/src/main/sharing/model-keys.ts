@@ -1,3 +1,4 @@
+import { CLAUDE_SUBSCRIPTION_PROVIDER } from '../../shared/admin'
 import { modelSection, PROVIDER_ID } from './profile-files'
 
 /** The environment variables each of the engine's providers takes its key and address from (v0.23.6: hermes_cli/auth.py and
@@ -50,7 +51,10 @@ const KEYS: Record<string, string> = {
   vertex: 'VERTEX_CREDENTIALS_PATH GOOGLE_APPLICATION_CREDENTIALS VERTEX_PROJECT_ID VERTEX_REGION',
   xai: 'XAI_API_KEY XAI_BASE_URL',
   xiaomi: 'XIAOMI_API_KEY XIAOMI_BASE_URL',
-  zai: 'GLM_API_KEY ZAI_API_KEY Z_AI_API_KEY GLM_BASE_URL'
+  zai: 'GLM_API_KEY ZAI_API_KEY Z_AI_API_KEY GLM_BASE_URL',
+  // The app's own plugin; without any of these it takes the login of the engine.
+  [CLAUDE_SUBSCRIPTION_PROVIDER]:
+    'CLAUDE_CODE_OAUTH_TOKEN CLAUDE_SUBSCRIPTION_DIRECTSDK_CONFIG_DIR CLAUDE_CONFIG_DIR CLAUDE_SUBSCRIPTION_DIRECTSDK_PROXY_AUTH ANTHROPIC_CUSTOM_HEADERS'
 }
 
 /** For an address of no known provider the engine also tries `<NAME>_API_KEY`, with the name in the middle of its host. */

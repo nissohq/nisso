@@ -12,9 +12,11 @@
       "app": "Közzétett egy appot",
       "takeover": "Átvételt kér a böngészőben",
       "engine": "Leállt",
-      "guestJoin": "Csatlakozna"
+      "guestJoin": "Csatlakozna",
+      "project": "Jóváhagyásodra vár"
     },
     "guestJoin": "Csatlakozni szeretne a botjaidhoz",
+    "projectProposal": "Új projekt: {{name}}",
     "skill": {
       "created": "Új tudást hozott létre",
       "updated": "Frissítette ezt a tudását"

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CronJob, CronRun } from '../../shared/cron'
+import { isOutputDoc, runFailed } from '../../shared/cron-status'
 import { occurrencesOn } from './cronExpr'
 import { addDays } from './dateLabels'
 
@@ -9,18 +10,9 @@ export function toMs(t: number | string | null | undefined): number {
   return d.getTime() || 0
 }
 
-export function isOutputDoc(r: CronRun): boolean {
-  return r.source === 'cron_output' || r.id.startsWith('cron_output:')
-}
+export { isOutputDoc, runFailed }
 
-const FAIL_TITLE = /^\s*(FAILED|CANCELLED|MISSED)\b/i
 const LIVE_TITLE = /^\s*RUNNING\b/i
-
-/** The engine carries the outcome in the title ("FAILED · …"); older shapes with status/error stay recognised. */
-export function runFailed(r: CronRun): boolean {
-  const s = String((r.status as string | undefined) ?? '').toLowerCase()
-  return FAIL_TITLE.test(String(r.title ?? '')) || s === 'error' || s === 'failed' || !!r.error
-}
 
 function titleReason(title: string): string {
   const i = title.indexOf('· ')

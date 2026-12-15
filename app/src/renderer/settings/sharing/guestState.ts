@@ -11,3 +11,6 @@ const STATE_KEY: Record<'online' | 'offline' | Exclude<GuestView['state'], 'acti
 /** What a guest's state is called. */
 export const stateKey = (g: GuestView): string => STATE_KEY[g.state === 'active' ? (g.connected ? 'online' : 'offline') : g.state]
 export const stateTone = (g: GuestView): 'ok' | 'warn' | 'dim' => (g.state !== 'active' ? 'warn' : g.connected ? 'ok' : 'dim')
+
+/** How they come in. */
+export const wayKey = (x: { door?: 'public' | 'tailnet' }): string => (x.door === 'public' ? 'sharing.way.public' : 'sharing.way.tailnet')

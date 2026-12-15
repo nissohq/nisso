@@ -1,5 +1,6 @@
 import { BotAvatar } from '../BotAvatar'
 import { metaLine, statusLine, type BotRowData } from './botRows'
+import { usePrimaryBot } from '../../hooks/usePrimaryBot'
 import { useT } from '../../i18n/I18nProvider'
 
 interface Props {
@@ -23,6 +24,7 @@ export function BotDot({ tone, offline }: { tone: string; offline?: boolean }) {
 
 export function BotRow({ row, selected, manage, offline, hiddenTag, onPick, onChat, onToggleHidden }: Props) {
   const { t } = useT()
+  const primary = usePrimaryBot() === row.name
   const sl = statusLine(row)
   const shown = !row.hidden
   const cls = ['bl-row', selected && !manage ? 'is-selected' : '', offline ? 'is-offline' : ''].filter(Boolean).join(' ')
@@ -66,6 +68,7 @@ export function BotRow({ row, selected, manage, offline, hiddenTag, onPick, onCh
         <span className="bl-line1">
           <span className="bl-name">{row.displayName}</span>
           {row.meta.role && <span className="bl-role">{row.meta.role}</span>}
+          {primary && <span className="bl-tag">{t('bots.row.primaryTag')}</span>}
           {hiddenTag && !manage && <span className="bl-tag">{t('bots.row.hiddenTag')}</span>}
         </span>
         <span className={`bl-status is-${offline ? 'offline' : sl.tone}`}>{offline ? t('bots.row.lastKnown', { status: sl.text }) : sl.text}</span>

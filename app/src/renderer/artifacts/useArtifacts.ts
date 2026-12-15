@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AuthState } from '../../shared/ipc'
 import { rowsToMessages } from '../chat/model'
 import { extractArtifacts, type Artifact } from './extract'
@@ -21,10 +21,11 @@ export interface ArtifactsState {
 }
 
 /** What the bots' recent sessions produced, newest first (cached per profile for 60 s); each artifact carries its bot. */
-export function useArtifacts(profiles: string[]): ArtifactsState {
+export function useArtifacts(profiles: string[]): ArtifactsState & { /** Reads them again, also those in the cache. */ reload(): void } {
   const key = profiles.join('\n')
   const [state, setState] = useState<{ key: string; items: Artifact[] | null; failed: boolean } | null>(null)
   const gen = useRef(0)
+  const [again, setAgain] = useState(0)
 
   useEffect(() => {
     const g = ++gen.current
@@ -38,7 +39,8 @@ export function useArtifacts(profiles: string[]): ArtifactsState {
       finish(merge(cached.map((h) => h.items)), false)
       return
     }
-    setState(null)
+    // Read again, the old ones stay meanwhile.
+    setState((s) => (s?.key === key ? s : null))
     Promise.allSettled(
       names.map(async (profile): Promise<Artifact[] | null> => {
         const hit = cache.get(profile)
@@ -54,6 +56,7 @@ export function useArtifacts(profiles: string[]): ArtifactsState {
             ...a,
             profile: s.session.profile || profile,
             sessionId: s.session.id,
+            sessionOrigin: s.session.origin,
             sessionTitle: s.session.title ?? undefined
           }))
         )
@@ -65,8 +68,13 @@ export function useArtifacts(profiles: string[]): ArtifactsState {
       if (ok.length === 0) finish(res.some((r) => r.status === 'rejected') ? [] : null, true)
       else finish(merge(ok), false)
     })
+  }, [key, again])
+
+  const reload = useCallback(() => {
+    for (const n of key.split('\n')) cache.delete(n)
+    setAgain((n) => n + 1)
   }, [key])
 
   const cur = state?.key === key ? state : null
-  return { items: cur?.items ?? null, failed: cur?.failed ?? false }
+  return { items: cur?.items ?? null, failed: cur?.failed ?? false, reload }
 }

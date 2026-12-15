@@ -45,6 +45,8 @@ describe('childEnv', () => {
     const s = childEnv('hindsight', layout, base(), { HINDSIGHT_LLM_MODEL: 'm' })
     expect(s.HOME).toBe(layout.hindsightHome)
     expect(s.HINDSIGHT_ENABLE_CP).toBe('false')
+    // Not the host name, which changes with the network.
+    expect(s.HINDSIGHT_API_WORKER_ID).toBe('nisso')
     expect(s.HINDSIGHT_LLM_MODEL).toBe('m')
     expect(s.HINDSIGHT_API_URL).toBeUndefined()
     expect(s.PG0_DATA).toBeUndefined()

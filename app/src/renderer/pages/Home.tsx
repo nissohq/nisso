@@ -14,6 +14,8 @@ import { useOwnerName } from '../hooks/useOwnerName'
 import { useT } from '../i18n/I18nProvider'
 import { previewLine, rowTime, sessionTitle } from '../sessions/SessionList'
 import { isMobile } from '../mobile/platform'
+import { ProjectTag } from '../projects/ProjectTag'
+import { useProjects } from '../projects/useProjects'
 import { useNav } from '../shell/Nav'
 import { BackgroundPattern } from '../ui/BackgroundPattern'
 import './home-today.css'
@@ -38,6 +40,7 @@ interface DoneRow {
   who: string
   title: string
   detail: string | null
+  project: string | null
   open(): void
 }
 
@@ -91,6 +94,8 @@ export function Home({ items, server = 'up', onSelect }: Props) {
   const nowS = Math.floor(data.nowMs / 1000)
   const [allRecent, setAllRecent] = useState(false)
   const recent = useRecent(server)
+  const { enabled: hasProjects, byId, ofItem, ofJob, ofSession } = useProjects()
+  const tag = (id: string | null) => byId(id) && <ProjectTag id={id} />
 
   const openItem = (key: string) => {
     onSelect?.(key)
@@ -106,7 +111,7 @@ export function Home({ items, server = 'up', onSelect }: Props) {
     for (const i of items) {
       if (i.closed || isTodo(i) || i.at < from) continue
       if (i.runId) seenRuns.add(i.runId)
-      rows.push({ key: i.key, at: i.at, who: i.cronProfile ?? i.who, title: subjectOf(i), detail: previewOf(i), open: () => openItem(i.key) })
+      rows.push({ key: i.key, at: i.at, who: i.cronProfile ?? i.who, title: subjectOf(i), detail: previewOf(i), project: ofItem(i), open: () => openItem(i.key) })
     }
     for (const r of data.runs ?? []) {
       if (r.status !== 'ok' || seenRuns.has(r.id)) continue
@@ -114,11 +119,11 @@ export function Home({ items, server = 'up', onSelect }: Props) {
       const at = Math.floor((r.end ?? r.at) / 1000)
       if (at < from) continue
       const detail = r.preview.split('\n').find((l) => l.trim())?.trim() ?? null
-      rows.push({ key: `run:${r.id}`, at, who: r.profile, title: r.jobName, detail, open: () => (r.sessionId ? nav.openSession(r.sessionId, r.profile) : nav.navigate('cron')) })
+      rows.push({ key: `run:${r.id}`, at, who: r.profile, title: r.jobName, detail, project: ofJob(r.profile, r.jobId), open: () => (r.sessionId ? nav.openSession(r.sessionId, r.profile) : nav.navigate('cron')) })
     }
     return rows.sort((a, b) => b.at - a.at)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, data.runs, nowS])
+  }, [items, data.runs, nowS, ofItem, ofJob])
 
   const sub = [
     done.length > 0 ? t('home.today.doneLine', { count: done.length }) : '',
@@ -146,6 +151,7 @@ export function Home({ items, server = 'up', onSelect }: Props) {
                   {nameOf(i.cronProfile ?? i.who)}, {hhmm(i.firstAt ?? i.at)}
                 </span>
               </span>
+              {tag(ofItem(i))}
               <button type="button" className="ht-review" onClick={() => openItem(i.key)}>
                 {t('home.today.review')}
               </button>
@@ -159,13 +165,13 @@ export function Home({ items, server = 'up', onSelect }: Props) {
   return (
     <>
     <BackgroundPattern page />
-    <div className="ht">
+    <div className={hasProjects ? 'ht has-projects' : 'ht'}>
       <header className="ht-head">
         <h1 className="ht-title">{owner ? t(GREETING[partOfDay(data.nowMs)].named, { name: owner }) : t(GREETING[partOfDay(data.nowMs)].plain)}</h1>
         <p className="ht-sub">{sub}</p>
       </header>
 
-      <StartComposer />
+      <StartComposer project={null} />
 
       {/* A phone shows one column: what waits on the owner comes first. */}
       {mobile && waitingCard}
@@ -188,6 +194,7 @@ export function Home({ items, server = 'up', onSelect }: Props) {
                     <b>{sessionTitle(s)}</b>
                     {previewLine(s) && <span> {previewLine(s)}</span>}
                   </span>
+                  {tag(ofSession(s.profile, s.id, s.lineage))}
                   <time className="ht-when">{rowTime(s.lastActive)}</time>
                 </button>
               </li>
@@ -222,6 +229,7 @@ export function Home({ items, server = 'up', onSelect }: Props) {
                       <b>{r.title}</b>
                       {r.detail && <span> {r.detail}</span>}
                     </span>
+                    {tag(r.project)}
                   </button>
                 </li>
               ))}

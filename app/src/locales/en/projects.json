@@ -1,0 +1,211 @@
+{
+  "projects": {
+    "title": "Projects",
+    "new": "New project",
+    "newEllipsis": "New project…",
+    "none": "No project",
+    "all": "All projects",
+    "unnamed": "Unnamed project",
+    "pick": "Project",
+    "page": "Project",
+    "sidebar": {
+      "show": "Show projects",
+      "hide": "Hide projects",
+      "waiting": "Waiting for you",
+      "noChats": "No conversations yet",
+      "chatsFailed": "Conversations can't be loaded right now.",
+      "allChats": "All conversations ({{n}})",
+      "foldersWait": "Your folders are becoming projects…",
+      "foldersFailed": "Your folders have not become projects yet.",
+      "retry": "Try again"
+    },
+    "menu": {
+      "into": "Move to project",
+      "takeOut": "Remove from project",
+      "more": "More",
+      "edit": "Edit",
+      "archive": "Archive",
+      "restore": "Restore"
+    },
+    "dialog": {
+      "newTitle": "New project",
+      "editTitle": "Edit project",
+      "name": "Name",
+      "color": "Color",
+      "description": "Description",
+      "descriptionHint": "Bots get this in every conversation started in the project. Say what it is about and what they should watch for.",
+      "descriptionHintPlain": "Say what the project is about.",
+      "folder": "Documents folder",
+      "folderMoved": "The documents stay in the old folder; the project uses the new one.",
+      "board": "Task board",
+      "newBoard": "New board",
+      "boardTaken": "{{board}} (project {{project}})",
+      "create": "Create"
+    },
+    "color": {
+      "blue": "Blue",
+      "red": "Red",
+      "indigo": "Indigo",
+      "green": "Green",
+      "brown": "Brown",
+      "purple": "Purple",
+      "gray": "Gray"
+    },
+    "tab": {
+      "label": "Project sections",
+      "overview": "Overview",
+      "sessions": "Conversations",
+      "docs": "Documents",
+      "tasks": "Tasks",
+      "jobs": "Scheduled",
+      "apps": "Apps"
+    },
+    "make": {
+      "session": "New conversation",
+      "doc": "New document",
+      "task": "New task",
+      "job": "New"
+    },
+    "empty": {
+      "sessions": "No conversations yet.",
+      "docs": "No documents yet.",
+      "tasks": "No tasks yet.",
+      "jobs": "No scheduled jobs yet.",
+      "apps": "No apps yet."
+    },
+    "failed": {
+      "sessions": "Conversations can't be loaded right now.",
+      "docs": "Documents can't be loaded right now.",
+      "tasks": "Tasks can't be loaded right now.",
+      "jobs": "Scheduled jobs can't be loaded right now.",
+      "apps": "Apps can't be loaded right now.",
+      "some": "Some of it may be missing: not everything could be read."
+    },
+    "archivedNote": "This project is archived.",
+    "overview": {
+      "placeholder": "What should the team work on in this project?",
+      "all": "All {{n}}",
+      "allVowel": "All {{n}}",
+      "needsYou": "Needs you",
+      "noneOpen": "No open tasks.",
+      "nextRuns": "Next runs",
+      "noRuns": "Nothing is scheduled.",
+      "folder": "Project folder",
+      "noDescription": "No description yet.",
+      "editDescription": "Edit description",
+      "descriptionNote": "Bots get this in every conversation started here."
+    },
+    "docs": {
+      "newFolder": "New folder",
+      "noFolder": "There is no documents folder to make it in."
+    },
+    "task": {
+      "title": "Title",
+      "body": "Details",
+      "bot": "Bot",
+      "nobody": "Nobody"
+    },
+    "delete": {
+      "title": "Delete the project “{{name}}”?",
+      "text": "Nothing in it is deleted: its conversations, documents, tasks, scheduled jobs and apps stay, only without a project."
+    },
+    "list": {
+      "which": "Which projects",
+      "active": "Active",
+      "archived": "Archived",
+      "none": "You have no projects yet.",
+      "noArchived": "No archived projects.",
+      "waiting_one": "{{count}} task is waiting for you",
+      "waiting_other": "{{count}} tasks are waiting for you",
+      "replies_one": "{{count}} new reply",
+      "replies_other": "{{count}} new replies",
+      "suggestedBy": "Suggested by {{name}}",
+      "quiet_one": "Quiet for {{count}} day",
+      "quiet_other": "Quiet for {{count}} days",
+      "last": "Last active: {{when}}",
+      "nothing": "Nothing here yet"
+    },
+    "left": {
+      "title": "Left without a project",
+      "line": "Left without a project: {{what}}",
+      "sort": "Sort",
+      "leave": "Leave it",
+      "unread": "Can't be read right now",
+      "session_one": "{{count}} conversation",
+      "session_other": "{{count}} conversations",
+      "task_one": "{{count}} task",
+      "task_other": "{{count}} tasks",
+      "job_one": "{{count}} scheduled job",
+      "job_other": "{{count}} scheduled jobs",
+      "app_one": "{{count}} app",
+      "app_other": "{{count}} apps",
+      "doc_one": "{{count}} document",
+      "doc_other": "{{count}} documents",
+      "folder_one": "{{count}} folder",
+      "folder_other": "{{count}} folders",
+      "kind": {
+        "session": "Conversation",
+        "task": "Task",
+        "job": "Scheduled job",
+        "app": "App",
+        "doc": "Document"
+      }
+    },
+    "chat": {
+      "open": "Open the project",
+      "put": "Move to project",
+      "knows": "{{bot}} knows the project’s description, documents and tasks"
+    },
+    "proposal": {
+      "by": "{{bot}} proposes a project, waiting for your approval",
+      "created": "The project was created",
+      "moving": "The project is there, its contents are being moved…",
+      "rejected": "You rejected this project",
+      "replaced": "A newer proposal took its place",
+      "noDescription": "No description.",
+      "contents": "These would go in: {{what}}",
+      "empty": "Nothing would go in yet.",
+      "left": "These were left out: {{what}}",
+      "all": "Show all ({{n}})",
+      "less": "Show less",
+      "whole": "Show the whole description",
+      "untitled": "Untitled conversation",
+      "create": "Create",
+      "edit": "Edit",
+      "reject": "Reject",
+      "open": "Open",
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} files",
+      "filesMore": "{{count}}+ files",
+      "gone": "not in the documents now",
+      "unread": "the number of files can’t be read",
+      "andHidden": "{{files}} and hidden files"
+    },
+    "result": {
+      "doc": "Document",
+      "docIn": "Document in the project {{project}}",
+      "jobIn": "{{when}}, in the project {{project}}",
+      "open": "Open"
+    },
+    "filter": {
+      "sessions": "No matching conversations.",
+      "apps": "No matching apps.",
+      "cut": "Not every match could be checked, so some may be missing. Try a more exact search.",
+      "cutMessages": "Titles and previews were all searched. Matches inside messages may be missing.",
+      "more": "Load more",
+      "unknown_one": "It isn't known right now whether {{count}} item has a project.",
+      "unknown_other": "It isn't known right now whether {{count}} items have a project."
+    },
+    "setting": {
+      "use": "Use projects",
+      "useDesc": "When off, they disappear from the app and bots don't use them either. Nothing is deleted.",
+      "failed": "Couldn't switch it."
+    },
+    "phone": {
+      "newSession": "New conversation in the project",
+      "latest": "Latest",
+      "appOnComputer": "Opens on the computer",
+      "setOnComputer": "The documents folder and the task board are set on the computer."
+    }
+  }
+}

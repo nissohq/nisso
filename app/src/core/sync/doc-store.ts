@@ -66,6 +66,13 @@ export interface Change {
   editedAt: number | null
 }
 
+/** A document as it goes over the wire (`content`: base64). */
+export interface WireDoc {
+  rev: number
+  sha256: string
+  content: string
+}
+
 export interface HistoryRow {
   path: string
   rev: number
@@ -137,7 +144,8 @@ export function openDocStore(dataDir: string, now: () => number = Date.now): Doc
   const log = (path: string, rev: number, kind: Change['kind'], arg: string | null = null): number =>
     Number(db.prepare('INSERT INTO log (path, rev, kind, arg) VALUES (?, ?, ?, ?)').run(path, rev, kind, arg).lastInsertRowid)
   const keepHistory = (r: { path: string; rev: number; sha256: string; content: Uint8Array; by: string; at: number }): void => {
-    db.prepare('INSERT OR REPLACE INTO history (path, rev, sha256, content, edited_by, edited_at) VALUES (?, ?, ?, ?, ?, ?)').run(r.path, r.rev, r.sha256, r.content, r.by, r.at)
+    // A deleted doc's empty content, as it was read, would be written as NULL: a copy is not.
+    db.prepare('INSERT OR REPLACE INTO history (path, rev, sha256, content, edited_by, edited_at) VALUES (?, ?, ?, ?, ?, ?)').run(r.path, r.rev, r.sha256, Buffer.from(r.content), r.by, r.at)
     // The last HISTORY_KEEP versions, or every one from the last HISTORY_DAYS days, whichever keeps more.
     const cutoff = now() - HISTORY_DAYS * 86_400_000
     db.prepare(
@@ -333,3 +341,5 @@ export function openDocStore(dataDir: string, now: () => number = Date.now): Doc
     close: () => db.close()
   }
 }
+
+export const wireDoc = (d: ReturnType<DocStore['doc']>): WireDoc | null => d && { rev: d.rev, sha256: d.sha256, content: d.content.toString('base64') }

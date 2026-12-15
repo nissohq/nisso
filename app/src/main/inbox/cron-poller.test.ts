@@ -280,6 +280,17 @@ describe('CronPoller', () => {
   })
 })
 
+it('CronPoller tells of each poll, also of one that failed', async () => {
+  const s = setup()
+  const polled = vi.fn()
+  const p = new CronPoller(s.http, s.store).on('polled', polled)
+  await p.pollOnce()
+  s.setJobs(new Error('down'))
+  vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined)
+  await p.pollOnce()
+  expect(polled).toHaveBeenCalledTimes(2)
+})
+
 describe('CronPoller and shares', () => {
   it('does not look at a share job, still at one of share-anna', async () => {
     const s = setup()

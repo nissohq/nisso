@@ -2,17 +2,21 @@ import { ComposerPrimitive, MessagePrimitive, ThreadPrimitive, useAuiState, type
 import { ArrowUp, Paperclip } from 'lucide-react'
 import { useBotNames } from '../hooks/useBotNames'
 import { useT } from '../i18n/I18nProvider'
+import { ProposalCard } from '../projects/ProposalCard'
+import { proposalIds } from '../projects/proposalIds'
+import { SHARE_PROFILE } from '../../shared/sharing'
 import { useOptionalPaneHost } from '../shell/PaneHost'
 import { useChatContext, useStranger } from './context'
 import { IMAGE_PATH_PREFIX, attachmentName, type TurnInfo } from './model'
-import { AttachmentStrip } from './parts/AttachmentStrip'
 import { MessageImage } from './parts/MessageImage'
+import { ResultCards } from './parts/ResultCards'
 import { SkillLearnedCard, learnedSkills, mergeSkills } from './parts/SkillLearnedCard'
 import { AssistantTextPart, TextPart } from './parts/TextPart'
 import { ToolImage, type ToolArtifact } from './parts/ToolCard'
 import { WorkBlock } from './parts/WorkBlock'
 import type { TurnStep } from './parts/TurnSteps'
 import { TurnSummary } from './parts/TurnSummary'
+import { resultsOf } from './results'
 import { splitTurn } from './turnParts'
 
 // What every chat shows alike, a bot's of this machine and a lent one's.
@@ -89,6 +93,13 @@ function Learned({ steps, id }: { steps: TurnStep[]; id: string }) {
   return mergeSkills([...learnedSkills(steps), ...(skills[id] ?? [])]).map((k) => <SkillLearnedCard key={k.name} skill={k} profile={profile} botName={botName} />)
 }
 
+/** The projects that the bot proposed in this turn. Never in a guest's conversation. */
+function Proposals({ steps }: { steps: TurnStep[] }) {
+  const { profile } = useChatContext()
+  if (SHARE_PROFILE.test(profile)) return null
+  return proposalIds(steps).map((id) => <ProposalCard key={id} id={id} profile={profile} />)
+}
+
 function AssistantMessage({ failed }: { failed: boolean }) {
   const { t } = useT()
   const content = useAuiState((st) => st.message.content)
@@ -111,7 +122,8 @@ function AssistantMessage({ failed }: { failed: boolean }) {
       {toolImages.map((path) => (
         <ToolImage key={path} path={path} />
       ))}
-      <AttachmentStrip parts={content as never} />
+      {!stranger && <Proposals steps={steps} />}
+      <ResultCards results={resultsOf(steps)} parts={content as never} />
       <TurnSummary running={running} startedAt={createdAt?.getTime()} turn={turn} steps={steps} details={work.length > 0}>
         <WorkBlock parts={work} running={running} />
       </TurnSummary>

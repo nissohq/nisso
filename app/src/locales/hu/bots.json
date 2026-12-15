@@ -305,6 +305,9 @@
       "resumeDesc": "Újra válaszol, a rutinjai újra futnak",
       "pause": "Szüneteltetés",
       "pauseDesc": "Nem válaszol Telegramon, a rutinjai állnak",
+      "makePrimary": "Ez legyen az elsődleges",
+      "makePrimaryDesc": "Vele indulnak az új beszélgetések",
+      "makePrimaryFailed": "Nem sikerült elmenteni. Próbáld újra.",
       "showInSidebar": "Megjelenítés az oldalsávban",
       "hideFromSidebar": "Elrejtés az oldalsávból",
       "openKanban": "Megnyitás a Kanbanon",
@@ -663,7 +666,8 @@
       "lastKnown": "Utoljára: {{status}}",
       "waiting": "Rád vár {{count}}",
       "chat": "Beszélgetés",
-      "onTask": "feladaton"
+      "onTask": "feladaton",
+      "primaryTag": "Elsődleges"
     },
     "day": {
       "today": "ma {{time}}"

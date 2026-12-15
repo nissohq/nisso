@@ -6,6 +6,8 @@ import { ItemDetail, SENT_MS } from '../home/ItemDetail'
 import { SnoozeMenu } from '../home/SnoozeMenu'
 import { useBots } from '../hooks/useBotNames'
 import { useT } from '../i18n/I18nProvider'
+import { useProjectChoice, type ProjectChoice } from '../projects/ProjectFilter'
+import { useProjects } from '../projects/useProjects'
 import { useNav } from '../shell/Nav'
 import { usePaneHost } from '../shell/PaneHost'
 import { BackgroundPattern } from '../ui/BackgroundPattern'
@@ -100,7 +102,11 @@ export function InboxPage({ items, selectedKey, onSelect }: Props) {
   const close = () => onSelect(null)
   // The paging order is the list's (For you, then Activity), computed from the items themselves.
   const nowS = Math.floor(Date.now() / 1000)
-  const groups = groupInbox(items, nowS)
+  const [project, setProject] = useState<ProjectChoice>('all')
+  const { ofItem } = useProjects()
+  const isChosen = useProjectChoice(project)
+  // Paging stays in the project that the list is narrowed to.
+  const groups = groupInbox(items.filter((i) => isChosen(ofItem(i))), nowS)
   // A to-do pages over For you only, an info item over Activity only (so "i / n" matches the sidebar count).
   const selectedIsTodo = !!selected && groups.todo.some((i) => i.key === selected.key)
   const keys = (selectedIsTodo ? groups.todo : groups.info).map((i) => i.key)
@@ -224,6 +230,8 @@ export function InboxPage({ items, selectedKey, onSelect }: Props) {
         }}
         nameOf={nameOf}
         keyboard
+        project={project}
+        onProject={setProject}
       />
     </div>
     </>

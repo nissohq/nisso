@@ -1,7 +1,7 @@
 import type { ThreadMessageLike } from '@assistant-ui/react'
 import type { ChatEvent, StoredRow } from '../../shared/chat'
 import { translateLive } from '../../shared/i18n/errors'
-import { stripMediaNote } from '../../shared/media'
+import { stripNotes, stripProjectParts } from '../../shared/projects'
 
 export type ToolPart = {
   type: 'tool-call'
@@ -164,7 +164,7 @@ const FILE_REF = /(^|\s)@file:(?:`([^`]+)`|"([^"]+)"|'([^']+)'|(\S+))/g
  */
 export function splitUserText(raw: string): { text: string; files: string[] } {
   const files: string[] = []
-  const text = stripMediaNote(raw)
+  const text = stripNotes(raw)
     .replace(CONTEXT_FOOTER, '')
     .replace(FILE_REF, (_m, lead: string, a?: string, b?: string, c?: string, d?: string) => {
       const path = a ?? b ?? c ?? d ?? ''
@@ -236,7 +236,7 @@ export function rowsToMessages(rows: StoredRow[]): ChatMessage[] {
       }
       continue
     }
-    const body = r.display_content ?? r.content
+    const body = r.role === 'user' ? stripProjectParts(r.display_content ?? r.content) : (r.display_content ?? r.content)
     const text = textWithoutImages(body)
     const images = contentImages(body)
     if (r.role !== 'assistant') {

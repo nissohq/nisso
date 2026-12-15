@@ -2,12 +2,15 @@
 // Node imports.
 import type { GuestBot } from './sharing-protocol'
 
-export type ConnectionState = 'joining' | 'connecting' | 'live' | 'unreachable' | 'suspended' | 'expired' | 'ended' | 'tooOld'
+export type ConnectionState = 'joining' | 'connecting' | 'live' | 'unreachable' | 'suspended' | 'expired' | 'ended' | 'tooOld' | 'stranger'
 
 export interface ConnectionView {
   /** 16 hex digits. */
   id: string
   url: string
+  /** Absent: over Tailscale. */
+  door?: 'public'
+  /** `stranger`: the host does not know this machine, at least not now. */
   state: ConnectionState
   hostName: string | null
   guestName: string | null

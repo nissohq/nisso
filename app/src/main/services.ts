@@ -110,6 +110,7 @@ export async function createServices(): Promise<Services> {
   const devBase = !app.isPackaged ? appEnv('BASE_URL') : undefined
   const baseUrl = devBase || (await engine.baseUrl())
   let lent: ShareService | null = null
+  let published: AppsService | null = null
   const core = createCoreServices({
     share: (profile) => {
       const s = lent?.list().find((x) => x.profile === profile.trim().toLowerCase())
@@ -125,6 +126,9 @@ export async function createServices(): Promise<Services> {
         BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isVisible() && !w.isMinimized() && w.isFocused() && !isPublishedAppWindow(w))
       ),
     prefs,
+    apps: () => published,
+    listDocs: (dir) => docsService().list(dir, false),
+    moveDocs: (paths, dir) => docsService().move(paths, dir),
     // Built-in: the generated serve token (default) or no auth (flag, see Task 15); the dev mock server keeps the login.
     authOptions: devBase ? {} : undefined
   })
@@ -168,6 +172,8 @@ export async function createServices(): Promise<Services> {
     createWindow: createSandboxedAppWindow,
     openExternal: (url) => void openExternalChecked(url).catch(() => undefined)
   })
+  published = apps
+  apps.on('removed', (slug: string) => core.projects.itemDeleted({ kind: 'app', key: slug }))
   let importer: Importer | undefined
   const onboarding = createOnboarding({ prefs, engine, http, chat, importer: () => importer })
   if (engine.mode === 'builtin') {
@@ -196,13 +202,14 @@ export async function createServices(): Promise<Services> {
   return { ...core, ownerTurns: new OwnerTurns(chat), onboarding, importer, sharing, sharingHost, appPrefs, presence: new Presence(new StateFile(join(app.getPath('userData'), 'presence.json'))), apps }
 }
 
-/** Starts the app's MCP server for the engine (inbox, apps, documents, takeover tools). */
-export async function startDesktopMcp(s: Pick<Services, 'asks' | 'apps'>): Promise<AppMcp> {
+/** Starts the app's MCP server for the engine (inbox, apps, documents, projects, takeover tools). */
+export async function startDesktopMcp(s: Pick<Services, 'asks' | 'apps' | 'botProjects'>): Promise<AppMcp> {
   const userData = app.getPath('userData')
   return startAppMcp({
     asks: s.asks,
     apps: s.apps,
     docs: { service: docsService(), home: docsHome(), enabled: (p) => docsService().docToolsEnabled(p) },
+    projects: s.botProjects,
     takeover: browserTakeover,
     vps: currentVpsTools,
     profiles: () => listProfiles(),

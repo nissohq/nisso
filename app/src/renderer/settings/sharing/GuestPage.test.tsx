@@ -4,6 +4,7 @@ import { encodeError, LocalizedError } from '../../../shared/i18n/errors'
 import type { NissoApi } from '../../../shared/ipc'
 import type { GuestMemory, GuestView, SharingLogRow, SharingOverview } from '../../../shared/sharing-host'
 import { guest, overview, request, RULES, share, source } from './fixtures'
+import { UNLIMITED } from '../../../shared/sharing'
 import { SharingSection } from './SharingSection'
 
 const btn = (name: string | RegExp) => screen.getByRole('button', { name })
@@ -57,6 +58,11 @@ describe('the page', () => {
     const bots = group('Shared bots')
     expect(bots.getByText('12 of 50 messages today · shared memory · reads and writes in anna · terminal · web search · crm')).toBeInTheDocument()
     expect(bots.getByText('0 of 50 messages today · separate memory · no folder')).toBeInTheDocument()
+  })
+
+  test('a bot without a daily limit', async () => {
+    await mount({ shares: [share({ usedToday: 37, dailyLimit: UNLIMITED })] })
+    expect(group('Shared bots').getByText(/^37 messages today, unlimited · /)).toBeInTheDocument()
   })
 
   test('a bot whose guest may use their own MCP servers says so', async () => {
@@ -138,6 +144,14 @@ describe('the page', () => {
 })
 
 describe('rules and bots', () => {
+  test('a bot with a separate memory whose memory can be shared now says so, and only that one', async () => {
+    await mount({ shares: [share({ memory: 'own' }), share({ id: 's2', botName: 'Tess', sourceProfile: 'tess', memory: 'own' }), share({ id: 's3', botName: 'Nim2', memory: 'shared' })] }, {
+      sharingSources: vi.fn(async () => [source(), source({ profile: 'tess', name: 'Tess', memoryShareable: false })])
+    })
+    const bots = group('Shared bots')
+    expect(await bots.findAllByText('This bot’s memory can be shared now. Turn it on under Rules.')).toHaveLength(1)
+  })
+
   test('changing the rules', async () => {
     const { api } = await mount()
     await userEvent.click(btn('Rules: Nim'))

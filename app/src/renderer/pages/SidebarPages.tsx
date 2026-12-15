@@ -9,7 +9,9 @@ import {
   sessionTitle,
   visibleSource,
 } from "../sessions/SessionList";
+import { ConversationsPage, type RowFilter } from "../sessions/ConversationsPage";
 import { SourceIcon } from "../sessions/SourceIcon";
+import { useProjects } from "../projects/useProjects";
 import { unreadStore, useUnread } from "../sessions/unread";
 import { relativeTime } from "../ui/relativeTime";
 import { useNav } from "../shell/Nav";
@@ -114,6 +116,55 @@ export function SessionsPage() {
   const active = pane.tabs.find((tab) => tab.id === pane.active);
   const activeSession =
     active?.kind === "chat" && active.sessionId ? active.sessionId : null;
+  const { enabled: hasProjects } = useProjects();
+  const ofBot = (projects?: RowFilter) => (
+    <SessionList
+      key={profile}
+      profile={profile}
+      projects={projects}
+      selectedId={activeSession}
+      organize
+      onSelect={(id, p, row) =>
+        host.open(
+          {
+            kind: "chat",
+            sessionId: id,
+            profile: p,
+            title: sessionTitle(row),
+          },
+          { inPlace: true, sameAs: row.lineage },
+        )
+      }
+      onNew={() =>
+        host.open(
+          { kind: "chat", sessionId: "", profile, title: t('sessions.new') },
+          { inPlace: true },
+        )
+      }
+      onRenamed={(row, title) => {
+        const ids = new Set([row.id, ...(row.lineage ?? [])]);
+        for (const tab of paneStore.getState().tabs)
+          if (tab.kind === "chat" && ids.has(tab.sessionId))
+            paneStore.retitle(tab.id, title);
+      }}
+      onDeleted={(row) => {
+        const ids = new Set([row.id, ...(row.lineage ?? [])]);
+        paneStore.closeWhere(
+          (t) => t.kind === "chat" && ids.has(t.sessionId),
+        );
+      }}
+    />
+  );
+  if (hasProjects)
+    return (
+      <ConversationsPage
+        bots={profiles.map((p) => ({ id: p, label: names[p] ?? p }))}
+        bot={filter === ALL ? "" : filter}
+        onBot={(id) => setFilter(id || ALL)}
+        isReady={list.bots !== null}
+        ofBot={ofBot}
+      />
+    );
   return (
     <div className="sb-page">
       <h1 className="page-title">{t('pages.sessions.title', { label })}</h1>
@@ -151,41 +202,7 @@ export function SessionsPage() {
           />
         )
       ) : (
-        <SessionList
-          key={profile}
-          profile={profile}
-          selectedId={activeSession}
-          organize
-          onSelect={(id, p, row) =>
-            host.open(
-              {
-                kind: "chat",
-                sessionId: id,
-                profile: p,
-                title: sessionTitle(row),
-              },
-              { inPlace: true, sameAs: row.lineage },
-            )
-          }
-          onNew={() =>
-            host.open(
-              { kind: "chat", sessionId: "", profile, title: t('sessions.new') },
-              { inPlace: true },
-            )
-          }
-          onRenamed={(row, title) => {
-            const ids = new Set([row.id, ...(row.lineage ?? [])]);
-            for (const tab of paneStore.getState().tabs)
-              if (tab.kind === "chat" && ids.has(tab.sessionId))
-                paneStore.retitle(tab.id, title);
-          }}
-          onDeleted={(row) => {
-            const ids = new Set([row.id, ...(row.lineage ?? [])]);
-            paneStore.closeWhere(
-              (t) => t.kind === "chat" && ids.has(t.sessionId),
-            );
-          }}
-        />
+        ofBot()
       )}
     </div>
   );

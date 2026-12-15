@@ -1,0 +1,4 @@
+name: nisso_projects
+version: 0.1.0
+kind: backend
+description: Tells a bot which of the owner's projects it works in.

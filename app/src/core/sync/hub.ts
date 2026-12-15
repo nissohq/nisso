@@ -1,5 +1,5 @@
 import type http from 'node:http'
-import type { DocStore, PushFile, PushOp } from './doc-store'
+import { wireDoc, type DocStore, type PushFile, type PushOp } from './doc-store'
 import { BOT_NAME, parseDocPath } from './docs'
 import type { GatewayOwner, SyncVersion } from '../../shared/sync'
 import type { GatewayHub, HandoverResult, LocalGateway, PairingFile } from './gateway'
@@ -238,6 +238,10 @@ export function createHub(o: HubOptions): Hub {
       }
       if (docs && req.method === 'GET' && pathname === '/api/sync/mcp') {
         send(res, 200, { time, places: docs.mcpPlaces() })
+        return true
+      }
+      if (docs && req.method === 'GET' && pathname === '/api/sync/doc') {
+        send(res, 200, { time, doc: wireDoc(docs.doc(q.get('path') ?? '')) })
         return true
       }
       if (docs && req.method === 'GET' && pathname === '/api/sync/history') {

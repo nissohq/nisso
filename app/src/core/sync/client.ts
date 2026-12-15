@@ -2,7 +2,7 @@ import type { GatewayOwner, SkewReason, SyncVersion } from '../../shared/sync'
 import type { GatewayHub, HandoverResult, PairingFile } from './gateway'
 import type { ClientPair } from './pair'
 import type { ConfigHub } from './config-sync'
-import type { Change, ConflictRow, HistoryRow, PushResult } from './doc-store'
+import type { Change, ConflictRow, HistoryRow, PushResult, WireDoc } from './doc-store'
 import type { MemoryHub } from './memory-sync'
 import type { FilePush, MemChanges } from './memory-store'
 import { AuthRefused, AuthUnreachable, type SessionSource } from '../auth/session-client'
@@ -163,6 +163,7 @@ export function hubClient(o: {
       const r = await call<{ changes: Change[]; seq: number }>('GET', `/api/sync/changes?since=${encodeURIComponent(String(since))}`, undefined, BULK_TIMEOUT_MS)
       return { changes: r.changes ?? [], seq: r.seq ?? since }
     },
+    doc: async (path) => (await call<{ doc: WireDoc | null }>('GET', `/api/sync/doc?path=${encodeURIComponent(path)}`, undefined, BULK_TIMEOUT_MS)).doc ?? null,
     memChanges: async (since, backend) => {
       const r = await call<MemChanges>('GET', `/api/sync/mem/changes?since=${encodeURIComponent(String(since))}&backend=${encodeURIComponent(backend)}`, undefined, BULK_TIMEOUT_MS)
       return { entries: r.entries ?? [], seq: r.seq ?? since, more: r.more === true, instance: r.instance, backends: r.backends ?? {} }

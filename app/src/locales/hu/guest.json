@@ -76,9 +76,12 @@
       "suspended": "{{host}} most szünetelteti a hozzáférésed.",
       "expired": "Lejárt a hozzáférésed. Kérj hosszabbítást a gazdától: {{host}}.",
       "tooOld": "A két gépen nem egyforma a {{product}}. Frissítsétek mindkettőt.",
+      "stranger": "A másik gép most nem ismeri ezt a gépet. Ha ez így marad, kérj új meghívót.",
       "gone": "{{host}} ezt a botot már nem osztja meg veled.",
       "stopped": "Ez a bot most nem elérhető {{host}} gépén.",
-      "quota": "Elfogyott a mai {{limit}} üzeneted. Holnap folytathatod."
+      "quota": "Elfogyott a mai {{limit}} üzeneted. Holnap folytathatod.",
+      "maybeOff": "Lehet, hogy alszik, vagy ki van kapcsolva.",
+      "checkTailscale": "Nézd meg, hogy ezen a gépen be van-e kapcsolva a Tailscale, és hogy a gazda ott megosztotta-e veled a gépét."
     },
     "short": {
       "joining": "csatlakozás",
@@ -89,6 +92,7 @@
       "expired": "lejárt",
       "ended": "megszűnt",
       "tooOld": "frissítés kell",
+      "stranger": "nem ismerik",
       "never": "nem jött létre"
     },
     "pill": {
@@ -100,6 +104,7 @@
       "expired": "Lejárt",
       "ended": "Megszűnt",
       "tooOld": "Frissítés kell",
+      "stranger": "Nem ismerik",
       "never": "Nem jött létre"
     },
     "memory": {
@@ -133,6 +138,8 @@
       "limits": "Korlátok",
       "today": "Mai keret",
       "messages": "{{used}} / {{limit}} üzenet",
+      "messagesUnlimited_one": "{{count}} üzenet, korlátlan",
+      "messagesUnlimited_other": "{{count}} üzenet, korlátlan",
       "access": "Hozzáférés",
       "chats": "Beszélgetések",
       "noChats": "Még nem beszélgettetek.",
@@ -156,6 +163,8 @@
       "offline": "Üzenni akkor tudsz, ha {{host}} gépe újra elérhető.",
       "off": "Most nem tudsz üzenni.",
       "today": "{{used}} / {{limit}} üzenet ma",
+      "todayUnlimited_one": "{{count}} üzenet ma",
+      "todayUnlimited_other": "{{count}} üzenet ma",
       "waiting": "{{host}} jóváhagyására vár",
       "unanswered": "{{host}} nem válaszolt időben, ezért a bot nem tehette meg, amihez az engedélye kellett. Ha még szükséged van rá, kérd meg újra.",
       "readable": "{{host}} elolvashatja ezt a beszélgetést.",
@@ -267,6 +276,8 @@
       "notHere": "Ez olyan botnál, amely egy másik gépen fut, nem használható.",
       "mcpStart": "A(z) {{name}} MCP nem indult el. Nézd meg, hogy a saját botoddal működik-e.",
       "mcpBroken": "A kölcsönadott MCP-id listája sérült, ezért most egyiket sem tudod kölcsönadni.",
+      "session": "Újra kell kapcsolódni. Próbáld újra.",
+      "stranger": "A másik gép most nem ismeri ezt a kapcsolatot.",
       "mcpUnknown": "Ezt az MCP-t nem tudod kölcsönadni, vagy a saját botodnál már nincs meg."
     }
   }

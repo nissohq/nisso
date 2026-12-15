@@ -1,12 +1,13 @@
 export type MobileRoute =
   | { tab: 'home' }
   | { tab: 'inbox'; item?: string }
-  | { tab: 'chat'; session?: string; profile?: string }
+  /** `project`: the one picked for a new conversation, which a reload keeps. */
+  | { tab: 'chat'; session?: string; profile?: string; project?: string }
   | { tab: 'bots'; bot?: string; view?: 'chat' | 'runs' | 'settings'; session?: string; section?: string }
   | { tab: 'more'; section?: MoreSection; path?: string[] }
 
-export type MoreSection = 'kanban' | 'cron' | 'files' | 'settings'
-export const MORE_SECTIONS: readonly MoreSection[] = ['kanban', 'cron', 'files', 'settings']
+export type MoreSection = 'projects' | 'kanban' | 'cron' | 'files' | 'settings'
+export const MORE_SECTIONS: readonly MoreSection[] = ['projects', 'kanban', 'cron', 'files', 'settings']
 
 export type MobileTab = MobileRoute['tab']
 
@@ -37,7 +38,7 @@ const dec = (s: string): string => {
 const enc = encodeURIComponent
 
 /**
- * `#/home`, `#/inbox[/<key>]`, `#/chat[/<profile>/<sessionId|new>]`,
+ * `#/home`, `#/inbox[/<key>]`, `#/chat[/<profile>/<sessionId|new[/<project>]>]`,
  * `#/bots[/<name>[/<chat|runs>[/<sessionId|new>]]]`, `#/bots/<name>/settings[/<section>]`, `#/more[/<section>[/<seg>…]]`. Unknown values fall back
  * to the tab root; anything else is Home. `#/chat` alone is the list of all conversations. A bot session of 'new' stays the literal 'new' (the screen treats it as a new chat).
  */
@@ -49,6 +50,7 @@ export function parseHash(h: string): MobileRoute {
     case 'chat': {
       if (!parts[1]) return { tab: 'chat' }
       const profile = dec(parts[1])
+      if (parts[2] === 'new' && parts[3]) return { tab: 'chat', profile, project: dec(parts[3]) }
       if (!parts[2] || parts[2] === 'new') return { tab: 'chat', profile }
       return { tab: 'chat', profile, session: dec(parts.slice(2).join('/')) }
     }
@@ -79,7 +81,8 @@ export function toHash(r: MobileRoute): string {
     case 'chat': {
       if (!r.profile && !r.session) return '#/chat'
       const profile = encodeURIComponent(r.profile ?? 'default')
-      return `#/chat/${profile}/${r.session ? encodeURIComponent(r.session) : 'new'}`
+      if (r.session) return `#/chat/${profile}/${encodeURIComponent(r.session)}`
+      return r.project ? `#/chat/${profile}/new/${enc(r.project)}` : `#/chat/${profile}/new`
     }
     case 'bots': {
       if (!r.bot) return '#/bots'
@@ -94,6 +97,9 @@ export function toHash(r: MobileRoute): string {
     }
   }
 }
+
+/** The list of projects; `path`: the id of one, the part of it that is open, and the folders under its documents. */
+export const projectsRoute = (...path: string[]): MobileRoute => ({ tab: 'more', section: 'projects', ...(path.length > 0 && { path }) })
 
 /** History-state key that remembers the hash a pushed entry came from (see `pushRoute`/`backTo`). */
 const FROM = 'mFrom'

@@ -22,10 +22,13 @@ import { SLASH_TIMEOUT_MS, num, toCommands, toDispatch, toUsage } from './slash'
 import { readFile } from 'node:fs/promises'
 import type { ChatRequestInfo, InboxItem } from '../../shared/inbox'
 import { dataUrl, originalName } from './staging'
-import { stripMediaNote, withMediaNote } from '../../shared/media'
+import { withMediaNote } from '../../shared/media'
+import { stripNotes } from '../../shared/projects'
 import { EngineHttpError, type EngineHttp } from '../engine-api/http'
+import { rowOrigin, wentOn, type LineageRow } from '../session-lineage'
 import { readSessionList, retryStoreOpen, sessionListError, type RetryOptions } from '../engine-api/session-store'
 import type { InboxStore } from '../inbox/store'
+import type { ProjectsService } from '../projects/service'
 import { RpcError, SocketClosedError, type ChatEvent as WireEvent, type ChatSocketStatus } from './socket'
 import { LocalizedError, encodeError } from '../../shared/i18n/errors'
 import { join } from 'node:path'
@@ -102,7 +105,7 @@ const DECLINE_IN_BACKGROUND = SECRET_METHODS
 const HANDLED = new Set(['approval', 'clarify', ...SECRET_METHODS])
 /** Desktop window bridges (tui_gateway/contracts/server_requests.py): we have no such window. */
 // The media note goes with a session's first message: a title or preview made from that message must not show it.
-const notelessPreview = (p: unknown): string | null => (typeof p === 'string' ? stripMediaNote(p) : null)
+const notelessPreview = (p: unknown): string | null => (typeof p === 'string' ? stripNotes(p, true) : null)
 
 const WINDOW_BRIDGE = (m: string) => m.startsWith('preview.') || m === 'terminal.read' || m === 'window.read' || m.startsWith('tour')
 /** One-value prompts (vault unlock, 2FA code, login …): declined with an empty value. */
@@ -171,14 +174,15 @@ interface Pending {
   narrowed: boolean
 }
 
-interface SessionRowDto {
-  id?: string
+interface SessionRowDto extends LineageRow {
   session_id?: string
   title?: string | null
   preview?: string | null
   snippet?: string | null
   last_active?: number | null
-  source?: string | null
+  /** A single session's own row has this instead of `last_active`. */
+  last_activity_at?: number | null
+  archived?: unknown
   profile?: string | null
   _lineage_ids?: unknown
   _lineage_root_id?: unknown
@@ -186,7 +190,6 @@ interface SessionRowDto {
   pinned?: unknown
   started_at?: number | null
   ended_at?: number | null
-  end_reason?: string | null
 }
 
 /** All ids of the row's compression chain (the row's own id included); undefined when it has no chain. */
@@ -195,6 +198,11 @@ function lineageOf(x: SessionRowDto, id: string): string[] | undefined {
   if (Array.isArray(x._lineage_ids)) for (const v of x._lineage_ids) if (typeof v === 'string' && v) ids.add(v)
   for (const v of [x._lineage_root_id, x.lineage_root]) if (typeof v === 'string' && v) ids.add(v)
   return ids.size > 1 ? [...ids] : undefined
+}
+
+const originOf = (x: SessionRowDto): Pick<SessionListItem, 'origin'> => {
+  const origin = rowOrigin(x) === undefined ? 'unknown' : rowOrigin(x)
+  return origin ? { origin } : {}
 }
 
 function sessionEditError(e: unknown): Error {
@@ -290,6 +298,8 @@ export class ChatService extends EventEmitter {
   private readonly pending = new Map<string, Pending>()
   /** Whether a guest's conversation may be gone on with; one that may not is only read. */
   guestGoesOn: ((storedId: string) => boolean) | null = null
+  /** The owner's projects, told of a conversation made in one, and of the new id of one that the engine made again. */
+  projects: Pick<ProjectsService, 'made' | 'sessionRenewed'> | null = null
   /** In-flight open() per stored id: concurrent opens (React StrictMode) share one resume. */
   private readonly opening = new Map<string, Promise<OpenedSession>>()
   /** Viewers per stored session and client ('desktop' | 'device:<id>'); only the last viewer leaving closes it. */
@@ -511,7 +521,7 @@ export class ChatService extends EventEmitter {
     return { profile, ...(o.title ? { title: o.title } : {}), ...(o.model ? { model: o.model } : {}), ...(cwd ? { cwd } : {}), idempotency_key: randomUUID() }
   }
 
-  async create(profile = 'default', title?: string, model?: string, cwd?: string, client = 'desktop', o: { guest?: string } = {}): Promise<OpenedSession> {
+  async create(profile = 'default', title?: string, model?: string, cwd?: string, client = 'desktop', o: { guest?: string; projectId?: string } = {}): Promise<OpenedSession> {
     if (!belongs(profile, o.guest)) throw new LocalizedError('sharing.guestChat')
     const sock = await this.ready()
     let res: any
@@ -534,6 +544,7 @@ export class ChatService extends EventEmitter {
     this.records.set(storedId, rec)
     this.addOpen(storedId, client) // the creator is the first viewer
     this.bind(rec, String(res.session_id))
+    if (o.projectId) this.projects?.made({ kind: 'session', key: `${profile}/${storedId}` }, o.projectId)
     return this.snapshot(rec, [], false)
   }
 
@@ -862,6 +873,8 @@ export class ChatService extends EventEmitter {
           lastActive: x.last_active ?? null,
           source: x.source ?? null,
           profile: x.profile ?? profile,
+          // The search does not name the parent.
+          origin: 'unknown',
           ...(lineage ? { lineage } : {}),
           ...(x.pinned ? { pinned: true } : {})
         }
@@ -886,10 +899,38 @@ export class ChatService extends EventEmitter {
         source: x.source ?? null,
         profile: x.profile ?? profile,
         ...(lineage ? { lineage } : {}),
+        ...originOf(x),
         ...(x.pinned ? { pinned: true } : {}),
         ...(query.automatic ? { startedAt: x.started_at ?? null, endedAt: x.ended_at ?? null, endReason: x.end_reason ?? null } : {})
       }
     })
+  }
+
+  /**
+   * One stored conversation as the list shows it (no preview); null when it is deleted, or archived and not asked for so.
+   * `wentOn`: the engine continued it under a new id.
+   */
+  async sessionById(id: string, profile: string, o: { archived?: boolean } = {}): Promise<(SessionListItem & { wentOn?: true }) | null> {
+    let x: SessionRowDto
+    try {
+      x = await this.http.get<SessionRowDto>(`/api/sessions/${encodeURIComponent(id)}`, { profile })
+    } catch (e) {
+      if (e instanceof EngineHttpError && e.status === 404) return null
+      throw chatError(e)
+    }
+    // The engine also answers to the beginning of an id.
+    if (x?.id !== id || (x.archived && !o.archived)) return null
+    return {
+      id,
+      title: notelessPreview(x.title),
+      preview: notelessPreview(x.preview),
+      lastActive: x.last_active ?? x.last_activity_at ?? x.ended_at ?? x.started_at ?? null,
+      source: x.source ?? null,
+      profile: x.profile ?? profile,
+      ...originOf(x),
+      ...(x.pinned ? { pinned: true } : {}),
+      ...(wentOn(x) ? { wentOn: true } : {})
+    }
   }
 
   /** Rename and/or pin a stored session. */
@@ -911,12 +952,14 @@ export class ChatService extends EventEmitter {
     }
   }
 
-  /** Deletes a stored session (and its files) for good. */
-  async deleteSession(id: string, profile: string): Promise<void> {
+  /** Deletes a stored session (and its files) for good. The engine deletes every id of the conversation: returns them. */
+  async deleteSession(id: string, profile: string): Promise<string[]> {
     if (!SESSION_ID.test(id)) throw new Error(NOT_FOUND)
     this.assertOwn(id, profile)
     try {
-      await this.http.send('DELETE', `/api/sessions/${encodeURIComponent(id)}`, undefined, { profile: profile || 'default' })
+      const r = await this.http.send<{ deleted_ids?: unknown } | undefined>('DELETE', `/api/sessions/${encodeURIComponent(id)}`, undefined, { profile: profile || 'default' })
+      const gone = Array.isArray(r?.deleted_ids) ? r.deleted_ids.filter((x): x is string => typeof x === 'string') : []
+      return [...new Set([id, ...gone])]
     } catch (e) {
       throw sessionEditError(e)
     }
@@ -1084,7 +1127,7 @@ export class ChatService extends EventEmitter {
         rec.running = false
         break
       case 'session.title':
-        if (typeof p.title === 'string') rec.title = stripMediaNote(p.title)
+        if (typeof p.title === 'string') rec.title = stripNotes(p.title, true)
         break
       case 'request.cancel':
         if (p.id !== undefined) this.dropPending(String(p.id))
@@ -1267,7 +1310,9 @@ export class ChatService extends EventEmitter {
         try {
           const res = await sock.call('session.create', this.createParams(rec.profile, {}))
           if (this.isGone(sock, rec, res)) return true
+          const before = rec.serverId
           rec.serverId = String(res.stored_session_id)
+          this.projects?.sessionRenewed(rec.profile, before, rec.serverId)
           this.bind(rec, String(res.session_id))
           return true
         } catch (e2) {

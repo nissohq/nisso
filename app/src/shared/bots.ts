@@ -92,6 +92,9 @@ export function botGroup(state: BotStatus['state'], life: BotLifecycle | undefin
 
 export const PROFILE_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/
 
+/** A bot's name as the sync and the projects take it: one rule, so that nothing one of them keeps is dropped by the other. */
+export const BOT_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/
+
 /** hermes_cli/profiles.py `_RESERVED_NAMES`. */
 export const RESERVED_PROFILE_NAMES: readonly string[] = ['hermes', 'default', 'test', 'tmp', 'root', 'sudo']
 

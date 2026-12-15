@@ -3,6 +3,7 @@ import type { CronJob, CronRun } from '../../shared/cron'
 import type { NissoApi } from '../../shared/ipc'
 import { PaneHostProvider } from '../shell/PaneHost'
 import { Cron } from '../pages/Cron'
+import { takeCronJob, writeCronJob } from './cronUtil'
 import { clearRunsCache } from './runsData'
 
 vi.mock('../chat/ChatView', () => ({ ChatView: (p: { storedId: string | null }) => <div data-testid="chatview">{p.storedId}</div> }))
@@ -171,4 +172,11 @@ test('Runs is part of the List | Calendar | Runs control and opens the all-runs 
   expect(screen.getByRole('heading', { name: 'Scheduled jobs' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'List' }))
   expect(await screen.findByText('job-ok')).toBeInTheDocument()
+})
+
+test('opens on the job that was asked for, once', async () => {
+  writeCronJob({ profile: 'abby', id: 'w' })
+  setup()
+  expect(await screen.findByRole('button', { name: 'Close' })).toBeInTheDocument()
+  expect(takeCronJob()).toBeNull()
 })

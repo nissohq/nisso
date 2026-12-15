@@ -16,9 +16,11 @@ import type { EngineHttp } from '../engine-api/http'
 import type { ChatService } from '../chat/service'
 import type { InboxStore } from '../inbox/store'
 import { coreRunCli } from '../memory/sink'
+import { appEnv } from '../app-env'
+import { createFunnel, createLoopbackFunnel } from '../mobile/funnel'
 import { createLoopbackTailscale, createTailscale, execFileExec } from '../mobile/tailscale'
 import { listProfiles } from '../vault/service'
-import { createShareEngineOps, createShareSource, guestToolsMark, guestToolsMarked, guestToolsTurn, packKnowsSharing, shareProfiles, type EngineOpsDeps } from './engine-ops'
+import { createShareEngineOps, createShareSource, guestToolsMark, guestToolsMarked, guestToolsTurn, packKnowsHindsightShares, packKnowsSharing, shareProfiles, type EngineOpsDeps } from './engine-ops'
 import { checkFolder, holdsRepo } from './folder'
 import type { BotCard } from './guest-calls'
 import { startGuestServer, type GuestServer, type GuestServerOptions } from './guest-server'
@@ -27,11 +29,16 @@ import { GuestTools, type GuestToolsDeps } from './guest-tools'
 import { GuestBook, GuestStore } from './guests'
 import { SharingHost, type Lent, type SharingHostDeps } from './host'
 import { updateManagedLsp } from '../engine/builtin-config'
+import { HindsightClient, readHindsightConfig } from '../hindsight/client'
+import { forgetHindsight, hindsightGuestMemories, isHindsightMemory } from './hindsight-memories'
 import { SharingLog } from './log'
 import { forgetMemories, guestMemories, ownersOf, type MemoryOwner } from './memories'
 import { lendableMcp } from './profile-files'
+import { createKeyGate } from './key-gate'
+import { PublicDoor, type PublicDoorDeps } from './public-door'
 import { PublishedStore } from './published'
-import { MIN_MACOS, ShareService } from './service'
+import { reachable } from './reach'
+import { memoryShareable, MIN_MACOS, ShareService } from './service'
 import { ShareStore } from './store'
 
 export interface SharingDeps {
@@ -65,7 +72,7 @@ function engineDeps(d: SharingDeps): EngineOpsDeps {
   const layout = builtinLayout(d.userData)
   return {
     layout,
-    engine: { mode: () => engine.mode, status: () => engine.status(), cli: (args, o) => engine.cli(args, o) },
+    engine: { mode: () => engine.mode, status: () => engine.status(), cli: (args, o) => engine.cli(args, o), ensureProfilePlugins: (p) => engine.ensureProfilePlugins?.(p) },
     http: d.http,
     admin: createAdmin(d.http),
     chat: d.chat,
@@ -88,6 +95,7 @@ export function createSharing(d: SharingDeps): ShareService {
     macos: () => macosMajor(d.systemVersion()),
     memoryBackend: d.memoryBackend,
     packKnowsSharing: () => packKnowsSharing(layout),
+    packKnowsHindsightShares: () => packKnowsHindsightShares(layout),
     profileHome: (name) => join(layout.home, 'profiles', name),
     shareProfiles: () => shareProfiles(layout),
     checkFolder: (path, others) => checkFolder(path, { others, engineHome: layout.home, userData }),
@@ -140,7 +148,7 @@ export async function shareSources(deps: Pick<EngineOpsDeps, 'layout' | 'nissoCl
   const source = createShareSource(deps)
   const out: SharingSource[] = []
   for (const profile of listProfiles(join(home, 'profiles'))) {
-    const mine: SharingSource = { profile, name: botInfo(home, profile).name, mcp: [], memoryShareable: deps.memoryBackend() === 'nisso', cannot: null }
+    const mine: SharingSource = { profile, name: botInfo(home, profile).name, mcp: [], memoryShareable: memoryShareable(deps.memoryBackend(), () => packKnowsHindsightShares(deps.layout)), cannot: null }
     try {
       const src = await source(profile, { memory: false })
       if (!src) continue
@@ -252,12 +260,23 @@ export interface HostDeps extends SharingDeps {
   /** For tests. */
   tailscale?: SharingHostDeps['tailscale']
   port?: number
+  publicWay?: ReturnType<typeof publicWayIn>
 }
 
 /** The port of the guests' server, and what puts it on the tailnet. */
 export function wayIn(isPackaged: boolean, env: NodeJS.ProcessEnv = process.env): { port: number; tailscale: SharingHostDeps['tailscale'] } {
   if (!isPackaged) return { port: DEV_PORTS.sharing + devSlot(env) * 10, tailscale: createLoopbackTailscale() }
   return { port: APP_PORTS.sharing, tailscale: createTailscale(execFileExec(), undefined, undefined, APP_PORTS.sharingHttps, true) }
+}
+
+/** The door from the internet, while it is being built: only with `<prefix>PUBLIC_DOOR`. A run from the sources has one on
+ * this machine alone, unless that is `funnel`. */
+export function publicWayIn(isPackaged: boolean, env: NodeJS.ProcessEnv = process.env): Pick<PublicDoorDeps, 'port' | 'funnel' | 'status' | 'reach'> | null {
+  const how = appEnv('PUBLIC_DOOR', env)
+  if (!how || how === '0') return null
+  const port = isPackaged ? APP_PORTS.sharingPublic : DEV_PORTS.sharingPublic + devSlot(env) * 10
+  if (!isPackaged && how !== 'funnel') return { port, funnel: createLoopbackFunnel(), status: createLoopbackTailscale().status, reach: reachable }
+  return { port, funnel: createFunnel(execFileExec()), status: createTailscale(execFileExec()).status, reach: reachable }
 }
 
 /** Lending bots to guests. Touches nothing until it is started, and then only if sharing is on. */
@@ -281,11 +300,21 @@ export function createSharingHost(d: HostDeps): SharingHost {
     const bots = listProfiles(join(layout.home, 'profiles')).filter((p) => !SHARE_PROFILE.test(p))
     return ownersOf([...new Set(['default', ...bots])].map((p) => profileHome(layout.home, p)), s.id)
   }
+  const hindsight = new HindsightClient(() => readHindsightConfig('default', layout.home))
+  /** The Hindsight banks a share's guest wrote into: the lent bot's, or once it ended every bot's. */
+  const banksOf = async (s: Lent): Promise<string[]> => {
+    const bots = s.ended ? ['default', ...listProfiles(join(layout.home, 'profiles')).filter((p) => !SHARE_PROFILE.test(p))] : [s.sourceProfile]
+    const banks = await Promise.all([...new Set(bots)].map(async (p) => (await readHindsightConfig(p, layout.home)).bankId))
+    return [...new Set(banks.filter((b): b is string => !!b))]
+  }
   const marked = (profile: string, session: string): boolean => guestToolsMarked(layout, profile, session)
   const guestTools = guestToolsSwitch({ book, shares, slot: d.guestTools ?? new GuestToolsSlot(), marked })
+  const doorWay = d.publicWay === undefined ? publicWayIn(d.isPackaged) : d.publicWay
+  const door: PublicDoor | undefined = doorWay ? new PublicDoor({ ...doorWay, book, published: new PublishedStore(userData, 'sharing-public-door.json'), changed: () => host.doorChanged(), closed: () => gate?.dropAll() }) : undefined
+  const gate = door ? createKeyGate({ book, log, origin: () => door.origin() }) : undefined
   const server = async (o: Pick<GuestServerOptions, 'onConnected'>): Promise<GuestServer> => {
     const s = await startGuestServer({
-      ...o, port, book, shares, chat, sessions, log, hostName: () => os.hostname().replace(/\.local$/, ''), bot, tools: guestTools.tools,
+      ...o, port, publicGate: gate, book, shares, chat, sessions, log, hostName: () => os.hostname().replace(/\.local$/, ''), bot, tools: guestTools.tools,
       // The banner: a mark that cannot be read shows as one, but is not kept.
       marked: (profile, session) => guestToolsMark(layout, profile, session),
       turnOf: (profile, session) => guestToolsTurn(layout, profile, session)
@@ -293,8 +322,8 @@ export function createSharingHost(d: HostDeps): SharingHost {
     guestTools.serverUp(s)
     return s
   }
-  return new SharingHost({
-    book, shares, sessions, log, botName, inbox: d.inbox,
+  const host: SharingHost = new SharingHost({
+    book, shares, sessions, log, botName, inbox: d.inbox, door,
     tailscale: d.tailscale ?? way.tailscale,
     published: new PublishedStore(userData),
     port,
@@ -309,8 +338,13 @@ export function createSharingHost(d: HostDeps): SharingHost {
       const real = checkFolder(path, { others: shares.list().flatMap((s) => (s.folder && s.id !== id ? [s.folder.path] : [])), engineHome: layout.home, userData })
       await holdsRepo(real)
     },
-    memories: (s) => owners(s).flatMap((o) => guestMemories(o, s.id)),
+    memories: async (s) => {
+      const own = owners(s).flatMap((o) => guestMemories(o, s.id))
+      return d.memoryBackend() === 'hindsight' ? [...(await hindsightGuestMemories(hindsight, await banksOf(s), s.id)), ...own] : own
+    },
     forget: async (s, id) => {
+      if (d.memoryBackend() === 'hindsight' && (id === 'all' || isHindsightMemory(id))) await forgetHindsight(hindsight, await banksOf(s), s.id, id)
+      if (isHindsightMemory(id)) return
       const all = owners(s)
       const which = id === 'all' ? all : all.filter((o, i) => all.length === 1 || i === all.findIndex((x) => guestMemories(x, s.id).some((m) => m.id === id)))
       for (const o of which) await forgetMemories(deps.nissoCli, o, s.id, id)
@@ -318,9 +352,11 @@ export function createSharingHost(d: HostDeps): SharingHost {
     profiles: () => shareProfiles(layout),
     deleteProfile: (name) => ops.deleteProfile(name)
   })
+  return host
 }
 
-const QUIT_CAP_MS = 3000
+/** Only a Tailscale that hangs takes so long. What is not taken back by then stays on the internet, or on the tailnet, until the next start. */
+const QUIT_CAP_MS = 8000
 
 interface QuittingApp {
   on(event: 'before-quit', cb: (e: { preventDefault(): void }) => void): unknown

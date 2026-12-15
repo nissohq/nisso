@@ -5,7 +5,8 @@ import { z } from 'zod'
 import { decodeError, encodeError, LocalizedError } from '../../shared/i18n/errors'
 import type { Share, ShareRules } from '../../shared/sharing'
 import type { GuestView, InviteView, JoinRequest } from '../../shared/sharing-host'
-import type { ClaimAnswer, JoinAnswer } from '../../shared/sharing-protocol'
+import type { ClaimAnswer, DoorName, JoinAnswer } from '../../shared/sharing-protocol'
+import { keyIdOf } from '../../core/auth/keys'
 import { StateFile, stateFilesFrozen } from '../state-file'
 import type { ShareService } from './service'
 import { rulesSchema } from './store'
@@ -24,14 +25,25 @@ const RETRY_MS = 30 * 1000
 const GIVE_UP_MS = 120 * 1000
 const LAST_SEEN_INTERVAL_MS = 60 * 1000
 const MAX_NAME = 60
+/** How long the key of one who was refused is kept, only to tell them so. */
+const REFUSED_MS = 30 * DAY_MS
+/** How long the public door stays open for them, to hear it. */
+const GRACE_MS = 10 * 60 * 1000
+
+/** The `login` of one who comes in by the public door. No login of Tailscale's is ever taken that starts like this. */
+const KEY_LOGIN = 'key:'
 
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
+const door = z.enum(['tailnet', 'public']).default('tailnet')
 const offerSchema = z.object({ sourceProfile: z.string().min(1), rules: rulesSchema })
 const guestSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
   device: z.string(),
   login: z.string().min(1),
+  door,
+  /** Of the public door only. */
+  publicKey: z.string().optional(),
   /** Null until they have collected it. */
   tokenHash: hash.nullable(),
   /** `ending`: revoked, and something of theirs is left. */
@@ -46,6 +58,7 @@ const guestSchema = z.object({
 })
 const inviteSchema = z.object({
   id: z.string().min(1),
+  door,
   codeHash: hash,
   guestName: z.string(),
   accessUntil: z.number().nullable(),
@@ -55,8 +68,11 @@ const inviteSchema = z.object({
 })
 const requestSchema = z.object({
   id: z.string().min(1),
+  /** At the public door that of the invite's code: the same request asked again is known by it. */
   secretHash: hash,
   login: z.string().min(1),
+  door,
+  publicKey: z.string().optional(),
   device: z.string(),
   guestName: z.string(),
   number: z.string(),
@@ -71,14 +87,17 @@ const requestSchema = z.object({
 const keptSchema = z.object({ profile: z.string(), sourceProfile: z.string(), botName: z.string(), guestName: z.string(), endedAt: z.number() })
 const endedSchema = z.object({ share: z.string(), sourceProfile: z.string(), guestName: z.string(), endedAt: z.number() })
 const dataSchema = z.object({
-  version: z.literal(1),
+  /** 2 once there was an invite to the public door. An app that knows only 1 then lets nobody in and leaves the file alone;
+   * it would drop the keys otherwise. */
+  version: z.union([z.literal(1), z.literal(2)]),
   on: z.boolean(),
   guests: z.array(guestSchema),
   invites: z.array(inviteSchema),
   requests: z.array(requestSchema),
   kept: z.array(keptSchema).default([]),
   /** The shares that ended, for what was taught in them. */
-  ended: z.array(endedSchema).default([])
+  ended: z.array(endedSchema).default([]),
+  refusedKeys: z.array(z.object({ key: z.string(), publicKey: z.string(), until: z.number() })).optional()
 })
 type Data = z.infer<typeof dataSchema>
 type StoredGuest = z.infer<typeof guestSchema>
@@ -89,6 +108,8 @@ export type EndedRecord = z.infer<typeof endedSchema>
 /** Who it is that was let in. */
 export type Guest = Pick<StoredGuest, 'id' | 'name' | 'device' | 'login' | 'expiresAt'>
 export type GuestInfo = Omit<GuestView, 'connected' | 'shares'>
+/** How it stands with a key of the public door. `refused` and the two others are only to be said to one who has proven it. */
+export type KeyStanding = { publicKey: string; state: 'waiting' | 'active' | 'refused' | 'suspended' | 'expired' }
 export type Verdict = { guest: Guest } | { error: 'refused' | 'suspended' | 'expired' }
 export type GuestShares = Pick<ShareService, 'list' | 'get' | 'create' | 'update' | 'start' | 'stop' | 'end' | 'recover'>
 
@@ -212,8 +233,17 @@ export class GuestStore {
 }
 
 const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex')
+/** For the screens: only where it is not Tailscale. */
+const doorOf = (x: { door: DoorName }): { door?: DoorName } => (x.door === 'public' ? { door: x.door } : {})
 const newId = (): string => randomBytes(8).toString('hex')
 const newSecret = (): string => randomBytes(32).toString('hex')
+
+/** Keeps the key, to say `refused` to it for a while. */
+function refuseKey(d: Data, of: { login: string; publicKey?: string }, now: number): void {
+  if (!of.publicKey) return
+  const key = of.login.slice(KEY_LOGIN.length)
+  d.refusedKeys = [...(d.refusedKeys ?? []).filter((r) => r.key !== key), { key, publicKey: of.publicKey, until: now + REFUSED_MS }]
+}
 
 /** Whether this is the text whose hash was stored. */
 function matches(text: string, stored: string): boolean {
@@ -330,7 +360,7 @@ export class GuestBook {
 
   // ---- invites
 
-  invite(o: { guestName: string; accessUntil: number | null; shares: { sourceProfile: string; rules: ShareRules }[] }): { id: string; code: string; expiresAt: number } {
+  invite(o: { door?: DoorName; guestName: string; accessUntil: number | null; shares: { sourceProfile: string; rules: ShareRules }[] }): { id: string; code: string; expiresAt: number } {
     if (!this.isOn()) throw new LocalizedError('sharing.off')
     const guestName = clean(o.guestName)
     if (!guestName || o.shares.length === 0) throw new Error('An invite needs a name and a bot')
@@ -338,15 +368,17 @@ export class GuestBook {
     // It says which invite it is for, so that wrong tries are counted against that one.
     const code = `${id}.${newSecret()}`
     const expiresAt = this.now() + DAY_MS
+    const door = o.door ?? 'tailnet'
     this.change((d) => {
-      d.invites.push({ id, codeHash: sha256(code), guestName, accessUntil: o.accessUntil, expiresAt, failures: 0, shares: o.shares })
+      if (door === 'public') d.version = 2
+      d.invites.push({ id, door, codeHash: sha256(code), guestName, accessUntil: o.accessUntil, expiresAt, failures: 0, shares: o.shares })
     })
     this.changed(null)
     return { id, code, expiresAt }
   }
 
   invites(): InviteView[] {
-    return this.load().invites.map((i) => ({ id: i.id, guestName: i.guestName, expiresAt: i.expiresAt, bots: i.shares.map((s) => this.botName(s.sourceProfile)) }))
+    return this.load().invites.map((i) => ({ id: i.id, guestName: i.guestName, expiresAt: i.expiresAt, bots: i.shares.map((s) => this.botName(s.sourceProfile)), ...doorOf(i) }))
   }
 
   cancelInvite(id: string): void {
@@ -358,8 +390,28 @@ export class GuestBook {
   // ---- joining: what comes from the other machine
 
   join(login: string, code: string, device: string): JoinAnswer | null {
-    const { invites } = this.load()
-    if (!login || !this.isOn() || invites.length === 0) return null
+    if (!login || login.startsWith(KEY_LOGIN)) return null
+    const secret = newSecret()
+    const r = this.useInvite('tailnet', code, { login, device, secretHash: sha256(secret) })
+    return r && { request: r.id, secret, number: r.number }
+  }
+
+  /** At the public door, for a key that was proven. Asked again, it gives the same number. */
+  joinWithKey(publicKey: string, code: string, device: string): { number: string } | null {
+    const key = keyIdOf(publicKey)
+    const login = KEY_LOGIN + key
+    const d = this.load()
+    const mine = d.requests.find((r) => r.login === login)
+    if (mine) return this.isOn() && mine.publicKey === publicKey && matches(code, mine.secretHash) ? { number: mine.number } : null
+    if (d.guests.some((g) => g.login === login) || d.refusedKeys?.some((r) => r.key === key)) return null
+    const r = this.useInvite('public', code, { login, device, publicKey, secretHash: sha256(code) })
+    return r && { number: r.number }
+  }
+
+  /** Each door knows only its own invites. */
+  private useInvite(door: DoorName, code: string, who: Pick<Data['requests'][number], 'login' | 'device' | 'publicKey' | 'secretHash'>): { id: string; number: string } | null {
+    const invites = this.load().invites.filter((i) => i.door === door)
+    if (!this.isOn() || invites.length === 0) return null
     const invite = invites.find((i) => i.id === code.split('.')[0])
     // Not counted against the others: anyone who reaches the port could use them all up.
     if (!invite) return null
@@ -371,22 +423,71 @@ export class GuestBook {
       return null
     }
     const id = newId()
-    const secret = newSecret()
     const number = String(randomInt(1_000_000)).padStart(6, '0')
     const at = this.now()
     const { guestName, accessUntil, shares } = invite
     this.change((d) => {
       d.invites = d.invites.filter((i) => i.id !== invite.id)
-      d.requests.push({ id, secretHash: sha256(secret), login, device: clean(device), guestName, number, at, dies: at + DAY_MS, accessUntil, shares, guest: null })
+      d.requests.push({ ...who, id, door, device: clean(who.device), guestName, number, at, dies: at + DAY_MS, accessUntil, shares, guest: null })
     })
     this.changed(null)
-    return { request: id, secret, number }
+    return { id, number }
+  }
+
+  /** How it stands with a key, whoever asks. Null: it is not known. Throws when that cannot be told, as while sharing is off. */
+  keyed(key: string): KeyStanding | null {
+    const d = this.load()
+    if (!d.on) throw new LocalizedError('sharing.off')
+    const login = KEY_LOGIN + key
+    const g = d.guests.find((x) => x.door === 'public' && x.login === login)
+    if (g?.publicKey) {
+      const state = this.stateOf(g)
+      return { publicKey: g.publicKey, state: state === 'ending' ? 'refused' : state }
+    }
+    const r = d.requests.find((x) => x.door === 'public' && x.login === login)
+    if (r?.publicKey) return { publicKey: r.publicKey, state: 'waiting' }
+    const refused = d.refusedKeys?.find((x) => x.key === key)
+    return refused ? { publicKey: refused.publicKey, state: 'refused' } : null
+  }
+
+  /** Which guest has this key, if they may come in now. Throws as `keyed` does: `refused` is for good. */
+  verifyKey(key: string): Verdict {
+    const d = this.store.load()
+    if (!d.on) throw new LocalizedError('sharing.off')
+    return this.letIn(d.guests.find((g) => g.door === 'public' && g.login === KEY_LOGIN + key))
+  }
+
+  /** Until when somebody may have to come in by the public door, whatever else happens; null: nobody has to now. */
+  publicUntil(): number | null {
+    const d = this.load()
+    const until = [
+      ...d.guests.filter((g) => g.door === 'public' && this.stateOf(g) === 'active').map((g) => g.expiresAt ?? Infinity),
+      ...d.invites.filter((i) => i.door === 'public').map((i) => i.expiresAt),
+      ...d.requests.filter((r) => r.door === 'public' && r.guest === null).map((r) => r.dies),
+      ...(d.refusedKeys ?? []).map((r) => r.until - REFUSED_MS + GRACE_MS)
+    ]
+    const last = Math.max(0, ...until)
+    return last > this.now() ? last : null
+  }
+
+  /** Whether somebody has the public door's address, also one who may not come in now. */
+  hasPublic(): boolean {
+    const d = this.load()
+    return [...d.guests.filter((g) => g.state !== 'ending'), ...d.invites, ...d.requests].some((x) => x.door === 'public')
+  }
+
+  /** The guest has come in: their request is done. True for the first time. */
+  cameIn(guest: string): boolean {
+    if (!this.load().requests.some((r) => r.guest === guest)) return false
+    this.change((d) => { d.requests = d.requests.filter((r) => r.guest !== guest) })
+    this.changed(guest)
+    return true
   }
 
   /** The token, once. */
   claim(login: string, request: string, secret: string): ClaimAnswer {
     const r = this.load().requests.find((x) => x.id === request)
-    if (!this.isOn() || !r || r.login !== login || !matches(secret, r.secretHash)) return { state: 'refused' }
+    if (!this.isOn() || !r || r.door !== 'tailnet' || r.login !== login || !matches(secret, r.secretHash)) return { state: 'refused' }
     if (r.guest === null) return { state: 'waiting' }
     const token = newSecret()
     this.change((d) => {
@@ -401,7 +502,10 @@ export class GuestBook {
   verify(login: string, token: string): Verdict {
     const d = this.store.load()
     if (!d.on) return { error: 'refused' }
-    const g = d.guests.filter((x) => x.tokenHash !== null && matches(token, x.tokenHash)).find((x) => x.login === login)
+    return this.letIn(d.guests.filter((x) => x.door === 'tailnet' && x.tokenHash !== null && matches(token, x.tokenHash)).find((x) => x.login === login))
+  }
+
+  private letIn(g: StoredGuest | undefined): Verdict {
     if (!g) return { error: 'refused' }
     const state = this.stateOf(g)
     if (state === 'ending') return { error: 'refused' }
@@ -409,7 +513,7 @@ export class GuestBook {
     if (this.now() - (g.lastSeenAt ?? 0) >= LAST_SEEN_INTERVAL_MS) {
       this.attempt(() => this.changeGuest(g.id, (x) => { x.lastSeenAt = this.now() }))
     }
-    const { id, name, device, expiresAt } = g
+    const { id, name, device, login, expiresAt } = g
     return { guest: { id, name, device, login, expiresAt } }
   }
 
@@ -420,7 +524,7 @@ export class GuestBook {
       .requests.filter((r) => r.guest === null)
       .map((r) => {
         const { id, guestName, device, login, number, at, accessUntil } = r
-        return { id, guestName, device, login, number, at, accessUntil, bots: r.shares.map((s) => this.botName(s.sourceProfile)) }
+        return { id, guestName, device, login, number, at, accessUntil, bots: r.shares.map((s) => this.botName(s.sourceProfile)), ...doorOf(r) }
       })
   }
 
@@ -430,7 +534,10 @@ export class GuestBook {
     const r = this.load().requests.find((x) => x.id === request)
     if (!r || (r.guest !== null && !approve)) throw new LocalizedError('sharing.noRequest')
     if (!approve) {
-      this.change((d) => { d.requests = d.requests.filter((x) => x.id !== request) })
+      this.change((d) => {
+        d.requests = d.requests.filter((x) => x.id !== request)
+        refuseKey(d, r, this.now())
+      })
       this.changed(null)
       return null
     }
@@ -441,7 +548,7 @@ export class GuestBook {
     const id = newId()
     this.change((d) => {
       d.guests.push({
-        id, name: r.guestName, device: r.device, login: r.login, tokenHash: null, state: 'active', expiresAt: r.accessUntil,
+        id, name: r.guestName, device: r.device, login: r.login, door: r.door, publicKey: r.publicKey, tokenHash: null, state: 'active', expiresAt: r.accessUntil,
         createdAt: this.now(), lastSeenAt: null, planned: r.shares.map((s) => ({ ...s, id: newId(), reason: null }))
       })
       // They have a day to collect their token.
@@ -456,7 +563,7 @@ export class GuestBook {
     const { guests } = this.store.load()
     return guests.map((g) => {
       const { id, name, device, login, lastSeenAt, expiresAt, createdAt } = g
-      return { id, name, device, login, state: this.stateOf(g), lastSeenAt, expiresAt, createdAt, notStopped: this.failed.has(id) || this.store.barred(id) }
+      return { id, name, device, login, state: this.stateOf(g), lastSeenAt, expiresAt, createdAt, notStopped: this.failed.has(id) || this.store.barred(id), ...doorOf(g) }
     })
   }
 
@@ -507,7 +614,11 @@ export class GuestBook {
   /** The guest is gone once all of their shares are; until then they are `ending`. */
   async revoke(id: string, o: { deleteProfile: boolean }): Promise<{ stopped: boolean }> {
     if (!this.unreadable() && !this.find(id)) throw new LocalizedError('sharing.noGuest')
-    return this.keepOut(id, { state: 'ending', ...o }, (g, d) => endGuest(d, g, o.deleteProfile))
+    return this.keepOut(id, { state: 'ending', ...o }, (g, d) => {
+      endGuest(d, g, o.deleteProfile)
+      // At once: until their shares have ended nothing else keeps the door open for them to hear it.
+      refuseKey(d, g, this.now())
+    })
   }
 
   /** Ends what has expired, and tries again what could not be stopped. Runs by itself every 30 seconds. */
@@ -663,6 +774,7 @@ export class GuestBook {
     const now = this.now()
     d.invites = d.invites.filter((i) => now < i.expiresAt && i.failures < MAX_FAILURES)
     d.requests = d.requests.filter((r) => now < r.dies)
+    if (d.refusedKeys) d.refusedKeys = d.refusedKeys.filter((r) => now < r.until)
     return d
   }
 
@@ -990,7 +1102,10 @@ export class GuestBook {
     const g = this.find(id)
     if (g?.state !== 'ending') return true
     if (this.shares.list().some((s) => s.guestId === id)) return false
-    this.change((d) => { d.guests = d.guests.filter((x) => x.id !== id) })
+    this.change((d) => {
+      d.guests = d.guests.filter((x) => x.id !== id)
+      if (!d.refusedKeys?.some((r) => g.login === KEY_LOGIN + r.key)) refuseKey(d, g, this.now())
+    })
     return true
   }
 

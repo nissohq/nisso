@@ -1,4 +1,4 @@
-import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from 'node:crypto'
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from 'node:crypto'
 import type { KeyAlg } from './types'
 
 /**
@@ -70,6 +70,11 @@ export function newMacDeviceKey(): MacDeviceKey {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
   const jwk = publicKey.export({ format: 'jwk' }) as { x?: string }
   return { alg: 'ed25519', publicKey: String(jwk.x), privateKey: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') }
+}
+
+/** What a key is called where it has no other name: the first 16 hex digits of the SHA-256 of the raw key. */
+export function keyIdOf(publicKey: string): string {
+  return createHash('sha256').update(Buffer.from(publicKey, 'base64url')).digest('hex').slice(0, 16)
 }
 
 /** Signs `text` with a Mac device key's private half; base64url. */

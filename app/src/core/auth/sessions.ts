@@ -43,6 +43,15 @@ export interface SessionStoreOptions {
   maxPerDevice?: number
 }
 
+/** What a device sends to prove itself; nothing in it is believed. */
+export interface Proof {
+  deviceId: unknown
+  nonce: unknown
+  sig: unknown
+  origin: unknown
+  alsoOrigin?: string | null
+}
+
 /** Why a session was refused (for the audit log only; the client always gets the same `auth.refused`). */
 export type RefusedReason = 'nonce' | 'origin' | 'device' | 'signature'
 
@@ -98,11 +107,28 @@ export class SessionStore {
    * A session for a valid signature over a live nonce of this device and one of our origins; else null.
    * `alsoOrigin`: one more origin this request may sign for (the tailnet listener's own `https://<host>`).
    */
-  session(i: { deviceId: unknown; nonce: unknown; sig: unknown; origin: unknown; alsoOrigin?: string | null }): SessionGrant | null {
+  session(i: Proof): SessionGrant | null {
+    const deviceId = typeof i.deviceId === 'string' ? i.deviceId : ''
+    let dev: DeviceKeyInfo | null = null
+    if (!this.prove(i, () => (dev = this.o.lookup(deviceId)))) return null
+    return this.grant(deviceId, dev!.scopes)
+  }
+
+  /** Opens a session without asking anything: for a device that has just proven itself. */
+  grant(deviceId: string, scopes: readonly Scope[]): SessionGrant {
+    const token = randomBytes(32).toString('base64url')
+    const expiresAt = this.now() + this.sessionTtl
+    this.sessions.set(sha(token), { deviceId, scopes: [...scopes], expiresAt })
+    this.capDevice(deviceId)
+    return { token, expiresAt, scopes: [...scopes], deviceId }
+  }
+
+  /** Whether this is signed, with the key `keyOf` gives, over a live nonce of this device and one of our origins. It uses the nonce up. */
+  prove(i: Proof, keyOf: () => Pick<DeviceKeyInfo, 'alg' | 'publicKey'> | null): boolean {
     const t = this.now()
-    const refuse = (r: RefusedReason): null => {
+    const refuse = (r: RefusedReason): false => {
       this.lastRefusal = r
-      return null
+      return false
     }
     const nonce = typeof i.nonce === 'string' ? i.nonce : ''
     const deviceId = typeof i.deviceId === 'string' ? i.deviceId : ''
@@ -112,16 +138,12 @@ export class SessionStore {
     const origin = typeof i.origin === 'string' ? i.origin : ''
     if (!origin || !(this.o.origins().includes(origin) || (!!i.alsoOrigin && i.alsoOrigin === origin))) return refuse('origin')
     if (!DEVICE_ID.test(deviceId)) return refuse('device')
-    const dev = this.o.lookup(deviceId)
+    const dev = keyOf()
     if (!dev) return refuse('device')
     if (typeof i.sig !== 'string' || !verifySignature(dev.alg, dev.publicKey, signedText(origin, deviceId, nonce), i.sig)) return refuse('signature')
     this.lastRefusal = null
     this.used.set(nonce, expiry)
-    const token = randomBytes(32).toString('base64url')
-    const expiresAt = t + this.sessionTtl
-    this.sessions.set(sha(token), { deviceId, scopes: [...dev.scopes], expiresAt })
-    this.capDevice(deviceId)
-    return { token, expiresAt, scopes: [...dev.scopes], deviceId }
+    return true
   }
 
   /** The live session for a bearer token, or null (expired, dropped, or unknown). The device must still exist. */
@@ -146,6 +168,11 @@ export class SessionStore {
   dropDevice(deviceId: string): void {
     for (const [k, s] of this.sessions) if (s.deviceId === deviceId) this.sessions.delete(k)
     this.droppedAt.set(deviceId, this.now())
+  }
+
+  /** Ends the sessions of every device that is not known any more. */
+  review(): void {
+    for (const id of new Set([...this.sessions.values()].map((s) => s.deviceId))) if (!this.o.lookup(id)) this.dropDevice(id)
   }
 
   dropAll(): void {

@@ -804,6 +804,24 @@ describe('ChatService', () => {
     expect(events.at(-1)).toMatchObject({ storedId: 'new1', type: 'message.delta' })
   })
 
+  it('tells of one made in a project before its first message, and of its new id after a reconnect', async () => {
+    const { svc, sock } = setup()
+    const told: unknown[][] = []
+    svc.projects = { made: (...a) => !!told.push(['made', ...a]), sessionRenewed: (...a) => void told.push(['renewed', ...a]) }
+    await svc.create('neo', undefined, undefined, undefined, 'desktop', { projectId: 'p_1' })
+    expect(told).toEqual([['made', { kind: 'session', key: 'neo/new1' }, 'p_1']])
+    expect(sock.calls.map((c) => c.method)).toEqual(['session.create'])
+    sock.handlers['session.resume'] = () => {
+      throw new RpcError(4007, 'session not found')
+    }
+    for (const id of ['new2', 'new3']) {
+      sock.handlers['session.create'] = () => ({ session_id: `rt-${id}`, stored_session_id: id, info: {} })
+      sock.emit('reconnected')
+      await vi.waitFor(() => expect(told.at(-1)![3]).toBe(id))
+    }
+    expect(told.slice(1)).toEqual([['renewed', 'neo', 'new1', 'new2'], ['renewed', 'neo', 'new2', 'new3']])
+  })
+
   it('rejects with a readable error when the socket is not live or detached', async () => {
     const { svc, sock } = setup()
     sock.ready = false
@@ -870,7 +888,7 @@ describe('ChatService', () => {
     const { svc, http } = setup()
     const list = await svc.sessions({ profile: 'default', q: 'report' })
     expect(http.get).toHaveBeenLastCalledWith('/api/sessions/search', { q: 'report', profile: 'default', limit: 50 })
-    expect(list).toEqual([{ id: 'a', title: 'A', preview: 'result', lastActive: 5, source: 'gui', profile: 'default' }])
+    expect(list).toEqual([{ id: 'a', title: 'A', preview: 'result', lastActive: 5, source: 'gui', profile: 'default', origin: 'unknown' }])
   })
 
   // ---- fix round 1 ----
@@ -1092,6 +1110,33 @@ describe('ChatService', () => {
 })
 
 
+describe('sessionById', () => {
+  const svcOf = (get: (path: string, q?: object) => Promise<unknown>) => new ChatService({ get, send: vi.fn() } as never, { items: () => [], upsertExternal: vi.fn(() => true), resolve: vi.fn() })
+
+  it('reads one conversation as the list shows it', async () => {
+    const get = vi.fn(async () => ({ id: 's1', title: 'T', source: 'gui', profile: 'nim', started_at: 5, last_activity_at: 9, archived: 0 }))
+    expect(await svcOf(get).sessionById('s1', 'nim')).toEqual({ id: 's1', title: 'T', preview: null, lastActive: 9, source: 'gui', profile: 'nim' })
+    expect(get).toHaveBeenCalledWith('/api/sessions/s1', { profile: 'nim' })
+  })
+
+  it('tells what a conversation goes back to, and that the engine went on with it', async () => {
+    const of = (x: object) => svcOf(async () => ({ id: 's1', ...x })).sessionById('s1', 'nim')
+    expect(await of({ end_reason: 'compression' })).toMatchObject({ wentOn: true })
+    expect(await of({ parent_session_id: 'p', _branched_from: 'p' })).toMatchObject({ origin: { id: 'p', branch: true } })
+    // A compressed branch keeps the mark of its first row.
+    expect(await of({ parent_session_id: 'b1', _branched_from: 'p' })).toMatchObject({ origin: { id: 'b1', branch: false } })
+    expect(await of({ parent_session_id: 'p', _reset_from: 'p' })).not.toHaveProperty('origin')
+  })
+
+  it('a deleted, an archived and another one (the engine also takes the beginning of an id) are null; any other trouble rejects', async () => {
+    expect(await svcOf(async () => Promise.reject(new EngineHttpError(404, ''))).sessionById('s1', 'nim')).toBeNull()
+    expect(await svcOf(async () => ({ id: 's1', archived: 1 })).sessionById('s1', 'nim')).toBeNull()
+    expect(await svcOf(async () => ({ id: 's12' })).sessionById('s1', 'nim')).toBeNull()
+    expect(await svcOf(async () => ({ id: 's1', archived: 1 })).sessionById('s1', 'nim', { archived: true })).toMatchObject({ id: 's1' })
+    await expect(svcOf(async () => Promise.reject(new EngineHttpError(503, ''))).sessionById('s1', 'nim')).rejects.toThrow()
+  })
+})
+
 describe('session sidebar edits', () => {
   it('renames and pins through PATCH /api/sessions/{id} with the profile in the body', async () => {
     const { svc, http } = setup()
@@ -1106,8 +1151,10 @@ describe('session sidebar edits', () => {
   })
   it('deletes through DELETE with the profile as query', async () => {
     const { svc, http } = setup()
-    await svc.deleteSession('s1', 'default')
+    http.send.mockResolvedValueOnce({ ok: true, deleted_ids: ['s0', 's1'] })
+    expect(await svc.deleteSession('s1', 'default')).toEqual(['s1', 's0'])
     expect(http.send).toHaveBeenCalledWith('DELETE', '/api/sessions/s1', undefined, { profile: 'default' })
+    expect(await svc.deleteSession('s1', 'default')).toEqual(['s1'])
   })
   it('maps a 404 to "not found" and refuses odd ids', async () => {
     const { svc, http } = setup()

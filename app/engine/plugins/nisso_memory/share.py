@@ -32,6 +32,11 @@ NOBODY = "Guest"
 _SHARE_HOME = re.compile(r"share-([0-9a-f]{16})")
 _DB_ID = re.compile(r"[0-9a-f]{32}")
 _MODES = ("shared", "read", "own")
+_BACKENDS = ("nisso", "hindsight")
+# A Hindsight bank of the built-in engine: `<profile>-default`.
+_BANK = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+# The built-in Hindsight answers only on this Mac.
+_LOCAL_URL = re.compile(r"http://127\.0\.0\.1:[0-9]{1,5}/?")
 # What a bot knows about its owner, in the engine's own memory files. The engine keeps them far below this.
 _OWNER_FILES = ("MEMORY.md", "USER.md")
 _OWNER_FILE_CHARS = 8000
@@ -57,6 +62,9 @@ class ShareMemory:
     source_home: Path | None
     source_agent_id: str | None
     db_id: str | None
+    # The memory of the source bot: Nisso's own (`db_id`) or a Hindsight bank (`bank`). Older apps name no backend.
+    backend: str = "nisso"
+    bank: str | None = None
 
     @property
     def author(self) -> str:
@@ -111,13 +119,20 @@ def _load(home: Path) -> ShareMemory:
     if not isinstance(memory, dict) or memory.get("mode") not in _MODES:
         raise ShareMemoryError("bad memory")
     mode, source, agent, db_id = memory["mode"], memory.get("home"), memory.get("agentId"), memory.get("dbId")
+    backend, bank = memory.get("backend", "nisso"), memory.get("bank")
+    if backend not in _BACKENDS:
+        raise ShareMemoryError("bad memory")
     if mode == "own":
-        if source is not None or agent is not None or db_id is not None:
+        if source is not None or agent is not None or db_id is not None or bank is not None:
             raise ShareMemoryError("bad memory")
-        return ShareMemory(share_id, _clean_name(guest), mode, None, None, None)
+        return ShareMemory(share_id, _clean_name(guest), mode, None, None, None, backend)
     if not (isinstance(source, str) and os.path.isabs(source) and isinstance(agent, str) and agent):
         raise ShareMemoryError("bad memory")
-    if not isinstance(db_id, str) or not _DB_ID.fullmatch(db_id):
+    if backend == "hindsight":
+        if db_id is not None or not isinstance(bank, str) or not _BANK.fullmatch(bank):
+            raise ShareMemoryError("bad memory")
+        return ShareMemory(share_id, _clean_name(guest), mode, Path(source), agent, None, backend, bank)
+    if bank is not None or not isinstance(db_id, str) or not _DB_ID.fullmatch(db_id):
         raise ShareMemoryError("bad memory")
     return ShareMemory(share_id, _clean_name(guest), mode, Path(source), agent, db_id)
 
@@ -134,7 +149,8 @@ def load(home: Path) -> ShareMemory | None:
         raise ShareMemoryError(f"cannot load the share's rules: {e}") from e
 
 
-def _source_db(home: Path, share: ShareMemory) -> Path:
+def _source_home(home: Path, share: ShareMemory) -> Path:
+    """The source bot's home: the engine home itself or a profile beside the share's, and the bot the rules name."""
     source = share.source_home
     if source is None or ".." in source.parts or home.is_symlink() or home.parent.name != "profiles":
         raise ShareMemoryError("not a bot of this engine")
@@ -147,6 +163,15 @@ def _source_db(home: Path, share: ShareMemory) -> Path:
         raise ShareMemoryError("not a bot of this engine")
     if agent_id != share.source_agent_id or is_share(source):
         raise ShareMemoryError("not that bot's memory")
+    if not stat.S_ISDIR(os.lstat(source).st_mode):
+        raise ShareMemoryError("the memory is not where it should be")
+    return source
+
+
+def _source_db(home: Path, share: ShareMemory) -> Path:
+    if share.backend != "nisso":
+        raise ShareMemoryError("not Nisso's memory")
+    source = _source_home(home, share)
     db = db_path(source)
     for path, good in ((source, stat.S_ISDIR), (db.parent, stat.S_ISDIR), (db, stat.S_ISREG)):
         if not good(os.lstat(path).st_mode):  # a link is neither
@@ -161,6 +186,24 @@ def source_db(home: Path, share: ShareMemory) -> Path:
     # ValueError: a path no file can have.
     except (OSError, ValueError) as e:
         raise ShareMemoryError(f"cannot find the source bot's memory: {e}") from e
+
+
+def source_bank(home: Path, share: ShareMemory) -> tuple[str, str]:
+    """The source bot's Hindsight bank and the address of the Hindsight that holds it, when its settings still name the
+    bank of the rules. A renamed or deleted bot, or another bank, is an error."""
+    if share.backend != "hindsight" or share.bank is None:
+        raise ShareMemoryError("not a Hindsight memory")
+    try:
+        source = _source_home(Path(home), share)
+        config = json.loads(_read(source / "hindsight" / "config.json"))
+    except (OSError, ValueError, RecursionError) as e:
+        raise ShareMemoryError(f"cannot find the source bot's memory: {e}") from e
+    if not isinstance(config, dict) or config.get("bank_id") != share.bank:
+        raise ShareMemoryError("not that bot's memory")
+    url = config.get("api_url")
+    if config.get("mode") != "local_external" or not isinstance(url, str) or not _LOCAL_URL.fullmatch(url):
+        raise ShareMemoryError("the memory is not on this Mac")
+    return share.bank, url
 
 
 def guest_prompt(guest: str) -> str:

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import { dirname, join } from 'node:path'
 import { CHANNEL_ENV } from '../../main/sharing/profile-files'
 import { nissoProfileHome } from '../move/nisso'
-import type { Change, PushFile, PushOp, PushResult } from './doc-store'
+import type { Change, PushFile, PushOp, PushResult, WireDoc } from './doc-store'
 import {
   BOT_NAME,
   docPath,
@@ -41,6 +41,8 @@ import { HubSkew, HubUnreachable } from './client'
 export interface ConfigHub {
   push(at: number, files: PushFile[], ops: PushOp[]): Promise<PushResult>
   changes(since: number): Promise<{ changes: Change[]; seq: number }>
+  /** One document as it is now; null: none, or deleted. */
+  doc(path: string): Promise<WireDoc | null>
   mcpPlaces(): Promise<{ profile: string; server: string; place: string }[]>
   /** The hub's clock (this machine's clock plus the measured offset, §12). */
   now(): number
@@ -51,10 +53,15 @@ export interface ConfigLocal {
   profiles(): string[]
   createProfile(name: string): Promise<void>
   renameProfile(from: string, to: string): Promise<void>
-  /** Docs with no file of their own (phase 3: the cron job definitions), read at every scan. */
+  /** Docs with no file of their own (the cron job definitions, the projects), read at every scan. Null: unreadable. */
   virtualDocs?(profile: string): { rel: string; content: Buffer }[] | null
-  /** Applies one of them from the other machine (null: deleted there). */
-  writeVirtual?(profile: string, rel: string, content: Buffer | null): Promise<void>
+  /**
+   * Applies one of them from the other machine (null: deleted there). Not taken, so not agreed on: `skipped` (no valid
+   * document) or `changed` (it was changed here since the scan).
+   */
+  writeVirtual?(profile: string, rel: string, content: Buffer | null): Promise<'skipped' | 'changed' | void>
+  /** One that was agreed on is not here: false when nobody deleted it, so that it is fetched again. Absent: deleted. */
+  virtualDeleted?(profile: string, rel: string): boolean
 }
 
 export interface ConfigSyncEvents {
@@ -99,6 +106,9 @@ const TRASH = 'trash'
 export const LOOP_LIMIT = 30
 export const LOOP_WINDOW_MS = 10 * 60_000
 export const TRASH_DAYS = 30
+
+/** In place of the hash of a doc that must go out with the next scan, also when it is as it was agreed on. */
+const UNSENT = 'unsent'
 
 const EMPTY: ConfigState = { seq: 0, docs: {}, env: {}, bots: [], renames: [], pushes: {}, paused: {} }
 
@@ -227,8 +237,10 @@ export function configSync(o: {
     return false
   }
 
-  function collect(): { files: PushFile[]; ops: PushOp[]; envBase: Record<string, Record<string, string>> } {
+  /** `lost`: docs that are missing here though nobody deleted them. */
+  function collect(): { files: PushFile[]; ops: PushOp[]; envBase: Record<string, Record<string, string>>; lost: string[] } {
     const files: PushFile[] = []
+    const lost: string[] = []
     const ops: PushOp[] = st.renames.map((r) => ({ kind: 'rename' as const, profile: r.from, to: r.to }))
     const envBase: Record<string, Record<string, string>> = {}
     const bots = o.local.profiles().filter((b) => BOT_NAME.test(b))
@@ -255,6 +267,11 @@ export function configSync(o: {
       const prefix = `bot/${bot}/`
       for (const [path, base] of Object.entries(st.docs)) {
         if (!path.startsWith(prefix) || seen.has(path) || base.sha256 === '' || tooBig.some((r) => path === prefix + r)) continue
+        const rel = path.slice(prefix.length)
+        if (isVirtualRel(rel) && o.local.virtualDeleted?.(bot, rel) === false) {
+          lost.push(path)
+          continue
+        }
         files.push({ path, baseRev: base.rev, sha256: '', content: null })
       }
       // .env, per key (§6.1)
@@ -276,7 +293,7 @@ export function configSync(o: {
         envBase[bot] = Object.fromEntries(hashed)
       }
     }
-    return { files, ops, envBase }
+    return { files, ops, envBase, lost }
   }
 
   function recordPushed(files: PushFile[], revs: Record<string, number>, envBase: Record<string, Record<string, string>>): void {
@@ -329,6 +346,24 @@ export function configSync(o: {
   }
 
   // ---- pull / apply ----
+
+  /** What is agreed on after a virtual doc was given to this machine. */
+  function taken(c: Change, answer: 'skipped' | 'changed' | void): void {
+    if (answer === 'skipped') return
+    // The rev stays the one this machine has seen: the hub then compares the two saves.
+    if (answer === 'changed') st.docs[c.path] = { rev: st.docs[c.path]?.rev ?? 0, sha256: UNSENT }
+    else st.docs[c.path] = { rev: c.rev, sha256: c.kind === 'del' ? '' : (c.sha256 as string) }
+  }
+
+  /** Brings back docs that this machine has lost, after everything else was pulled. */
+  async function fetchAgain(lost: string[]): Promise<void> {
+    for (const path of lost) {
+      const doc = await o.hub.doc(path)
+      if (doc) await applyChange({ ...{ path, rev: doc.rev, sha256: doc.sha256, content: doc.content }, ...{ seq: st.seq, kind: 'put', arg: null, editedBy: null, editedAt: null } }, new Set())
+      else st.docs[path] = { rev: st.docs[path]?.rev ?? 0, sha256: '' }
+      save()
+    }
+  }
 
   async function applyChange(c: Change, touched: Set<string>): Promise<void> {
     if (c.kind === 'conflict') {
@@ -399,15 +434,13 @@ export function configSync(o: {
     }
     if (isVirtualRel(p.rel)) {
       if (c.kind === 'del') {
-        await o.local.writeVirtual?.(p.profile, p.rel, null)
-        st.docs[c.path] = { rev: c.rev, sha256: '' }
+        taken(c, await o.local.writeVirtual?.(p.profile, p.rel, null))
         return
       }
       if (c.content === null || c.sha256 === null) return
       const data = Buffer.from(c.content, 'base64')
       if (sha256(data) !== c.sha256) throw new Error(`sync: ${c.path} does not match its hash`)
-      await o.local.writeVirtual?.(p.profile, p.rel, data)
-      st.docs[c.path] = { rev: c.rev, sha256: c.sha256 }
+      taken(c, await o.local.writeVirtual?.(p.profile, p.rel, data))
       return
     }
     const file = join(home, p.rel)
@@ -491,7 +524,7 @@ export function configSync(o: {
           if (!(e instanceof HubUnreachable)) throw e
           down = true
         }
-        const { files, ops, envBase } = collect()
+        const { files, ops, envBase, lost } = collect()
         if (files.length || ops.length) {
           const at = o.hub.now()
           try {
@@ -531,6 +564,7 @@ export function configSync(o: {
             await applyBatch(r.changes, r.seq)
             pulled += r.changes.length
           }
+          await fetchAgain(lost)
         }
       } catch (e) {
         save()

@@ -61,7 +61,7 @@ const ALLOWED: [file: RegExp, pattern: RegExp, reason: string][] = [
 
   // The import: there the name is the source that the user brings things over from (shown as `importer.source.hermes`)
   [/^src\/shared\/importer\.ts$|^src\/main\/(?:importer\/[\w-]+|engine\/import-sources)(?:\.test)?\.ts$|^src\/renderer\/importer\/\w+(?:\.test)?\.tsx?$/, /(?:kind(?:: | [!=]== |: z\.enum\(\[)|ImportKind = |--kind=|\? |toEqual\(\[|^ +\[)'?hermes'/g, 'the source kind'],
-  [/^engine\/(?:importer\/nisso_import|tests\/test_importer_engine|engine-tests\/test_importer_sessions)\.py$/, /"--kind", "hermes"|\{"hermes": "engine_source"/g, 'the source kind, as the helper takes it'],
+  [/^engine\/(?:importer\/nisso_import|tests\/test_importer_(?:engine|tasks)|engine-tests\/test_importer_(?:sessions|tasks_engine))\.py$/, /"--kind", "hermes"|\{"hermes": "engine_source"/g, 'the source kind, as the helper takes it'],
   [/^src\/locales\/(?:en|hu)\/importer\.json$/, /^ +(?:"hermes": )?"Hermes",$/g, "the source's name, the only text that says it"],
   [/^src\/renderer\/importer\/(?:words(?:\.test)?\.ts|ImportPanel\.test\.tsx)$|^src\/(?:locales\/no-engine-name|shared\/i18n-copy)\.test\.ts$/, /\{ hermes: 'importer|\bimporter\.source\.hermes\b|contains "Hermes"|, 'Hermes'\]|"source":\{"hermes":"Hermes"|\/Hermes\/|\/hermes\|nous research\/i|\/hermes\/i/g, "the source's name on the screen, and only there"],
   [/^src\/main\/importer\/hindsight(?:\.test)?\.ts$|^src\/main\/importer\/write-memories\.test\.ts$|^engine\/(?:importer\/engine_source|tests\/test_importer_engine)\.py$/, /BANK = 'hermes'|, 'hermes'\]|bank "hermes"|\bhermes: 4|(?:bankId|name): 'hermes'|(?:get\(|or |"bank_id": )"hermes"/g, "the engine's default Hindsight bank"],

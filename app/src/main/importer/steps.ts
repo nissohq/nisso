@@ -18,8 +18,9 @@ import { writeConversations, type ConversationDeps } from './write-conversations
 import { writeMemories, type MemoryDeps } from './write-memories'
 import { writeMcp, writeSchedules, writeTelegram, type McpDeps, type ScheduleDeps, type TelegramDeps } from './write-settings'
 import { writeSkills } from './write-skills'
+import { writeTasks } from './write-tasks'
 
-const WRITERS = { writeAgent, writeSkills, writeMcp, writeSchedules, writeTelegram, writeMemories, writeConversations }
+const WRITERS = { writeAgent, writeSkills, writeMcp, writeSchedules, writeTasks, writeTelegram, writeMemories, writeConversations }
 export type Writers = typeof WRITERS
 
 /** Steps of an agent's writer that a repeated call does again and tells of anew. The others are only tried once, when the bot
@@ -73,6 +74,7 @@ export async function writePhase(d: StepDeps, s: Step): Promise<PhaseReport> {
   const { source, keys } = run.choice
   const agent = run.agents.find((a) => a.id === c.id)!
   if (s.phase === 'conversations') return conversations(d, w, s)
+  if (s.phase === 'tasks') return w.writeTasks({ layout: d.layout, map: d.map, helper: d.helper, sourceIds: run.sourceIds }, source, s.signal)
   const stage = await s.staging.stage(c, s.signal)
   switch (s.phase) {
     case 'agents': {

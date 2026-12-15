@@ -389,13 +389,13 @@ describe('what cannot be reached', () => {
 })
 
 describe('into Hindsight', () => {
-  it('backend hindsight uses retain in batches of 50, text and date unchanged', async () => {
+  it('backend hindsight uses retain in batches of 10, text and date unchanged', async () => {
     stageEntries([{ content: ' a | When: 2025 \n', file: 'MEMORY.md' }, ...many(118), { content: 'dated', file: 'memory/2025-01-02.md', created_at: 1735776000 }])
     const server = newServer()
     expect(await write('hindsight', { target: server.target })).toEqual({ done: 120, skipped: [] })
-    expect(server.batches.map((b) => b.length)).toEqual([50, 50, 20])
+    expect(server.batches.map((b) => b.length)).toEqual(Array(12).fill(10))
     expect(server.batches[0][0]).toEqual({ content: ' a | When: 2025 \n', document_id: expect.stringMatching(/^import-[0-9a-f]{64}$/), timestamp: 'unset' })
-    expect(server.batches[2][19]).toMatchObject({ content: 'dated', timestamp: '2025-01-02T00:00:00.000Z' })
+    expect(server.batches[11][9]).toMatchObject({ content: 'dated', timestamp: '2025-01-02T00:00:00.000Z' })
   })
 
   it('repeated from a new stage it sends nothing again', async () => {
@@ -426,7 +426,7 @@ describe('into Hindsight', () => {
     const server = newServer({ status: () => (++posts > 1 ? 503 : 200) })
     stageEntries(many(120))
     const e = await stopped(write('hindsight', { target: server.target }))
-    expect(e).toMatchObject({ errorCode: 'importer.memoriesFailed', report: { done: 50 } })
+    expect(e).toMatchObject({ errorCode: 'importer.memoriesFailed', report: { done: 10 } })
   })
 })
 

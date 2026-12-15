@@ -179,6 +179,34 @@ describe('hiddenBots', () => {
   })
 })
 
+describe('primaryBot', () => {
+  it('follows a rename, and is the main bot again when it is deleted', () => {
+    const prefs = new Prefs(new StateFile(file()))
+    prefs.botRenamed('default', 'Bob')
+    expect(prefs.get().primaryBot).toBe('default')
+    prefs.set({ primaryBot: 'sage' })
+    prefs.botRenamed('nim', 'coder')
+    prefs.botDeleted('nim')
+    expect(prefs.get().primaryBot).toBe('sage')
+    prefs.botRenamed('sage', 'coder')
+    expect(prefs.get().primaryBot).toBe('coder')
+    prefs.botDeleted('coder')
+    expect(prefs.get().primaryBot).toBe('default')
+  })
+  it('the main bot until another one is chosen, which persists; junk and a share are no choice', () => {
+    const f = file()
+    const prefs = new Prefs(new StateFile(f))
+    const ap = createAppPrefs(prefs, { available: false, get: () => false, set: () => {} })
+    expect(ap.get().primaryBot).toBe('default')
+    expect(ap.set({ primaryBot: 'nim' }).primaryBot).toBe('nim')
+    for (const bad of ['', 3, null, '../x', 'share-0123456789abcdef']) expect(ap.set({ primaryBot: bad as never }).primaryBot).toBe('nim')
+    expect(new Prefs(new StateFile(f)).get().primaryBot).toBe('nim')
+    expect(ap.set({ primaryBot: 'default' }).primaryBot).toBe('default')
+    fs.writeFileSync(f, JSON.stringify({ primaryBot: ['x'] }))
+    expect(new Prefs(new StateFile(f)).get().primaryBot).toBe('default')
+  })
+})
+
 describe('language, owner and document roots', () => {
   const HOME = '/Users/u'
   const env = { home: HOME, osLocale: () => 'hu-HU', fullName: () => 'Kovács Anna' }
@@ -280,7 +308,7 @@ describe('language, owner and document roots', () => {
     const legacy = { notificationsEnabled: true, loginItemConfigured: true, mobileEnabled: true, briefTime: '07:30', hiddenBots: ['sage'] }
     fs.writeFileSync(f, JSON.stringify(legacy))
     const d = new Prefs(new StateFile(f), env).get()
-    expect(d).toEqual({ ...legacy, language: 'auto', theme: 'system', autoDownloadUpdates: true, ownerName: 'Anna', documentRoots: APP_ROOTS, prefsVersion: 2, pausedBots: {}, engine: { mode: null, memory: 'nisso' }, onboarding: { status: 'pending' }, toolAliasSlug: 'anna' })
+    expect(d).toEqual({ primaryBot: 'default', ...legacy, language: 'auto', theme: 'system', autoDownloadUpdates: true, ownerName: 'Anna', documentRoots: APP_ROOTS, prefsVersion: 2, pausedBots: {}, engine: { mode: null, memory: 'nisso' }, onboarding: { status: 'pending' }, toolAliasSlug: 'anna' })
   })
 
   it("an existing but unparsable prefs file is legacy, not fresh", () => {
@@ -534,15 +562,15 @@ describe('onboarding status (28)', () => {
     const cases: { raw: Record<string, unknown>; expected: Record<string, unknown> }[] = [
       {
         raw: base,
-        expected: { ...base, language: 'auto', theme: 'system', autoDownloadUpdates: true, ownerName: 'Anna', documentRoots: APP_ROOTS, prefsVersion: 2, pausedBots: {}, engine: { mode: null, memory: 'nisso' }, toolAliasSlug: 'anna' }
+        expected: { ...base, primaryBot: 'default', language: 'auto', theme: 'system', autoDownloadUpdates: true, ownerName: 'Anna', documentRoots: APP_ROOTS, prefsVersion: 2, pausedBots: {}, engine: { mode: null, memory: 'nisso' }, toolAliasSlug: 'anna' }
       },
       {
         raw: { ...base, prefsVersion: 1, documentRoots: mine },
-        expected: { ...base, language: 'auto', theme: 'system', autoDownloadUpdates: true, ownerName: 'Anna', documentRoots: mine, prefsVersion: 2, pausedBots: {}, engine: { mode: null, memory: 'nisso' }, toolAliasSlug: 'anna' }
+        expected: { ...base, primaryBot: 'default', language: 'auto', theme: 'system', autoDownloadUpdates: true, ownerName: 'Anna', documentRoots: mine, prefsVersion: 2, pausedBots: {}, engine: { mode: null, memory: 'nisso' }, toolAliasSlug: 'anna' }
       },
       {
         raw: { ...base, prefsVersion: 2, engine: { mode: 'external', memory: true }, ownerName: 'Penny', documentRoots: mine, language: 'en' },
-        expected: { ...base, language: 'en', theme: 'system', autoDownloadUpdates: true, ownerName: 'Penny', documentRoots: mine, prefsVersion: 2, pausedBots: {}, engine: { mode: null, memory: 'nisso' }, toolAliasSlug: 'penny' }
+        expected: { ...base, primaryBot: 'default', language: 'en', theme: 'system', autoDownloadUpdates: true, ownerName: 'Penny', documentRoots: mine, prefsVersion: 2, pausedBots: {}, engine: { mode: null, memory: 'nisso' }, toolAliasSlug: 'penny' }
       }
     ]
     for (const c of cases) {

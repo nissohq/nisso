@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ChatService, type ChatServiceOptions } from '../main/chat/service'
 import { AuthManager, type AuthOptions } from '../main/engine-api/auth'
@@ -15,9 +16,17 @@ import { DiscussionService } from '../main/inbox/discussions'
 import { createHome } from '../main/home'
 import { installPrefs } from '../main/i18n'
 import { currentDocumentRoots, Prefs } from '../main/prefs'
-import { setDocumentRoots } from '../main/files/fs-service'
+import { listDir, setDocumentRoots } from '../main/files/fs-service'
+import { ProjectsService, type ProjectsDeps } from '../main/projects/service'
+import { BotProjects } from '../main/projects/bots'
+import { ProjectProposals } from '../main/projects/proposals'
+import { ProjectStore } from '../main/projects/store'
 import { StateFile } from '../main/state-file'
+import { packKnowsProjects } from '../main/engine/pack-manifest'
+import { builtinLayout, type BuiltinLayout } from '../main/engine/paths'
+import { readEngineState } from '../main/engine/state'
 import type { Host } from './host'
+import { setBotWatcher } from './sync/guard'
 
 /** The host-independent brain: everything the Mac app and the headless server share (no window, no Electron). */
 export interface CoreServices {
@@ -40,6 +49,14 @@ export interface CoreServices {
   cron: CronAdmin
   /** One seeded chat session per inbox task (<data>/discussions.json). */
   discussions: DiscussionService
+  /** The owner's projects (<data>/nisso-projects.json). */
+  projects: ProjectsService
+  /** Their stored list, which the sync between the two machines keeps the same. */
+  projectStore: ProjectStore
+  /** The projects that bots propose; only the owner's own calls decide on them. */
+  proposals: ProjectProposals
+  /** What the bots' tools can do with projects. */
+  botProjects: BotProjects
 }
 
 export interface CoreServicesOptions {
@@ -56,6 +73,20 @@ export interface CoreServicesOptions {
   prefs?: Prefs
   /** Overrides `authOptionsFor(engine)` (the Mac's dev mock server keeps the login). */
   authOptions?: AuthOptions
+  /** The published apps (the Mac only), asked for at every read. */
+  apps?: ProjectsDeps['apps']
+  /** A folder as the documents page lists it; plain entries when absent. */
+  listDocs?: ProjectsDeps['docs']['list']
+  /** Moves documents as the documents page does; absent: they cannot be moved here. */
+  moveDocs?: ProjectsDeps['docs']['move']
+  /** The VPS's fixed engine pack, which is the core pack while the engine state names none. */
+  packDir?: string
+}
+
+/** The active core pack's folder: the one the engine state names, else the VPS's fixed one; null without either. */
+function corePackDir(layout: BuiltinLayout, packDir: string | undefined): string | null {
+  const active = readEngineState(layout).core.active
+  return active ? layout.runtime(active) : (packDir ?? null)
 }
 
 /**
@@ -99,5 +130,36 @@ export function createCoreServices(o: CoreServicesOptions): CoreServices {
     }
   })
   inboxActions.onAskClose = (item, reason) => asks.closeAsk(item, reason)
-  return { engine, baseUrl, auth, http, connection, inbox, inboxActions, asks, chat, prefs, cron, discussions }
+  const names = (dir: string) => listDir(dir, false)
+  const projectStore = new ProjectStore(new StateFile(join(data, 'nisso-projects.json')))
+  const projects = new ProjectsService({
+    store: projectStore,
+    home,
+    cron,
+    chat,
+    http,
+    inbox,
+    apps: o.apps ?? (() => null),
+    docs: { root: () => currentDocumentRoots()[0]?.path ?? null, list: o.listDocs ?? names, names, move: o.moveDocs, home: homedir(), sensitive: () => [data] },
+    // Never into the home of an engine that the owner runs without the app.
+    engineHome: () => (engine.owned ? engine.home() : null),
+    projectContext: () => engine.owned && packKnowsProjects(corePackDir(builtinLayout(data), o.packDir))
+  })
+  const proposals = new ProjectProposals({ store: projectStore, projects, inbox })
+  inboxActions.onProjectReject = (id) => proposals.reject(id)
+  const botProjects = new BotProjects({
+    store: projectStore,
+    projects,
+    proposals,
+    home,
+    cron,
+    chat,
+    http,
+    apps: o.apps ?? (() => null),
+    runs: (jobId, limit, profile) => cron.cronRuns(jobId, limit, profile),
+    taskDetail: (board, id) => home.taskDetail(board, id)
+  })
+  chat.projects = projects
+  setBotWatcher({ renamed: (from, to) => projects.renameProfile(from, to), deleted: (bot) => projects.dropProfile(bot) })
+  return { engine, baseUrl, auth, http, connection, inbox, inboxActions, asks, chat, prefs, cron, discussions, projects, projectStore, proposals, botProjects }
 }

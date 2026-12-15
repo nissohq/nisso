@@ -82,6 +82,7 @@
       "advanced": "Advanced: model, skills, time zone, repeat count",
       "atMinute": "at minute",
       "create": "Create",
+      "createdNotLinked": "The routine is saved, but it isn't in the project. You can set the project when you edit it.",
       "createdNotRun": "The routine was created, but starting it failed",
       "createdNotRunWhy": "The routine was created, but starting it failed: {{why}}",
       "day": "Day",
@@ -132,7 +133,10 @@
         "watchPrompt": "Check whether anything needs attention, and only speak up if it does."
       },
       "when": "When should it run?",
-      "who": "Who runs it?"
+      "who": "Who runs it?",
+      "projectHint": "The bot runs with the project's description, and what it makes goes here.",
+      "linkFailed": "The routine is saved, but its project was not changed. Try again.",
+      "linkFailedWhy": "The routine is saved, but its project was not changed: {{why}}"
     },
     "duration": {
       "hoursMinutes": "{{h}} h {{m}} min",

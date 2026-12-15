@@ -81,21 +81,22 @@ export function syncConflictItem(inbox: InboxLike, conflict: boolean, nowS?: num
 }
 
 /** Spec 2026-12-12 §5.4, §5.6, §12: the config sync's items, one per bot (and per file for a paused loop). */
-export type SyncItem = 'configConflict' | 'syncLoop' | 'botDeleted' | 'tooBig' | 'cronRefused'
+export type SyncItem = 'configConflict' | 'projectConflict' | 'syncLoop' | 'botDeleted' | 'tooBig' | 'cronRefused'
 const SYNC_ITEM_KEYS: Record<SyncItem, [string, string]> = {
   configConflict: ['homebase.configConflict.title', 'homebase.configConflict.summary'],
+  projectConflict: ['homebase.projectConflict.title', 'homebase.projectConflict.summary'],
   syncLoop: ['homebase.syncLoop.title', 'homebase.syncLoop.summary'],
   botDeleted: ['homebase.botDeleted.title', 'homebase.botDeleted.summary'],
   tooBig: ['homebase.tooBig.title', 'homebase.tooBig.summary'],
   cronRefused: ['homebase.cronRefused.title', 'homebase.cronRefused.summary']
 }
-/** §5.6 Own decision: one conflict item per bot per hour. */
+/** §5.6 Own decision: one conflict item per bot (or project) per hour. */
 export const CONFLICT_ITEM_EVERY_S = 3600
 
 export function raiseSyncItem(inbox: InboxLike, which: SyncItem, id: string, params: Record<string, string | number>, nowS = Math.floor(Date.now() / 1000)): boolean {
   const key = `sync:${which}:${id}`
   const old = inbox.items().find((i) => i.key === key)
-  if (old && (which !== 'configConflict' || nowS - old.at < CONFLICT_ITEM_EVERY_S)) return false
+  if (old && (!which.endsWith('Conflict') || nowS - old.at < CONFLICT_ITEM_EVERY_S)) return false
   const [titleKey, summaryKey] = SYNC_ITEM_KEYS[which]
   return inbox.upsertExternal({
     key,

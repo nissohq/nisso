@@ -5,7 +5,7 @@
 .sh-ok { color: var(--ok); }
 .sh-bad { margin: 0; color: var(--bad); }
 .sh-problem .st-row-label { color: var(--warn); }
-.sh-problem:not(.st-card) + .st-row { box-shadow: inset 0 .5px 0 var(--edge); }
+.sh-problem:not(.st-card) + .st-row, .st-row + .sh-problem { box-shadow: inset 0 .5px 0 var(--edge); }
 .sh-details { display: block; margin-top: 4px; }
 
 /* ---- rules: a page of its own in place of the section's head and column ---- */
@@ -49,6 +49,10 @@
 .sh-code:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 1px; }
 .sh-invite { margin: 0; font-size: 13px; user-select: all; }
 .sh-copy { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+/* Both ways it goes on take the same room, so nothing jumps. */
+.sh-prepare { display: flex; flex-direction: column; gap: 6px; min-height: 66px; }
+.sh-prepare .sh-h3 { margin-top: 0; }
+.sh-other-way { align-self: flex-start; font-size: 13px; }
 .sh-who { display: flex; flex-direction: column; gap: 16px; }
 .sh-fieldset { display: flex; flex-direction: column; gap: 6px; font-weight: var(--fw-medium); }
 .sh-fieldset > * { font-weight: var(--fw-regular); }

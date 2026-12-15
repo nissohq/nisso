@@ -78,7 +78,7 @@ export function whenText(c: BoardCard, nowMs: number, t: TFunction, lang: Lang):
 }
 
 export function taskMeta(c: BoardCard, nowMs: number, t: TFunction, lang: Lang, nameOf: (n: string) => string = (n) => n): string {
-  return [c.assignee ? nameOf(c.assignee) : null, c.boardName ?? c.board, whenText(c, nowMs, t, lang), c.comment_count > 0 ? t('tasks.meta.comments', { count: c.comment_count }) : ''].filter(Boolean).join(' · ')
+  return [c.assignee ? nameOf(c.assignee) : null, c.project ? null : (c.boardName ?? c.board), whenText(c, nowMs, t, lang), c.comment_count > 0 ? t('tasks.meta.comments', { count: c.comment_count }) : ''].filter(Boolean).join(' · ')
 }
 
 export interface Need {

@@ -121,9 +121,9 @@ export function SharedHomeGroups() {
           {conflicts.map((c) => (
             <Row
               key={c.id}
-              bot={c.profile}
-              label={c.profile}
-              desc={t('homebase.shared.conflictRow', { file: c.file, kept: c.kept === 'vps' ? t('homebase.shared.vps') : t('homebase.shared.mac') })}
+              bot={c.about ? undefined : c.profile}
+              label={c.about ? t('homebase.shared.conflictProject') : c.profile}
+              desc={t('homebase.shared.conflictRow', { file: c.about === 'projectsSwitch' ? t('homebase.shared.conflictProjectsSwitch') : c.file || t('homebase.shared.conflictProjectGone'), kept: c.kept === 'vps' ? t('homebase.shared.vps') : t('homebase.shared.mac') })}
             >
               {c.restorable && (
                 <Btn disabled={busy} onClick={() => act(() => window.nisso.syncSettleConflict(c.id, true))}>

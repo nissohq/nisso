@@ -1,8 +1,9 @@
-import type { SessionPatch, SessionsQuery } from '../shared/chat'
+import type { SessionListItem, SessionPatch, SessionsQuery } from '../shared/chat'
 import type { PlatformUpdate } from '../shared/admin'
 import type { CronJobInput, CronJobUpdates } from '../shared/cron'
 import type { TaskPatch } from '../shared/home'
 import { IPC } from '../shared/ipc'
+import type { DocNow, DocsNow, ItemRef, LeftItem, ProjectInput, ProjectPatch } from '../shared/projects'
 import { LocalizedError } from '../shared/i18n/errors'
 import { listDir, places, readFile } from '../main/files/fs-service'
 import { createAdmin } from '../main/admin/admin'
@@ -36,6 +37,32 @@ export function writeName(n: unknown): string {
   const v = typeof n === 'string' ? n : ''
   if (!v.trim()) throw new LocalizedError('ipc.missingName')
   return v
+}
+
+/** A project id, or an explicit null; anything else (a forgotten argument too) is refused. */
+const projectOrNone = (v: unknown): string | null => (v === null ? null : writeName(v))
+
+/** The known fields of a project with their types checked; the store checks the values. */
+function projectFields(v: unknown): ProjectPatch {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
+  const out: Record<string, unknown> = {}
+  for (const k of ['name', 'color', 'description', 'folder', 'board', 'archived']) {
+    const x = o[k]
+    if (x === undefined) continue
+    if (k === 'archived' ? typeof x !== 'boolean' : typeof x !== 'string' && !(k === 'board' && x === null)) throw new LocalizedError('projects.invalid')
+    out[k] = x
+  }
+  return out
+}
+
+/** What the card showed. An entry that is not whole is left out: then the document counts as a single file. */
+function docsSeen(v: unknown): DocsNow {
+  const whole = (x: unknown): DocNow[] => {
+    const { kind, files, more, hidden, unread } = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
+    if (kind !== 'file' && kind !== 'folder' && kind !== 'gone') return []
+    return [{ kind, ...(typeof files === 'number' ? { files } : {}), ...(more === true ? { more } : {}), ...(hidden === true ? { hidden } : {}), ...(unread === true ? { unread } : {}) }]
+  }
+  return Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).flatMap(([path, x]) => whole(x).map((now) => [path, now])))
 }
 
 /** The mem* channels over the active memory view (Task 28); with no memory (`none`) every read but memInfo fails
@@ -100,6 +127,8 @@ export function remoteHandlers(s: CoreServices, shared: { home?: Home; admin?: A
     throw new LocalizedError('ipc.invalidTarget')
   }, listProfiles)
   const hs = new HindsightClient()
+  // A run is no conversation of a project.
+  const placed = async (q: SessionsQuery, rows: SessionListItem[]): Promise<SessionListItem[]> => (q.automatic ? rows : s.projects.placeRows(rows, !q.q?.trim()))
   const cron = s.cron
   const actions = s.inboxActions
   const find = (key: string) => {
@@ -158,13 +187,15 @@ export function remoteHandlers(s: CoreServices, shared: { home?: Home; admin?: A
     [IPC.attachmentDataUrl]: (board: string, id: number) => home.attachmentDataUrl(board, id),
     [IPC.chatOpen]: (storedId: string, profile?: string) => s.chat.open(String(storedId), profile ? String(profile) : 'default'),
     [IPC.chatOlder]: (storedId: string, offset: number) => s.chat.older(String(storedId), Number(offset)),
-    [IPC.chatCreate]: (profile?: string, title?: string, model?: string, cwd?: string) =>
-      s.chat.create(
+    [IPC.chatCreate]: (profile?: string, title?: string, model?: string, cwd?: string, projectId?: string) => {
+      const args = [
         profile ? String(profile) : 'default',
         typeof title === 'string' && title ? title : undefined,
         typeof model === 'string' && model ? model : undefined,
         typeof cwd === 'string' && cwd ? cwd : undefined
-      ),
+      ] as const
+      return typeof projectId === 'string' && projectId ? s.chat.create(...args, 'desktop', { projectId }) : s.chat.create(...args)
+    },
     [IPC.chatSubmit]: (storedId: string, text: string, attachments?: string[]) =>
       Array.isArray(attachments) && attachments.length
         ? s.chat.submit(String(storedId), String(text ?? ''), attachments.map(String))
@@ -183,11 +214,21 @@ export function remoteHandlers(s: CoreServices, shared: { home?: Home; admin?: A
     [IPC.chatContextBreakdown]: (storedId: string) => s.chat.contextBreakdown(String(storedId)),
     [IPC.chatCommands]: (profile: string, storedId?: string) => s.chat.commands(String(profile || 'default'), storedId ? String(storedId) : undefined),
     [IPC.chatSlash]: (storedId: string, command: string) => s.chat.slash(String(storedId), String(command ?? '')),
-    [IPC.sessions]: (query?: SessionsQuery) => s.chat.sessions(query && typeof query === 'object' ? query : {}),
-    [IPC.sessionsPage]: (query?: SessionsQuery) => s.chat.sessionsPage(query && typeof query === 'object' ? query : {}),
+    [IPC.sessions]: async (query?: SessionsQuery) => {
+      const q = query && typeof query === 'object' ? query : {}
+      return placed(q, await s.chat.sessions(q))
+    },
+    [IPC.sessionsPage]: async (query?: SessionsQuery) => {
+      const q = query && typeof query === 'object' ? query : {}
+      const page = await s.chat.sessionsPage(q)
+      return { ...page, sessions: await placed(q, page.sessions) }
+    },
     [IPC.sessionUpdate]: (id: string, profile: string, patch: SessionPatch) =>
       s.chat.updateSession(String(id), String(profile || 'default'), patch && typeof patch === 'object' ? { ...(typeof patch.title === 'string' ? { title: patch.title } : {}), ...(typeof patch.pinned === 'boolean' ? { pinned: patch.pinned } : {}) } : {}),
-    [IPC.sessionDelete]: (id: string, profile: string) => s.chat.deleteSession(String(id), String(profile || 'default')),
+    [IPC.sessionDelete]: async (id: string, profile: string) => {
+      const p = String(profile || 'default')
+      await s.projects.sessionsDeleted(p, await s.chat.deleteSession(String(id), p))
+    },
     [IPC.chatStatus]: () => s.chat.status(),
     [IPC.hsBanks]: (profile: string) => hs.banks(String(profile || 'default')),
     [IPC.hsStats]: (bank: string) => hs.stats(String(bank)),
@@ -234,8 +275,11 @@ export function remoteHandlers(s: CoreServices, shared: { home?: Home; admin?: A
       admin.setModel(String(provider ?? ''), String(model ?? ''), confirm === true, writeProf(profile)),
     [IPC.adminSetModelEffort]: async (effort: string, profile?: string) => admin.setModelEffort(String(effort ?? ''), writeProf(profile)),
     [IPC.adminProfiles]: () => admin.profiles(),
-    [IPC.adminRecentArtifactsSource]: (limit?: number, profile?: string) =>
-      admin.recentArtifactsSource(typeof limit === 'number' ? limit : undefined, prof(profile)),
+    [IPC.adminRecentArtifactsSource]: async (limit?: number, profile?: string) => {
+      const sources = await admin.recentArtifactsSource(typeof limit === 'number' ? limit : undefined, prof(profile))
+      const sessions = await s.projects.placeRows(sources.map((x) => ({ ...x.session, origin: 'unknown' as SessionListItem['origin'] })), false)
+      return sources.map((x, i) => ({ ...x, session: sessions[i] }))
+    },
     [IPC.adminSoul]: (profile?: string) => admin.soul(writeProf(profile)),
     [IPC.adminSaveSoul]: async (profile?: string, content?: string) => admin.saveSoul(writeProf(profile), String(content ?? '')),
     [IPC.adminSaveDescription]: async (profile?: string, description?: string) => admin.saveDescription(writeProf(profile), String(description ?? '')),
@@ -255,13 +299,49 @@ export function remoteHandlers(s: CoreServices, shared: { home?: Home; admin?: A
     [IPC.cronRuns]: (jobId: string, limit?: number, profile?: string) =>
       cron.cronRuns(writeName(jobId), typeof limit === 'number' ? limit : undefined, prof(profile)),
     [IPC.cronDeliveryTargets]: (profile?: string) => cron.cronDeliveryTargets(prof(profile)),
-    [IPC.cronCreate]: async (input: CronJobInput, profile?: string) => cron.cronCreate(input && typeof input === 'object' ? input : ({} as CronJobInput), writeProf(profile)),
+    [IPC.cronCreate]: async (input: CronJobInput, profile?: string, projectId?: string) => {
+      const job = await cron.cronCreate(input && typeof input === 'object' ? input : ({} as CronJobInput), writeProf(profile))
+      const isLinked = !projectId || s.projects.made({ kind: 'job', key: `${job.profile || profile}/${job.id}` }, projectId)
+      return isLinked ? job : { ...job, notLinked: true }
+    },
     [IPC.cronUpdate]: async (id: string, updates: CronJobUpdates, profile?: string) =>
       cron.cronUpdate(writeName(id), updates && typeof updates === 'object' ? updates : {}, writeProf(profile)),
     [IPC.cronPause]: async (id: string, profile?: string) => cron.cronPause(writeName(id), writeProf(profile)),
     [IPC.cronResume]: async (id: string, profile?: string) => cron.cronResume(writeName(id), writeProf(profile)),
     [IPC.cronTrigger]: async (id: string, profile?: string) => cron.cronTrigger(writeName(id), writeProf(profile)),
     [IPC.cronCancel]: async (id: string, profile?: string) => cron.cronCancel(writeName(id), writeProf(profile)),
-    [IPC.cronDelete]: async (id: string, profile?: string) => cron.cronDelete(writeName(id), writeProf(profile)),
+    [IPC.cronDelete]: async (id: string, profile?: string) => {
+      await cron.cronDelete(writeName(id), writeProf(profile))
+      s.projects.itemDeleted({ kind: 'job', key: `${profile}/${id}` })
+    },
+    [IPC.projects]: () => s.projects.state(),
+    [IPC.projectItems]: async (id: unknown) => s.projects.items(projectOrNone(id)),
+    [IPC.projectCreate]: async (input: unknown) => {
+      const { archived: _a, ...fields } = projectFields(input)
+      return s.projects.create({ ...fields, name: fields.name ?? '' } satisfies ProjectInput)
+    },
+    [IPC.projectUpdate]: async (id: unknown, patch: unknown) => s.projects.update(writeName(id), projectFields(patch)),
+    [IPC.projectRemove]: async (id: unknown) => s.projects.remove(writeName(id)),
+    [IPC.projectLink]: async (ref: unknown, id: unknown) => s.projects.link((ref && typeof ref === 'object' ? ref : {}) as ItemRef, projectOrNone(id)),
+    [IPC.projectLeaveOut]: async (item: unknown) => {
+      const o = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
+      return s.projects.leaveOut({ kind: writeName(o.kind) as LeftItem['kind'], key: writeName(o.key) })
+    },
+    [IPC.projectTaskCreate]: async (id: unknown, input: unknown) => {
+      const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+      const [title, body, assignee] = [o.title, o.body, o.assignee].map((v) => (typeof v === 'string' ? v : undefined))
+      return s.projects.createTask(writeName(id), { title: title ?? '', ...(body ? { body } : {}), ...(assignee ? { assignee } : {}) })
+    },
+    [IPC.projectDecide]: async (id: unknown, d: unknown) => {
+      const o = (d && typeof d === 'object' ? d : {}) as Record<string, unknown>
+      if (typeof o.create !== 'boolean') throw new LocalizedError('projects.invalid')
+      if (!o.create) return s.proposals.decide(writeName(id), { create: false })
+      const { archived: _a, ...input } = projectFields(o.input)
+      return s.proposals.decide(writeName(id), { create: true, input, ...(o.seen ? { seen: docsSeen(o.seen) } : {}) })
+    },
+    [IPC.projectsSetEnabled]: async (on: unknown) => {
+      if (typeof on !== 'boolean') throw new LocalizedError('projects.invalid')
+      await s.projects.setEnabled(on)
+    }
   }
 }

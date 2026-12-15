@@ -112,6 +112,9 @@ export function childEnv(
     // pg0's instance state: PG0_HOME, else ~/.pg0 under HOME (pg0-embedded 0.18.1 README.md:88-93; Task 15 audit). Set explicitly.
     env.PG0_HOME = layout.hindsightPg0
     env.HINDSIGHT_ENABLE_CP = 'false'
+    // Its worker takes back what a crash cut off only under the same name. The default is the host name, which on a Mac
+    // changes with the network: such work stayed "processing" for good, and blocked the bank's consolidation with it.
+    env.HINDSIGHT_API_WORKER_ID = 'nisso'
     // Set after `extra`, so hindsight.env cannot point them elsewhere. HF_HOME = the HF default under this HOME, explicit.
     env.HF_HOME = join(layout.hindsightHome, '.cache', 'huggingface')
     const models = opts.hindsightModels

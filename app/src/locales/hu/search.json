@@ -12,7 +12,10 @@
       "bot": "Botok",
       "cron": "Ütemezett feladatok",
       "task": "Kanban-feladatok",
-      "file": "Fájlok"
-    }
+      "file": "Fájlok",
+      "project": "Projektek"
+    },
+    "project": "Projekt",
+    "projectArchived": "Archivált projekt"
   }
 }

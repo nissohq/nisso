@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes }
 import fs from 'node:fs'
 import { join } from 'node:path'
 import { isMap, parseDocument, type Document } from 'yaml'
+import { BOT_NAME } from '../../shared/bots'
 import { ENV_SETTING } from '../../main/sharing/profile-files'
 import { nissoProfileHome } from '../move/nisso'
 import { APP_MCP_KEYS, MAX_BOT_BYTES, MAX_FILE_BYTES, SHARED_DIRS } from './seed'
@@ -17,7 +18,7 @@ import { APP_MCP_KEYS, MAX_BOT_BYTES, MAX_FILE_BYTES, SHARED_DIRS } from './seed
 
 export const DOC_FILES: readonly string[] = ['config.yaml', 'SOUL.md', 'profile.yaml']
 export const ENV_DOC = 'env'
-export const BOT_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/
+export { BOT_NAME }
 
 /**
  * §5.3 the overlay: the keys of config.yaml that are this machine's own. Never pushed; kept from the local file when a
@@ -27,8 +28,11 @@ export const OVERLAY_PATHS: readonly (readonly string[])[] = [['terminal', 'cwd'
 
 export const sha256 = (b: Buffer | string): string => createHash('sha256').update(b).digest('hex')
 
-/** Phase 3: a cron job's definition and the handover's last-run note are docs without a file of their own. */
-export const isVirtualRel = (rel: string): boolean => rel === 'cronrun.json' || /^cron\/[A-Za-z0-9_-]{1,64}\.json$/.test(rel)
+/** An owner's project, or `projects/settings.json` (`project-sync.ts`). */
+export const PROJECT_DOC = /^projects\/([A-Za-z0-9_-]{1,64})\.json$/
+
+/** Docs without a file of their own: a cron job's definition and the handover's last-run note (phase 3), the projects. */
+export const isVirtualRel = (rel: string): boolean => rel === 'cronrun.json' || /^cron\/[A-Za-z0-9_-]{1,64}\.json$/.test(rel) || PROJECT_DOC.test(rel)
 
 export const docPath = (profile: string, rel: string): string => `bot/${profile}/${rel}`
 

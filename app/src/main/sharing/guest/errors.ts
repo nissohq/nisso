@@ -16,7 +16,7 @@ export type Failure = GuestErrorCode | OwnFailure
 const HOST_CODES: Record<GuestErrorCode, string> = {
   refused: 'guest.refused', suspended: 'guest.suspended', expired: 'guest.expired', notReady: 'guest.notReady', limit: 'guest.limit',
   badText: 'guest.badText', tooBig: 'guest.tooBig', readOnlyFolder: 'guest.readOnlyFolder', oldConversation: 'guest.oldConversation',
-  notFound: 'guest.notFound', busy: 'guest.busy', failed: 'guest.failed', protocol: 'guest.protocol'
+  notFound: 'guest.notFound', busy: 'guest.busy', failed: 'guest.failed', protocol: 'guest.protocol', session: 'guest.session', stranger: 'guest.stranger'
 }
 const CODES: Record<Failure, string> = {
   ...HOST_CODES,

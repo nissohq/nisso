@@ -12,6 +12,8 @@ import { writeClientPair } from '../../core/sync/pair'
 import type { Engine } from '../engine/types'
 import type { EngineHttp } from '../engine-api/http'
 import type { Importer } from '../importer/wiring'
+import { ProjectStore } from '../projects/store'
+import { StateFile } from '../state-file'
 import { macSync } from './wiring'
 
 const dirs: string[] = []
@@ -62,10 +64,13 @@ it('holds up the files and the memories while an import runs, says so, and tells
     }
   } as unknown as Engine
   const http = { get: async () => ({ platforms: [] }), send: async () => ({}) } as unknown as EngineHttp
+  const projects = new ProjectStore(new StateFile(join(userData, 'nisso-projects.json')))
+  const project = projects.create({ name: 'Webshop' }, null)
   let isImporting = true
   const map = { rename: vi.fn(), remove: vi.fn() }
+  const prefs = { botRenamed: vi.fn(), botDeleted: vi.fn() }
   const run = { betweenRuns: async (fn: () => Promise<unknown>) => (isImporting ? null : fn()) }
-  const m = macSync({ userData, box, http, engine, fetch, certNotAfter: async () => null, inbox: { items: () => [], upsertExternal: () => true, resolve: () => undefined }, importer: { run, map } as unknown as Pick<Importer, 'run' | 'map'> })!
+  const m = macSync({ prefs, userData, box, http, engine, fetch, certNotAfter: async () => null, inbox: { items: () => [], upsertExternal: () => true, resolve: () => undefined }, projects, importer: { run, map } as unknown as Pick<Importer, 'run' | 'map'> })!
 
   await m.poke()
   expect(asked).toContain('/api/sync/hello')
@@ -78,10 +83,13 @@ it('holds up the files and the memories while an import runs, says so, and tells
   expect(asked.some((p) => p.startsWith('/api/sync/mem/'))).toBe(true)
   expect(m.status()).toMatchObject({ configSync: true, importing: false })
 
+  expect(store.doc(`bot/default/projects/${project.id}.json`)?.content.toString()).toContain('Webshop')
   store.push(VPS, Date.now(), [], [{ kind: 'rename', profile: 'kuto', to: 'kutato' }, { kind: 'delbot', profile: 'regi' }])
   await m.poke()
   store.close()
   expect(fs.readdirSync(join(home, 'profiles')).filter((n) => !n.startsWith('.'))).toEqual(['kutato'])
   expect(map.rename.mock.calls).toEqual([['kuto', 'kutato']])
   expect(map.remove.mock.calls).toEqual([['regi']])
+  expect(prefs.botRenamed.mock.calls).toEqual([['kuto', 'kutato']])
+  expect(prefs.botDeleted.mock.calls).toEqual([['regi']])
 })

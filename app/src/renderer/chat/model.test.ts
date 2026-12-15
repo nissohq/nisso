@@ -509,3 +509,15 @@ describe('one turn is one message', () => {
     expect(m[1].parts.map((p) => p.type)).toEqual(['reasoning', 'tool-call'])
   })
 })
+
+describe('project text in a user message', () => {
+  it('is not shown, and a part that held only it disappears', () => {
+    const block = '<nisso-project id="p_1" rev="r">\nx\n</nisso-project>'
+    const rows = [{
+      id: 1, role: 'user', timestamp: 1,
+      content: [{ type: 'text', text: 'Look' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AA' } }, { type: 'text', text: block }]
+    }] as any
+    const [m] = rowsToMessages(rows)
+    expect(m.parts).toEqual([{ type: 'text', text: 'Look' }, { type: 'image', url: 'data:image/png;base64,AA' }])
+  })
+})

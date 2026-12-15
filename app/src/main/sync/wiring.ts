@@ -7,6 +7,7 @@ import { hubClient, type HubClient } from '../../core/sync/client'
 import { conflictPolicy, watchGatewayLog } from '../../core/sync/conflict-watch'
 import { setBotRenamedListener, setCronHook, setGatewayGuard } from '../../core/sync/guard'
 import { cronSync, httpCronApi } from '../../core/sync/cron-sync'
+import { projectSync } from '../../core/sync/project-sync'
 import { engineMemorySync } from '../../core/sync/memory-wiring'
 import { conflictViews, cronItems, engineConfigSync, mcpPlaceViews, settleConflict } from '../../core/sync/config-wiring'
 import { SYNC_DIR } from '../../core/sync/hub-store'
@@ -24,7 +25,9 @@ import type { InboxStore } from '../inbox/store'
 import { builtinLayout } from '../engine/paths'
 import type { Engine } from '../engine/types'
 import type { EngineHttp } from '../engine-api/http'
+import type { Prefs } from '../prefs'
 import type { Importer } from '../importer/wiring'
+import type { ProjectStore } from '../projects/store'
 import { listProfiles } from '../vault/service'
 
 /** How often the Mac asks the hub: often while it does not answer (or the versions differ), less while it does. */
@@ -54,7 +57,7 @@ export interface MacSync extends GatewayControl {
  * The Mac's part of "Nisso on two machines" (spec 2026-12-12), phase 1: the gateway owners (§8) and the version check
  * (§12) against the hub on the VPS. Null unless home.json is in shared mode and the pairing can be opened.
  */
-export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp; engine: Engine; inbox: Pick<InboxStore, 'items' | 'upsertExternal' | 'resolve'>; importer: Pick<Importer, 'run' | 'map'> | null; fetch?: typeof fetch; certNotAfter?: (origin: string) => Promise<number | null> }): MacSync | null {
+export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp; engine: Engine; inbox: Pick<InboxStore, 'items' | 'upsertExternal' | 'resolve'>; projects: ProjectStore; importer: Pick<Importer, 'run' | 'map'> | null; prefs: Pick<Prefs, 'botRenamed' | 'botDeleted'>; fetch?: typeof fetch; certNotAfter?: (origin: string) => Promise<number | null> }): MacSync | null {
   const st = readHomeState(join(o.userData, 'homebase'))
   if (homeMode(st) !== 'shared') return null
   const pair = readClientPair(o.userData, o.box)
@@ -98,8 +101,17 @@ export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp;
       importing = !ran
     }
   }
-  const bots = o.importer && { renamed: (from: string, to: string) => o.importer!.map.rename(from, to), deleted: (bot: string) => o.importer!.map.remove(bot) }
-  const config = engineConfigSync({ between, bots, syncDir, self, isVps: false, key: Buffer.from(pair.key, 'base64'), hub: client, engine: o.engine, profiles, inbox: o.inbox, kindOf, owners: () => loop.state().owners, cron })
+  const bots = {
+    renamed: (from: string, to: string) => {
+      o.prefs.botRenamed(from, to)
+      o.importer?.map.rename(from, to)
+    },
+    deleted: (bot: string) => {
+      o.prefs.botDeleted(bot)
+      o.importer?.map.remove(bot)
+    }
+  }
+  const config = engineConfigSync({ between, bots, syncDir, self, isVps: false, key: Buffer.from(pair.key, 'base64'), hub: client, engine: o.engine, profiles, inbox: o.inbox, kindOf, owners: () => loop.state().owners, cron, projects: projectSync({ store: o.projects, cron }) })
   setBotRenamedListener((from, to) => config.renamed(from, to))
   // Phase 4 (§7): the bots' memory, both ways; the VPS's copy is the reference.
   const memory = engineMemorySync({ syncDir, self, isVps: false, hub: client, home: () => o.engine.home(), profiles, layout: builtinLayout(o.userData), dataDir: o.userData, inbox: o.inbox })
@@ -207,7 +219,7 @@ export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp;
       return r
     },
     async conflicts() {
-      return conflictViews(await client.conflicts(0), syncDir, kindOf)
+      return conflictViews(await client.conflicts(0), syncDir, kindOf, (id) => o.projects.get(id)?.name ?? null)
     },
     async settleConflict(id, restore) {
       await settleConflict({ syncDir, rows: await client.conflicts(0), id, restore, doRestore: (path, rev) => client.restore(path, rev) })

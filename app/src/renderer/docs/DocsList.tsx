@@ -1,8 +1,11 @@
 // The folder's entries as a list (checkbox, icon, name, ★, "<bot> is editing…", last author · when, size, ⋯) or a grid.
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
+import { FileText, Folder, Image } from 'lucide-react'
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { isDocPath, USER_AUTHOR, type DocEntry } from '../../shared/docs'
+import type { ProjectView } from '../../shared/projects'
+import { ProjectMark } from '../projects/ProjectMark'
 import { botColor } from '../ui/botColor'
-import { authorLabel, cardTop, extOf, glyphOf, stemOf, whenLabel } from './format'
+import { authorLabel, cardTop, extOf, glyphOf, isImageName, stemOf, whenLabel } from './format'
 import { AuthorDot } from './parts'
 import { errorText } from '../ui/errorText'
 import type { Lang } from '../../shared/i18n'
@@ -19,6 +22,10 @@ interface Props {
   renaming: string | null
   newFolder: boolean
   mobile: boolean
+  /** Only to read and to open, as on a project's page: nothing to tick, to drag or to mark as a favorite. */
+  plain?: boolean
+  /** Where there are projects: line icons, and the mark of the project that a folder belongs to. */
+  projectOf?: (path: string) => ProjectView | undefined
   names: (n: string) => string
   menuOpen: string | null
   onKeyDown(ev: KeyboardEvent): void
@@ -70,7 +77,20 @@ function InlineName({ initial, onDone, label }: { initial: string; onDone: (v: s
   )
 }
 
+const iconOf = (e: Pick<DocEntry, 'name' | 'isDir'>) => {
+  const Icon = e.isDir ? Folder : isImageName(e.name) ? Image : FileText
+  return <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
+}
+
 export function DocsList(p: Props) {
+  const fixed = p.mobile || p.plain
+  const sep = p.plain ? ', ' : ' · '
+  const extShown = (name: string, ext: string): string => (p.plain && isDocPath(name) ? '' : ext)
+  const ico = (e: Pick<DocEntry, 'name' | 'isDir'> & { path?: string }): ReactNode => {
+    const project = e.isDir && e.path ? p.projectOf?.(e.path) : undefined
+    if (project) return <ProjectMark project={project} size={18} />
+    return p.plain || p.projectOf ? iconOf(e) : glyphOf(e.name, e.isDir)
+  }
   const { t, i18n } = useT()
   const lang = i18n.language as Lang
   const listRef = useRef<HTMLDivElement>(null)
@@ -108,28 +128,28 @@ export function DocsList(p: Props) {
               aria-selected={sel}
               data-path={e.path}
               className={`dc-card${sel ? ' is-checked' : ''}${p.cursor === e.path ? ' is-cursor' : ''}${p.dragOver === e.path ? ' is-drop' : ''}`}
-              draggable={!p.mobile}
+              draggable={!fixed}
               onDragStart={(ev) => p.onDragStart(e, ev)}
               onDragEnd={p.onDragEnd}
               {...(e.isDir ? p.dropProps(e.path) : {})}
               onClick={(ev) => {
                 p.onClick(e, ev)
-                if (!ev.metaKey && !ev.shiftKey && !p.mobile) p.onCheck(e.path)
+                if (!ev.metaKey && !ev.shiftKey && !fixed) p.onCheck(e.path)
               }}
               onDoubleClick={(ev) => p.onOpen(e, ev)}
               onContextMenu={(ev) => openMenu(e, ev)}
             >
               <div className={`dc-card-top${e.isDir ? ' is-folder' : ''}`} style={{ background: cardTop(e.cover, e.isDir, e.name) }}>
-                <span className={`dc-card-ico${e.isDir ? ' is-folder' : ''}`}>{e.icon ?? glyphOf(e.name, e.isDir)}</span>
+                <span className={`dc-card-ico${e.isDir ? ' is-folder' : ''}`}>{e.icon ?? ico(e)}</span>
                 {p.favorites.includes(e.path) && <span className="dc-card-star">★</span>}
               </div>
               <div className="dc-card-body">
                 <b className="dc-card-name">
                   {name}
-                  <span className="dc-ext">{ext}</span>
+                  <span className="dc-ext">{extShown(e.name, ext)}</span>
                 </b>
                 <span className="dc-card-meta">
-                  {label} · {whenLabel(e.mtime, t, lang)}
+                  {label}{sep}{whenLabel(e.mtime, t, lang)}
                 </span>
               </div>
             </div>
@@ -140,7 +160,7 @@ export function DocsList(p: Props) {
     )
 
   return (
-    <div className="dc-list" ref={listRef} role="grid" aria-label={t('docs.list.items')} aria-multiselectable tabIndex={0} onKeyDown={p.onKeyDown}>
+    <div className={p.plain ? 'dc-list is-plain' : 'dc-list'} ref={listRef} role="grid" aria-label={t('docs.list.items')} aria-multiselectable tabIndex={0} onKeyDown={p.onKeyDown}>
       <div className="dc-list-head" role="row">
         <span className="dc-col-check" />
         <span className="dc-col-name" role="columnheader">
@@ -158,7 +178,7 @@ export function DocsList(p: Props) {
         <div className="dc-row" role="row">
           <span className="dc-col-check" />
           <span className="dc-col-name">
-            <span className="dc-ico is-folder">▰</span>
+            <span className="dc-ico is-folder">{p.plain || p.projectOf ? iconOf({ name: '', isDir: true }) : '▰'}</span>
             <InlineName initial={t('docs.list.newFolderDefault')} label={t('docs.move.newFolderName')} onDone={(v) => p.onNewFolder(v ?? '')} />
           </span>
         </div>
@@ -176,7 +196,7 @@ export function DocsList(p: Props) {
             data-path={e.path}
             className={`dc-row${sel ? ' is-checked' : ''}${p.cursor === e.path ? ' is-cursor' : ''}${p.dragOver === e.path ? ' is-drop' : ''}${e.hidden ? ' is-muted' : ''}`}
             title={e.error ? errorText(e.error) : undefined}
-            draggable={!p.mobile && p.renaming !== e.path}
+            draggable={!fixed && p.renaming !== e.path}
             onDragStart={(ev) => p.onDragStart(e, ev)}
             onDragEnd={p.onDragEnd}
             {...(e.isDir ? p.dropProps(e.path) : {})}
@@ -185,7 +205,7 @@ export function DocsList(p: Props) {
             onContextMenu={(ev) => openMenu(e, ev)}
           >
             <span className="dc-col-check">
-              {!p.mobile && (
+              {!fixed && (
                 <button
                   type="button"
                   role="checkbox"
@@ -202,13 +222,13 @@ export function DocsList(p: Props) {
               )}
             </span>
             <span className="dc-col-name">
-              <span className={`dc-ico${e.isDir ? ' is-folder' : ''}${e.icon ? ' is-emoji' : ''}`}>{e.icon ?? glyphOf(e.name, e.isDir)}</span>
+              <span className={`dc-ico${e.isDir ? ' is-folder' : ''}${e.icon ? ' is-emoji' : ''}`}>{e.icon ?? ico(e)}</span>
               {p.renaming === e.path ? (
                 <InlineName initial={e.name} label={t('docs.list.newName')} onDone={(v) => p.onRename(e.path, v ?? e.name)} />
               ) : (
                 <span className="dc-name">
                   {name}
-                  <span className="dc-ext">{ext}</span>
+                  <span className="dc-ext">{extShown(e.name, ext)}</span>
                 </span>
               )}
               {fav && <span className="dc-star is-on">★</span>}
@@ -222,12 +242,12 @@ export function DocsList(p: Props) {
             <span className="dc-col-who">
               <AuthorDot author={a} label={label} />
               <span className="dc-who-text">
-                {label} · {whenLabel(e.mtime, t, lang)}
+                {label}{sep}{whenLabel(e.mtime, t, lang)}
               </span>
             </span>
             <span className="dc-col-size">{e.sizeLabel ?? ''}</span>
             <span className="dc-col-act">
-              {!p.mobile && (
+              {!fixed && (
                 <button
                   type="button"
                   className={`dc-row-btn dc-hover-only${fav ? ' is-fav' : ''}`}

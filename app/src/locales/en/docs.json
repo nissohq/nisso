@@ -145,7 +145,8 @@
       "clearSelection": "Clear selection",
       "undo": "Undo",
       "results": "Results for “{{query}}”",
-      "noResults": "No results."
+      "noResults": "No results.",
+      "projectsHint": "Project folders show the project's mark"
     },
     "block": {
       "text": {

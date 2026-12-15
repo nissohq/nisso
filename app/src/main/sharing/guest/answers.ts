@@ -1,6 +1,6 @@
 // The shapes of what a host sends. Only what is named here gets through.
 import { z } from 'zod'
-import { GUEST_EVENTS, MCP_NAME, UPLOAD_FOLDER, type ClaimAnswer, type GuestBot, type GuestHello, type GuestOpened, type GuestPush, type GuestRpc, type JoinAnswer, type UploadAnswer } from '../../../shared/sharing-protocol'
+import { GUEST_EVENTS, MCP_NAME, UPLOAD_FOLDER, type ClaimAnswer, type GuestBot, type GuestHello, type GuestOpened, type GuestPush, type GuestRpc, type ChallengeAnswer, type JoinAnswer, type KeyJoinAnswer, type SessionAnswer, type UploadAnswer } from '../../../shared/sharing-protocol'
 
 /** Control, direction and zero-width characters, and whatever else shows nothing. */
 const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]+/gu
@@ -122,4 +122,13 @@ export const PUSH: z.ZodType<GuestPush> = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('mcpCancel'), call: id }),
   z.object({ type: z.literal('guestTools'), session: id })
+])
+
+// ---- at a public door
+
+export const CHALLENGE: z.ZodType<ChallengeAnswer> = z.object({ nonce: secret })
+export const KEY_JOIN: z.ZodType<KeyJoinAnswer> = z.object({ number: z.string().regex(/^\d{6}$/) })
+export const SESSION: z.ZodType<SessionAnswer> = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('in'), token: secret, ttlMs: z.number().min(1000).max(24 * 60 * 60 * 1000) }),
+  z.object({ state: z.literal('waiting') })
 ])

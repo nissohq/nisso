@@ -1,19 +1,26 @@
-import { ChevronRight, Folder, FolderMinus, FolderPlus, Pencil, Pin, PinOff, Plus, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type DragEvent, type UIEvent } from 'react'
+import { Pencil, Pin, PinOff, Plus, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type UIEvent } from 'react'
 import { getI18n } from 'react-i18next'
 import type { SessionListItem, SessionsPage, SessionsQuery } from '../../shared/chat'
 import { decodeError } from '../../shared/i18n/errors'
 import type { Lang } from '../../shared/i18n'
 import { formatDate, formatTime } from '../../shared/i18n/format'
 import { useT } from '../i18n/I18nProvider'
+import { useConversationDrag, useProjectMenu } from '../projects/conversationProject'
 import { useOptionalPaneHost } from '../shell/PaneHost'
-import { folderStore, useFolders, type SessionFolder } from './folders'
 import { NEW_TAB_ICON, RowContextMenu, type RowMenuItem } from './RowContextMenu'
 import { SourceIcon } from './SourceIcon'
+import { fold } from '../../shared/fold'
+import { ProjectUnknown } from '../projects/ProjectFilter'
+import { ProjectTag } from '../projects/ProjectTag'
+import { useProjects } from '../projects/useProjects'
+import type { RowFilter } from './ConversationsPage'
 import { unreadStore, useUnread } from './unread'
 import { errorText } from '../ui/errorText'
 
 const PAGE = 50
+/** How many rows of a project are looked for at once. */
+const ENOUGH = 30
 const DEBOUNCE_MS = 300
 const REFRESH_MS = 60_000
 /** While the engine is still starting (its session store is not up yet), the list checks again this often. */
@@ -104,7 +111,7 @@ interface Props {
   reloadToken?: number
   /** Called with the first page of the unfiltered list each time it is (re)loaded from scratch. */
   onLoaded?: (rows: SessionListItem[]) => void
-  /** Pinned conversations on top and local folders (the main sidebar). */
+  /** Pinned conversations on top (a bot's full list). */
   organize?: boolean
   /** A conversation got a new title here (open tabs follow it). */
   onRenamed?: (row: SessionListItem, title: string) => void
@@ -114,6 +121,8 @@ interface Props {
   detailed?: boolean
   /** The bot page look (BotDetail mockup): search with a "+" in one row, two-line rows with a mark. */
   variant?: 'bot'
+  /** Narrows the list to a project, and shows every row's. Older pages are read until there is enough to see. */
+  projects?: RowFilter
   /** Search field text (default "Search sessions…"). */
   searchPlaceholder?: string
   /** `variant="bot"`: a ✓/✗ before the row (runs). */
@@ -121,8 +130,6 @@ interface Props {
   /** `variant="bot"`: the second line (default: the preview). */
   rowPreview?: (s: SessionListItem) => string
 }
-
-const DND_SESSION = 'application/x-nisso-session'
 
 /** A bot-page row (BotDetail mockup): optional ✓/✗, the title with its time, a preview line. */
 function BotRowBody({ s, mark, preview, pinned }: { s: SessionListItem; mark: { glyph: string; tone: string; label: string } | null; preview: string; pinned: boolean }) {
@@ -146,6 +153,24 @@ function BotRowBody({ s, mark, preview, pinned }: { s: SessionListItem; mark: { 
   )
 }
 
+/**
+ * What a project's own list shows of one bot (all bots without `profile`); of a search, what the rows themselves say, and
+ * what the engine has found (`hits`).
+ */
+export function ofProject(all: SessionListItem[], q: string, hits: SessionListItem[], isIn: (r: SessionListItem) => boolean, profile?: string): SessionListItem[] {
+  const rows = profile === undefined ? all : all.filter((r) => (r.profile || 'default') === profile)
+  // The newest page knows best of its own.
+  if (!q) return rows.map((r) => hits.find((h) => h.id === r.id) ?? r)
+  const idsOf = (r: SessionListItem): string[] => [r.id, ...(r.lineage ?? [])]
+  const found = new Set(hits.flatMap(idsOf))
+  const words = fold(q).split(/\s+/)
+  const here = new Set(rows.flatMap(idsOf))
+  return [
+    ...rows.filter((r) => idsOf(r).some((id) => found.has(id)) || words.every((w) => fold(`${r.title ?? ''} ${r.preview ?? ''}`).includes(w))),
+    ...hits.filter((h) => isIn(h) && !idsOf(h).some((id) => here.has(id)))
+  ]
+}
+
 export function SessionList({
   selectedId,
   onSelect,
@@ -160,6 +185,7 @@ export function SessionList({
   onDeleted,
   detailed,
   variant,
+  projects,
   searchPlaceholder,
   rowMark,
   rowPreview
@@ -168,13 +194,8 @@ export function SessionList({
   const bot = variant === 'bot'
   const placeholder = searchPlaceholder ?? t('sessions.search')
   const paneHost = useOptionalPaneHost()
-  const folders = useFolders()
-  const [menu, setMenu] = useState<
-    { x: number; y: number; row: SessionListItem; folder?: undefined } | { x: number; y: number; folder: SessionFolder; row?: undefined } | null
-  >(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; row: SessionListItem } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
-  const [editingFolder, setEditingFolder] = useState<string | null>(null)
-  const [dropOn, setDropOn] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const editable = !automatic
   const closeMenu = useCallback(() => setMenu(null), [])
@@ -182,12 +203,16 @@ export function SessionList({
   const [q, setQ] = useState('')
   const [rows, setRows] = useState<SessionListItem[]>([])
   const [loaded, setLoaded] = useState(false)
+  /** The search that the rows are the answer to: just after a change they are still those of the one before. */
+  const [answered, setAnswered] = useState('')
   const [failed, setFailed] = useState<string | false>(false)
   /** The last first-page read: 'starting' (engine still starting) or 'busy' (try again) show a note instead of "empty". */
   const [storeState, setStoreState] = useState<SessionsPage['state']>('ready')
   const storeStateRef = useRef(storeState)
   storeStateRef.current = storeState
   const [more, setMore] = useState(false)
+  /** An older page could not be read: it is not asked for again by itself. */
+  const [isStuck, setStuck] = useState(false)
   const busy = useRef(false)
   const gen = useRef(0)
   const qRef = useRef(q)
@@ -200,8 +225,7 @@ export function SessionList({
   // Automatic runs (cron, kanban…) are not replies to the user: they never light the unread dot.
   useEffect(() => {
     if (!automatic) unreadStore().noteRows(rows)
-    if (organize) folderStore.noteTitles(rows.map((r) => ({ id: r.id, title: sessionTitle(r) })))
-  }, [rows, automatic, organize])
+  }, [rows, automatic])
   useEffect(() => {
     if (!error) return
     const timer = setTimeout(() => setError(null), 6000)
@@ -244,14 +268,33 @@ export function SessionList({
       .catch((e) => g === gen.current && (setFailed(failText(e)), setLoaded(true)))
   }, [])
 
+  /** Refetches every page that is loaded. */
+  const reloadPages = () => {
+    const pages = Math.ceil(rowsRef.current.length / PAGE)
+    if (q || pages < 2) return reload()
+    const g = gen.current
+    void Promise.all(Array.from({ length: pages }, (_, i) => loadPage(query(i * PAGE)))).then(
+      (all) => {
+        if (g !== gen.current) return
+        if (all.some((p) => p.state !== 'ready')) return reload()
+        const fresh = [...new Map(all.flatMap((p) => p.sessions).map((r) => [r.id, r])).values()]
+        const ids = new Set(fresh.map((r) => r.id))
+        setRows((prev) => [...fresh, ...prev.slice(pages * PAGE).filter((r) => !ids.has(r.id))])
+      },
+      (e) => g === gen.current && fail(e)
+    )
+  }
+
   // New query: start over.
   useEffect(() => {
     const g = ++gen.current
     busy.current = false
     setLoaded(false)
+    setStuck(false)
     void loadPage(query(0))
       .then(({ sessions: r, state }) => {
         if (g !== gen.current) return
+        setAnswered(q)
         setStoreState(state)
         setRows(r)
         setMore(r.length >= PAGE)
@@ -261,6 +304,7 @@ export function SessionList({
       })
       .catch((e) => {
         if (g !== gen.current) return
+        setAnswered(q)
         setRows([])
         setFailed(failText(e))
         setLoaded(true)
@@ -299,9 +343,11 @@ export function SessionList({
           const ids = new Set(prev.map((x) => x.id))
           return [...prev, ...r.filter((x) => !ids.has(x.id))]
         })
-        setMore(r.length >= PAGE)
+        // Found things come on one page only, whatever the offset.
+        const had = new Set(rowsRef.current.map((x) => x.id))
+        setMore(r.length >= PAGE && r.some((x) => !had.has(x.id)))
       })
-      .catch(() => {})
+      .catch(() => g === gen.current && setStuck(true))
       .finally(() => {
         if (g === gen.current) busy.current = false
       })
@@ -309,7 +355,7 @@ export function SessionList({
 
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) loadMore()
+    if (!own && el.scrollHeight - el.scrollTop - el.clientHeight < 160) loadMore()
   }
 
   const patchRow = (id: string, patch: Partial<SessionListItem>) => setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
@@ -318,6 +364,19 @@ export function SessionList({
     return decodeError(e) ? errorText(e) : t('common.unavailable')
   }
   const fail = (e: unknown) => setError(errorText(e) || t('sessions.failed'))
+  const projectMenu = useProjectMenu(fail)
+  const dragConversation = useConversationDrag()
+  // The phone has a way of its own.
+  const hasProjects = editable && !detailed
+
+  const changed = () => {
+    reload()
+    projects?.own?.reload()
+  }
+  const retryMore = () => {
+    setStuck(false)
+    loadMore()
+  }
 
   const rename = (row: SessionListItem, raw: string) => {
     setRenaming(null)
@@ -325,9 +384,8 @@ export function SessionList({
     if (!title || title === sessionTitle(row)) return
     const before = row.title
     patchRow(row.id, { title })
-    folderStore.noteTitles([{ id: row.id, title }])
     onRenamed?.(row, title)
-    void window.nisso.sessionUpdate(row.id, row.profile || 'default', { title }).then(reload, (e) => {
+    void window.nisso.sessionUpdate(row.id, row.profile || 'default', { title }).then(changed, (e) => {
       patchRow(row.id, { title: before })
       fail(e)
     })
@@ -335,7 +393,7 @@ export function SessionList({
   const setPinned = (row: SessionListItem, pinned: boolean) => {
     patchRow(row.id, { pinned })
     if (pinned && !rowsRef.current.some((r) => r.id === row.id)) setRows((prev) => [{ ...row, pinned }, ...prev])
-    void window.nisso.sessionUpdate(row.id, row.profile || 'default', { pinned }).then(reload, (e) => {
+    void window.nisso.sessionUpdate(row.id, row.profile || 'default', { pinned }).then(changed, (e) => {
       patchRow(row.id, { pinned: !pinned })
       fail(e)
     })
@@ -345,8 +403,8 @@ export function SessionList({
     setRows((prev) => prev.filter((r) => r.id !== row.id))
     void window.nisso.sessionDelete(row.id, row.profile || 'default').then(
       () => {
-        folderStore.forget(row.id)
         onDeleted?.(row)
+        projects?.own?.reload()
       },
       (e) => {
         setRows(before)
@@ -354,14 +412,6 @@ export function SessionList({
       }
     )
   }
-  const fileInto = (row: SessionListItem, folder: string | null) =>
-    folderStore.move(row.id, folder, { title: sessionTitle(row), profile: row.profile || 'default' })
-  const newFolder = (row?: SessionListItem) => {
-    const id = folderStore.create(t('sessions.newFolder'))
-    if (row) fileInto(row, id)
-    setEditingFolder(id)
-  }
-
   const rowMenu = (row: SessionListItem): RowMenuItem[] => {
     const items: RowMenuItem[] = []
     if (paneHost)
@@ -377,58 +427,28 @@ export function SessionList({
         : { label: t('sessions.pin'), icon: Pin, onSelect: () => setPinned(row, true), separator: items.length > 0 },
       { label: t('sessions.rename'), icon: Pencil, onSelect: () => setRenaming(row.id) }
     )
-    if (organize) {
-      const current = folders.members[row.id]?.folder
-      folders.folders.forEach((f, i) =>
-        items.push({ label: f.name, icon: Folder, checked: f.id === current, section: i === 0 ? t('sessions.intoFolder') : undefined, onSelect: () => fileInto(row, f.id) })
-      )
-      items.push({ label: t('sessions.newFolderEllipsis'), icon: FolderPlus, onSelect: () => newFolder(row), separator: folders.folders.length === 0 })
-      if (current) items.push({ label: t('sessions.removeFromFolder'), icon: FolderMinus, onSelect: () => fileInto(row, null) })
-    }
+    if (hasProjects) items.push(...projectMenu(row))
     items.push({ label: t('common.delete'), icon: Trash2, confirm: t('sessions.confirmDelete'), separator: true, onSelect: () => remove(row) })
     return items
   }
-  const folderMenu = (f: SessionFolder): RowMenuItem[] => [
-    { label: t('sessions.renameFolder'), icon: Pencil, onSelect: () => setEditingFolder(f.id) },
-    { label: t('sessions.deleteFolder'), icon: Trash2, confirm: t('sessions.confirmDeleteFolder'), onSelect: () => folderStore.remove(f.id) }
-  ]
-
-  // ---- drag a conversation onto a folder (or back onto the date list) ----
-  const dropZone = (key: string, folder: string | null) =>
-    organize
-      ? {
-          onDragOver: (e: DragEvent) => {
-            if (!e.dataTransfer.types.includes(DND_SESSION)) return
-            e.preventDefault()
-            e.dataTransfer.dropEffect = 'move'
-            if (dropOn !== key) setDropOn(key)
-          },
-          onDragLeave: (e: DragEvent) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropOn((k) => (k === key ? null : k))
-          },
-          onDrop: (e: DragEvent) => {
-            setDropOn(null)
-            const id = e.dataTransfer.getData(DND_SESSION)
-            if (!id) return
-            e.preventDefault()
-            const row = byId.get(id)
-            if (row) fileInto(row, folder)
-            else folderStore.move(id, folder)
-          }
-        }
-      : {}
-
-  const byId = new Map(rows.map((r) => [r.id, r]))
   const organizing = organize && !q
-  const pinned = organizing ? rows.filter((r) => r.pinned) : []
+  const { sessionIn } = useProjects()
+  const own = projects?.own
+  const isAnswered = loaded && answered === q
+  const visible = !projects ? rows : own ? ofProject(own.rows ?? [], q, isAnswered ? rows : [], projects.isIn, profile || 'default') : rows.filter(projects.isIn)
+  // The engine takes only so many found messages and merges them into conversations, so only an answer with nothing in it
+  // is surely whole. A failed search is told in the place of the engine's own rows, where those are shown.
+  const isCut = !!projects && projects.choice !== 'all' && !!q && isAnswered && (rows.length > 0 || (!!own && (!!failed || storeState !== 'ready')))
+  const belongs = projects ? rows.map(sessionIn) : []
+  const isUnknown = projects?.choice === null && belongs.includes(undefined)
+  // Those that were asked for may be on an older page.
+  const isShort = !!projects && projects.choice !== 'all' && !own && !q && loaded && more && !isStuck && visible.length < ENOUGH
+  useEffect(() => {
+    if (isShort) loadMore()
+  }, [isShort, rows, loadMore])
+  const pinned = organizing ? visible.filter((r) => r.pinned) : []
   const pinnedIds = new Set(pinned.map((r) => r.id))
-  const inFolder = (id: string) => organizing && !!folders.members[id] && !pinnedIds.has(id)
-  const loose = organizing ? rows.filter((r) => !pinnedIds.has(r.id) && !inFolder(r.id)) : rows
-  const folderRows = (f: SessionFolder): SessionListItem[] =>
-    Object.entries(folders.members)
-      .filter(([id, m]) => m.folder === f.id && !pinnedIds.has(id))
-      .map(([id, m]) => byId.get(id) ?? { id, title: m.title || null, preview: null, lastActive: null, source: null, profile: m.profile })
-      .sort((a, b) => (b.lastActive ?? 0) - (a.lastActive ?? 0))
+  const loose = organizing ? visible.filter((r) => !pinnedIds.has(r.id)) : visible
 
   const renderRow = (s: SessionListItem) => {
     const src = visibleSource(s)
@@ -464,11 +484,7 @@ export function SessionList({
             type="button"
             className={bot ? 'sess-row sess-row-bot' : detailed ? 'sess-row sess-row-detailed' : 'sess-row sess-row-inline'}
             aria-current={s.id === selectedId ? 'true' : undefined}
-            draggable={!!organizing}
-            onDragStart={(e) => {
-              e.dataTransfer.setData(DND_SESSION, s.id)
-              e.dataTransfer.effectAllowed = 'move'
-            }}
+            {...(hasProjects ? dragConversation(s) : {})}
             onClick={() => onSelect(s.id, s.profile || 'default', s)}
           >
             {bot ? (
@@ -492,6 +508,7 @@ export function SessionList({
                 <span className="sess-title">{sessionTitle(s)}</span>
                 {src && <SourceIcon source={src} />}
                 {unread.ids.has(s.id) && <span className="unread-dot" role="img" aria-label={t('sessions.newReply')} />}
+                {projects && <ProjectTag id={sessionIn(s)} />}
               </>
             )}
           </button>
@@ -514,54 +531,22 @@ export function SessionList({
     )
   }
 
-  const renderFolder = (f: SessionFolder) => {
-    const list = folderRows(f)
-    const key = `folder:${f.id}`
-    return (
-      <section key={f.id} className={`sess-group sess-folder${dropOn === key ? ' sess-drop' : ''}`} aria-label={t('sessions.folderLabel', { name: f.name })} {...dropZone(key, f.id)}>
-        {editingFolder === f.id ? (
-          <input
-            className="sess-rename sess-folder-rename"
-            aria-label={t('sessions.folderName')}
-            defaultValue={f.name}
-            autoFocus
-            onFocus={(e) => e.currentTarget.select()}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                folderStore.rename(f.id, e.currentTarget.value)
-                setEditingFolder(null)
-              }
-              if (e.key === 'Escape') setEditingFolder(null)
-            }}
-            onBlur={(e) => {
-              folderStore.rename(f.id, e.currentTarget.value)
-              setEditingFolder(null)
-            }}
-          />
-        ) : (
-          <button
-            type="button"
-            className="sess-folder-head"
-            aria-expanded={!f.collapsed}
-            onClick={() => folderStore.toggle(f.id)}
-            onDoubleClick={() => setEditingFolder(f.id)}
-            onContextMenu={(e) => {
-              e.preventDefault()
-              setMenu({ x: e.clientX, y: e.clientY, folder: f })
-            }}
-          >
-            <ChevronRight className="sess-folder-chev" size={13} strokeWidth={1.8} aria-hidden />
-            <Folder size={13} strokeWidth={1.6} aria-hidden />
-            <span className="sess-title">{f.name}</span>
-            <span className="sess-folder-count">{list.length}</span>
-          </button>
-        )}
-        {!f.collapsed && list.length > 0 && <ul className="sess-rows sess-folder-rows">{list.map(renderRow)}</ul>}
-      </section>
-    )
-  }
-
-  const empty = rows.length === 0 && !(organizing && folders.folders.length > 0)
+  const groups = (
+    <div className="sess-groups">
+      {pinned.length > 0 && (
+        <section className="sess-group sess-pinned" aria-label={t('sessions.pinnedGroup')}>
+          <h3 className="sess-group-head">{t('sessions.pinnedGroup')}</h3>
+          <ul className="sess-rows">{pinned.map(renderRow)}</ul>
+        </section>
+      )}
+      {groupByDate(loose).map((g) => (
+        <section key={g.label} className="sess-group" aria-label={g.label}>
+          <h3 className="sess-group-head">{g.label}</h3>
+          <ul className="sess-rows">{g.rows.map(renderRow)}</ul>
+        </section>
+      ))}
+    </div>
+  )
 
   return (
     <aside className={bot ? 'sess-list sess-list-bot' : detailed ? 'sess-list sess-list-detailed' : 'sess-list'} aria-label={t('sessions.listLabel')}>
@@ -582,11 +567,6 @@ export function SessionList({
               <Plus size={14} strokeWidth={1.6} aria-hidden />
               {t('sessions.new')}
             </button>
-            {organize && (
-              <button type="button" className="btn sess-new-folder" aria-label={t('sessions.newFolder')} title={t('sessions.newFolder')} onClick={() => newFolder()}>
-                <FolderPlus size={14} strokeWidth={1.6} aria-hidden />
-              </button>
-            )}
           </div>
         )}
         <input
@@ -604,8 +584,24 @@ export function SessionList({
           {error}
         </p>
       )}
+      {projects && <ProjectUnknown choice={projects.choice} of={belongs} onRetry={reloadPages} />}
+      {isCut && <p className="muted-line sess-note" role="status">{t(own && !own.isShort ? 'projects.filter.cutMessages' : 'projects.filter.cut')}</p>}
+      {isStuck && projects && !own && (
+        <p className="pj-failed" role="alert">
+          <span>{t('projects.failed.some')}</span>
+          <button type="button" className="btn-outline" onClick={retryMore}>{t('sessions.retry')}</button>
+        </p>
+      )}
       <div className="sess-scroll" data-testid="session-scroll" onScroll={onScroll}>
-        {failed && rows.length === 0 ? (
+        {own && visible.length === 0 ? (
+          !own.rows || (q && !isAnswered) ? (
+            <p className="muted-line sess-note">{t('common.loading')}</p>
+          ) : (
+            !isCut && !own.isShort && <p className="muted-line sess-note">{t('projects.filter.sessions')}</p>
+          )
+        ) : own ? (
+          groups
+        ) : failed && rows.length === 0 ? (
           <p className="muted-line sess-note">{failed}</p>
         ) : storeState === 'starting' && rows.length === 0 ? (
           <p className="muted-line sess-note" role="status">{t('sessions.starting')}</p>
@@ -616,40 +612,20 @@ export function SessionList({
               {t('sessions.retry')}
             </button>
           </p>
-        ) : loaded && empty ? (
+        ) : loaded && rows.length === 0 ? (
           <p className="muted-line sess-note">{q ? t('sessions.noResults') : automatic ? t('sessions.noRuns') : t('sessions.empty')}</p>
+        ) : projects && visible.length === 0 ? (
+          !loaded || isShort ? (
+            <p className="muted-line sess-note">{t('common.loading')}</p>
+          ) : (
+            !isCut && !isUnknown && <p className="muted-line sess-note">{t('projects.filter.sessions')}</p>
+          )
         ) : (
-          <div className="sess-groups">
-            {pinned.length > 0 && (
-              <section className="sess-group sess-pinned" aria-label={t('sessions.pinnedGroup')}>
-                <h3 className="sess-group-head">{t('sessions.pinnedGroup')}</h3>
-                <ul className="sess-rows">{pinned.map(renderRow)}</ul>
-              </section>
-            )}
-            {organizing && folders.folders.length > 0 && (
-              <div className="sess-folders" aria-label={t('sessions.folders')}>
-                <h3 className="sess-group-head">{t('sessions.folders')}</h3>
-                {folders.folders.map(renderFolder)}
-              </div>
-            )}
-            <div className={dropOn === 'loose' ? 'sess-loose sess-drop' : 'sess-loose'} {...dropZone('loose', null)}>
-              {groupByDate(loose).map((g) => (
-                <section key={g.label} className="sess-group" aria-label={g.label}>
-                  <h3 className="sess-group-head">{g.label}</h3>
-                  <ul className="sess-rows">{g.rows.map(renderRow)}</ul>
-                </section>
-              ))}
-            </div>
-          </div>
+          groups
         )}
       </div>
       {menu && (
-        <RowContextMenu
-          x={menu.x}
-          y={menu.y}
-          onClose={closeMenu}
-          items={menu.row ? rowMenu(menu.row) : folderMenu(menu.folder)}
-        />
+        <RowContextMenu x={menu.x} y={menu.y} onClose={closeMenu} items={rowMenu(menu.row)} />
       )}
     </aside>
   )

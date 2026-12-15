@@ -9,6 +9,11 @@ import type { ShareStore } from './store'
 // Creating, changing and ending a share. Whatever is missing, unknown or fails leaves it stopped: a share is `ready`
 // only after the engine was asked, with the share's present files in place.
 
+/** Whether a share can use its source bot's memory: Nisso's always, Hindsight's with an engine that binds it. */
+export function memoryShareable(backend: MemoryBackend, packKnowsHindsight: () => boolean): boolean {
+  return backend === 'nisso' || (backend === 'hindsight' && packKnowsHindsight())
+}
+
 export interface ShareEngineOps {
   createProfile(name: string): Promise<void>
   /** Fine when there is none. */
@@ -43,6 +48,8 @@ export interface ShareHost {
   memoryBackend(): MemoryBackend
   /** Whether the installed engine's plugins know sharing. */
   packKnowsSharing(): boolean
+  /** Whether a share may use the source's Hindsight memory. */
+  packKnowsHindsightShares(): boolean
   profileHome(name: string): string
   /** The share profiles on the disk. */
   shareProfiles(): string[]
@@ -458,7 +465,7 @@ export class ShareService {
     need(host.mode() === 'builtin', 'sharing.builtinOnly')
     need((host.macos() ?? 0) >= MIN_MACOS, 'sharing.macosOld')
     need(host.packKnowsSharing(), 'sharing.engineOld')
-    need(share.memory === 'own' || host.memoryBackend() === 'nisso', 'sharing.memoryBackend')
+    need(share.memory === 'own' || memoryShareable(host.memoryBackend(), () => host.packKnowsHindsightShares()), 'sharing.memoryBackend')
     need(host.servePid() !== null, NOT_CHECKED)
     // The folder may have been replaced by a link since, or another share's put around it.
     if (share.folder) need(this.folderOf(share.folder.path, share.id) === share.folder.path, 'sharing.folderMissing')

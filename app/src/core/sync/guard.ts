@@ -31,8 +31,36 @@ export function setBotRenamedListener(l: Renamed | null): void {
 }
 
 export function tellBotRenamed(from: string, to: string): void {
-  if (from && to && from !== to) renamed?.(from, to)
+  if (!from || !to || from === to) return
+  renamed?.(from, to)
+  botRenamed(from, to)
 }
+
+/**
+ * What this machine keeps under a bot's name (its projects' links) follows every rename and deletion, also those that
+ * arrive from the other machine. It is told after the fact, so its trouble must not fail the rename.
+ */
+interface BotWatcher {
+  renamed(from: string, to: string): void
+  deleted(bot: string): void
+}
+
+let watcher: BotWatcher | null = null
+
+export function setBotWatcher(w: BotWatcher | null): void {
+  watcher = w
+}
+
+const tell = (f: () => void): void => {
+  try {
+    f()
+  } catch (e) {
+    console.warn('Following a bot change failed:', e instanceof Error ? e.message : e)
+  }
+}
+
+export const botRenamed = (from: string, to: string): void => tell(() => watcher?.renamed(from, to))
+export const botDeleted = (bot: string): void => tell(() => watcher?.deleted(bot))
 
 /**
  * Phase 3: the cron screens on the machine that is not selected. Its jobs are held paused by the sync; that pause is

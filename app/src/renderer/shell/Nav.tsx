@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { ChatStart } from '../chat/start'
-import type { Route } from './routes'
+import type { ProjectTab, Route } from './routes'
 import type { BotSection } from '../../shared/bots'
 
 /** App-level navigation: the current section route. Conversations open as chat tabs, not routes. */
@@ -12,6 +12,9 @@ export interface Nav {
   botSection?: BotSection
   /** The bot's home (composer + earlier conversations) instead of its settings page. */
   botHome?: boolean
+  /** The project whose page is open (route `project`), and its tab. */
+  project?: string
+  projectTab?: ProjectTab
   /** Set by `openFile`: the Documents page opens this path when `n` changes. */
   reveal?: { path: string; n: number }
   navigate(route: Route): void
@@ -25,6 +28,7 @@ export interface Nav {
   openBot(name: string, section?: BotSection): void
   /** Go to the full conversation list (All conversations), filtered to that bot (profile name). */
   openSessions?(bot: string): void
+  openProject?(id: string, tab?: ProjectTab): void
   /** Open the file on the Documents page (on the phone: in a sheet). */
   openFile(path: string): void
   /** The Files page calls this once it has applied `reveal`, so a remount does not replay it. */

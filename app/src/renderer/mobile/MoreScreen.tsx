@@ -1,6 +1,7 @@
-import { CalendarClock, ChevronRight, FileText, ListChecks, Settings } from 'lucide-react'
+import { CalendarClock, ChevronRight, FileText, Folder, ListChecks, Settings } from 'lucide-react'
 import type { ComponentType, ReactNode } from 'react'
 import { useT } from '../i18n/I18nProvider'
+import { useProjects } from '../projects/useProjects'
 import { SubscriptionUsage } from '../shell/SubscriptionUsage'
 import { BackBar } from './BackBar'
 import { goBack, pushRoute, type MobileRoute, type MoreSection } from './routes'
@@ -12,6 +13,7 @@ interface Row {
   Icon: ComponentType<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean }>
 }
 
+const PROJECTS: Row = { section: 'projects', labelKey: 'projects.title', Icon: Folder }
 const TOOLS: Row[] = [
   { section: 'cron', labelKey: 'shell.routes.cron', Icon: CalendarClock },
   { section: 'kanban', labelKey: 'shell.routes.tasks', Icon: ListChecks },
@@ -22,10 +24,11 @@ const SETTINGS: Row[] = [{ section: 'settings', labelKey: 'shell.routes.settings
 /** The Tools tab: the sidebar's tools, the settings and the subscription's usage; a section fills the screen. */
 export function MoreScreen({ route, renderSection }: { route: MoreRoute; renderSection?: (route: MoreRoute) => ReactNode }) {
   const { t } = useT()
+  const { enabled } = useProjects()
   if (route.section) {
     // A section's screen brings its own header: some of them have screens of their own below.
     const own = renderSection?.(route)
-    const labelKey = [...TOOLS, ...SETTINGS].find((r) => r.section === route.section)?.labelKey
+    const labelKey = [PROJECTS, ...TOOLS, ...SETTINGS].find((r) => r.section === route.section)?.labelKey
     return (
       <>
         {own ?? (
@@ -51,7 +54,7 @@ export function MoreScreen({ route, renderSection }: { route: MoreRoute; renderS
   return (
     <>
       <h1 className="m-title">{t('mobile.tabs.tools')}</h1>
-      {rows(TOOLS)}
+      {rows(enabled ? [PROJECTS, ...TOOLS] : TOOLS)}
       {rows(SETTINGS)}
       <SubscriptionUsage />
     </>

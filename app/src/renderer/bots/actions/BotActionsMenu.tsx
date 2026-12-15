@@ -4,6 +4,7 @@ import { MoreHorizontal } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { adminErrorText } from '../../../shared/admin'
 import { useBotList } from '../../hooks/useBotNames'
+import { setPrimaryBot, usePrimaryBot } from '../../hooks/usePrimaryBot'
 import { isMobile } from '../../mobile/platform'
 import { useNav } from '../../shell/Nav'
 import { DeleteBotDialog } from './DeleteBotDialog'
@@ -43,6 +44,7 @@ export function BotActionsMenu({ bot, paused, placement }: BotActionsMenuProps) 
   const flow = usePauseFlow(refresh)
   const isDefault = bot.name === 'default'
   const phone = isMobile()
+  const primary = usePrimaryBot()
 
   useEffect(() => {
     if (!at) return
@@ -90,6 +92,8 @@ export function BotActionsMenu({ bot, paused, placement }: BotActionsMenuProps) 
         ? { key: 'resume', label: t('bots.actions.resume'), desc: t('bots.actions.resumeDesc'), icon: '▸', run: () => void flow.resume(bot) }
         : { key: 'pause', label: t('bots.actions.pause'), desc: t('bots.actions.pauseDesc'), icon: '‖', run: () => void flow.pause(bot) }
     )
+  if (primary !== bot.name)
+    items.push({ key: 'primary', label: t('bots.actions.makePrimary'), desc: t('bots.actions.makePrimaryDesc'), icon: '★', run: () => void setPrimaryBot(bot.name).catch(() => showBotToast({ tone: 'bad', text: t('bots.actions.makePrimaryFailed') })) })
   items.push({ key: 'hide', label: hidden ? t('bots.actions.showInSidebar') : t('bots.actions.hideFromSidebar'), icon: '⊘', run: () => void toggleHidden().catch(() => undefined) })
   items.push({ key: 'kanban', label: t('bots.actions.openKanban'), icon: '▦', run: () => {
         try {

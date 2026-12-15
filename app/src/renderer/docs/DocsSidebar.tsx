@@ -1,7 +1,10 @@
 // The Documents inner panel: search, Favorites, Places, the folder tree (a drop target), Show hidden files.
 import { DOCS_PLACE_LABEL } from '../../shared/docs'
+import { Folder } from 'lucide-react'
 import { useEffect, useRef, type DragEvent, type KeyboardEvent } from 'react'
 import type { Place } from '../../shared/files'
+import type { ProjectView } from '../../shared/projects'
+import { ProjectMark } from '../projects/ProjectMark'
 import { errorText } from '../ui/errorText'
 import { useT } from '../i18n/I18nProvider'
 
@@ -29,6 +32,8 @@ interface Props {
   place: Place | null
   favorites: FavRow[]
   favSet: string[]
+  /** Left out: there are none to show, and everything is drawn as without them. */
+  projects?: { list: ProjectView[]; of(path: string): ProjectView | undefined; onOpen(p: ProjectView): void }
   rows: TreeRow[]
   current: string | null
   query: string
@@ -112,6 +117,17 @@ export function DocsSidebar(p: Props) {
         </span>
       </div>
       <div className="dc-side-scroll">
+        {!!p.projects?.list.length && (
+          <>
+            <h2 className="dc-side-title">{t('projects.title')}</h2>
+            {p.projects.list.map((x) => (
+              <button key={x.id} type="button" className="dc-side-row" aria-current={!!p.current && p.projects?.of(p.current)?.id === x.id ? 'true' : undefined} onClick={() => p.projects?.onOpen(x)}>
+                <ProjectMark project={x} size={17} />
+                <span className="dc-side-label">{x.name}</span>
+              </button>
+            ))}
+          </>
+        )}
         {p.favorites.length > 0 && (
           <>
             <h2 className="dc-side-title">{t('docs.sidebar.favorites')}</h2>
@@ -127,7 +143,7 @@ export function DocsSidebar(p: Props) {
         <h2 className="dc-side-title">{t('docs.sidebar.places')}</h2>
         {p.places.map((pl) => (
           <button key={pl.path} type="button" className="dc-side-row" aria-current={pl.path === p.place?.path ? 'true' : undefined} title={pl.path} onClick={() => p.onPlace(pl)} {...p.dropProps(pl.path)}>
-            <span className="dc-side-ico is-muted">{placeIcon(pl.label)}</span>
+            {p.projects ? <Folder className="dc-side-line" size={16} strokeWidth={1.8} aria-hidden="true" /> : <span className="dc-side-ico is-muted">{placeIcon(pl.label)}</span>}
             <span className="dc-side-label">{pl.label}</span>
           </button>
         ))}
@@ -135,6 +151,7 @@ export function DocsSidebar(p: Props) {
         <div className="dc-tree" role="tree" aria-label={t('docs.sidebar.folders')} onKeyDown={onTreeKey}>
           {p.rows.map((r) => {
             const cur = r.path === p.current
+            const project = p.projects?.of(r.path)
             const over = p.drag?.over === r.path
             return (
               <div
@@ -161,7 +178,7 @@ export function DocsSidebar(p: Props) {
                 >
                   {r.leaf ? '' : r.open ? '▾' : '▸'}
                 </span>
-                <span className="dc-tree-ico">▰</span>
+                {project ? <ProjectMark project={project} size={14} /> : p.projects ? <Folder className="dc-side-line" size={14} strokeWidth={1.8} aria-hidden="true" /> : <span className="dc-tree-ico">▰</span>}
                 <span className="dc-tree-name">{r.name}</span>
                 {p.favSet.includes(r.path) && <span className="dc-star is-on">★</span>}
                 {over && (

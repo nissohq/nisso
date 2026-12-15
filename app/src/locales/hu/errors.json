@@ -516,6 +516,24 @@
       "gatewayElsewhere": "Ez az üzenetküldő bot most a(z) {{machine}} gépen fut. Előbb költöztesd ide a Beállítások › Otthon alatt.",
       "notPaired": "Ehhez a Macnek és a VPS-nek párban kell lennie.",
       "conflictGone": "Ez az ütközés már nincs meg. Nézd meg újra."
+    },
+    "projects": {
+      "notFound": "Ez a projekt már nem létezik.",
+      "nameInvalid": "A projekt neve 1 és {{max}} karakter közötti legyen.",
+      "colorInvalid": "Válassz a felkínált színek közül.",
+      "descriptionTooLong": "A leírás legfeljebb {{max}} karakter lehet.",
+      "folderInvalid": "A mappa a dokumentumaidon belüli, relatív útvonal legyen.",
+      "moving": "A projektek nem módosíthatók, amíg a Nisso másik gépre költözik. Próbáld újra, ha kész.",
+      "off": "A projektek ki vannak kapcsolva.",
+      "archived": "Ez a projekt archiválva van. Előbb állítsd vissza.",
+      "folderTaken": "Ez a mappa másik projekté, vagy átfed annak a mappájával.",
+      "boardTaken": "Ez a tábla már egy másik projekthez tartozik.",
+      "boardInvalid": "Válassz egy érvényes táblát.",
+      "invalid": "A projekt adatai érvénytelenek.",
+      "itemInvalid": "Ez az elem nem tehető projektbe.",
+      "decided": "Erről a javaslatról már született döntés.",
+      "proposalNotFound": "Ez a javaslat már nem létezik.",
+      "contentsChanged": "Közben megváltozott, hogy mi kerülne bele. Nézd át újra, mielőtt létrehozod a projektet."
     }
   }
 }

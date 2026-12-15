@@ -42,7 +42,7 @@ const CLOSED_KEEP_S = 24 * 3600
 const MAX_AGE_S = 7 * 24 * 3600
 const EVICT_KINDS = new Set(['assigned', 'edited', 'claimed', 'review_reopened', 'archived'])
 /** Open items: never pruned by age. A chat-approval lives until its request is answered or cancelled. */
-const KEEP_KINDS = new Set(['approval', 'blocked', 'chat-approval', 'stuck', 'ask'])
+const KEEP_KINDS = new Set(['approval', 'blocked', 'chat-approval', 'stuck', 'ask', 'project'])
 /** Kinds that belong to a kanban task's review/blocked column (reconciled against board snapshots). */
 const STUCK_RANK = { warning: 1, error: 2, critical: 3 } as const
 const BOARD_KINDS = new Set(['approval', 'blocked'])

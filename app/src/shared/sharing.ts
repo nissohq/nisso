@@ -4,6 +4,10 @@
 /** Whose memory the guest's bot uses: the owner's bot's (and may write into it), the same but only reading, or its own. */
 export type ShareMemory = 'shared' | 'read' | 'own'
 
+/** The daily limit that is none. The most an older guest's app takes for a limit, so it needs nothing new of it. */
+export const UNLIMITED = 1_000_000
+export const isUnlimited = (limit: number): boolean => limit >= UNLIMITED
+
 export interface ShareRules {
   memory: ShareMemory
   guestMcp: boolean
@@ -13,6 +17,7 @@ export interface ShareRules {
   webSearch: boolean
   /** Names of the source bot's MCP servers. */
   mcp: string[]
+  /** Messages a day; `UNLIMITED` for no limit. */
   dailyLimit: number
 }
 

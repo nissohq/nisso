@@ -18,12 +18,13 @@ const LINES = {
   suspended: 'guest.state.suspended',
   expired: 'guest.state.expired',
   tooOld: 'guest.state.tooOld',
+  stranger: 'guest.state.stranger',
   gone: 'guest.state.gone',
   stopped: 'guest.state.stopped',
   quota: 'guest.state.quota'
 } as const satisfies Partial<Record<Reach, string>>
 
-const CAN_RETRY: ReadonlySet<Reach> = new Set(['unreachable', 'suspended', 'expired', 'tooOld', 'quota'])
+const CAN_RETRY: ReadonlySet<Reach> = new Set(['unreachable', 'suspended', 'expired', 'tooOld', 'stranger', 'quota'])
 
 /** Why the bot cannot be talked to now, and what can be done about it. */
 export function StateLine({ remote }: { remote: Pick<RemoteBot, 'connection' | 'host' | 'reach' | 'bot'> }) {
@@ -39,7 +40,7 @@ export function StateLine({ remote }: { remote: Pick<RemoteBot, 'connection' | '
       <span className="gs-state-text">
         {t(LINES[reach], { host, limit: bot?.dailyLimit ?? 0 })}
         {seen && ` ${t('guest.state.seen', { when: seen })}`}
-        {reach === 'unreachable' && ` ${t('guest.state.again')}`}
+        {reach === 'unreachable' && ` ${t('guest.state.again')} ${t(c?.door === 'public' ? 'guest.state.maybeOff' : 'guest.state.checkTailscale')}`}
       </span>
       {c && CAN_RETRY.has(reach) && <Btn onClick={() => void window.nisso.guestRetry(c.id).catch(() => {})}>{t('guest.state.retry')}</Btn>}
     </div>

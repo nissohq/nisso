@@ -305,6 +305,9 @@
       "resumeDesc": "Answers again, its routines run again",
       "pause": "Pause",
       "pauseDesc": "Does not answer on Telegram, its routines stop",
+      "makePrimary": "Make it the primary bot",
+      "makePrimaryDesc": "New conversations start with it",
+      "makePrimaryFailed": "It could not be saved. Try again.",
       "showInSidebar": "Show in the sidebar",
       "hideFromSidebar": "Hide from the sidebar",
       "openKanban": "Open on the Kanban",
@@ -663,7 +666,8 @@
       "lastKnown": "Last: {{status}}",
       "waiting": "Needs you {{count}}",
       "chat": "Chat",
-      "onTask": "on a task"
+      "onTask": "on a task",
+      "primaryTag": "Primary"
     },
     "day": {
       "today": "today {{time}}"

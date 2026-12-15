@@ -516,6 +516,24 @@
       "gatewayElsewhere": "This messaging bot runs on {{machine}} now. Move it here first in Settings › Home.",
       "notPaired": "This needs the Mac and the VPS to be paired.",
       "conflictGone": "This conflict is gone. Look again."
+    },
+    "projects": {
+      "notFound": "This project no longer exists.",
+      "nameInvalid": "The project name must be 1 to {{max}} characters.",
+      "colorInvalid": "Pick one of the offered colors.",
+      "descriptionTooLong": "The description can be at most {{max}} characters.",
+      "folderInvalid": "The folder must be a relative path inside your documents.",
+      "moving": "Projects cannot be changed while Nisso is being moved to another computer. Try again when it is done.",
+      "off": "Projects are switched off.",
+      "archived": "This project is archived. Restore it first.",
+      "folderTaken": "This folder belongs to another project, or overlaps with its folder.",
+      "boardTaken": "This board already belongs to another project.",
+      "boardInvalid": "Choose a valid board.",
+      "invalid": "The project data is not valid.",
+      "itemInvalid": "This item cannot be put into a project.",
+      "decided": "This proposal has already been decided.",
+      "proposalNotFound": "This proposal no longer exists.",
+      "contentsChanged": "What would go in has changed. Look at it again before you create the project."
     }
   }
 }

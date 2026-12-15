@@ -11,8 +11,9 @@ import { CONFLICT_ITEM_EVERY_S, raiseSyncItem } from '../homebase/items'
 import { conflictViews, cronItems, engineConfigSync, mcpPlaceViews, settleConflict } from './config-wiring'
 import type { CronSync } from './cron-sync'
 import { gatewayHandlers, type GatewayControl } from './control'
-import { openDocStore, type ConflictRow, type DocStore } from './doc-store'
+import { openDocStore, wireDoc, type ConflictRow, type DocStore } from './doc-store'
 import { sha256 } from './docs'
+import { setBotWatcher } from './guard'
 
 const MAC = 'mac-1'
 const VPS = 'vps-1'
@@ -62,7 +63,7 @@ describe('config sync on a machine: engine commands and inbox items', () => {
       self: MAC,
       isVps: false,
       key: randomBytes(32),
-      hub: { push: async (at, f, ops) => store.push(MAC, at, f, ops), changes: async (s) => store.changes(s), mcpPlaces: async () => store.mcpPlaces(), now: Date.now },
+      hub: { push: async (at, f, ops) => store.push(MAC, at, f, ops), changes: async (s) => store.changes(s), mcpPlaces: async () => store.mcpPlaces(), doc: async (p) => wireDoc(store.doc(p)), now: Date.now },
       engine: { home: () => home, cli },
       profiles: () => ['default', ...fs.readdirSync(join(home, 'profiles'))],
       inbox,
@@ -95,7 +96,7 @@ describe('config sync on a machine: engine commands and inbox items', () => {
     const owners: GatewayOwner[] = []
     const sync = engineConfigSync({
       ...{ syncDir: tmp(), self: MAC, isVps: false, key: randomBytes(32), profiles: () => ['default'], inbox: fakeInbox(), kindOf, owners: () => owners, ...FREE, log: () => undefined },
-      hub: { push: async (at, f, ops) => store.push(MAC, at, f, ops), changes: async (s) => store.changes(s), mcpPlaces: async () => store.mcpPlaces(), now: Date.now },
+      hub: { push: async (at, f, ops) => store.push(MAC, at, f, ops), changes: async (s) => store.changes(s), mcpPlaces: async () => store.mcpPlaces(), doc: async (p) => wireDoc(store.doc(p)), now: Date.now },
       engine: { home: () => home, cli: async () => ({ code: 0 }) }
     })
     await sync.pass()
@@ -116,11 +117,13 @@ describe('config sync on a machine: engine commands and inbox items', () => {
     }
     let isImporting = false
     const told: string[] = []
+    const watched: string[] = []
+    setBotWatcher({ renamed: (from, to) => watched.push(`${from} > ${to}`), deleted: (b) => watched.push(`- ${b}`) })
     const cron = { virtualDocs: () => [], writeVirtual: async () => undefined, gate: vi.fn(async () => true), renamed: vi.fn(), retry: async () => undefined } as unknown as CronSync
     const sync = engineConfigSync({
       ...{ syncDir: tmp(), self: MAC, isVps: false, key: randomBytes(32), inbox: fakeInbox(), kindOf, owners: () => [], cron, log: () => undefined },
       profiles: () => ['default', ...fs.readdirSync(join(home, 'profiles'))],
-      hub: { push: async (at, f, ops) => store.push(MAC, at, f, ops), changes: async (s) => store.changes(s), mcpPlaces: async () => store.mcpPlaces(), now: Date.now },
+      hub: { push: async (at, f, ops) => store.push(MAC, at, f, ops), changes: async (s) => store.changes(s), mcpPlaces: async () => store.mcpPlaces(), doc: async (p) => wireDoc(store.doc(p)), now: Date.now },
       engine: { home: () => home, cli: async (args) => (args[1] === 'rename' && fs.renameSync(bot(args[2]), bot(args[3])), { code: 0 }) },
       between: async (pass) => (isImporting ? null : pass()),
       bots: { renamed: (from, to) => told.push(`${from} > ${to}`), deleted: (b) => told.push(`- ${b}`) }
@@ -135,6 +138,8 @@ describe('config sync on a machine: engine commands and inbox items', () => {
     isImporting = false
     await sync.pass()
     expect([fs.readdirSync(join(home, 'profiles')), told]).toEqual([['kutato'], ['kuto > kutato', '- regi']])
+    expect(watched).toEqual(told)
+    setBotWatcher(null)
   })
 
   it('a job that this machine cannot hold is one item, which goes when it is settled; what was refused is tried before a pass, not in an import', async () => {
@@ -155,7 +160,7 @@ describe('config sync on a machine: engine commands and inbox items', () => {
     const cron = { virtualDocs: () => [], writeVirtual: async () => undefined, gate: async () => false, renamed: () => undefined, retry } as unknown as CronSync
     const sync = engineConfigSync({
       ...{ syncDir: tmp(), self: MAC, isVps: false, key: randomBytes(32), inbox, kindOf, owners: () => [], cron, log: () => undefined, profiles: () => ['default'], bots: null },
-      hub: { push: async (at, f, ops) => store.push(MAC, at, f, ops), changes: async (s) => store.changes(s), mcpPlaces: async () => store.mcpPlaces(), now: Date.now },
+      hub: { push: async (at, f, ops) => store.push(MAC, at, f, ops), changes: async (s) => store.changes(s), mcpPlaces: async () => store.mcpPlaces(), doc: async (p) => wireDoc(store.doc(p)), now: Date.now },
       engine: { home: () => home, cli: async () => ({ code: 0 }) },
       between: async (pass) => (isImporting ? null : pass())
     })
@@ -183,7 +188,7 @@ describe('conflicts for the screens (§5.6)', () => {
   it('lists the last week, newest first, without settled ones; env keys cannot be restored one by one', async () => {
     const dir = tmp()
     const rows = [row({ id: 1, at: Date.now() - 8 * 86_400_000 }), row({ id: 2 }), row({ id: 3, path: 'bot/finder/env#OPENAI_API_KEY' })]
-    expect(conflictViews(rows, dir, kindOf)).toEqual([
+    expect(conflictViews(rows, dir, kindOf, () => null)).toEqual([
       expect.objectContaining({ id: 3, file: 'env › OPENAI_API_KEY', restorable: false }),
       expect.objectContaining({ id: 2, file: 'SOUL.md', kept: 'vps', lost: 'mac', restorable: true })
     ])
@@ -191,8 +196,14 @@ describe('conflicts for the screens (§5.6)', () => {
     await settleConflict({ syncDir: dir, rows, id: 2, restore: true, doRestore: restore })
     expect(restore).toHaveBeenCalledWith('bot/finder/SOUL.md', 1)
     await settleConflict({ syncDir: dir, rows, id: 3, restore: false, doRestore: restore })
-    expect(conflictViews(rows, dir, kindOf)).toEqual([])
+    expect(conflictViews(rows, dir, kindOf, () => null)).toEqual([])
     await expect(settleConflict({ syncDir: dir, rows, id: 9, restore: false, doRestore: restore })).rejects.toThrow(/sync\.conflictGone/)
+  })
+
+  it('a project goes by its name, not by its file; the switch and a deleted project have none', () => {
+    const rows = ['p_1', 'p_2', 'settings'].map((id, i) => row({ id: i, profile: 'default', path: `bot/default/projects/${id}.json` }))
+    const views = conflictViews(rows, tmp(), kindOf, (id) => (id === 'p_1' ? 'Webshop' : null))
+    expect(views.map((v) => [v.file, v.about])).toEqual([['', 'projectsSwitch'], ['', 'project'], ['Webshop', 'project']])
   })
 
   it('the channels: lists, settles, places; nothing without a control', async () => {

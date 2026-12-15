@@ -42,6 +42,7 @@ let telegram: Set<string>
 /** How many conversations each agent has. */
 let exported: number
 let stageReport: StageReport
+let tasksCame: boolean
 /** Runs before the engine takes a batch of conversations; may throw. */
 let beforeImport: (ids: unknown[]) => void
 let waits: number[]
@@ -52,15 +53,15 @@ const runs: ImportRun[] = []
 const agent = (id: string, o: Partial<ImportAgent> = {}): ImportAgent => ({
   ...{ id, main: id === 'default', name: id === 'default' ? 'Main' : id.toUpperCase(), description: '', hasSoul: true },
   ...{ skills: [{ id: 'notes', name: 'notes', bundled: false }], mcp: [{ name: 'files', needsKeys: true, usesSourcePath: false }], memories: { files: 1, nisso: 0 } },
-  ...{ sessions: { people: 3, automatic: 0, people90d: 3 }, sessionsError: null, schedules: 1, telegram: true, channels: [], problems: [], hindsight: null },
+  ...{ sessions: { people: 3, automatic: 0, people90d: 3 }, sessionsError: null, schedules: 1, tasks: id === 'default' ? 2 : 0, telegram: true, channels: [], problems: [], hindsight: null },
   ...o
 })
 let scanned: ImportAgent[]
 const choose = (id: string, o: Partial<AgentChoice> = {}): AgentChoice => ({
-  ...{ id, persona: false, skills: ['notes'], mcp: ['files'], memories: true, conversations: 'all', automatic: false, schedules: true, telegram: true },
+  ...{ id, persona: false, skills: ['notes'], mcp: ['files'], memories: true, conversations: 'all', automatic: false, schedules: true, tasks: id === 'default', telegram: true },
   ...o
 })
-const only = (id: string, o: Partial<AgentChoice> = {}): AgentChoice => choose(id, { skills: [], mcp: [], memories: false, conversations: 'none', schedules: false, telegram: false, ...o })
+const only = (id: string, o: Partial<AgentChoice> = {}): AgentChoice => choose(id, { skills: [], mcp: [], memories: false, conversations: 'none', schedules: false, tasks: false, telegram: false, ...o })
 const choice = (agents = [choose('default'), choose('dev')], keys = false): ImportChoice => ({ source, agents, keys })
 const dirOf = (bot: string) => (bot === 'default' ? layout.home : join(layout.home, 'profiles', bot))
 const journalFile = () => join(userData, 'import-run.json')
@@ -89,6 +90,12 @@ const helper: ImportHelper = {
     const line = (n: number) => ({ id: `${id}-${n}`, title: `Talk ${id} ${n}`, parent_session_id: null, started_at: n, messages: [{ role: 'user', content: PRIVATE, timestamp: n }] })
     fs.writeFileSync(out, Array.from({ length: exported }, (_, n) => `${JSON.stringify(line(n))}\n`).join(''))
     return { count: exported, failed: [], error: null }
+  },
+  tasks: async (_s, bots) => {
+    calls.push(`tasks ${JSON.stringify(bots)}`)
+    const isFirst = !tasksCame
+    tasksCame = true
+    return { tasks: isFirst ? 2 : 0, existing: isFirst ? 0 : 2, paused: isFirst ? 1 : 0, unassigned: 0, modelsCleared: 0, lostFiles: 0, unreadable: [], archived: [] }
   },
   retired: async () => []
 }
@@ -174,6 +181,7 @@ function fakes(o: Partial<Writers> = {}): Writers {
     writeSkills: async (stage) => ({ ...(await note('skills')(null, stage)), renames: { notes: 'notes-imported' } }),
     writeMcp: note('mcp'),
     writeSchedules: note('schedules'),
+    writeTasks: async () => (calls.push('tasks'), { done: 1, skipped: [] }),
     writeTelegram: note('telegram'),
     writeMemories: note('memories'),
     writeConversations: note('conversations') as Writers['writeConversations'],
@@ -214,6 +222,7 @@ beforeEach(() => {
   telegram = new Set()
   exported = 3
   scanned = [agent('default'), agent('dev')]
+  tasksCame = false
   stageReport = { problems: [], leftOut: [], notBrought: [] }
   beforeImport = () => {}
   wait = () => new Promise((resolve) => setImmediate(resolve))
@@ -232,7 +241,7 @@ describe('a run', () => {
     expect(calls.filter((c) => /^(agents|stage)/.test(c))).toEqual(['stage default', 'agents default', 'stage dev', 'agents dev'])
     await ended(run)
     const order = calls.map((c) => c.split(' ')[0]).filter((c) => (IMPORT_PHASES as readonly string[]).includes(c))
-    expect(order).toEqual(IMPORT_PHASES.flatMap((p) => [p, p]))
+    expect(order).toEqual(IMPORT_PHASES.flatMap((p) => (p === 'tasks' ? [p] : [p, p])))
     expect(journal().finished).toEqual(expect.arrayContaining(['default/agents', 'dev/memories/none', 'dev/conversations']))
     expect(resultOf(run, 'dev')).toMatchObject({ name: 'DEV', bot: 'dev-nisso', done: { agents: 1, skills: 1, conversations: 1 } })
     expect(run.busy()).toBe(false)
@@ -592,7 +601,7 @@ describe('quit, cancel and resume', () => {
     const run = open({ writers: fakes(), now: () => 1_000 * 200 * DAY })
     await run.resume()
     await ended(run)
-    expect(calls).toEqual(['skills agent-0', 'mcp agent-0', 'schedules agent-0', 'telegram agent-0', 'memories agent-0', `sessions default ${10 * DAY}`, expect.stringMatching(/^conversations/)])
+    expect(calls).toEqual(['skills agent-0', 'mcp agent-0', 'schedules agent-0', 'tasks', 'telegram agent-0', 'memories agent-0', `sessions default ${10 * DAY}`, expect.stringMatching(/^conversations/)])
     expect(staged()).toEqual([])
   })
 
@@ -672,6 +681,26 @@ describe('quit, cancel and resume', () => {
 })
 
 describe('with the real writers', () => {
+  it('the tasks come once all bots are there, also those that an earlier run made', async () => {
+    const first = await full(choice([only('dev')]))
+    expect(resultOf(first, 'dev').done.tasks).toBeUndefined()
+    calls = []
+    const run = await full(choice([only('default', { tasks: true })]))
+    // Without a stage: the tasks are read and written in one go.
+    expect(calls.filter((c) => /^(stage|tasks)/.test(c))).toEqual(['stage default', 'tasks {"default":"default","dev":"dev-nisso"}'])
+    expect(resultOf(run, 'default')).toMatchObject({ done: { tasks: 2 }, warnings: [{ phase: 'tasks', name: 'tasks', code: 'tasksPaused', count: 1 }] })
+    expect(resultOf(await full(choice([only('default', { tasks: true })])), 'default')).toMatchObject({ done: { tasks: 0 }, skipped: [{ phase: 'tasks', name: 'tasks', reason: 'exists', count: 2 }] })
+  })
+
+  it('a journal from before the tasks were a choice is still read', async () => {
+    await full(choice([only('default', { tasks: true })]))
+    const old = journal() as unknown as { choice: { agents: Json[] } }
+    for (const a of old.choice.agents) delete a.tasks
+    fs.writeFileSync(journalFile(), JSON.stringify(old))
+    expect(open().state().status).toBe('done')
+    expect(fs.existsSync(`${journalFile()}.damaged`)).toBe(false)
+  })
+
   it('no secret from the fixture appears in the journal, the state or the console', async () => {
     const all = [log, vi.spyOn(console, 'log'), vi.spyOn(console, 'warn').mockImplementation(() => {})]
     const run = open()
@@ -721,7 +750,7 @@ describe('with the real writers', () => {
     expect(calls).toContain('description dev-nisso: About dev')
     const before = [conversations.size, profiles.length, jobs.get('dev-nisso')!.length]
     const second = await full()
-    for (const id of ['default', 'dev']) expect(Object.values(resultOf(second, id).done)).toEqual([0, 0, 0, 0, 0, 0, 0])
+    for (const id of ['default', 'dev']) expect(Object.values(resultOf(second, id).done).every((n) => n === 0)).toBe(true)
     expect(resultOf(second, 'dev')).toMatchObject({ bot: 'dev-nisso', skipped: expect.arrayContaining([{ phase: 'agents', name: 'DEV', reason: 'exists' }, { phase: 'conversations', name: 'conversations', reason: 'exists', count: 3 }]) })
     expect([conversations.size, profiles.length, jobs.get('dev-nisso')!.length]).toEqual(before)
   })
@@ -917,7 +946,7 @@ describe('review round 1', () => {
     ['the source is staged', () => ({ helper: { ...helper, stage: never } })],
     ['conversations are read', () => ({ helper: { ...helper, sessions: never } })],
     ['the memory is not chosen', () => ({ backend: never })],
-    ...(['writeAgent', 'writeSkills', 'writeMcp', 'writeSchedules', 'writeTelegram', 'writeMemories', 'writeConversations'] as const).map((w): [string, () => Partial<RunDeps>] => [`${w} works`, () => ({ writers: fakes({ [w]: never }) })])
+    ...(['writeAgent', 'writeSkills', 'writeMcp', 'writeSchedules', 'writeTasks', 'writeTelegram', 'writeMemories', 'writeConversations'] as const).map((w): [string, () => Partial<RunDeps>] => [`${w} works`, () => ({ writers: fakes({ [w]: never }) })])
   ]
   it.each(hangs)('stop() settles soon while %s', async (_what, o) => {
     const run = open({ writers: fakes(), ...o() })

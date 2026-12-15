@@ -108,6 +108,19 @@ test('shared mode: files saved on both machines are listed with Restore and OK; 
   await waitFor(() => expect(m.api.syncSettleConflict).toHaveBeenCalledWith(3, false))
 })
 
+test('shared mode: a project saved on both machines goes by its name, not as a file of the main bot', async () => {
+  const c = { profile: 'default', kept: 'vps', lost: 'mac', at: 1, restorable: true } as const
+  mount(sharedInfo(), undefined, {
+    status: { ...SYNC_UP, configSync: true },
+    conflicts: [{ ...c, id: 2, file: 'Webshop', about: 'project' }, { ...c, id: 3, file: '', about: 'project' }, { ...c, id: 4, file: '', about: 'projectsSwitch' }]
+  })
+  expect(await screen.findByText('Webshop · kept: VPS')).toBeInTheDocument()
+  expect(screen.getByText('deleted project · kept: VPS')).toBeInTheDocument()
+  expect(screen.getByText('Projects on or off · kept: VPS')).toBeInTheDocument()
+  expect(screen.getAllByText('Project')).toHaveLength(3)
+  expect(screen.queryByText('default')).toBeNull()
+})
+
 test('shared mode: the memory sync line says whether memories travel, wait, or the two machines differ (§7.5)', async () => {
   mount(sharedInfo(), undefined, { status: { ...SYNC_UP, memorySync: 'on' } })
   expect(await screen.findByText('The bots remember the same things on both machines.')).toBeInTheDocument()

@@ -17,6 +17,7 @@ export const PHASE_KEYS: Record<ImportPhase, string> = {
   skills: 'importer.phase.skills',
   mcp: 'importer.phase.mcp',
   schedules: 'importer.phase.schedules',
+  tasks: 'importer.phase.tasks',
   telegram: 'importer.phase.telegram',
   memories: 'importer.phase.memories',
   conversations: 'importer.phase.conversations'
@@ -27,6 +28,7 @@ export const DOING_KEYS: Record<ImportPhase, string> = {
   skills: 'importer.progress.skills',
   mcp: 'importer.progress.mcp',
   schedules: 'importer.progress.schedules',
+  tasks: 'importer.progress.tasks',
   telegram: 'importer.progress.telegram',
   memories: 'importer.progress.memories',
   conversations: 'importer.progress.conversations'
@@ -38,6 +40,7 @@ export const CAME_KEYS: Record<ImportPhase, string> = {
   skills: 'importer.came.skills',
   mcp: 'importer.came.mcp',
   schedules: 'importer.came.schedules',
+  tasks: 'importer.came.tasks',
   telegram: 'importer.came.telegram',
   memories: 'importer.came.memories',
   conversations: 'importer.came.conversations'
@@ -80,6 +83,7 @@ const PHASE_REASON_KEYS: Record<string, string> = {
   'memories.filtered': 'importer.reason.memoryRefused',
   'memories.tooBig': 'importer.reason.memoryTooBig',
   'skills.needsKeys': 'importer.reason.skillNoKeys',
+  'tasks.deletedHere': 'importer.reason.boardArchived',
   'mcp.needsKeys': 'importer.reason.mcpNoKeys',
   'schedules.needsKeys': 'importer.reason.jobNoKeys',
   'telegram.needsKeys': 'importer.reason.telegramNoKeys'
@@ -110,6 +114,8 @@ const WARNING_KEYS: Record<ItemWarningCode | AgentWarningCode, string> = {
   noCounterpart: 'importer.warning.noCounterpart',
   detached: 'importer.warning.detached',
   partial: 'importer.warning.partial',
+  tasksPaused: 'importer.warning.tasksPaused',
+  unassigned: 'importer.warning.unassigned',
   profile: 'importer.warning.profile',
   soul: 'importer.warning.soul',
   model: 'importer.warning.model',
@@ -172,6 +178,7 @@ const PROBLEM_KEYS: Record<string, string> = {
   cron: 'importer.name.schedules',
   schedules: 'importer.name.schedules',
   'cron.json': 'importer.name.schedules',
+  tasks: 'importer.name.tasks',
   hindsight: 'importer.name.hindsight',
   workspace: 'importer.name.workspace',
   sessions: 'importer.name.conversations',
@@ -219,6 +226,7 @@ export function nameText(row: Pick<SkippedRow, 'phase' | 'name'> & { reason?: Sk
     if (key) return t(key)
     return name.startsWith('memory/') || /\.\w+$/.test(name) ? name : t('importer.name.bank', { name })
   }
+  if (phase === 'tasks') return name === 'tasks/files' ? t('importer.name.taskFiles') : t('importer.name.board', { name })
   if (phase === 'telegram') return /^TELEGRAM_/.test(name) ? t('importer.name.telegramSetting', { name: name.slice(9).replaceAll('_', ' ').toLowerCase() }) : channelText(name)
   if (phase === 'schedules' && reason === 'unreadable' && (name === 'cron' || name === 'cron.json')) return problemText(name, t)
   // Files of the workspace have their own names; anything else here is a code.

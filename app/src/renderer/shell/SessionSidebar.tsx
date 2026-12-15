@@ -6,10 +6,8 @@ import { useEngine } from '../hooks/useEngine'
 import { useT } from '../i18n/I18nProvider'
 import { usePane } from '../pane/store'
 import { OPEN_QUICK_SEARCH } from '../search/CommandPalette'
-import { useBotNames, useBots } from '../hooks/useBotNames'
-import { groupByDate, sessionTitle, visibleSource } from '../sessions/SessionList'
-import { BotAvatar } from '../bots/BotAvatar'
-import { SourceIcon } from '../sessions/SourceIcon'
+import { SidebarProjects } from '../projects/SidebarProjects'
+import { groupByDate } from '../sessions/SessionList'
 import { unreadStore, useUnread } from '../sessions/unread'
 import { usePaneHost } from './PaneHost'
 import { ROUTE_LABEL_KEYS, type Route } from './routes'
@@ -17,6 +15,7 @@ import { HostGroups } from '../guest/HostGroups'
 import { MachineSwitcher } from '../machines/MachineSwitcher'
 import { isMobile } from '../mobile/platform'
 import { Team } from './SidebarBots'
+import { SidebarConversation } from './SidebarConversation'
 import { SubscriptionUsage } from './SubscriptionUsage'
 import { useSidebarBots } from './useSidebarBots'
 import { hasNewVersion, useUpdateState } from '../hooks/useUpdateState'
@@ -24,6 +23,7 @@ import { setSettingsSection } from '../settings/sectionStore'
 import type { SessionListItem } from '../../shared/chat'
 import './sidebar.css'
 import { MAIN_BOT } from '../../shared/main-bot'
+import { usePrimaryBot } from '../hooks/usePrimaryBot'
 
 const RECENT_KEY = 'nisso.sidebar.recent'
 const TOOLS_KEY = 'nisso.sidebar.tools'
@@ -104,7 +104,7 @@ function useFailingCron(): boolean {
 }
 
 /** The 5 newest conversations over all visible bots (and the main agent), newest first. */
-function useRecent(profiles: string[], enabled: boolean): SessionListItem[] {
+function useRecent(profiles: string[], enabled: boolean, reload: number): SessionListItem[] {
   const [rows, setRows] = useState<SessionListItem[]>([])
   const key = profiles.join('|')
   useEffect(() => {
@@ -124,7 +124,7 @@ function useRecent(profiles: string[], enabled: boolean): SessionListItem[] {
       clearInterval(t)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, enabled])
+  }, [key, enabled, reload])
   return rows
 }
 
@@ -140,16 +140,15 @@ interface Props {
 const NO_ITEMS: InboxItem[] = []
 
 /**
- * The left sidebar: connection + new conversation, search, inbox / Home, the latest conversations, the team (bots
+ * The left sidebar: connection + new conversation, search, inbox / Home, the projects, the latest conversations, the team (bots
  * that are not hidden, each expandable), the tools and the settings.
  */
 export function SessionSidebar({ route, onNavigate, badge = 0, items = NO_ITEMS }: Props = {}) {
   const { t } = useT()
   const host = usePaneHost()
+  const primaryBot = usePrimaryBot()
   const pane = usePane()
   const team = useSidebarBots(items)
-  const allBots = useBots()
-  const nameOf = useBotNames()
   const user = useUserName()
   const failing = useFailingCron()
   const [update] = useUpdateState()
@@ -171,8 +170,10 @@ export function SessionSidebar({ route, onNavigate, badge = 0, items = NO_ITEMS 
   const active = pane.tabs.find((t) => t.id === pane.active)
   const activeSession = active?.kind === 'chat' && active.sessionId ? active.sessionId : null
   const unread = useUnread()
-  const recent = useRecent(['default', ...team.bots.map((b) => b.name).filter((n) => n !== 'default')], recentOpen)
-  void allBots
+  const [reload, setReload] = useState(0)
+  const recent = useRecent(['default', ...team.bots.map((b) => b.name).filter((n) => n !== 'default')], recentOpen, reload)
+  const chat = active?.kind === 'chat' && active.sessionId ? { profile: active.profile, id: active.sessionId } : null
+  const waitingIds = new Set(items.flatMap((i) => (i.kind === 'chat-approval' && i.sessionId ? [i.sessionId] : [])))
   const go = (r: Route) => onNavigate?.(r)
   const current = (r: Route) => (route === r ? 'page' : undefined)
   return (
@@ -201,13 +202,14 @@ export function SessionSidebar({ route, onNavigate, badge = 0, items = NO_ITEMS 
             className="sb-quick-btn"
             aria-label={t('shell.newChat')}
             title={t('shell.newChat')}
-            onClick={() => host.open({ kind: 'chat', sessionId: '', profile: 'default', title: t('shell.newChat') }, { inPlace: true })}
+            onClick={() => host.open({ kind: 'chat', sessionId: '', profile: primaryBot, title: t('shell.newChat') }, { inPlace: true })}
           >
             <Plus size={16} strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
       </div>
       <div className="sb-scroll">
+        <SidebarProjects chat={chat} isPage={pane.page} waitingIds={waitingIds} />
         <button type="button" className="sb-sec" aria-expanded={recentOpen} onClick={toggleRecent}>
           <ChevronRight className="sb-chev" size={12} strokeWidth={2} aria-hidden="true" />
           {t('shell.sidebar.recent')}
@@ -217,20 +219,7 @@ export function SessionSidebar({ route, onNavigate, badge = 0, items = NO_ITEMS 
             <div key={g.label} className="sb-group" role="group" aria-label={g.label}>
               <span className="sb-group-label">{g.label}</span>
               {g.rows.map((s) => (
-                <button
-                  key={`${s.profile}:${s.id}`}
-                  type="button"
-                  className="sb-row sb-recent"
-                  aria-current={s.id === activeSession ? 'true' : undefined}
-                  onClick={() => host.open({ kind: 'chat', sessionId: s.id, profile: s.profile || 'default', title: sessionTitle(s) }, { inPlace: true, sameAs: s.lineage })}
-                >
-                  <span className="sb-recent-title">{sessionTitle(s)}</span>
-                  {visibleSource(s) && <SourceIcon source={visibleSource(s)!} />}
-                  {unread.ids.has(s.id) && <span className="unread-dot" role="img" aria-label={t('shell.sidebar.newReply')} />}
-                  <span className="sb-recent-bot" title={nameOf(s.profile || MAIN_BOT)}>
-                    <BotAvatar profile={s.profile || 'default'} label={nameOf(s.profile || MAIN_BOT)} size={18} />
-                  </span>
-                </button>
+                <SidebarConversation key={`${s.profile}:${s.id}`} row={s} selected={s.id === activeSession} unread={unread.ids.has(s.id)} avatar={18} onChanged={() => setReload((n) => n + 1)} />
               ))}
             </div>
           ))}

@@ -26,9 +26,10 @@ const PackManifestSchema = z
     /** Memory providers the core pack bundles into the engine tree (`hermes-agent/plugins/memory/<name>/`). The
      * self-test checks that each declared dir is there. `llmBridge`: nisso_memory carries the built-in Hindsight's LLM
      * bridge (`__main__.py bridge`, llm_bridge.py); older cores have none and Hindsight gets a key instead.
-     * `nissoJail`: the Seatbelt jail plugin of a shared bot (`hermes-agent/plugins/nisso_jail`); older cores have none. */
+     * `nissoJail`: the Seatbelt jail plugin of a shared bot (`hermes-agent/plugins/nisso_jail`); older cores have none.
+     * `nissoProjects`: tells the bots which project they work in (`hermes-agent/plugins/nisso_projects`); older cores have none. */
     plugins: z
-      .object({ nissoMemory: RelPath.optional(), nissoJail: RelPath.optional(), hindsight: RelPath.optional(), llmBridge: z.boolean().optional() })
+      .object({ nissoMemory: RelPath.optional(), nissoJail: RelPath.optional(), nissoProjects: RelPath.optional(), hindsight: RelPath.optional(), llmBridge: z.boolean().optional() })
       .refine((p) => p.llmBridge !== true || p.nissoMemory !== undefined)
       .optional(),
     /** memory-local: an `onnxruntime` + `tokenizers` site dir built for the core's CPython (`python`, e.g. "3.14")
@@ -106,6 +107,16 @@ export function coreCpython(packDir: string, m: PackManifest): string | null {
 }
 
 /** `<dir>/pack.json`, parsed; `engine.packInvalid` when missing or invalid. */
+/** The core pack in `dir` has the plugin that tells the bots their project. False for anything that cannot be read. */
+export function packKnowsProjects(dir: string | null): boolean {
+  if (!dir) return false
+  try {
+    return readPackManifest(dir).plugins?.nissoProjects !== undefined
+  } catch {
+    return false
+  }
+}
+
 export function readPackManifest(dir: string): PackManifest {
   let raw: unknown
   try {

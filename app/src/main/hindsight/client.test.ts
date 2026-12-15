@@ -104,3 +104,44 @@ describe('what an import needs', () => {
     await expect(answer(500)).rejects.toThrow('hindsight.http')
   })
 })
+
+describe('what a guest taught', () => {
+  const routed = (routes: Record<string, unknown>) =>
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const key = `${init?.method ?? 'GET'} ${url.replace('http://hs/v1/default/banks/', '')}`
+      if (!(key in routes)) throw new Error(`unexpected ${key}`)
+      return { ok: true, status: 200, json: async () => routes[key] } as unknown as Response
+    })
+  it('taggedDocuments: only those with the tag and no other, newest first as the server says', async () => {
+    const f = routed({ 'GET b/documents?tags=share-1&tags_match=all_strict&limit=200&offset=0': { items: [{ id: 's1-2', updated_at: 'U', created_at: 'C', tags: ['share-1', 'session:s1'] }, { id: 'bad id/x', tags: ['share-1'] }, { id: 's2-1', created_at: 'C2', tags: ['share-1'] }] } })
+    expect(await new HindsightClient(cfg, f as unknown as typeof fetch).taggedDocuments('b', 'share-1')).toEqual([{ id: 's1-2', date: 'U' }, { id: 's2-1', date: 'C2' }])
+    await expect(new HindsightClient(cfg, fake({})).taggedDocuments('b', 'share-1')).rejects.toThrow('hindsight.badAnswer')
+    // a server that ignored the filter
+    await expect(new HindsightClient(cfg, fake({ items: [{ id: 'owner', tags: [] }] })).taggedDocuments('b', 'share-1')).rejects.toThrow('hindsight.badAnswer')
+  })
+  it('documentFacts: the facts of the document, without observations', async () => {
+    const f = routed({ 'GET b/memories/list?document_id=s1-2&limit=200&offset=0': { items: [{ id: 'f1', text: 'Anna drinks coffee | When: today', fact_type: 'world', document_id: 's1-2' }, { id: 'o1', text: 'O', fact_type: 'observation', document_id: 's1-2' }] } })
+    expect(await new HindsightClient(cfg, f as unknown as typeof fetch).documentFacts('b', 's1-2')).toEqual([{ id: 'f1', text: 'Anna drinks coffee' }])
+    await expect(new HindsightClient(cfg, f as unknown as typeof fetch).documentFacts('b', '../x')).rejects.toThrow('common.invalidId')
+    const ignored = fake({ items: [{ id: 'g1', text: 'Owner fact', fact_type: 'world', document_id: 'other' }] })
+    await expect(new HindsightClient(cfg, ignored).documentFacts('b', 's1-2')).rejects.toThrow('hindsight.badAnswer')
+  })
+  it('reads every page', async () => {
+    const page = (n: number, from: number) => ({ items: Array.from({ length: n }, (_, i) => ({ id: `d${from + i}`, tags: ['share-1'] })) })
+    const f = routed({
+      'GET b/documents?tags=share-1&tags_match=all_strict&limit=200&offset=0': page(200, 0),
+      'GET b/documents?tags=share-1&tags_match=all_strict&limit=200&offset=200': page(3, 200)
+    })
+    expect(await new HindsightClient(cfg, f as unknown as typeof fetch).taggedDocuments('b', 'share-1')).toHaveLength(203)
+  })
+  it('forgetDocument: the observations drawn from its facts first, then the document', async () => {
+    const f = routed({
+      'GET b/memories/list?document_id=s1-2&limit=200&offset=0': { items: [{ id: 'f1', text: 'A', fact_type: 'world', document_id: 's1-2' }, { id: 'f2', text: 'B', fact_type: 'experience', document_id: 's1-2' }] },
+      'DELETE b/memories/f1/observations': {}, 'DELETE b/memories/f2/observations': {}, 'DELETE b/documents/s1-2': { success: true }
+    })
+    await new HindsightClient(cfg, f as unknown as typeof fetch).forgetDocument('b', 's1-2')
+    expect(f.mock.calls.map(([u, i]) => `${(i as RequestInit | undefined)?.method} ${String(u).split('/banks/')[1]}`)).toEqual([
+      'GET b/memories/list?document_id=s1-2&limit=200&offset=0', 'DELETE b/memories/f1/observations', 'DELETE b/memories/f2/observations', 'DELETE b/documents/s1-2'
+    ])
+  })
+})

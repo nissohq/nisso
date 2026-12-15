@@ -4,6 +4,7 @@
 // runs faster.
 import { EventEmitter } from 'node:events'
 import crypto from 'node:crypto'
+import dns from 'node:dns'
 import fs from 'node:fs'
 import http from 'node:http'
 import net, { type AddressInfo } from 'node:net'
@@ -27,7 +28,9 @@ import { ChatService, type ChatSocketLike } from '../chat/service'
 import { EngineHttpError } from '../engine-api/http'
 import { builtinLayout, type BuiltinLayout } from '../engine/paths'
 import { DeviceStore } from '../mobile/devices'
+import { createFunnel, createLoopbackFunnel } from '../mobile/funnel'
 import { startBridge } from '../mobile/server'
+import { createLoopbackTailscale, createTailscale, execFileExec } from '../mobile/tailscale'
 import type { StateFile } from '../state-file'
 import { GUEST_TOOLS_MARK, GUEST_TOOLS_TURNS, guestToolsMark, guestToolsMarked, guestToolsTurn } from './engine-ops'
 import { startGuestServer, type GuestServer } from './guest-server'
@@ -42,9 +45,12 @@ import { routeRemote } from './guest/route'
 import { GuestBook, GuestStore } from './guests'
 import { SharingHost } from './host'
 import { sharingHostHandlers } from './host-ipc'
+import { createKeyGate } from './key-gate'
 import { SharingLog } from './log'
 import { forgetMemories, guestMemories } from './memories'
+import { PublicDoor } from './public-door'
 import { PublishedStore } from './published'
+import { publicAddresses, reachable } from './reach'
 import { ShareService } from './service'
 import { ShareStore } from './store'
 import { GuestToolsSlot, guestToolsSwitch, startSharing } from './wiring'
@@ -52,8 +58,13 @@ import { GuestToolsSlot, guestToolsSwitch, startSharing } from './wiring'
 const RULES: ShareRules = { memory: 'own', guestMcp: false, folder: null, terminal: false, webSearch: false, mcp: [], dailyLimit: 5 }
 /** A guest waits so many times less than they would: what is 3 s for them takes 150 ms here. */
 const FASTER = 20
-const clock: Clock = { now: () => Date.now(), after: (ms, cb) => realClock.after(ms / FASTER, cb) }
-const until = <T>(look: () => T | Promise<T>): Promise<T> => vi.waitFor(look, { timeout: 4000, interval: 10 })
+/**
+ * `NISSO_E2E_FUNNEL=1 pnpm vitest run src/main/sharing/end-to-end.test.ts -t 'from the internet'`: the public door is this
+ * Mac's real one, on the internet for as long as it runs, and the guest comes in through Tailscale's relays.
+ */
+const REAL_FUNNEL = process.env.NISSO_E2E_FUNNEL === '1'
+const clock: Clock = REAL_FUNNEL ? realClock : { now: () => Date.now(), after: (ms, cb) => realClock.after(ms / FASTER, cb) }
+const until = <T>(look: () => T | Promise<T>): Promise<T> => vi.waitFor(look, { timeout: REAL_FUNNEL ? 60_000 : 4000, interval: 10 })
 const codeOf = (p: Promise<unknown>): Promise<string> => p.then(() => 'done', (e: Error) => /⟦([\w.]+)⟧/.exec(e.message)?.[1] ?? e.message)
 
 // ---- the host's side
@@ -166,6 +177,10 @@ let endpoints: Map<string, { url: string; secret: string }>
 /** The built-in engine's folders, where the owner's bot is: the shares' profiles are in it. */
 let layout: BuiltinLayout
 
+/** Where the public door listens: a free port, so it is known only then. */
+let publicPort = 0
+const createLoopback = () => ({ ...createLoopbackFunnel(), publish: async () => `http://127.0.0.1:${publicPort}` })
+
 function startHost(): SharingHost {
   const userData = join(dir, 'host')
   const store = {
@@ -202,7 +217,7 @@ function startHost(): SharingHost {
     },
     // As each share's config.yaml would name the endpoint of the guest's own tools; the fake engine reads it here.
     source: async () => ({ configYaml: 'model: {default: x, provider: anthropic}\n', env: {}, home, agentId: 'kira', soul: 'Kira', modelKeyNames: [], memoryDbId: 'ab'.repeat(16) }),
-    mode: () => 'builtin', servePid: () => 1, macos: () => 14, memoryBackend: () => 'nisso', packKnowsSharing: () => true,
+    mode: () => 'builtin', servePid: () => 1, macos: () => 14, memoryBackend: () => 'nisso', packKnowsSharing: () => true, packKnowsHindsightShares: () => false,
     profileHome: (n) => join(home, 'profiles', n), shareProfiles: () => [], checkFolder: (p) => p, holdsRepo: async () => undefined,
     guestTools: (id, o) => {
       const at = slot.endpointFor(id, o)
@@ -217,18 +232,25 @@ function startHost(): SharingHost {
   // As createSharingHost wires them: the real endpoint, and nisso_jail's files read where the engine keeps them.
   const guestTools = guestToolsSwitch({ book, shares, slot, marked: (p, s) => guestToolsMarked(layout, p, s) })
   ends.push(() => guestTools.tools.close())
+  const door: PublicDoor = new PublicDoor({
+    ...(REAL_FUNNEL ? { port: 25549, funnel: createFunnel(execFileExec()), status: createTailscale(execFileExec()).status } : { port: 0, funnel: createLoopback(), status: createLoopbackTailscale().status }),
+    reach: reachable, book, published: new PublishedStore(userData, 'sharing-public-door.json'), changed: () => made.doorChanged()
+  })
+  const publicGate = createKeyGate({ book, log, origin: () => door.origin() })
   const server = async (o: { onConnected(guest: string): void }) => {
     guestServer = await startGuestServer({
-      ...o, port: 0, book, shares, chat, sessions, log, hostName: () => "Oscar's Mac",
+      ...o, port: 0, publicGate, book, shares, chat, sessions, log, hostName: () => "Oscar's Mac",
       bot: async () => ({ name: 'Kira', description: 'Writes.', avatar: null }),
       limits: { heartbeatMs: 300, graceMs: 50, watchMs: 100 },
       tools: guestTools.tools, marked: (p, s) => guestToolsMark(layout, p, s), turnOf: (p, s) => guestToolsTurn(layout, p, s)
     })
     guestTools.serverUp(guestServer)
+    const { openPublic } = guestServer
+    guestServer.openPublic = async (port) => (publicPort = await openPublic(port))
     return guestServer
   }
-  return new SharingHost({
-    book, shares, sessions, log, port: 0, startServer: server, published: new PublishedStore(userData), inbox: store,
+  const made: SharingHost = new SharingHost({
+    door, book, shares, sessions, log, port: 0, startServer: server, published: new PublishedStore(userData), inbox: store,
     tailscale: {
       status: async () => ({ installed: true, running: true, loginName: null, dnsName: 'mac.tail.ts.net' }),
       publish: async (port) => { published = port; return 'https://mac.tail.ts.net/' },
@@ -244,6 +266,7 @@ function startHost(): SharingHost {
     profiles: () => [],
     deleteProfile: async () => undefined
   })
+  return made
 }
 
 /** The memory plugin's own command, for one memory or all of an author's. */
@@ -504,6 +527,17 @@ class Nisso {
       return this.questions()[n]
     })
   }
+}
+/** As `join_`, by an invite that needs no Tailscale. */
+async function joinPublic(name: string, rules: ShareRules = RULES): Promise<{ nisso: Nisso; id: string; invite: string }> {
+  const nisso = new Nisso({ url: '', cut: () => undefined, loseAnswer: () => undefined, asked: [], received: () => [] })
+  const { invite } = (await host.sharingInvitePublic({ guestName: name, accessUntil: null, shares: [{ sourceProfile: 'kira', rules }] }))!
+  const { number } = await nisso.call(IPC.guestJoin, invite)
+  const request = (await host.sharingGet()).requests.find((r) => r.guestName === name)!
+  expect(request).toMatchObject({ number, door: 'public' })
+  const id = (await host.sharingAnswer(request.id, true))!
+  await until(() => expect(nisso.state).toBe('live'))
+  return { nisso, id, invite }
 }
 /** A conversation's id at the host. */
 const atHost = (session: string): string => session.split(':')[2]
@@ -1157,6 +1191,89 @@ describe('the end of it', () => {
     engine.say(atHost(theirs.storedId), 'done')
     await until(() => expect(bea.events('message.complete')).toHaveLength(1))
   })
+})
+
+describe.runIf(process.platform === 'darwin')('from the internet', () => {
+  const doorOf = async () => (await host.sharingGet()).door!
+  const lookup = dns.lookup
+  beforeEach(async () => {
+    if (!REAL_FUNNEL) return
+    // This Mac is on the tailnet itself; its guest is to see the address as somebody who is not.
+    Object.assign(dns, {
+      lookup: (name: string, o: any, cb: any) => {
+        if (!name.endsWith('.ts.net')) return (lookup as any)(name, o, cb)
+        const done = typeof o === 'function' ? o : cb
+        publicAddresses(name).then((all) => {
+          const found = all.map((address) => ({ address, family: net.isIP(address) })).filter((a) => a.family === 4)
+          if (o?.all) done(null, found)
+          else done(null, found[0].address, 4)
+        }, done)
+      }
+    })
+  })
+  afterEach(() => void Object.assign(dns, { lookup }))
+  const TIME = REAL_FUNNEL ? 20 * 60_000 : 15_000
+
+  it('a guest comes in, talks, sends and gets files, outlives a restart of the host, and is told when it is over', async () => {
+    expect(await doorOf()).toEqual({ state: 'closed', address: null, problem: null })
+    const { nisso, id, invite } = await joinPublic('Anna', { ...RULES, folder: { path: folder, write: true } })
+    expect((await doorOf()).state).toBe('open')
+    if (REAL_FUNNEL) expect((await doorOf()).address).toMatch(/^https:\/\/.*\.ts\.net/)
+    expect(nisso.view).toMatchObject({ door: 'public', hostName: "Oscar's Mac" })
+
+    const { storedId } = await nisso.create()
+    await nisso.submit(storedId, 'Hello')
+    await until(() => expect(engine.texts()).toHaveLength(1))
+    engine.say(atHost(storedId), 'Hello, Anna')
+    await until(() => expect(nisso.events('message.delta').map((e) => e.payload.text)).toEqual(['Hello, Anna']))
+
+    const big = crypto.randomBytes(25 * 1024 * 1024)
+    const up = await nisso.call(IPC.chatUpload, new Uint8Array(big), 'big.bin', nisso.bot)
+    expect(fs.readFileSync(join(folder, up.path)).equals(big)).toBe(true)
+    expect(await nisso.call(IPC.guestDownload, nisso.bot, up.path)).toBe(nisso.target)
+    expect(fs.readFileSync(nisso.target).equals(big)).toBe(true)
+
+    await host.stop()
+    await until(() => expect(nisso.state).not.toBe('live'))
+    const before = REAL_FUNNEL ? null : publicPort
+    host = startHost()
+    await host.start()
+    // A free port is another one each time; a published address stays. The stand-in's guest is led on.
+    if (before === null) await until(() => expect(nisso.state).toBe('live'))
+    else await until(async () => expect((await doorOf()).state).toBe('open'))
+
+    if (REAL_FUNNEL) {
+      await host.sharingRevoke(id, { deleteProfile: true })
+      await until(() => expect(nisso.state).toBe('ended'))
+    }
+    // The code was used up, and none of what is secret went into a file or a log.
+    const other = new Nisso({ url: '', cut: () => undefined, loseAnswer: () => undefined, asked: [], received: () => [] })
+    if (REAL_FUNNEL) expect(await codeOf(other.call(IPC.guestJoin, invite))).toBe('guest.inviteRefused')
+    const { code } = parseInvite(invite, true)!
+    for (const text of [...files(join(dir, 'host')), ...complaints]) expect(text).not.toContain(code)
+  }, TIME)
+
+  it('revoked: told at once, and for good', async () => {
+    const { nisso, id, invite } = await joinPublic('Anna')
+    await host.sharingRevoke(id, { deleteProfile: true })
+    await until(() => expect(nisso.state).toBe('ended'))
+    const other = new Nisso({ url: '', cut: () => undefined, loseAnswer: () => undefined, asked: [], received: () => [] })
+    expect(await codeOf(other.call(IPC.guestJoin, invite))).toBe('guest.inviteRefused')
+    expect((await doorOf()).state).toBe('open') // whoever was away may still hear it
+    await host.sharingSetOn(false)
+    expect(await doorOf()).toEqual({ state: 'closed', address: null, problem: null })
+  }, TIME)
+
+  it('both ways in, side by side: neither guest reaches the other’s', async () => {
+    const anna = await joinPublic('Anna')
+    const ben = await join_('Ben')
+    const { storedId } = await anna.nisso.create()
+    const theirs = `${storedId.split(':')[0]}:${ben.nisso.view!.id}:${atHost(storedId)}`
+    expect(await codeOf(ben.nisso.open(theirs))).not.toBe('done')
+    await host.sharingSuspend(anna.id, true)
+    await until(() => expect(anna.nisso.state).not.toBe('live'))
+    expect(ben.nisso.state).toBe('live')
+  }, TIME)
 })
 
 it('the phone reaches nothing of it, and can still answer what a guest’s bot asks the owner', async () => {

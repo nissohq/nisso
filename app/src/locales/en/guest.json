@@ -76,9 +76,12 @@
       "suspended": "{{host}} has paused your access.",
       "expired": "Your access has expired. Ask {{host}} to extend it.",
       "tooOld": "The two machines run different versions of {{product}}. Update both.",
+      "stranger": "The other machine doesn't know this one right now. If it stays like this, ask for a new invite.",
       "gone": "{{host}} no longer shares this bot with you.",
       "stopped": "This bot isn't available on {{host}}'s machine right now.",
-      "quota": "You've used up today's {{limit}} messages. You can go on tomorrow."
+      "quota": "You've used up today's {{limit}} messages. You can go on tomorrow.",
+      "maybeOff": "It may be asleep or turned off.",
+      "checkTailscale": "Check that Tailscale is on here, and that the owner shared their machine with you there."
     },
     "short": {
       "joining": "joining",
@@ -89,6 +92,7 @@
       "expired": "expired",
       "ended": "ended",
       "tooOld": "needs an update",
+      "stranger": "not known",
       "never": "did not work out"
     },
     "pill": {
@@ -100,6 +104,7 @@
       "expired": "Expired",
       "ended": "Ended",
       "tooOld": "Needs an update",
+      "stranger": "Not known",
       "never": "Did not work out"
     },
     "memory": {
@@ -133,6 +138,8 @@
       "limits": "Limits",
       "today": "Today",
       "messages": "{{used}} / {{limit}} messages",
+      "messagesUnlimited_one": "{{count}} message, unlimited",
+      "messagesUnlimited_other": "{{count}} messages, unlimited",
       "access": "Access",
       "chats": "Conversations",
       "noChats": "No conversations yet.",
@@ -156,6 +163,8 @@
       "offline": "You can write again once {{host}}'s machine can be reached.",
       "off": "You can't write right now.",
       "today": "{{used}} / {{limit}} messages today",
+      "todayUnlimited_one": "{{count}} message today",
+      "todayUnlimited_other": "{{count}} messages today",
       "waiting": "Waiting for {{host}} to approve",
       "unanswered": "{{host}} didn't answer in time, so the bot couldn't do what it needed permission for. If you still need it, ask the bot again.",
       "readable": "{{host}} can read this conversation.",
@@ -267,6 +276,8 @@
       "notHere": "This can't be used with a bot that runs on another machine.",
       "mcpStart": "Your MCP {{name}} didn't start. Check that it works with your own bot.",
       "mcpBroken": "The list of the MCPs you lend is damaged, so none of them can be lent now.",
+      "session": "The connection has to be made again. Try again.",
+      "stranger": "The other machine doesn't know this connection right now.",
       "mcpUnknown": "This MCP can't be lent, or your own bot no longer has it."
     }
   }

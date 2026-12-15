@@ -69,7 +69,9 @@ const FACT_TYPES = ['world', 'experience']
 /** The client's largest. */
 const PAGE = 200
 const PASSES = 5
-const BATCH = { nisso: 200, hindsight: 50 }
+/** Hindsight calls the model for each text, and gives up a batch after an hour, with all that is in it. A small one is done
+ * in minutes, so a Mac that sleeps now and then loses little, and a new conversation soon gets a free slot. */
+const BATCH = { nisso: 200, hindsight: 10 }
 const BATCH_CHARS = 4_000_000
 
 /**

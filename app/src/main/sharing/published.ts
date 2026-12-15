@@ -9,7 +9,11 @@ const schema = z.object({
   published: z.array(z.object({
     dnsName: z.string().nullable(), loginName: z.string().nullable(), port: z.number().int(),
     /** Under another account, and the owner knows. */
-    hidden: z.boolean().optional()
+    hidden: z.boolean().optional(),
+    /** Only of the public door: the port of the address on the internet. */
+    funnelPort: z.number().int().optional(),
+    /** It is not there now: kept as the port is a part of the address that guests have. */
+    down: z.boolean().optional()
   }))
 })
 /** Under which name and account something of ours may be on a tailnet, and the port here that it leads to. */
@@ -22,8 +26,9 @@ export type Published = z.infer<typeof schema>['published'][number]
 export class PublishedStore {
   private readonly file: StateFile
 
-  constructor(userData: string) {
-    this.file = new StateFile(join(userData, 'sharing-published.json'))
+  /** The public door has a file of its own: an older app would take its record for one of the other door, and forget it. */
+  constructor(userData: string, file = 'sharing-published.json') {
+    this.file = new StateFile(join(userData, file))
   }
 
   load(): Published[] {

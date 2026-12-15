@@ -19,7 +19,8 @@ export const BRAIN_FILES: readonly string[] = [
   'mobile-vapid.json',
   'mcp.json',
   'browser-relay.json',
-  'doc-history/'
+  'doc-history/',
+  'nisso-projects.json'
 ]
 
 const TOP = new Set(BRAIN_FILES.map((f) => f.replace(/\/$/, '')))

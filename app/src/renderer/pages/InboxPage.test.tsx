@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { InboxItem } from '../../shared/inbox'
 import type { NissoApi } from '../../shared/ipc'
+import { project, projectsApi, proposal, settle } from '../projects/testApi'
 import { PaneHostProvider } from '../shell/PaneHost'
 import { useState } from 'react'
 import { InboxPage } from './InboxPage'
@@ -269,4 +270,73 @@ test('the chosen background pattern is behind the list and behind an open item',
   expect(container.querySelector('.bgp')).toHaveAttribute('data-pattern', 'rings')
   rerender(view('kanban:main:t1'))
   expect(container.querySelector('.bgp')).toBeInTheDocument()
+})
+
+describe('projects', () => {
+  const mountPage = (items: InboxItem[], init: Parameters<typeof projectsApi>[0], selected: string | null = null) => {
+    const m = projectsApi(init)
+    window.nisso = { ...m.api, bots: vi.fn(async () => [{ name: 'scout', displayName: 'Scout' }]), botAvatar: vi.fn(async () => null), taskDetail: vi.fn(async () => ({ task: { id: 't1', title: 'First', status: 'review' }, comments: [], attachments: [], events: [] })) } as unknown as NissoApi
+    const host = { openItem: vi.fn(), openTask: vi.fn(), open: vi.fn(), close: vi.fn(), selectedKey: null }
+    const Page = () => {
+      const [key, setKey] = useState<string | null>(selected)
+      return <PaneHostProvider value={host}><InboxPage items={items} selectedKey={key} onSelect={setKey} /></PaneHostProvider>
+    }
+    return { ...m, ...render(<Page />) }
+  }
+  const asks = proposal('pp_1', 'Wholesale partners', { profile: 'scout', description: '[Press](https://a.example) this' })
+  const proposed = item({ key: 'project:pp_1', kind: 'project', title: 'New project: Wholesale partners', titleKey: 'inbox.projectProposal', titleParams: { name: 'Wholesale partners' }, who: 'scout', board: undefined, taskId: undefined, summary: asks.description, proposal: 'pp_1' })
+  const all = [
+    item({ key: 'kanban:shop:t1', title: 'On the board', board: 'shop' }),
+    item({ key: 'kanban:shop:t2', title: 'Taken out', board: 'shop', taskId: 't2' }),
+    item({ key: 'chat:1', kind: 'chat-approval', title: 'In the chat', who: 'neo', board: undefined, taskId: undefined, sessionId: 's1' }),
+    item({ key: 'cron:1', kind: 'cron', title: 'A job', who: 'cron', board: undefined, taskId: undefined, jobId: 'j1', cronProfile: 'neo', at: Math.floor(Date.now() / 1000) }),
+    proposed
+  ]
+  const state = { projects: [project('p_1', 'Webshop', { board: 'shop' }), project('p_2', 'Office')], proposals: [asks], tasks: { 'shop/t2': null }, sessions: { 'neo/s1': 'p_2' }, jobs: { 'neo/j1': 'p_2' } }
+  const row = (key: string) => document.querySelector<HTMLElement>(`[data-key="${key}"]`)
+
+  test('an item shows its project, and the list can be narrowed to one', async () => {
+    mountPage(all, state)
+    const filter = await screen.findByRole('button', { name: 'Project: All projects' })
+    const tags = () => Object.fromEntries(all.map((i) => [i.key, row(i.key)?.querySelector('.pj-tag')?.textContent ?? null]))
+    expect(tags()).toEqual({ 'kanban:shop:t1': 'Webshop', 'kanban:shop:t2': null, 'chat:1': 'Office', 'cron:1': 'Office', 'project:pp_1': null })
+    await userEvent.click(filter)
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Office' }))
+    expect(all.filter((i) => row(i.key)).map((i) => i.key)).toEqual(['chat:1', 'cron:1'])
+    await userEvent.click(screen.getByRole('button', { name: 'Project: Office' }))
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'No project' }))
+    expect(all.filter((i) => row(i.key)).map((i) => i.key)).toEqual(['kanban:shop:t2', 'project:pp_1'])
+    // Opening an item and coming back keeps it.
+    await userEvent.click(within(row('project:pp_1')!).getByRole('button', { name: /Wholesale/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Needs you' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Project: No project' }))
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'All projects' }))
+    expect(all.filter((i) => row(i.key))).toHaveLength(5)
+  })
+
+  test('a project with nothing to show says so, and not that all is done', async () => {
+    mountPage(all.filter((i) => i.key !== 'kanban:shop:t1'), { ...state, tasks: { 'shop/t2': null } })
+    await userEvent.click(await screen.findByRole('button', { name: 'Project: All projects' }))
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Webshop' }))
+    expect(screen.getByText('No matching items.')).toBeInTheDocument()
+    expect(screen.queryByText('Nothing to do.')).toBeNull()
+  })
+
+  test('a proposal opens the same card, and only it decides', async () => {
+    const { api } = mountPage([proposed], state, 'project:pp_1')
+    const card = within(await screen.findByRole('group', { name: 'Wholesale partners' }))
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(screen.getAllByText(/\[Press\]/)).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: /Create|Edit|Reject|Approve/ })).toHaveLength(3)
+    settle()
+    await userEvent.click(card.getByRole('button', { name: 'Create' }))
+    expect(api.projectDecide).toHaveBeenCalledWith('pp_1', { create: true })
+  })
+
+  test('no filter and no tag while the feature is off', async () => {
+    mountPage(all, { enabled: false })
+    await waitFor(() => expect(row('chat:1')).not.toBeNull())
+    expect(screen.queryByRole('button', { name: /^Project/ })).toBeNull()
+    expect(document.querySelector('.pj-tag')).toBeNull()
+  })
 })

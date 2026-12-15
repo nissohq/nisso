@@ -125,3 +125,16 @@
 .sb-quick-btn[aria-current='page'] { background: color-mix(in srgb, var(--foreground) 9%, transparent); color: var(--foreground); }
 .sb-quick-btn:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 1px; }
 .sb-quick-count { position: absolute; top: 0; right: -2px; min-width: 14px; height: 14px; padding: 0 3px; box-sizing: border-box; border-radius: var(--r-full); background: var(--accent-blue); color: #fff; font: 600 9.5px/14px var(--font); text-align: center; }
+
+/* Projects, above the recent conversations. The chevron opens the section, its name leads to the list. */
+.sb-proj-head { display: flex; align-items: center; gap: 2px; height: 28px; padding: 0 6px 0 4px; }
+.sb button.sb-proj-toggle, .sb button.sb-proj-new { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--r-md); background: transparent; color: var(--muted-foreground); }
+.sb button.sb-proj-toggle:hover, .sb button.sb-proj-new:hover { background: var(--hover); color: var(--foreground); }
+.sb-proj-toggle[aria-expanded='true'] .sb-chev { transform: rotate(90deg); }
+.sb button.sb-proj-all { flex: 1; min-width: 0; height: 22px; padding: 0 2px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted-foreground); font: 500 12px var(--font); }
+.sb button.sb-proj-all:hover, .sb button.sb-proj-all[aria-current='page'] { color: var(--foreground); }
+.sb-proj { height: 32px; padding: 0 10px; gap: 9px; font-size: 13.5px; }
+.sb-proj.is-over { background: color-mix(in srgb, var(--accent-blue) 12%, transparent); box-shadow: inset 0 0 0 1.5px var(--accent-blue); }
+.sb-proj-chats { display: flex; flex-direction: column; padding-bottom: 4px; }
+.sb-proj-chats .sb-recent { height: 28px; padding-left: 37px; font-size: 13px; }
+.sb-proj-chats .sb-note, .sb-proj-chats .sb-mini { padding-left: 37px; }

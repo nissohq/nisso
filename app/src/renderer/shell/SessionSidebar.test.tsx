@@ -274,6 +274,18 @@ test('"New conversation" opens a new-conversation chat tab and the created sessi
   expect(m.api.chatOpen).not.toHaveBeenCalledWith('s1', 'default')
 })
 
+test('a new conversation starts with the primary bot, from the sidebar and from the tab strip', async () => {
+  const m = mount()
+  m.api.getAppPrefs.mockResolvedValue({ hiddenBots: [], primaryBot: 'ember' })
+  render(<App />)
+  await screen.findByRole('main')
+  await userEvent.click(within(sidebar()).getByRole('button', { name: 'New conversation' }))
+  expect(await screen.findByPlaceholderText(/^Write to Ember…/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'New tab' }))
+  await waitFor(() => expect(screen.getAllByPlaceholderText(/^Write to Ember…/)).not.toHaveLength(0))
+  expect(screen.queryByPlaceholderText(COMPOSER)).toBeNull()
+})
+
 test('Tasks opens as a page from Tools; Kanban and Usage are no longer tools', async () => {
   mount({ usage: vi.fn(async () => []), boards: vi.fn(async () => []), board: vi.fn(async () => ({ columns: [] })), onBoardChanged: vi.fn(() => () => {}) })
   render(<App />)

@@ -149,6 +149,9 @@
       "conflictsTitle": "Changed on both machines",
       "conflictsDesc": "You saved the same file on the Mac and on the VPS. The later save stayed; you can restore the other one.",
       "conflictRow": "{{file}} · kept: {{kept}}",
+      "conflictProject": "Project",
+      "conflictProjectGone": "deleted project",
+      "conflictProjectsSwitch": "Projects on or off",
       "restore": "Restore",
       "ok": "OK",
       "syncOn": "Changes to the bots reach both machines.",
@@ -160,6 +163,10 @@
     },
     "configConflict": {
       "title": "The {{bot}} bot was changed on both machines",
+      "summary": "You changed it on the Mac and on the VPS. The later save stays ({{machine}}). You can restore the other one under Settings › Home."
+    },
+    "projectConflict": {
+      "title": "The {{project}} project was changed on both machines",
       "summary": "You changed it on the Mac and on the VPS. The later save stays ({{machine}}). You can restore the other one under Settings › Home."
     },
     "syncLoop": {

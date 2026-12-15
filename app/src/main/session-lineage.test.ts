@@ -37,6 +37,33 @@ describe('sessionLineage', () => {
     expect(await sessionLineage(fake(), 'branch', 'default')).toEqual(['branch'])
   })
 
+  it('a compressed branch is one conversation; a sub-agent or /new after a compressed one is not', async () => {
+    const rows: Record<string, object> = {
+      s1: { id: 's1', parent_session_id: null, end_reason: 'compression' },
+      b1: { id: 'b1', parent_session_id: 's1', _branched_from: 's1', end_reason: 'compression' },
+      b2: { id: 'b2', parent_session_id: 'b1', _branched_from: 's1', end_reason: null },
+      a1: { id: 'a1', parent_session_id: 's1', model_config: '{"_delegate_from":"s1"}', end_reason: null },
+      r1: { id: 'r1', parent_session_id: 's1', _reset_from: 's1', end_reason: null }
+    }
+    const get = async (path: string): Promise<any> => rows[path.split('/').pop()!]
+    expect(await sessionLineage(get, 'b2', 'default')).toEqual(['b2', 'b1'])
+    expect(await sessionLineage(get, 'a1', 'default')).toEqual(['a1'])
+    expect(await sessionLineage(get, 'r1', 'default')).toEqual(['r1'])
+  })
+
+  it('a local chat goes on after /new, as the engine lists and deletes it; a messaging one does not', async () => {
+    const rows = (platform: string): Record<string, object> => ({
+      s0: { id: 's0', parent_session_id: null, end_reason: 'session_reset', origin_json: JSON.stringify({ platform }) },
+      r1: { id: 'r1', parent_session_id: 's0', _reset_from: 's0', end_reason: null, origin_json: JSON.stringify({ platform }) }
+    })
+    const get = (platform: string) => async (path: string): Promise<any> =>
+      path === '/api/sessions' ? { sessions: [{ id: 'r1', ...(platform === 'local' ? { _lineage_ids: ['s0', 'r1'] } : {}) }] } : rows(platform)[path.split('/').pop()!]
+    expect(await sessionLineage(get('local'), 'r1', 'default')).toEqual(['r1', 's0'])
+    expect(await sessionLineage(get('local'), 's0', 'default')).toEqual(['s0', 'r1'])
+    expect(await sessionLineage(get('telegram'), 'r1', 'default')).toEqual(['r1'])
+    expect(await sessionLineage(get('telegram'), 's0', 'default')).toEqual(['s0'])
+  })
+
   it('a session that was never compressed does not search; failures keep the id itself', async () => {
     const get = fake()
     expect(await sessionLineage(get, 'other', 'default')).toEqual(['other'])

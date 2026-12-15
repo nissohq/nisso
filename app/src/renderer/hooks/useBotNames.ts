@@ -99,6 +99,7 @@ class BotsStore {
 
 // Keyed by the api object, so a replaced `window.nisso` (tests) starts from an empty store.
 const stores = new WeakMap<object, BotsStore>()
+const NO_API = {} as NissoApi
 function storeOf(api: NissoApi): BotsStore {
   let s = stores.get(api)
   if (!s) stores.set(api, (s = new BotsStore(api)))
@@ -111,7 +112,7 @@ function storeOf(api: NissoApi): BotsStore {
  * interval while mounted (Home's office view, the Bots page).
  */
 export function useBotList(pollMs?: number): Snap & { refresh: () => Promise<void> } {
-  const store = storeOf(window.nisso)
+  const store = storeOf(window.nisso ?? NO_API)
   const snap = useSyncExternalStore(store.subscribe, store.get)
   useEffect(() => {
     if (!pollMs) return

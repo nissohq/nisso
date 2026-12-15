@@ -451,7 +451,7 @@ describe('the file', () => {
     }
     expect(fs.statSync(file()).mode & 0o777).toBe(0o600)
   })
-  it.each([['no JSON', '{'], ['empty', ''], ['another version', '{"version":2,"on":true,"guests":[],"invites":[],"requests":[]}'], ['no guests', '{"version":1,"on":true}']])('that is broken (%s) lets nobody in', async (_n, text) => {
+  it.each([['no JSON', '{'], ['empty', ''], ['another version', '{"version":3,"on":true,"guests":[],"invites":[],"requests":[]}'], ['no guests', '{"version":1,"on":true}']])('that is broken (%s) lets nobody in', async (_n, text) => {
     const g = await guest('kira')
     fs.writeFileSync(file(), text)
     const calls: (() => unknown)[] = [

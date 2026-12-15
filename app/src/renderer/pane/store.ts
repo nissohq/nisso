@@ -100,7 +100,8 @@ function identity(t: NewPaneTab | PaneTab): string {
     case 'image':
       return `image:${t.dataUrl}`
     case 'chat':
-      return `chat:${t.profile}:${t.sessionId}`
+      // Two new conversations are only the same one when they will be in the same project.
+      return `chat:${t.profile}:${t.sessionId}${!t.sessionId && t.start?.project ? `:${t.start.project}` : ''}`
   }
 }
 

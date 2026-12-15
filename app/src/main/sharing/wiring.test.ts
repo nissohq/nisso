@@ -95,7 +95,7 @@ describe("the endpoint of the guests' own tools", () => {
   let relayed: ReturnType<typeof vi.fn<(share: string, call: GuestToolCall, signal: AbortSignal) => Promise<GuestToolOutcome>>>
   const server = {
     port: 1, connected: () => connected, drop: () => undefined, close: async () => undefined,
-    turnKey: (...a: [string, string, string]) => keyOf(...a), relay: (...a: [string, GuestToolCall, AbortSignal]) => relayed(...a)
+    openPublic: async (port) => port, closePublic: async () => undefined, turnKey: (...a: [string, string, string]) => keyOf(...a), relay: (...a: [string, GuestToolCall, AbortSignal]) => relayed(...a)
   } as GuestServer
   const tell = () => told.forEach((cb) => cb())
   const until = async (ok: () => boolean): Promise<void> => {

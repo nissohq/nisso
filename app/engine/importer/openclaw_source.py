@@ -230,6 +230,7 @@ class OpenClawSource:
             "sessions": sessions,
             "sessions_error": sessions_error,
             "schedules": len(self._jobs(agent, work, problems)),
+            "tasks": 0,
             "telegram": has_bot,
             "channels": sorted([*self._channels(agent, problems), *(["telegram"] if telegram and not has_bot else [])]),
             "problems": problems,

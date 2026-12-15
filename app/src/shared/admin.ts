@@ -1,4 +1,4 @@
-import type { StoredRow } from './chat'
+import type { SessionListItem, StoredRow } from './chat'
 import { errorMessage, translateLive, type ErrorT } from './i18n/errors'
 import { ENGINE_HTTP_ERROR } from './legacy-names'
 import type { Lang, LanguageSetting } from './i18n/lang'
@@ -182,7 +182,8 @@ export interface EnvKey {
 
 /** A recent interactive session's last transcript rows (chronological), for artifact extraction. */
 export interface ArtifactSource {
-  session: { id: string; title: string | null; profile: string }
+  /** `origin` as at `SessionListItem`; missing: an older Nisso, which does not say it. */
+  session: { id: string; title: string | null; profile: string; origin?: SessionListItem['origin'] }
   rows: StoredRow[]
 }
 
@@ -195,6 +196,8 @@ export interface AppPrefs {
   briefTime: string
   /** Bot profile names hidden from the sidebar Team list (a view setting only). */
   hiddenBots: string[]
+  /** The bot a new conversation starts with. */
+  primaryBot: string
   /** The UI language setting; 'auto' follows the Mac's locale. */
   language: LanguageSetting
   /** The language actually in use (the setting resolved against the Mac's locale). */
@@ -223,7 +226,7 @@ export interface DocumentRoot {
   path: string
 }
 
-export type AppPrefsPatch = Partial<Pick<AppPrefs, 'launchAtLogin' | 'notificationsEnabled' | 'briefTime' | 'hiddenBots' | 'language' | 'ownerName' | 'documentRoots' | 'theme'>>
+export type AppPrefsPatch = Partial<Pick<AppPrefs, 'launchAtLogin' | 'notificationsEnabled' | 'briefTime' | 'hiddenBots' | 'primaryBot' | 'language' | 'ownerName' | 'documentRoots' | 'theme'>>
 
 export type AdminErrorCode = 'plugin' | 'confirm' | 'notfound' | 'conflict' | 'refused' | 'http'
 

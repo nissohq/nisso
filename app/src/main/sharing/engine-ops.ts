@@ -17,7 +17,7 @@ import type { EngineHttp } from '../engine-api/http'
 import { nissoDbId } from '../memory/nisso-view'
 import type { RunCli } from '../memory/sink'
 import { modelKeyNames } from './model-keys'
-import type { ShareSource } from './profile-files'
+import { usesClaudeSubscription, type ShareSource } from './profile-files'
 import type { ShareEngineOps } from './service'
 
 // What a share needs of the built-in engine: its profile's files, the plugins' scripts, and what the running engine
@@ -27,7 +27,7 @@ type Run = (file: string, args: string[], o: { env: NodeJS.ProcessEnv; timeoutMs
 
 export interface EngineOpsDeps {
   layout: BuiltinLayout
-  engine: { mode(): EngineMode; status(): EngineStatus; cli: Engine['cli'] }
+  engine: { mode(): EngineMode; status(): EngineStatus; cli: Engine['cli']; ensureProfilePlugins?: Engine['ensureProfilePlugins'] }
   http: Pick<EngineHttp, 'get'>
   admin: Pick<EngineAdmin, 'deleteProfile' | 'toolsets'>
   chat: { interruptProfile(profile: string): Promise<void> }
@@ -91,6 +91,12 @@ function plugins(layout: BuiltinLayout): { python: string; jail: string; memory:
 export function packKnowsSharing(layout: BuiltinLayout): boolean {
   const p = plugins(layout)
   return p !== null && [...['stop.py', 'selftest.py', 'rules.py'].map((f) => join(p.jail, f)), join(p.memory, 'share.py')].every((f) => fs.existsSync(f))
+}
+
+/** Whether the installed engine can give a shared bot its source's Hindsight bank (nisso_memory/hindsight_share.py). */
+export function packKnowsHindsightShares(layout: BuiltinLayout): boolean {
+  const p = plugins(layout)
+  return p !== null && packKnowsSharing(layout) && fs.existsSync(join(p.memory, 'hindsight_share.py'))
 }
 
 /** The share profiles on the disk. */
@@ -192,15 +198,27 @@ export function parseEnv(text: string): Record<string, string> {
   return out
 }
 
+/** The bot's Hindsight bank, as the app wrote it into its settings (writeHindsightConfig); null without one. */
+function hindsightBank(home: string): string | null {
+  try {
+    const c = JSON.parse(readText(join(home, 'hindsight', 'config.json')) ?? 'null') as { bank_id?: unknown } | null
+    return typeof c?.bank_id === 'string' && c.bank_id ? c.bank_id : null
+  } catch {
+    return null
+  }
+}
+
 /** The settings of the bot that is shared; null when there is no such bot. `memory`: its memory is needed too. */
-export function createShareSource(d: Pick<EngineOpsDeps, 'layout' | 'nissoCli'>) {
+export function createShareSource(d: Pick<EngineOpsDeps, 'layout' | 'nissoCli' | 'memoryBackend'>) {
   return async (profile: string, o: { memory: boolean }): Promise<ShareSource | null> => {
     if (!PROFILE.test(profile) || SHARE_PROFILE.test(profile)) return null
     const home = profile === 'default' ? d.layout.home : join(d.layout.home, 'profiles', profile)
     if (!isDirectory(home)) return null
     const configYaml = readText(join(home, 'config.yaml')) ?? ''
     let memoryDbId: string | null = null
-    if (o.memory) {
+    let memoryBank: string | null = null
+    if (o.memory && d.memoryBackend() === 'hindsight') memoryBank = hindsightBank(home)
+    else if (o.memory) {
       memoryDbId = nissoDbId(home)
       if (!memoryDbId) {
         // A memory from before sharing gets its id when the owner's side opens it.
@@ -215,7 +233,8 @@ export function createShareSource(d: Pick<EngineOpsDeps, 'layout' | 'nissoCli'>)
       agentId: profile,
       soul: readText(join(home, 'SOUL.md')) ?? '',
       modelKeyNames: modelKeyNames(configYaml),
-      memoryDbId
+      memoryDbId,
+      ...(memoryBank !== null ? { memoryBank } : {})
     }
   }
 }
@@ -380,6 +399,8 @@ export function createShareEngineOps(d: EngineOpsDeps): ShareEngineOps {
 
       // A link goes itself; what it leads to stays.
       fs.rmSync(join(dir, 'plugins'), { recursive: true, force: true })
+      // The engine looks for a provider's plugin in the profile itself. From the app's own copy, never from the source bot's.
+      if (usesClaudeSubscription(files.config)) d.engine.ensureProfilePlugins?.(name)
 
       write(name, 'config.yaml', files.config)
       write(name, WRITTEN, configText(files.config))

@@ -67,6 +67,15 @@ describe('MobileApp', () => {
     expect(await screen.findByLabelText('2 pending')).toHaveTextContent('2')
   })
 
+  it('+ starts with the primary bot', async () => {
+    const { api, bridge } = setup()
+    Object.assign(api, { getAppPrefs: vi.fn(async () => ({ primaryBot: 'sage' })) })
+    render(<MobileApp bridge={bridge} />)
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+    await waitFor(() => expect(window.location.hash).toBe('#/chat/sage/new'))
+  })
+
   it('+ opens a new conversation, which hides the bottom bar; placeholders show for the team', async () => {
     const { bridge } = setup()
     render(<MobileApp bridge={bridge} />)

@@ -164,6 +164,15 @@ describe('home sessions and tasks', () => {
     expect(out).toEqual([{ id: 's1', title: 'T', preview: null, lastActive: 5, source: 'tui' }])
   })
 
+  it('recentSessions keeps the project text out of title and preview', async () => {
+    const block = '<nisso-project id="p_1" rev="r">\nx\n</nisso-project>'
+    const http = fakeHttp({
+      '/api/sessions': { sessions: [{ id: 's1', title: `Look ${block}`, preview: `Look\n\n<nisso-project id="p_1" rev="r">\nx`, last_active: 5, source: 'tui' }] }
+    })
+    const out = await createHome(http as never).recentSessions(3)
+    expect(out[0]).toMatchObject({ title: 'Look', preview: 'Look' })
+  })
+
   it('taskDetail returns the response (comments mapped, nothing else changed)', async () => {
     const detail = { task: { id: 't1' }, comments: [], attachments: [] }
     const http = fakeHttp({ [`${K}/tasks/t1?board=main`]: detail })
@@ -415,12 +424,35 @@ describe('createTask (28 welcome card)', () => {
     expect(send).toHaveBeenCalledWith('POST', `${K}/tasks`, { title: 'Getting started', body: 'b', assignee: 'dev', status: 'ready' }, { board: 'product' })
   })
 
+  it('names no bot when there is none: the engine refuses an empty name', async () => {
+    const send = vi.fn(async (..._a: unknown[]) => ({ id: 't_9' }))
+    await createHome({ ...fakeHttp({}), send } as never).createTask('product', { title: 'x', status: 'ready' })
+    expect(send.mock.calls[0][2]).toEqual({ title: 'x', body: '', status: 'ready' })
+  })
+
   it('refuses an empty title or board, and an answer without an id', async () => {
     const send = vi.fn(async () => ({}))
     const home = createHome({ ...fakeHttp({}), send } as never)
     await expect(home.createTask('product', { title: ' ', body: '', assignee: 'dev', status: 'ready' })).rejects.toThrow(/home\.emptyTaskTitle/)
     await expect(home.createTask('', { title: 'x', body: '', assignee: 'dev', status: 'ready' })).rejects.toThrow(/home\.missingBoard/)
     await expect(home.createTask('product', { title: 'x', body: '', assignee: 'dev', status: 'ready' })).rejects.toThrow(/home\.taskNotCreated/)
+  })
+})
+
+describe('createBoard', () => {
+  it('posts the slug and the name, and returns the slug the engine gave', async () => {
+    const send = vi.fn(async () => ({ board: { slug: 'shop', name: 'Shop' }, current: 'default' }))
+    expect(await createHome({ ...fakeHttp({}), send } as never).createBoard('shop', 'Shop')).toBe('shop')
+    expect(send).toHaveBeenCalledWith('POST', `${K}/boards`, { slug: 'shop', name: 'Shop' })
+    await expect(createHome({ ...fakeHttp({}), send } as never).createBoard(' ', 'x')).rejects.toThrow('home.missingBoard')
+  })
+})
+
+describe('boardSlugs', () => {
+  it('names the archived boards too', async () => {
+    const get = vi.fn(async () => ({ boards: [{ slug: 'main' }, { slug: 'old', archived: true }] }))
+    expect(await createHome({ get, getBinary: vi.fn() } as never).boardSlugs()).toEqual(['main', 'old'])
+    expect(get).toHaveBeenCalledWith(`${K}/boards`, { include_archived: true })
   })
 })
 

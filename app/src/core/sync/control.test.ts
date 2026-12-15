@@ -4,7 +4,7 @@ import os from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { IPC } from '../../shared/ipc'
-import { NOT_PAIRED } from '../../shared/sync'
+import { NOT_PAIRED, SYNC_PROTOCOL } from '../../shared/sync'
 import { gatewayHandlers, hubGatewayControl, MAC_RECENT_MS, type GatewayControl } from './control'
 import type { LocalGateway } from './gateway'
 import { createHub } from './hub'
@@ -33,7 +33,7 @@ function setup(macSeenAgo: number | null) {
   }
   const now = 1_000_000_000
   if (macSeenAgo !== null) store.seen(MAC, 'mac', now - macSeenAgo)
-  const hub = createHub({ dataDir: dir, self: VPS, store, local, version: () => ({ protocol: 1, app: 'x', core: 'none' }), peer: () => MAC, log: () => undefined })
+  const hub = createHub({ dataDir: dir, self: VPS, store, local, version: () => ({ protocol: SYNC_PROTOCOL, app: 'x', core: 'none' }), peer: () => MAC, log: () => undefined })
   const ctl = hubGatewayControl({ self: VPS, macId: () => MAC, store, hub: hub.forCaller(VPS), now: () => now })
   return { store, ctl, calls }
 }

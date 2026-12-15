@@ -131,6 +131,23 @@ export const REMOTE_POLICY: Record<string, RemotePolicy> = {
   cronTrigger: 'remote',
   cronCancel: 'remote',
   cronDelete: 'remote',
+  // The bridge takes the apps' urls out of projectItems: they open on the Mac only.
+  projects: 'remote',
+  projectItems: 'remote',
+  projectCreate: 'remote',
+  projectUpdate: 'remote',
+  projectRemove: 'remote',
+  projectLink: 'remote',
+  // Only the list of what was left out changes, not the document or item.
+  projectLeaveOut: 'remote',
+  projectTaskCreate: 'remote',
+  projectDecide: 'remote',
+  projectsSetEnabled: 'remote',
+  // The folders are kept in the window of this computer.
+  projectsImportFolders: 'denied',
+  // Documents are written on the Mac only.
+  projectFolder: 'denied',
+  projectTakeDoc: 'denied',
   signOut: 'denied',
   presence: 'denied',
   presenceAck: 'denied',
@@ -299,6 +316,9 @@ export const REMOTE_POLICY: Record<string, RemotePolicy> = {
   sharingPickFolder: 'denied',
   sharingCheckFolder: 'denied',
   sharingInvite: 'denied',
+  sharingInvitePublic: 'denied',
+  sharingCancelPrepare: 'denied',
+  sharingDoorRetry: 'denied',
   sharingCancelInvite: 'denied',
   sharingAnswer: 'denied',
   sharingAddShare: 'denied',
@@ -335,7 +355,8 @@ export const PUSH_CHANNELS: Record<string, string> = {
   onChatEvent: 'chatEvent',
   onChatRequest: 'chatRequest',
   onChatStatus: 'chatStatusChanged',
-  onLanguage: 'language'
+  onLanguage: 'language',
+  onProjects: 'projectsChanged'
 }
 
 /** Window-only pushes: the mobile client implements these itself (no-ops or hash routes). */

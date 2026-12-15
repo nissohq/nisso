@@ -1,6 +1,7 @@
 import { MessageSquare } from 'lucide-react'
 import type { TaskCard } from '../../shared/home'
 import { useT } from '../i18n/I18nProvider'
+import { ProjectTag } from '../projects/ProjectTag'
 import { botColor } from '../ui/botColor'
 
 export interface BoardCard extends TaskCard {
@@ -10,6 +11,8 @@ export interface BoardCard extends TaskCard {
   boardLabel?: string
   /** Board display name (the list view shows it on every row). */
   boardName?: string
+  /** Its project; left out: not shown. */
+  project?: string
 }
 
 function dotClass(status: string): string {
@@ -44,6 +47,7 @@ export function Card({ card, selected, dragging, onOpen, onDragStart, onDragEnd,
       aria-pressed={selected ? true : undefined}
       onClick={(e) => onOpen(card.board, card.id, e.metaKey || e.ctrlKey)}
     >
+      {card.project && <ProjectTag id={card.project} />}
       {card.boardLabel && <span className="kcard-board">{card.boardLabel}</span>}
       <span className="kcard-title">{card.title}</span>
       <span className="kcard-meta">

@@ -7,6 +7,7 @@ import { errorText } from '../../ui/errorText'
 import { showBotToast } from '../../bots/actions/toast'
 import { Btn } from '../ui'
 import { dayText } from './dates'
+import { wayKey } from './guestState'
 import { approveJoin, forgetJoining, tellPartly, useJoining } from './joining'
 import { PrimaryBtn, ShDialog } from './parts'
 import { useArmed } from '../../ui/useArmed'
@@ -77,8 +78,17 @@ export function JoinNumber({ request: r }: { request: JoinRequest }) {
       <dl className="sh-kv">
         <dt>{t('sharing.join.device')}</dt>
         <dd>{r.device}</dd>
-        <dt>{t('sharing.join.login')}</dt>
-        <dd>{r.login}</dd>
+        {r.door === 'public' ? (
+          <>
+            <dt>{t('sharing.join.way')}</dt>
+            <dd>{t(wayKey(r))}</dd>
+          </>
+        ) : (
+          <>
+            <dt>{t('sharing.join.login')}</dt>
+            <dd>{r.login}</dd>
+          </>
+        )}
         <dt>{t('sharing.join.gets')}</dt>
         <dd>{r.bots.join(', ')}</dd>
         <dt>{t('sharing.join.until')}</dt>

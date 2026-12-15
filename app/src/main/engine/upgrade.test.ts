@@ -8,7 +8,7 @@ import type { EngineLock, PackKind, PackRef } from './lock'
 import { builtinLayout, type BuiltinLayout } from './paths'
 import { defaultEngineState, readEngineState, writeEngineState, type EngineState } from './state'
 import type { CliResult, Engine, EngineStatus } from './types'
-import { BACKUP_OUTPUT_FLAG, clearUpgradeFailure, prefetchPinned, upgradeAtLaunch } from './upgrade'
+import { BACKUP_OUTPUT_FLAG, clearUpgradeFailure, prefetchMemory, prefetchPinned, runEngineUpgrade, switchMemoryPack, upgradeAtLaunch } from './upgrade'
 
 const DAY = 24 * 60 * 60 * 1000
 const PLATFORM = { platform: 'darwin', arch: 'arm64' }
@@ -426,5 +426,72 @@ describe('prefetchPinned', () => {
     setState({ active: 'e-old' })
     expect(await prefetch()).toBe(false)
     expect(calls).toEqual([])
+  })
+})
+
+describe('the memory pack', () => {
+  function memoryPack(id: string, version = '0.9.1', tested = true) {
+    const dir = layout.runtime(id)
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(join(dir, 'pack.json'), JSON.stringify({
+      id, kind: 'memory', hindsight: { version, python: 'bin/python3', cmd: ['{python}'], health: '/health' },
+      audit: { gatewayFleetIsolated: false }, updateMechanism: 'external'
+    }))
+    if (tested) fs.writeFileSync(join(dir, '.selftest-ok'), id)
+  }
+  const lock = (): EngineLock => ({ ...lockWith('e-core'), packs: { 'darwin-arm64': { core: REF('e-core'), memory: REF('e-mem-new') } } })
+  const o = () => ({ layout, lock: lock(), platform: PLATFORM })
+  const install = async (ref: PackRef, kind: PackKind) => {
+    calls.push(`install:${kind}:${ref.id}`)
+    return { packId: ref.id }
+  }
+  const active = () => readEngineState(layout).memory.active
+
+  it('a rebuilt pack is downloaded first and takes over at the next launch; the old one goes', async () => {
+    memoryPack('e-mem-old')
+    setState({ active: 'e-core' }, { memory: { active: 'e-mem-old' } })
+    expect(switchMemoryPack(o())).toBe(false)
+    expect(await prefetchMemory({ ...o(), install })).toBe(true)
+    expect(calls).toEqual(['install:memory:e-mem-new'])
+    memoryPack('e-mem-new', '0.9.1', false)
+    expect(switchMemoryPack(o())).toBe(false)
+    memoryPack('e-mem-new')
+    expect(await prefetchMemory({ ...o(), install })).toBe(false)
+    expect(switchMemoryPack(o())).toBe(true)
+    expect(active()).toBe('e-mem-new')
+    expect(fs.existsSync(layout.runtime('e-mem-old'))).toBe(false)
+    expect(readEngineState(layout).core.active).toBe('e-core')
+    expect(switchMemoryPack(o())).toBe(false)
+  })
+
+  it('is left alone without Hindsight and over another Hindsight version', async () => {
+    setState({ active: 'e-core' })
+    expect(await prefetchMemory({ ...o(), install })).toBe(false)
+    memoryPack('e-mem-old', '0.8.0')
+    memoryPack('e-mem-new')
+    setState({ active: 'e-core' }, { memory: { active: 'e-mem-old' } })
+    expect(switchMemoryPack(o())).toBe(false)
+    expect(await prefetchMemory({ ...o(), install })).toBe(false)
+    expect(active()).toBe('e-mem-old')
+    expect(calls).toEqual([])
+  })
+
+  it.runIf(process.platform === 'darwin' && process.arch === 'arm64')('is switched before the engine starts at launch, never on a manual retry', async () => {
+    pack('e-core')
+    memoryPack('e-mem-old')
+    memoryPack('e-mem-new')
+    const signal = new AbortController().signal
+    setState({ active: 'e-core' }, { memory: { active: 'e-mem-old' } })
+    const { engine } = fakeEngine({ healthy: ['e-core'] })
+    const start = engine.start.bind(engine)
+    let atStart: string | null = null
+    engine.start = async () => {
+      atStart = active()
+      await start()
+    }
+    await runEngineUpgrade(engine, { layout, lock: lock(), signal, manual: true })
+    expect(active()).toBe('e-mem-old')
+    await runEngineUpgrade(engine, { layout, lock: lock(), signal })
+    expect(atStart).toBe('e-mem-new')
   })
 })

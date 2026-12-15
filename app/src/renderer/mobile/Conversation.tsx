@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
+import { SHARE_PROFILE } from '../../shared/sharing'
 import { BotAvatar } from '../bots/BotAvatar'
 import { ChatView } from '../chat/ChatView'
 import { BotPicker } from '../chat/StartComposer'
 import { useBotNames, useBots } from '../hooks/useBotNames'
 import { useT } from '../i18n/I18nProvider'
+import { ProjectChip } from '../projects/ProjectChip'
+import { useProjects } from '../projects/useProjects'
 import { BackBar } from './BackBar'
 import { peekFirstMessage, setFirstMessage } from './firstMessage'
 import { useKeyboardInset } from './keyboard'
+import { ProjectPick } from './projects/ProjectPick'
 
 interface Props {
   profile: string
@@ -20,16 +24,25 @@ interface Props {
   onCreated: (id: string) => void
   /** A new conversation may still be given to another bot. */
   onPickBot?: (profile: string) => void
+  /** The project of a new conversation, as its address keeps it. */
+  project?: string
+  /** The address takes the project picked for a new conversation; left out, the screen keeps it. */
+  onProject?: (id: string | null) => void
 }
 
 /** A conversation, full screen. */
-export function Conversation({ profile, session, resumeKey, backLabel, onBack, onCreated, onPickBot }: Props) {
+export function Conversation({ profile, session, resumeKey, backLabel, onBack, onCreated, onPickBot, project, onProject }: Props) {
   const { t } = useT()
   useKeyboardInset()
   const bots = useBots()
   const name = useBotNames()(profile)
+  const { enabled: hasProjects, loaded: projectsLoaded, isMissing, byId } = useProjects()
   const [title, setTitle] = useState('')
   const [started, setStarted] = useState(false)
+  // Home's message. Only the first view sends it: after a reconnect it may already be on its way, so a view mounted
+  // later gets it as unsent text and the owner decides.
+  const [first] = useState(() => (session ? null : peekFirstMessage(profile)))
+  const [ownProject, setOwnProject] = useState<string | null>(() => first?.start?.project ?? null)
   // A chat created from "new" keeps its mounted view (it may be streaming) when the hash switches to the new id.
   const adopted = useRef<string | undefined>(undefined)
   useEffect(() => {
@@ -37,15 +50,23 @@ export function Conversation({ profile, session, resumeKey, backLabel, onBack, o
     adopted.current = undefined
     setTitle('')
     setStarted(false)
+    if (session === undefined && !onProject) setOwnProject(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session])
-  // Home's message. Only the first view sends it: after a reconnect it may already be on its way, so a view mounted
-  // later gets it as unsent text and the owner decides.
-  const [first] = useState(() => (session ? null : peekFirstMessage(profile)))
   const firstKey = useRef(resumeKey)
   useEffect(() => setFirstMessage(null), [])
   const sends = !!first?.send && resumeKey === firstKey.current
+  // It belongs to the conversation, also when there is nothing to send yet.
+  // With an address it alone says the project (the owner may have cleared the one Home brought); a message from Home
+  // that waits to be sent keeps its own, as nothing here can change it.
+  const wanted = !onProject ? ownProject : first?.send ? (first.start?.project ?? null) : (project ?? null)
+  // An address may name one that was archived or deleted since; until the projects are known it is shown as loading.
+  const isPending = !!wanted && !projectsLoaded && !isMissing
+  const picked = wanted && (isPending || byId(wanted)?.archived === false) ? wanted : null
   const keyId = session && adopted.current !== session ? session : 'new'
-  const picking = !session && !started && !first?.send && !!onPickBot
+  const isFresh = !session && !started && !first?.send
+  const canPickProject = isFresh && (hasProjects || isPending) && !SHARE_PROFILE.test(profile)
+  const canPickBot = isFresh && !!onPickBot
   return (
     <div className="m-conv">
       <BackBar
@@ -60,11 +81,18 @@ export function Conversation({ profile, session, resumeKey, backLabel, onBack, o
             </span>
           </>
         }
-      />
-      {picking && (
+      >
+        {session && <ProjectChip profile={profile} id={session} />}
+      </BackBar>
+      {(canPickBot || canPickProject) && (
         <div className="m-conv-pick">
-          <span>{t('mobile.conv.with')}</span>
-          <BotPicker bots={bots} value={profile} onPick={onPickBot} />
+          {canPickBot && (
+            <span className="m-conv-pick-bot">
+              <span>{t('mobile.conv.with')}</span>
+              <BotPicker bots={bots} value={profile} onPick={onPickBot} />
+            </span>
+          )}
+          {canPickProject && <ProjectPick value={picked} isLoading={isPending} onChange={onProject ?? setOwnProject} />}
         </div>
       )}
       <ChatView
@@ -74,7 +102,8 @@ export function Conversation({ profile, session, resumeKey, backLabel, onBack, o
         displayName={name}
         draft={session ? undefined : first?.text}
         sendDraft={sends}
-        start={sends ? first?.start : undefined}
+        start={sends ? first?.start : picked ? { project: picked } : undefined}
+        newProject={session ? undefined : picked}
         onStarted={() => setStarted(true)}
         onTitle={setTitle}
         onCreated={(id) => {

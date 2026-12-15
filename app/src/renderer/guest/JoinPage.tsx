@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { remoteBot, type ConnectionView } from '../../shared/sharing-guest'
+import { decodeError } from '../../shared/i18n/errors'
+import { parseInvite } from '../../shared/sharing-protocol'
 import { useT } from '../i18n/I18nProvider'
 import { Btn, Group, Row } from '../settings/ui'
 import { useNav } from '../shell/Nav'
@@ -23,7 +25,9 @@ export function JoinPage({ onAsked, onJoined }: { onAsked: () => void; onJoined:
       setInvite('')
       onJoined(c.id)
     } catch (e) {
-      setError(errorText(e))
+      // What to look at depends on how the invite leads there.
+      const hint = decodeError(e)?.code === 'guest.unreachable' ? t(parseInvite(invite)?.door === 'public' ? 'guest.state.maybeOff' : 'guest.state.checkTailscale') : ''
+      setError([errorText(e), hint].filter(Boolean).join(' '))
     } finally {
       setBusy(false)
     }

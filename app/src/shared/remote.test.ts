@@ -42,6 +42,15 @@ describe('remote policy', () => {
       expect(REMOTE_POLICY[k], k).toBe('denied')
   })
 
+  it('projects are for the phone too', () => {
+    for (const k of ['projects', 'projectItems', 'projectCreate', 'projectUpdate', 'projectRemove', 'projectLink', 'projectLeaveOut', 'projectTaskCreate', 'projectDecide', 'projectsSetEnabled']) expect(REMOTE_POLICY[k], k).toBe('remote')
+    expect(PUSH_CHANNELS.onProjects).toBe('projectsChanged')
+    // The folders are kept in the window of the computer.
+    expect(REMOTE_POLICY.projectsImportFolders).toBe('denied')
+    // They write to the documents.
+    for (const k of ['projectFolder', 'projectTakeDoc']) expect(REMOTE_POLICY[k], k).toBe('denied')
+  })
+
   it('openExternal and copyText are client', () => {
     expect(REMOTE_POLICY.openExternal).toBe('client')
     expect(REMOTE_POLICY.copyText).toBe('client')

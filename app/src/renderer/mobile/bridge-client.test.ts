@@ -91,6 +91,21 @@ describe('bridge client', () => {
     expect(cb).toHaveBeenCalledTimes(1)
   })
 
+  it('projects go over the bridge, and their change is heard', async () => {
+    const { client, store, fetchImpl } = setup()
+    store.set('nisso.mobile.token', 'tok')
+    await client.api.projectItems(null)
+    const [url, init] = (fetchImpl.mock.calls[0] as unknown) as [string, RequestInit]
+    expect(url).toBe('https://mac.ts.net:8443/api/rpc/projectItems')
+    expect(JSON.parse(init.body as string)).toEqual({ args: [null] })
+    const ws = createBridgeClientWithWs(client).ws
+    const cb = vi.fn()
+    client.api.onProjects(cb)
+    ws().open()
+    ws().push({ channel: 'projectsChanged', args: [] })
+    expect(cb).toHaveBeenCalledTimes(1)
+  })
+
   it('denied method rejects Only on the Mac without a request', async () => {
     const { client, fetchImpl } = setup()
     await expect((client.api as any).vaultAdd()).rejects.toThrow('⟦mobile.macOnly⟧{}')

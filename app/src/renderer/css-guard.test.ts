@@ -225,3 +225,15 @@ it('the phone summary card has the date and time on a line of their own', () => 
 it('a time on Home stays on one line ("08:00 AM")', () => {
   expect(rules(readCss('pages/home-today.css')).find((r) => r.selector === '.ht-time')?.body).toMatch(/white-space:\s*nowrap/)
 })
+
+describe('press feedback', () => {
+  // `:active` also matches every ancestor of the pressed element: a rule on it would take the centering transform off a
+  // dialog while a field in it is pressed, so the release lands on the backdrop (Reduce Motion on the Mac).
+  it('no rule sets transform on a bare :active', () => {
+    for (const f of CSS_FILES)
+      for (const r of rules(readCss(f)))
+        if ('transform' in decls(r.body))
+          for (const part of r.selector.split(','))
+            expect(part.trim(), `${f}: ${r.selector}`).not.toMatch(/^(\*|::?[\w-]+)?:active\b/)
+  })
+})

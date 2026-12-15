@@ -14,6 +14,8 @@ describe('buildGroups', () => {
     expect(g.find((x) => x.id === 'bot')!.items[0].title).toBe('Ember')
     expect(buildGroups('nightly', { ...EMPTY_SOURCES, cron: [{ id: 'j', name: 'Nightly backup', prompt: '', profile: 'mira' } as never] })[0].items[0].title).toBe('Nightly backup')
     expect(buildGroups('HOME', EMPTY_SOURCES)[0].items[0].title).toBe('Home')
+    expect(buildGroups('project', EMPTY_SOURCES)).toEqual([])
+    expect(buildGroups('project', { ...EMPTY_SOURCES, hasProjects: true })[0].items.map((i) => i.title)).toEqual(['Projects'])
   })
 
   it('caps every group at 5 and drops empty ones', () => {

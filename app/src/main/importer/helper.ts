@@ -23,6 +23,19 @@ export interface StageReport {
   notBrought: string[]
 }
 
+/** What came of the boards' tasks. nisso_import.py says what each one means. */
+export interface TasksReport {
+  tasks: number
+  existing: number
+  paused: number
+  unassigned: number
+  modelsCleared: number
+  lostFiles: number
+  /** Names of boards. */
+  unreadable: string[]
+  archived: string[]
+}
+
 export interface SessionsReport {
   /** How many conversations are in the file. */
   count: number
@@ -45,13 +58,16 @@ export interface ImportHelper {
   stage(s: ImportSource, agent: string, out: string, keys: boolean, signal?: AbortSignal): Promise<StageReport>
   /** Writes the file `out`, one conversation per line. `since` is in seconds. */
   sessions(s: ImportSource, agent: string, out: string, o: { since: number | null; automatic: boolean }, signal?: AbortSignal): Promise<SessionsReport>
+  /** Copies the tasks of all boards into the engine's home. `bots`: the bot that each agent became. An abort leaves each board
+   * as a whole or not at all. */
+  tasks(s: ImportSource, bots: Record<string, string>, signal?: AbortSignal): Promise<TasksReport>
   /** Ids of the conversations the user deleted in Nisso, from its own database `db`. */
   retired(db: string, signal?: AbortSignal): Promise<string[]>
 }
 
 const MINUTE = 60_000
 /** For installs of tens of gigabytes on a slow disk. They only end a run that hangs. */
-const TIMEOUT_MS = { scan: 15 * MINUTE, stage: 30 * MINUTE, sessions: 90 * MINUTE, retired: 5 * MINUTE }
+const TIMEOUT_MS = { scan: 15 * MINUTE, stage: 30 * MINUTE, sessions: 90 * MINUTE, tasks: 30 * MINUTE, retired: 5 * MINUTE }
 type Command = keyof typeof TIMEOUT_MS
 
 /** The content goes to files; the answer is names and ids only, so this is never reached by a sane one. */
@@ -97,6 +113,7 @@ const ScanAnswer = z.object({
           .transform((s) => ({ people: s.people, automatic: s.automatic, people90d: s.people_90d })),
         sessions_error: sessionsError,
         schedules: z.number(),
+        tasks: z.number(),
         telegram: z.boolean(),
         channels: z.array(z.string()),
         problems: z.array(z.string())
@@ -110,6 +127,12 @@ const StageAnswer = z
 const SessionsAnswer = z
   .object({ sessions: z.number(), failed: z.array(z.string()), sessions_error: sessionsError })
   .transform((a): SessionsReport => ({ count: a.sessions, failed: a.failed, error: a.sessions_error }))
+const TasksAnswer = z
+  .object({
+    ...{ tasks: z.number(), existing: z.number(), paused: z.number(), unassigned: z.number(), models_cleared: z.number(), lost_files: z.number() },
+    ...{ unreadable: z.array(z.string()), archived: z.array(z.string()) }
+  })
+  .transform(({ models_cleared, lost_files, ...a }): TasksReport => ({ ...a, modelsCleared: models_cleared, lostFiles: lost_files }))
 const RetiredAnswer = z.object({ ids: z.array(z.string()) })
 
 /** `fetchFn` and `timeoutMs` are for tests. */
@@ -152,6 +175,8 @@ export function createHelper(layout: BuiltinLayout, scriptDir: string, o: { fetc
         SessionsAnswer,
         signal
       ),
+    tasks: async (s, bots, signal) =>
+      run('tasks', [...from(s), `--home=${assertBuiltinPath(layout.home, layout)}`, `--bots=${JSON.stringify(bots)}`], TasksAnswer, signal),
     retired: async (db, signal) => (await run('retired', [`--db=${assertBuiltinPath(db, layout)}`], RetiredAnswer, signal)).ids
   }
 }
@@ -189,7 +214,7 @@ function remove(dir: string): void {
   }
 }
 
-/** `path`, when it lies in the import folder: the helper must never write into the engine's own home. */
+/** `path`, when it lies in the import folder: only the command `tasks` writes into the engine's own home. */
 function stagingPath(path: string, layout: BuiltinLayout): string {
   const real = assertBuiltinPath(path, layout)
   const root = assertBuiltinPath(layout.importDir, layout)

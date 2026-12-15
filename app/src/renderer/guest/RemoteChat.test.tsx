@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { GUEST_WAITING } from '../../shared/chat'
 import { ChatView } from '../chat/ChatView'
 import { opened } from '../chat/testApi'
+import { UNLIMITED } from '../../shared/sharing'
 import { BOT, connected, CONN, lent, mockGuest, S1, show } from './testApi'
 
 const input = () => screen.getByRole<HTMLTextAreaElement>('textbox')
@@ -22,6 +23,12 @@ test('whose bot it is, and how much is left of today', async () => {
   expect(screen.getByRole('heading', { name: 'Researcher' })).toBeInTheDocument()
   expect(screen.getByText("Runs on Oscar's machine")).toBeInTheDocument()
   expect(screen.getByText('12 / 50 messages today')).toBeInTheDocument()
+})
+
+test('without a daily limit it only says how many were sent', async () => {
+  mockGuest([connected({ bots: [lent({ dailyLimit: UNLIMITED, remaining: UNLIMITED - 37 })] })])
+  show(<ChatView storedId={null} profile={BOT} />)
+  expect(await screen.findByText('37 messages today')).toBeInTheDocument()
 })
 
 test('what a guest may not do is not there', async () => {

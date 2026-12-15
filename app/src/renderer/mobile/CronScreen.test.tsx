@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useEffect, useState } from 'react'
 import type { CronJob, CronRun } from '../../shared/cron'
 import type { NissoApi } from '../../shared/ipc'
+import { writeCronJob } from '../cron/cronUtil'
 import { clearRunsCache } from '../cron/runsData'
 import { PaneHostProvider } from '../shell/PaneHost'
 import { CronScreen } from './CronScreen'
@@ -83,6 +84,13 @@ test('a job opens on its own screen; history back returns to the list', async ()
   act(() => window.history.back())
   await at('#/more/cron')
   expect(await screen.findByRole('tab', { name: 'List' })).toHaveAttribute('aria-selected', 'true')
+})
+
+test('opens on the job that a card of a chat asked for', async () => {
+  writeCronJob({ profile: 'default', id: 'a' })
+  open('#/more/cron')
+  await at('#/more/cron/job/default/a')
+  expect(await screen.findByRole('button', { name: 'Run now' })).toBeInTheDocument()
 })
 
 test('the switch pauses from the list without opening the job', async () => {

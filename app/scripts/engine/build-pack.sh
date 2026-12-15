@@ -7,7 +7,7 @@
 #   scripts/engine/build-pack.sh memory --work <dir> --out <dir>
 #   scripts/engine/build-pack.sh memory-local --work <dir> --out <dir>   (after core in the same --work, or CORE_PAYLOAD=<core>/hermes)
 #
-# core   = Hermes Agent at the pinned commit, with nisso_memory bundled as a memory provider: CPython (the version the engine's own pm/lock.json pins) + the locked
+# core   = Hermes Agent at the pinned commit, with nisso_memory bundled as a memory provider and nisso_projects (macOS: also nisso_jail) as plugins: CPython (the version the engine's own pm/lock.json pins) + the locked
 #          dependency venv (uv sync --frozen --all-extras minus [tool.hermes] opt-in extras), laid out like
 #          upstream's sealed payload (scripts/build/agent.py: manifest.json, bin/ launchers, hermes-agent.pth,
 #          install-stamp.json with updateMechanism "external"), plus node, npm and uv for the connections (MCP
@@ -150,6 +150,22 @@ bundle_nisso_jail() {
   echo "nisso_jail: $(dir_size "$dest") $result"
 }
 
+# nisso_projects (app/engine/plugins/nisso_projects): tells each session which of the owner's projects it belongs to. A
+# general engine plugin of kind backend at plugins/nisso_projects, on every platform. Refuses an engine that already ships
+# one of that name. Then its self-test runs with the pack's own Python.
+NISSO_PROJECTS_REL="hermes-agent/plugins/nisso_projects"
+bundle_nisso_projects() {
+  local repo="$1" py="$2" dest="$1/plugins/nisso_projects" result
+  [ -d "$repo/plugins" ] || { echo "the engine has no plugins dir" >&2; exit 1; }
+  [ ! -e "$dest" ] || { echo "the engine already bundles a plugin named nisso_projects" >&2; exit 1; }
+  mkdir -p "$dest"
+  (cd "$APP/engine/plugins/nisso_projects" && COPYFILE_DISABLE=1 tar -cf - --exclude __pycache__ --exclude '*.pyc' .) \
+    | tar -xf - -C "$dest"
+  "$py" -I "$HERE/pack_helpers.py" selftest-backend-plugin "$dest"
+  result="$("$py" -I -B "$dest/selftest.py")" || { echo "nisso_projects self-test failed: $result" >&2; exit 1; }
+  echo "nisso_projects: $(dir_size "$dest") $result"
+}
+
 # The engine-side Hindsight provider (spec R3), vendored at the catalog-pinned commit (hindsight-plugin.lock.json: every
 # file sha256-checked, MIT) as a BUNDLED provider beside nisso_memory: it must live in the core pack, because the pack
 # launcher resets PYTHONPATH, so nothing outside the core venv and repo can reach the engine. Patched so it never reads or
@@ -236,6 +252,7 @@ build_core() {
   git -C "$src" archive --format=tar "$full_commit" -- scripts/whatsapp-bridge | tar -xf - -C "$repo"
   bundle_nisso_memory "$repo" "$py"
   bundle_nisso_jail "$repo" "$py"
+  bundle_nisso_projects "$repo" "$py"
   bundle_hindsight_plugin "$repo" "$py"
   bundle_tools "$src" "$repo" "$py" "$payload/tools"
 
@@ -316,7 +333,7 @@ json.dump(rows,open(sys.argv[1],"w"),indent=1)' "$WORK/licenses-core-runtime.jso
   "id": "$PACK_ID",
   "kind": "core",
   "hermes": { "version": "$ENGINE_VERSION", "commit": "$full_commit", "entry": "hermes/bin/hermes", "python": "hermes/venv/bin/python3" },
-  "plugins": { "nissoMemory": "hermes/$NISSO_MEMORY_REL", ${jail_json}"hindsight": "hermes/$HINDSIGHT_PLUGIN_REL", "llmBridge": true },
+  "plugins": { "nissoMemory": "hermes/$NISSO_MEMORY_REL", ${jail_json}"nissoProjects": "hermes/$NISSO_PROJECTS_REL", "hindsight": "hermes/$HINDSIGHT_PLUGIN_REL", "llmBridge": true },
   "audit": { "gatewayFleetIsolated": $GATEWAY_ISOLATED },
   "updateMechanism": "external"
 }
@@ -359,6 +376,7 @@ build_memory() {
   rm -f "$hs/python/lib/python3.12/EXTERNALLY-MANAGED"
   "$UV" pip install --python "$py" --system --break-system-packages --require-hashes --no-deps \
     --compile-bytecode -r "$reqs"
+  "$py" -I "$HERE/pack_helpers.py" patch-hindsight-server "$hs/python/lib/python3.12/site-packages/hindsight_api"
   # Console scripts carry absolute shebangs; the engine starts `{python} -m`, so they are dropped.
   find "$hs/python/bin" -type f ! -name 'python3*' ! -name 'python' -exec sh -c 'head -c 2 "$1" | grep -q "#!" && rm -f "$1"' _ {} \;
   if find "$hs" -type l -exec readlink {} \; | grep -q '^/'; then echo "absolute symlinks in hindsight" >&2; exit 1; fi

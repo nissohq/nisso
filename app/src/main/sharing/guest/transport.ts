@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import fs from 'node:fs'
 import http from 'node:http'
 import https from 'node:https'
-import { GUEST_STATUS, makeInvite, parseInvite } from '../../../shared/sharing-protocol'
+import { GUEST_STATUS, KEY_HEADER, makeInvite, parseInvite } from '../../../shared/sharing-protocol'
 import { quarantine } from '../quarantine'
 import type { Clock } from './clock'
 import { guestError, hostError, type Failure } from './errors'
@@ -23,6 +23,8 @@ export interface RequestOptions {
   method: string
   path: string
   token?: string
+  /** The id of the key this machine has at the host's public door. */
+  key?: string
   type?: string
   body?: string | Uint8Array
   /** Bytes of the answer. */
@@ -83,6 +85,7 @@ function send<T>(o: RequestOptions, take: (res: http.IncomingMessage, t: Taking<
         ...(secure ? { rejectUnauthorized: true } : {}),
         headers: {
           ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}),
+          ...(o.key ? { [KEY_HEADER]: o.key } : {}),
           ...(o.body === undefined ? {} : { 'Content-Type': o.type ?? 'application/json', 'Content-Length': Buffer.byteLength(o.body) })
         }
       })

@@ -12,7 +12,7 @@ const PREFS: AppPrefs = {
   launchAtLoginAvailable: true,
   notificationsEnabled: true,
   briefTime: '08:00',
-  hiddenBots: [],
+  hiddenBots: [], primaryBot: 'default',
   language: 'auto',
   languageResolved: 'hu',
   ownerName: 'Anna',

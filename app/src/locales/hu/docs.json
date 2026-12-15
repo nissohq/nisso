@@ -145,7 +145,8 @@
       "clearSelection": "Kijelölés megszüntetése",
       "undo": "Visszavonás",
       "results": "Találatok: „{{query}}”",
-      "noResults": "Nincs találat."
+      "noResults": "Nincs találat.",
+      "projectsHint": "A projektek mappái a projekt jelével látszanak"
     },
     "block": {
       "text": {

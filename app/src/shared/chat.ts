@@ -93,6 +93,12 @@ export interface SessionsPage {
   state: 'ready' | 'starting' | 'busy'
 }
 
+/** Where a stored session comes from: the conversation it was branched from, or an older id of the same conversation. */
+export interface SessionOrigin {
+  id: string
+  branch: boolean
+}
+
 export interface SessionListItem {
   id: string
   title: string | null
@@ -103,6 +109,8 @@ export interface SessionListItem {
   profile: string
   /** Every stored id of this conversation (the engine rotates the id when it compresses a long chat). */
   lineage?: string[]
+  /** Where the row's conversation comes from; missing or null: from no other. `unknown`: that has not been read. */
+  origin?: SessionOrigin | 'unknown' | null
   /** Kept on top of the sidebar (the engine `pinned` flag, shared with the desktop app). */
   pinned?: boolean
   /** unix seconds; set for runs (Runs: start time and duration). */

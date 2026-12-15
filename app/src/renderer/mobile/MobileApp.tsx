@@ -3,6 +3,7 @@ import { badgeCount } from '../../shared/inbox'
 import { createPaneStore, PaneStoreProvider } from '../pane/store'
 import { useT } from '../i18n/I18nProvider'
 import { useEngine } from '../hooks/useEngine'
+import { usePrimaryBot } from '../hooks/usePrimaryBot'
 import { useInboxState } from '../hooks/useInbox'
 import type { Route } from '../shell/routes'
 import { NavProvider, type Nav } from '../shell/Nav'
@@ -15,7 +16,9 @@ import { MoreScreen } from './MoreScreen'
 import { PairScreen } from './PairScreen'
 import { resyncPush, syncAppBadge } from './push-client'
 import { ResumeKeyProvider } from './resume'
-import { goBack, isRoot, parseHash, pushRoute, toHash, type MobileRoute, type MoreSection } from './routes'
+import { goBack, isRoot, parseHash, projectsRoute, pushRoute, toHash, type MobileRoute, type MoreSection } from './routes'
+import { refreshProjects } from '../projects/useProjects'
+import { ProjectSheetHost } from './projects/ProjectSheet'
 import { SheetsProvider, SheetStack, useSheets } from './Sheet'
 import { TabBar } from './TabBar'
 import { Toast } from './toast'
@@ -30,7 +33,7 @@ const TAB_LABEL_KEYS: Record<MobileRoute['tab'], string> = {
   bots: 'mobile.tabs.team',
   more: 'mobile.tabs.tools'
 }
-const MORE_OF: Partial<Record<Route, MoreSection>> = { kanban: 'kanban', tasks: 'kanban', cron: 'cron', files: 'files', settings: 'settings' }
+const MORE_OF: Partial<Record<Route, MoreSection>> = { projects: 'projects', kanban: 'kanban', tasks: 'kanban', cron: 'cron', files: 'files', settings: 'settings' }
 const baseName = (p: string): string => p.split('/').filter(Boolean).pop() ?? p
 const NAV_ROUTE: Record<MobileRoute['tab'], Route> = { home: 'home', inbox: 'inbox', chat: 'sessions', bots: 'bots', more: 'settings' }
 
@@ -156,6 +159,11 @@ function ShellBody({ client, screens, route, badge }: { client: Bridge; screens?
   const sheets = useSheets()
   const { shown: link, epoch: resumeKey, everUp } = useLink(client)
 
+  // What changed while the computer was not reached.
+  useEffect(() => {
+    if (resumeKey) void refreshProjects()
+  }, [resumeKey])
+
   const nav = useMemo<Nav>(
     () => ({
       route: NAV_ROUTE[route.tab],
@@ -168,9 +176,11 @@ function ShellBody({ client, screens, route, badge }: { client: Bridge; screens?
       },
       openSession: (id, profile = 'default', draft, send, start) => {
         setFirstMessage(!id && (draft || start) ? { profile, text: draft ?? '', send: !!send, start } : null)
-        pushRoute({ tab: 'chat', profile, session: id || undefined })
+        // A project picked for a conversation still to be written stays in the address, where a reload finds it.
+        pushRoute({ tab: 'chat', profile, session: id || undefined, ...(!id && !send && start?.project && { project: start.project }) })
       },
       openBot: (name) => pushRoute({ tab: 'bots', bot: name }),
+      openProject: (id, tab = 'overview') => pushRoute(tab === 'overview' ? projectsRoute(id) : projectsRoute(id, tab)),
       openFile: (path) => sheets.open({ kind: 'file', path, title: baseName(path) }),
       consumeReveal: () => {}
     }),
@@ -197,6 +207,7 @@ function ShellBody({ client, screens, route, badge }: { client: Bridge; screens?
     if (!newChat) setFirstMessage(null)
   }, [newChat])
   const root = isRoot(route)
+  const primaryBot = usePrimaryBot()
   const select = useCallback((tab: MobileRoute['tab']) => go({ tab } as MobileRoute), [])
 
   let body: ReactNode
@@ -230,7 +241,8 @@ function ShellBody({ client, screens, route, badge }: { client: Bridge; screens?
             <SheetStack />
             <main className={root ? 'm-content' : 'm-content m-content-full'}>{body}</main>
             <Toast />
-            {root && <TabBar active={route.tab} badge={badge} onSelect={select} onNew={() => pushRoute({ tab: 'chat', profile: 'default' })} />}
+            <ProjectSheetHost />
+            {root && <TabBar active={route.tab} badge={badge} onSelect={select} onNew={() => pushRoute({ tab: 'chat', profile: primaryBot })} />}
           </div>
         </ResumeKeyProvider>
       </PaneHostProvider>

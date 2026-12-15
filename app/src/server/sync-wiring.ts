@@ -9,8 +9,9 @@ import { createHub, type Hub } from '../core/sync/hub'
 import { openHubStore } from '../core/sync/hub-store'
 import { gatewaySync, engineLocalGateway } from '../core/sync/machine'
 import { hubKey, hubMacId, hubPaired } from '../core/sync/pair'
-import { openDocStore } from '../core/sync/doc-store'
+import { openDocStore, wireDoc } from '../core/sync/doc-store'
 import { openMemStore } from '../core/sync/memory-store'
+import { projectSync } from '../core/sync/project-sync'
 import { engineMemorySync } from '../core/sync/memory-wiring'
 import { conflictViews, cronItems, engineConfigSync, mcpPlaceViews, settleConflict } from '../core/sync/config-wiring'
 import { setBotRenamedListener, setCronHook } from '../core/sync/guard'
@@ -77,13 +78,14 @@ export function hubSide(o: { dataDir: string; core: CoreServices; engine: Engine
         self,
         isVps: true,
         key,
-        hub: { push: async (at, files, ops) => docs.push(self, at, files, ops), changes: async (since) => docs.changes(since), mcpPlaces: async () => docs.mcpPlaces(), now: Date.now },
+        hub: { push: async (at, files, ops) => docs.push(self, at, files, ops), changes: async (since) => docs.changes(since), doc: async (path) => wireDoc(docs.doc(path)), mcpPlaces: async () => docs.mcpPlaces(), now: Date.now },
         engine: o.engine,
         profiles,
         inbox: o.core.inbox,
         kindOf,
         owners: () => loop.state().owners,
         cron,
+        projects: cron && projectSync({ store: o.core.projectStore, cron }),
         // An import runs on the Mac only.
         between: (fn) => fn(),
         bots: null
@@ -137,7 +139,7 @@ export function hubSide(o: { dataDir: string; core: CoreServices; engine: Engine
   const control: typeof gw = {
     ...gw,
     status: () => ({ ...gw.status(), configSync: configOk, memorySync: memory.status() }),
-    conflicts: async () => conflictViews(docs.conflictsSince(0), syncDir, kindOf),
+    conflicts: async () => conflictViews(docs.conflictsSince(0), syncDir, kindOf, (id) => o.core.projectStore.get(id)?.name ?? null),
     async settleConflict(id, restore) {
       await settleConflict({ syncDir, rows: docs.conflictsSince(0), id, restore, doRestore: async (path, rev) => docs.restore(path, rev, self, Date.now()) })
       if (restore) await pass()

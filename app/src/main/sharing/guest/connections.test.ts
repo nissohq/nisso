@@ -716,7 +716,7 @@ describe('the token', () => {
 })
 
 describe('the file', () => {
-  it.each(['', '{', '[]', '{"version":2,"connections":[]}'])('one that cannot be read is an error, and stays as it is: %j', async (text) => {
+  it.each(['', '{', '[]', '{"version":3,"connections":[]}'])('one that cannot be read is an error, and stays as it is: %j', async (text) => {
     fs.writeFileSync(file(), text)
     const c = make()
     expect(await codeOf(c.guestConnections())).toBe('guest.storeBroken')

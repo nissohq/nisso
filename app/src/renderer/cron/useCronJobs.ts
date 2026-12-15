@@ -10,22 +10,34 @@ export interface CronNotice {
   text: string
 }
 
-/** The scheduled jobs of every bot with their runs, and what can be done to one job (the Mac's page and the phone's). */
-export function useCronJobs() {
+/** Jobs that the caller has read already. */
+export interface CronSource {
+  /** Null: not read yet. */
+  jobs: CronJob[] | null
+  reload(): void
+  /** The runs are asked for job by job: only when something shows them. */
+  needsRuns: boolean
+}
+
+/** The scheduled jobs of every bot with their runs (or those of `source`), and what can be done to one job (the Mac's page and the phone's). */
+export function useCronJobs(source?: CronSource) {
   const { t } = useT()
-  const [jobs, setJobs] = useState<CronJob[] | null>(null)
+  const [own, setJobs] = useState<CronJob[] | null>(null)
+  const jobs = source ? source.jobs : own
   const [error, setError] = useState<string | null>(null)
   const [override, setOverride] = useState<Record<string, boolean>>({})
   const [notice, setNotice] = useState<CronNotice | null>(null)
   const [now, setNow] = useState(() => Date.now())
-  const { runs, reload: reloadRuns } = useCronRuns(jobs)
+  const { runs, reload: reloadRuns } = useCronRuns(source && !source.needsRuns ? null : jobs)
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60_000)
     return () => clearInterval(timer)
   }, [])
 
+  const reloadSource = source?.reload
   const load = useCallback(() => {
+    if (reloadSource) return reloadSource()
     Promise.resolve()
       .then(() => window.nisso.cronJobs('all'))
       .then((r) => {
@@ -34,8 +46,15 @@ export function useCronJobs() {
         setError(null)
       })
       .catch((e) => setError(adminErrorText(e) || t('cron.err.load')))
-  }, [t])
-  useEffect(load, [load])
+  }, [t, reloadSource])
+  const isOwn = !source
+  useEffect(() => {
+    if (isOwn) load()
+  }, [isOwn, load])
+  const given = source?.jobs
+  useEffect(() => {
+    if (given) setOverride({})
+  }, [given])
   const changed = useCallback(() => {
     load()
     reloadRuns()

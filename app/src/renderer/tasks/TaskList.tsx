@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { BoardCard, OpenCard } from '../kanban/Card'
 import type { Lang } from '../../shared/i18n'
 import { useT } from '../i18n/I18nProvider'
+import { ProjectTag } from '../projects/ProjectTag'
 import { botColor } from '../ui/botColor'
 import { groupForList, LIST_TABS, needOf, tabCounts, taskMeta, type ListTab } from './taskMeta'
 import './tasks.css'
@@ -69,6 +70,7 @@ export function TaskList({ cards, selectedKey, onOpen, nameOf = (n) => n }: Prop
                         </span>
                       )}
                     </span>
+                    {c.project && <ProjectTag id={c.project} />}
                     {c.assignee && (
                       <span className="tk-ava" style={{ background: botColor(c.assignee) }} title={nameOf(c.assignee)} aria-hidden="true">
                         {[...nameOf(c.assignee)][0]?.toUpperCase()}

@@ -5,7 +5,7 @@ import { decodeError } from '../../shared/i18n/errors'
 import { errorText } from '../ui/errorText'
 import { addSteerMessage, addUserMessage, applyEvent, joinPages, resumeTurn, rowsToMessages, type ChatMessage } from './model'
 import { translateLive } from '../../shared/i18n/errors'
-import { stripMediaNote } from '../../shared/media'
+import { stripNotes } from '../../shared/projects'
 import { isRemote } from '../../shared/sharing-guest'
 
 export type ReadOnly = OpenedSession['readOnly']
@@ -107,7 +107,7 @@ let runningSeq = 0
 export function useChatSession(
   storedId: string | null,
   profile: string,
-  opts: { onCreated?: (storedId: string) => void; getCreateModel?: () => string | undefined } = {}
+  opts: { onCreated?: (storedId: string) => void; getCreateModel?: () => string | undefined; getCreateProject?: () => string | undefined } = {}
 ): ChatSession {
   const api = window.nisso
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -150,6 +150,8 @@ export function useChatSession(
   onCreatedRef.current = opts.onCreated
   const getCreateModelRef = useRef(opts.getCreateModel)
   getCreateModelRef.current = opts.getCreateModel
+  const getCreateProjectRef = useRef(opts.getCreateProject)
+  getCreateProjectRef.current = opts.getCreateProject
 
   /** Phone: no password goes over the bridge. The request stays open for the Mac (or its timeout). */
   const leaveForMac = useCallback((req: ServerRequest) => {
@@ -241,7 +243,7 @@ export function useChatSession(
         setReadOnly(p.readOnly === 'automatic' || p.readOnly === 'oldRules' || p.readOnly === 'guest' ? p.readOnly : 'elsewhere')
         return true
       case 'session.title':
-        if (typeof p.title === 'string') setTitle(stripMediaNote(p.title))
+        if (typeof p.title === 'string') setTitle(stripNotes(p.title, true))
         return true
       case 'request.cancel':
         if (p.id !== undefined) dropRequest((r) => r.id === String(p.id))
@@ -377,7 +379,8 @@ export function useChatSession(
     const cur = idRef.current
     if (cur) return { id: cur, created: false }
     const model = getCreateModelRef.current?.()
-    const o = await api.chatCreate(profile, undefined, model)
+    const project = getCreateProjectRef.current?.()
+    const o = await (project ? api.chatCreate(profile, undefined, model, undefined, project) : api.chatCreate(profile, undefined, model))
     idRef.current = o.storedId
     setTitle(o.title)
     return { id: o.storedId, created: true }

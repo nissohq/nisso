@@ -1,12 +1,13 @@
 import { Check, Inbox } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { groupInbox, type InboxItem } from '../../shared/inbox'
+import { groupInbox, PROJECT_PROPOSAL_TITLE, proposalItem, proposalOfKey, type InboxItem } from '../../shared/inbox'
 import { BriefCard } from '../home/BriefCard'
 import { useBriefData } from '../home/useBriefData'
 import { InboxRow, type RowMode } from '../home/InboxRow'
 import { ItemDetail } from '../home/ItemDetail'
 import { useT } from '../i18n/I18nProvider'
 import { botNamesOf, useBots } from '../hooks/useBotNames'
+import { useProjects } from '../projects/useProjects'
 import { errorText } from '../ui/errorText'
 import { BackBar } from './BackBar'
 import { useKeyboardInset } from './keyboard'
@@ -147,12 +148,27 @@ function MobileRow({ item, nameOf, mode, footer, onOpen }: { item: InboxItem; na
   return <InboxRow item={item} variant="mobile" mode={mode} nameOf={nameOf} thumb={thumb} liRef={li} footer={footer} onOpen={onOpen} />
 }
 
+/**
+ * The item of a proposal that is no longer waiting, as the state of the projects has it: opened from its notification
+ * after it was decided, it shows how. Null while that is not known, and with the feature off.
+ */
+function useDecidedItem(itemKey: string): InboxItem | null {
+  const { t } = useT()
+  const { enabled, proposal } = useProjects()
+  const p = enabled ? proposal(proposalOfKey(itemKey)) : null
+  return p && proposalItem(p, t(PROJECT_PROPOSAL_TITLE, { name: p.name }))
+}
+
 function Detail({ items, loaded, itemKey, onBack }: { items: InboxItem[]; loaded: boolean; itemKey: string; onBack: () => void }) {
   const { t } = useT()
   useKeyboardInset()
   const current = items.find((i) => i.key === itemKey)
   const last = useRef<InboxItem | null>(null)
   if (current) last.current = current
+  const decided = useDecidedItem(itemKey)
+  const { loaded: projectsLoaded, isMissing } = useProjects()
+  // A proposal stays: its card shows what came of it, and leads to the project.
+  const isProposal = proposalOfKey(itemKey) !== null
   const [discussing, setDiscussing] = useState(false)
   // Answering closes the detail, and so does the item leaving the inbox right after: one step back, not two.
   const left = useRef(false)
@@ -164,16 +180,16 @@ function Detail({ items, loaded, itemKey, onBack }: { items: InboxItem[]; loaded
   // Seen once and gone (the bot unblocked it, an approval went through): leave, unless a discussion is open.
   const gone = !current && !!last.current
   useEffect(() => {
-    if (gone && !discussing) back()
+    if (gone && !discussing && !isProposal) back()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gone, discussing])
-  const shown = current ?? last.current
+  const shown = current ?? last.current ?? decided
   return (
     <div className="m-detail">
       <BackBar label={t('mobile.back')} onBack={back} />
       {shown ? (
         <ItemDetail item={shown} resolved={!current} onClose={back} onSent={showToast} onDiscussingChange={setDiscussing} />
-      ) : loaded ? (
+      ) : loaded && (!isProposal || projectsLoaded || isMissing) ? (
         <p className="m-muted">{t('mobile.inbox.notFound')}</p>
       ) : (
         <p className="m-muted">{t('common.loading')}</p>

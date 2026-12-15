@@ -7,6 +7,8 @@ import { fold } from '../../shared/fold'
 import type { BotName } from '../../shared/home'
 import type { NissoApi } from '../../shared/ipc'
 import { useT } from '../i18n/I18nProvider'
+import type { ProjectView } from '../../shared/projects'
+import { useProjects } from '../projects/useProjects'
 import { ROUTE_LABELS, type Route } from '../shell/routes'
 import { GROUP_LABEL_KEYS, GROUP_ORDER, PER_GROUP, SESSION_DELAY_MS, type SearchGroup, type SearchItem } from './types'
 
@@ -23,6 +25,9 @@ export interface Sources {
   tasks: TaskRow[]
   sessions: SessionListItem[]
   files: { path: string; name: string }[]
+  /** The feature is on: its page can be found. */
+  hasProjects?: boolean
+  projects?: ProjectView[]
 }
 
 export const EMPTY_SOURCES: Sources = { bots: [], cron: [], tasks: [], sessions: [], files: [] }
@@ -35,15 +40,20 @@ export function buildGroups(query: string, src: Sources, t: TFunction = getI18n(
   if (!q) return []
   const nameOf = (p: string): string => src.bots.find((b) => b.name === p)?.displayName || p
   const by: Record<string, SearchItem[]> = {
+    project: (src.hasProjects ? (src.projects ?? []) : [])
+      .filter((p) => match(q, p.name))
+      .sort((a, b) => Number(a.archived) - Number(b.archived))
+      .map((p) => ({ key: `project:${p.id}`, kind: 'project', title: p.name, target: { type: 'project', id: p.id } })),
     page: (Object.keys(ROUTE_LABELS) as Route[])
-      .filter((r) => match(q, ROUTE_LABELS[r]))
+      // The page of one project is nowhere without its id.
+      .filter((r) => r !== 'project' && (r !== 'projects' || src.hasProjects) && match(q, ROUTE_LABELS[r]))
       .map((r) => ({ key: `page:${r}`, kind: 'page', title: ROUTE_LABELS[r], target: { type: 'page', route: r } })),
     session: src.sessions.map((s) => ({
       key: `session:${s.profile}:${s.id}`,
       kind: 'session',
       title: s.title || s.preview || t('search.session'),
       hint: nameOf(s.profile),
-      target: { type: 'session', id: s.id, profile: s.profile }
+      target: { type: 'session', id: s.id, profile: s.profile, ...(src.hasProjects && s.lineage ? { lineage: s.lineage } : {}) }
     })),
     bot: src.bots
       .filter((b) => match(q, b.displayName, b.name))
@@ -80,6 +90,7 @@ export function buildGroups(query: string, src: Sources, t: TFunction = getI18n(
 /** Loads the local sources once (while the palette is mounted) and the server-side ones per debounced query. */
 export function useQuickSearch(query: string, api: NissoApi | undefined = window.nisso): SearchGroup[] {
   const { t } = useT()
+  const { enabled: hasProjects, projects } = useProjects()
   const [local, setLocal] = useState<Pick<Sources, 'bots' | 'cron' | 'tasks'>>({ bots: [], cron: [], tasks: [] })
   const [remote, setRemote] = useState<{ q: string; sessions: SessionListItem[]; files: Sources['files'] }>({ q: '', sessions: [], files: [] })
 
@@ -126,7 +137,7 @@ export function useQuickSearch(query: string, api: NissoApi | undefined = window
   }, [api, q, local.bots])
 
   return useMemo(
-    () => buildGroups(q, { ...local, sessions: remote.q === q ? remote.sessions : [], files: remote.q === q ? remote.files : [] }, t),
-    [q, local, remote, t]
+    () => buildGroups(q, { ...local, sessions: remote.q === q ? remote.sessions : [], files: remote.q === q ? remote.files : [], hasProjects, projects }, t),
+    [q, local, remote, hasProjects, projects, t]
   )
 }

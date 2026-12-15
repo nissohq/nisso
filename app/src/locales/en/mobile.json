@@ -8,6 +8,12 @@
       "tools": "Tools"
     },
     "placeholder": "This section arrives on the phone with the next update.",
+    "discard": {
+      "title": "Discard your changes?",
+      "text": "What you wrote here is not saved yet.",
+      "keep": "Keep editing",
+      "go": "Discard"
+    },
     "connecting": "Connecting…",
     "inbox": {
       "notFound": "Not found.",
@@ -78,7 +84,8 @@
     },
     "all": {
       "noMatch": "No matches.",
-      "older": "Show older"
+      "older": "Show older",
+      "options": "Options: {{title}}"
     },
     "composer": {
       "more": "More options"

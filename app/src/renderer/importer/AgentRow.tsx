@@ -150,7 +150,8 @@ function Amounts({ a, pick, kind, isCounting }: Pick<PartProps, 'a' | 'pick'> & 
     mcp: pick.mcp.length,
     memories: pick.memories && hasMemories(a) ? memoryCount(a) : 0,
     conversations: !pick.conversations ? 0 : pick.range === '90d' ? people90d : people + (pick.automatic ? automatic : 0),
-    schedules: pick.schedules && kind === 'hermes' ? a.schedules : 0
+    schedules: pick.schedules && kind === 'hermes' ? a.schedules : 0,
+    tasks: pick.tasks ? a.tasks : 0
   }
   const parts = [
     n.skills && t(CAME_KEYS.skills, many(n.skills)),
@@ -158,6 +159,7 @@ function Amounts({ a, pick, kind, isCounting }: Pick<PartProps, 'a' | 'pick'> & 
     n.memories && t('importer.panel.memoryCount', many(n.memories)),
     n.conversations && t(CAME_KEYS.conversations, many(n.conversations)),
     n.schedules && t(CAME_KEYS.schedules, many(n.schedules)),
+    n.tasks && t(CAME_KEYS.tasks, many(n.tasks)),
     isCounting && !a.hindsight && pick.memories && t('importer.panel.counting')
   ].filter(Boolean)
   return parts.length ? <span className="imp-n">{parts.join(' · ')}</span> : null
@@ -225,6 +227,7 @@ export function AgentRow({ a, pick, onPick, kind, keys, isCounting }: PartProps 
           {a.schedules > 0 && kind === 'hermes' && (
             <OnePart a={a} title={t('importer.panel.schedules')} note={t('importer.panel.schedulesPaused')} n={a.schedules} isOn={pick.schedules} onToggle={() => onPick({ ...pick, schedules: !pick.schedules })} />
           )}
+          {a.tasks > 0 && <OnePart a={a} title={t('importer.panel.tasks')} note={t('importer.panel.tasksPaused')} n={a.tasks} isOn={pick.tasks} onToggle={() => onPick({ ...pick, tasks: !pick.tasks })} />}
           {a.telegram && (
             <OnePart a={a} title={t('importer.panel.telegram')} note={t(keys ? 'importer.panel.telegramOff' : 'importer.panel.telegramNeedsKeys')} isOn={pick.telegram} isDisabled={!keys} onToggle={() => onPick({ ...pick, telegram: !pick.telegram })} />
           )}

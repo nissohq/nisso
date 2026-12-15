@@ -27,6 +27,7 @@ import { StrandedTasks } from './StrandedTasks'
 import { InlineAnswer } from './InlineAnswer'
 import { SnoozeMenu } from './SnoozeMenu'
 import { linkifyPaths, onBehalfOf, taskThread, type ThreadMsg } from '../../shared/taskThread'
+import { ProposalCard } from '../projects/ProposalCard'
 import { PaneLinks } from '../artifacts/links'
 
 interface Props {
@@ -97,7 +98,8 @@ const STATUS_CHIP: Record<InboxKind, { labelKey: string; tone: Tone }> = {
   takeover: { labelKey: 'home.status.awaitingTakeover', tone: 'warn' },
   engine: { labelKey: 'home.status.failed', tone: 'bad' },
   homebase: { labelKey: 'home.status.stuck', tone: 'bad' },
-  'guest-join': { labelKey: 'home.status.awaitingApproval', tone: 'warn' }
+  'guest-join': { labelKey: 'home.status.awaitingApproval', tone: 'warn' },
+  project: { labelKey: 'home.status.awaitingApproval', tone: 'warn' }
 }
 function statusChipForTask(status: string): { labelKey: string; tone: Tone } | null {
   if (status === 'review') return STATUS_CHIP.approval
@@ -294,7 +296,8 @@ export function ItemDetail({ item, task, onClose, onTitle, onSent, resolved = fa
   const isApproval = target?.kind === 'approval'
   const actions = target && !resolved ? actionsForItem(target) : []
   const title = item ? itemTitle(item, t) : (detail?.task.title ?? '')
-  const body = detail?.task.latest_summary || detail?.task.result || (item && !item.request?.asked ? itemSummary(item, t) : undefined)
+  const isProposal = item?.kind === 'project'
+  const body = isProposal ? undefined : detail?.task.latest_summary || detail?.task.result || (item && !item.request?.asked ? itemSummary(item, t) : undefined)
   const signal = normalizeSignal(item?.signal) ?? parseSignal(blockReason ?? undefined)
   const shownReason = blockReason ? stripSignal(blockReason) : null
   const isCronItem = !!item && (!!item.jobId || item.kind === 'cron' || item.who === 'cron')
@@ -348,7 +351,7 @@ export function ItemDetail({ item, task, onClose, onTitle, onSent, resolved = fa
   const threadMode = !!thread && (!!thread.brief || thread.messages.length > 0)
   const behalf = target ? onBehalfOf(target, nameOf) : null
   const isJoin = target?.kind === 'guest-join'
-  const hasDecision = !!target && !resolved && actions.length > 0 && !(isJoin && header)
+  const hasDecision = !!target && !resolved && actions.length > 0 && !((isJoin || isProposal) && header)
   const canDiscuss = !!target && canDiscussItem(target) && !guest && !discussing && !resolved
   const discussButton = canDiscuss && (
     <button type="button" className="btn-ghost th-discuss" disabled={pending} onClick={() => setDiscussing(true)}>
@@ -386,7 +389,7 @@ export function ItemDetail({ item, task, onClose, onTitle, onSent, resolved = fa
   const questionText = once(askText)
   const bodyText = threadMode ? null : once(shownBody)
   // A message with no text of its own (a bare approval, a stuck task) says its title in the body.
-  const subjectText = header && !threadMode && !reasonText && !questionText && !bodyText && !signal && !(target?.kind === 'stuck' && target.stuck) ? once(title) : null
+  const subjectText = header && !isProposal && !threadMode && !reasonText && !questionText && !bodyText && !signal && !(target?.kind === 'stuck' && target.stuck) ? once(title) : null
   const showBody = !!bodyText || links.length > 0 || hasImages
   const stuckDetail = target?.kind === 'stuck' && target.stuck ? target.stuck : null
   const showComments = !threadMode && !!detail && detail.comments.length > 0
@@ -471,6 +474,7 @@ export function ItemDetail({ item, task, onClose, onTitle, onSent, resolved = fa
           {stuckDetail?.tasks && stuckDetail.tasks.length > 0 && !resolved && <StrandedTasks tasks={stuckDetail.tasks} nameOf={nameOf} />}
           {reasonText && <Markdown>{reasonText}</Markdown>}
           {questionText && <Markdown>{questionText}</Markdown>}
+          {isProposal && item.proposal && <ProposalCard key={item.proposal} id={item.proposal} profile={item.who} />}
           {subjectText && !guest && <Markdown>{subjectText}</Markdown>}
           {showBody && (
             <>

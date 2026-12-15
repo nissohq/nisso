@@ -66,7 +66,7 @@ const CODES = found(main, /code: '(\w+)'/g, /warn\('(\w+)'/g, /warnings\.add\('(
 
 it('finds the codes in the sources', () => {
   expect([...new Set(WAITING)].sort()).toEqual(['conversationsFailed', 'diskFull', 'engineAway', 'engineMissing', 'memoriesFailed', 'memoryNotReady', 'moving'].map((c) => `importer.${c}`))
-  expect(PROBLEMS).toEqual(['config', 'cron', 'env', 'hindsight', 'memories', 'nisso_memory', 'persona', 'profile', 'skills', 'soul', 'workspace'])
+  expect(PROBLEMS).toEqual(['config', 'cron', 'env', 'hindsight', 'memories', 'nisso_memory', 'persona', 'profile', 'skills', 'soul', 'tasks', 'workspace'])
   expect(NOT_BROUGHT).toEqual(['extra_skills', 'mcp_fields', 'mcp_oauth', 'personal_skills', 'session_store', 'telegram_allowed_by_name', 'telegram_groups', 'telegram_second_bot'])
   expect(FIELDS).toEqual(expect.arrayContaining(['workdir', 'deliver', 'origin', 'context_from', 'monitor_url', 'attach_to_session']))
   expect(LEFT).toEqual(['daily_logs', 'guests', 'retracted'])

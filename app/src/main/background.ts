@@ -198,12 +198,13 @@ export function startBackground(s: Services, win: WindowControl, opts: { timers?
   const logChat = (st: string) => console.log(`[chat] status: ${st}`)
   if (isDev) s.chat.on('status', logChat)
   const creatorOf = (board: string, taskId: string) => fetchTaskCreator(s.http, board, taskId)
+  void s.projects.syncEngine()
   const wiring = wireBackground({
     auth: s.auth,
     http: s.http,
     store: s.inbox,
     createFeed: (getCursor, onAuthRejected) => new KanbanFeed(s.baseUrl, s.http, getCursor, { onAuthRejected }),
-    createPoller: () => new CronPoller(s.http, s.inbox),
+    createPoller: () => new CronPoller(s.http, s.inbox).on('polled', () => void s.projects.syncEngine()),
     createStuckPoller: () => new StuckPoller(() => fetchStuckTasks(s.http, { strict: true }), s.inbox, undefined, creatorOf),
     createSkillWatcher: () => new LedgerWatcher({ root: currentEngine().home(), store: s.inbox, isChatSession: (id) => chatSessions.has(id) }),
     createTimers: () => new InboxTimers(s.inbox, s.inboxActions, notify),
@@ -240,6 +241,7 @@ export function startBackground(s: Services, win: WindowControl, opts: { timers?
   morning.start()
   const onAskItems = (items: InboxItem[]) => notify(planNotifications(items))
   s.asks.on('items', onAskItems)
+  s.proposals.on('items', onAskItems)
   const offJoin = s.sharingHost?.onJoin(onAskItems)
   const boardChanges = createBoardChangeNotifier((slug) => broadcaster.send(IPC.boardChanged, slug))
   const offFeed = wiring.onFeedEvents((board, events) => boardChanges.changed(board, events.length))
@@ -257,6 +259,7 @@ export function startBackground(s: Services, win: WindowControl, opts: { timers?
     boardChanges.dispose()
     wiring.stop()
     s.asks.off('items', onAskItems)
+    s.proposals.off('items', onAskItems)
     detach()
   }
 }

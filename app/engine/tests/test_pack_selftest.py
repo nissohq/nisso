@@ -102,13 +102,27 @@ def helper(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, "-I", str(HELPERS), *args], capture_output=True, text=True, timeout=60)
 
 
+def _helpers():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("pack_helpers", HELPERS)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
 def test_hindsight_patch_removes_every_home_path(tmp_path):
     d = tmp_path / "hindsight"
     d.mkdir()
-    (d / "__init__.py").write_text("".join(_ANCHORS))
+    (d / "__init__.py").write_text("".join(_ANCHORS) + "".join(old for _, old, _ in _helpers().HINDSIGHT_PATCHES[2:]))
     r = helper("patch-hindsight-plugin", str(d))
     assert r.returncode == 0, r.stderr
     text = (d / "__init__.py").read_text()
+    # A shared bot's bank: bound once its settings are read, checked before every read and write.
+    assert text.count("_nisso_share.may_write(") == 2 and text.count("_nisso_share.may_read(") == 2
+    assert "_nisso_share.session_switched(" in text and "_nisso_share.before_compress(self)" in text
+    assert "_nisso_share.may_call(self, tool_name)" in text and "_nisso_share.tool_document(self)" in text
+    assert "_nisso_share.enforce(self, _home)" in text and "_nisso_share.prompt(self, block)" in text
     assert ".hindsight" not in text.replace("~/.hindsight", "")
     assert "Path.home()" not in text
     assert "Vectorize" in (d / "NOTICE-NISSO").read_text()
@@ -136,3 +150,36 @@ def test_hindsight_lock_pins_a_commit_and_every_file():
     for url, sha, _name in rows:
         assert url.startswith(f"https://raw.githubusercontent.com/vectorize-io/hindsight/{lock['commit']}/")
         assert len(sha) == 64
+
+
+# ---------- the Hindsight server of the memory pack ----------
+def _server_package(d: Path, patches) -> Path:
+    """Files with nothing but the anchors, inside code that compiles."""
+    for name in {p[0] for p in patches}:
+        f = d / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("async def f(self, schema):\n            try:\n" if name.startswith("worker") else 'SQL = """\n')
+    for name, old, _new, times in patches:
+        with (d / name).open("a") as out:
+            out.write(old * times + ("                pass\n            finally:\n                pass\n"
+                                     if name.startswith("worker") else '"""\n'))
+    return d
+
+
+def test_hindsight_server_patch(tmp_path):
+    d = _server_package(tmp_path / "hindsight_api", _helpers().HINDSIGHT_SERVER_PATCHES)
+    r = helper("patch-hindsight-server", str(d))
+    assert r.returncode == 0, r.stderr
+    sql = (d / "engine/db/ops_postgresql.py").read_text()
+    assert sql.count("'items_count')::int, 1) > 1), o.created_at") == 3 and "ORDER BY o.created_at" not in sql
+    assert "worker_id IS DISTINCT FROM $1" in (d / "worker/poller.py").read_text()
+    assert list((d / "worker/__pycache__").glob("poller.*.pyc"))
+    assert "Vectorize" in (d / "NOTICE-NISSO").read_text()
+    # Not twice: the first patch's anchor is gone.
+    assert helper("patch-hindsight-server", str(d)).returncode != 0
+
+
+def test_the_memory_pack_build_patches_the_server():
+    build = (HELPERS.parent / "build-pack.sh").read_text()
+    memory = build[build.index("build_memory() {"):build.index("build_memory_local() {")]
+    assert memory.index("--require-hashes") < memory.index("patch-hindsight-server")

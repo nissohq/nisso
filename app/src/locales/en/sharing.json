@@ -37,7 +37,8 @@
       "manage": "Manage",
       "unreadable": "It cannot be read who your guests are",
       "unreadableDesc": "Nor is it certain whether sharing is on. Until this is solved, nobody can connect.",
-      "off": "Turn off"
+      "off": "Turn off",
+      "switchDescPublic": "Only people you invited and approved get in. Turning it off disconnects every guest at once."
     },
     "state": {
       "online": "Online",
@@ -100,7 +101,10 @@
       "ruleLabel": "The rule to paste",
       "copyRule": "Copy the rule",
       "step3": "Save it. From then on your guests reach sharing only, and your own computers reach each other as before.",
-      "own": "If you have already changed your rules, or someone else manages your network, check with them first."
+      "own": "If you have already changed your rules, or someone else manages your network, check with them first.",
+      "public": "While you have a guest, or an invite that still works, this Mac has a public address on the internet. Otherwise the address goes away.",
+      "publicWho": "Only people you invited, and then approved, get to your bots. Nobody reaches the rest of the Mac at this address.",
+      "publicName": "This makes your Mac’s Tailscale name publicly known, and it stays known afterwards."
     },
     "invite": {
       "title": "Invite a guest",
@@ -183,6 +187,8 @@
       "dailyDesc": "It uses your model subscription.",
       "messages_one": "{{count}} message",
       "messages_other": "{{count}} messages",
+      "unlimited": "Unlimited",
+      "unlimitedNote": "The guest's messages use your subscription or credit, and can use it up.",
       "ask": "Asks me before anything risky",
       "askDesc": "Always on. The request comes to you under “Needs you”."
     },
@@ -224,7 +230,10 @@
       "approve": "The invite alone is not enough: you also have to approve them when they join.",
       "done": "Done",
       "notCopied": "You have not copied the invite yet. If you close it, you cannot see it again.",
-      "closeAnyway": "Close without copying"
+      "closeAnyway": "Close without copying",
+      "needs": "All they need is {{product}} ({{version}} or newer).",
+      "download": "Copy the download link",
+      "approvePublic": "When they join, you see a number here. Check it with them, then approve."
     },
     "join": {
       "title": "{{guest}} wants to join",
@@ -245,7 +254,8 @@
       "failed": "Letting {{guest}} in did not work: {{reason}}",
       "read": "OK",
       "partly": "{{guest}} can come in, but not everything works yet. {{bots}}",
-      "until": "Until"
+      "until": "Until",
+      "way": "Comes in"
     },
     "card": {
       "behalf": "for {{guest}}",
@@ -256,6 +266,8 @@
     },
     "share": {
       "used": "{{used}} of {{limit}} messages today",
+      "usedUnlimited_one": "{{count}} message today, unlimited",
+      "usedUnlimited_other": "{{count}} messages today, unlimited",
       "preparing": "Getting ready",
       "stopped": "Stopped",
       "ending": "Ending",
@@ -273,6 +285,7 @@
       "terminal": "terminal",
       "web": "web search",
       "guestMcp": "guest can use their own MCPs",
+      "memoryNow": "This bot’s memory can be shared now. Turn it on under Rules.",
       "memory": {
         "shared": "shared memory",
         "read": "only reads the memory",
@@ -405,6 +418,55 @@
     "ended": {
       "title": "What former guests taught",
       "desc": "They can no longer reach your bots, but your bot still uses these."
+    },
+    "way": {
+      "public": "Over the internet",
+      "tailnet": "Over Tailscale"
+    },
+    "door": {
+      "title": "Public address",
+      "open": "Live: {{address}}. It goes away by itself once nobody needs it.",
+      "closed": "None right now. It is set up by itself when you invite someone.",
+      "opening": "Being set up… The first time this can take up to 10 minutes.",
+      "preparing": "Setting up the address…",
+      "preparingLong": "The first time this can take up to 10 minutes.",
+      "allow": "Allow it at Tailscale",
+      "goesOn": "Once that is done, this goes on by itself.",
+      "tailnet": "Invite over Tailscale",
+      "problem": {
+        "noTailscale": {
+          "title": "Tailscale is missing",
+          "what": "It gives this Mac its public address. Only you need it, your guest does not. Install it, sign in, then try again."
+        },
+        "tailscaleOff": {
+          "title": "Tailscale is not on",
+          "what": "The public address works through it. Open Tailscale, sign in, turn it on, then try again."
+        },
+        "notAllowed": {
+          "title": "Allow the public address",
+          "what": "You do this once, on Tailscale’s site, where it is called Funnel. If someone else manages your network, ask them."
+        },
+        "noCerts": {
+          "title": "HTTPS is off at Tailscale",
+          "what": "Turn it on at the bottom of the DNS page on Tailscale’s site, then try again."
+        },
+        "noFreePort": {
+          "title": "There is no free place for the public address",
+          "what": "Tailscale lets the internet in on these ports, and all are taken: {{ports}}. Free one of them, then try again."
+        },
+        "portTaken": {
+          "title": "Something else uses the public address",
+          "what": "Something else took your guests’ address, on this port: {{ports}}. Stop it, and the address comes back by itself."
+        },
+        "failed": {
+          "title": "The public address could not be set up",
+          "what": "Tailscale could not make this Mac reachable from the internet."
+        },
+        "timeout": {
+          "title": "The public address cannot be reached yet",
+          "what": "It could not be reached from outside so far. It sometimes takes longer until a new address is known everywhere. Try again a little later."
+        }
+      }
     }
   }
 }

@@ -11,6 +11,8 @@ import { currentEngine } from '../engine/current'
  */
 const DEFAULT_URL = 'http://127.0.0.1:8888'
 const TIMEOUT_MS = 20_000
+const PAGE = 200
+const MAX_ITEMS = 20_000
 
 export type { HindsightConfig }
 
@@ -41,7 +43,7 @@ export class HindsightClient {
     private readonly fetchFn: typeof fetch = fetch
   ) {}
 
-  private async req<T>(method: 'GET' | 'POST', path: string, query?: Record<string, string | number | undefined>, body?: unknown): Promise<T> {
+  private async req<T>(method: 'GET' | 'POST' | 'DELETE', path: string, query?: Record<string, string | number | undefined>, body?: unknown): Promise<T> {
     const { apiUrl } = await this.config()
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined && v !== '') qs.append(k, String(v))
@@ -120,6 +122,42 @@ export class HindsightClient {
     if (!Array.isArray(r?.items) || !Number.isFinite(r.total)) throw new LocalizedError('hindsight.badAnswer')
     const items = r.items.map((m: any) => ({ id: str(m?.id), text: str(m?.text), date: strOrNull(m?.mentioned_at) ?? strOrNull(m?.date) }))
     return { items, total: r.total }
+  }
+  /** Every page of a list, in the server's order. An answer that is no page is an error, never the end. */
+  private async pages(path: string, query: Record<string, string | number>): Promise<any[]> {
+    const out: any[] = []
+    for (let offset = 0; ; offset += PAGE) {
+      const r = await this.req<any>('GET', path, { ...query, limit: PAGE, offset })
+      if (!Array.isArray(r?.items)) throw new LocalizedError('hindsight.badAnswer')
+      out.push(...r.items)
+      if (r.items.length < PAGE) return out
+      if (out.length >= MAX_ITEMS) throw new LocalizedError('hindsight.badAnswer')
+    }
+  }
+  /** The documents that carry `tag` (among others, such as the session's), newest first. */
+  async taggedDocuments(bank: string, tag: string): Promise<{ id: string; date: string | null }[]> {
+    const items = await this.pages(`${bankPath(bank)}/documents`, { tags: tag, tags_match: 'all_strict' })
+    // Only what really carries the tag: a server that ignored the filter must not hand over the owner's documents.
+    if (items.some((d) => !Array.isArray(d?.tags) || !d.tags.includes(tag))) throw new LocalizedError('hindsight.badAnswer')
+    return items
+      .map((d) => ({ id: str(d?.id), date: strOrNull(d?.updated_at) ?? strOrNull(d?.created_at) }))
+      .filter((d) => ID.test(d.id))
+  }
+  /** What was learnt from a document: its facts, not the observations drawn from many. */
+  async documentFacts(bank: string, document: string): Promise<{ id: string; text: string }[]> {
+    if (!ID.test(document)) throw new LocalizedError('common.invalidId')
+    const items = await this.pages(`${bankPath(bank)}/memories/list`, { document_id: document })
+    // Nothing of another document: those facts may be the owner's.
+    if (items.some((m) => m?.document_id !== document)) throw new LocalizedError('hindsight.badAnswer')
+    return items.filter((m) => m?.fact_type !== 'observation').map((m) => ({ id: str(m?.id), text: toMemory(m).text }))
+  }
+  /** Removes a document with what was learnt from it, and first the observations drawn from its facts. Whether 0.9.1
+   * would drop those with the document was not seen: its consolidation had not run in the real test (plan, Task 5). */
+  async forgetDocument(bank: string, document: string): Promise<void> {
+    for (const f of await this.documentFacts(bank, document)) {
+      if (ID.test(f.id)) await this.req('DELETE', `${bankPath(bank)}/memories/${encodeURIComponent(f.id)}/observations`)
+    }
+    await this.req('DELETE', `${bankPath(bank)}/documents/${encodeURIComponent(document)}`)
   }
   /** Whether the bank has what was once retained with this `document_id`. */
   async hasDocument(bank: string, id: string): Promise<boolean> {

@@ -205,6 +205,13 @@ describe('bridge http', () => {
     expect([...(decodeArgs(body.value) as Uint8Array)]).toEqual([1, 2, 255])
   })
 
+  it('projectItems: a published app has no url on the phone', async () => {
+    handlers[IPC.projectItems] = vi.fn(async () => ({ sessions: [], docs: [], tasks: [], jobs: [], apps: [{ slug: 'shop', url: 'http://127.0.0.1:1/apps/shop/' }], failed: [] }))
+    await start()
+    const res = await rpc('projectItems', ['p_1'], auth(pair().token))
+    expect(await res.json()).toMatchObject({ ok: true, value: { apps: [{ slug: 'shop', url: null }] } })
+  })
+
   it('denied channel answers 403 Only on the Mac and never calls the handler', async () => {
     await start()
     const { token } = pair()
@@ -285,6 +292,8 @@ describe('bridge http', () => {
     expect(handlers[IPC.chatOpen]).not.toHaveBeenCalled()
     await rpc('chatCreate', ['nim', 'T'], auth(token))
     expect(chat.create).toHaveBeenCalledWith('nim', 'T', undefined, undefined, `device:${deviceId}`)
+    await rpc('chatCreate', ['nim', null, null, null, 'p_1'], auth(token))
+    expect(chat.create).toHaveBeenLastCalledWith('nim', undefined, undefined, undefined, `device:${deviceId}`, { projectId: 'p_1' })
     await rpc('chatClose', ['s1'], auth(token))
     expect(chat.close).toHaveBeenCalledWith('s1', `device:${deviceId}`)
   })

@@ -12,6 +12,7 @@ import { useChatSession } from '../chat/useChatSession'
 import { useT } from '../i18n/I18nProvider'
 import { useNav } from '../shell/Nav'
 import { ViewHead } from '../shell/ViewHead'
+import { isUnlimited } from '../../shared/sharing'
 import { EndedPage, StateLine } from './ConnectionState'
 import { GuestAvatar } from './parts'
 import { FilesContext } from './StrangerFiles'
@@ -143,7 +144,7 @@ function RemoteThread({ storedId, profile, embedded, headless, onCreated, onTitl
                   }
                   rowClassName="chat-head-row"
                 >
-                  {today && <span className="gs-pill gs-pill-dim">{t('guest.chat.today', today)}</span>}
+                  {today && <span className="gs-pill gs-pill-dim">{isUnlimited(today.limit) ? t('guest.chat.todayUnlimited', { count: today.used }) : t('guest.chat.today', today)}</span>}
                 </ViewHead>
               )}
               <ThreadPrimitive.Viewport className="chat-viewport">

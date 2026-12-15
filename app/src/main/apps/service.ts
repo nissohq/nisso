@@ -41,7 +41,7 @@ export function publishRoots(profile: string, engineHome: string, documentRoots:
   return [own, path.join(engineHome, 'cache', 'scratch'), ...documentRoots]
 }
 
-/** Published apps: the store, the loopback server, and the app windows. */
+/** Published apps: the store, the loopback server, and the app windows. Emits 'changed' and 'removed'(slug). */
 export class AppsService extends EventEmitter implements AppToolsService {
   readonly store: PublishedAppsStore
   private server: AppsServer | null = null
@@ -53,6 +53,7 @@ export class AppsService extends EventEmitter implements AppToolsService {
     const home = o.engineHome ?? currentEngine().home()
     this.store = new PublishedAppsStore({ root: o.dir, file: o.file, roots: (p) => publishRoots(p, home, (o.documentRoots?.() ?? []).map((r) => r.path)), now: o.now })
     this.store.on('changed', () => this.emit('changed'))
+    this.store.on('removed', (slug: string) => this.emit('removed', slug))
     this.windows = createAppWindows({
       create: o.createWindow,
       find: (slug) => this.store.get(slug) ?? null,

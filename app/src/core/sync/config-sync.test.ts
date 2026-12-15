@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { HubUnreachable } from './client'
 import { configSync, LOOP_LIMIT, readConfigState, sweepTrash, type ConfigHub, type ConfigLocal } from './config-sync'
-import { openDocStore, type DocStore } from './doc-store'
+import { openDocStore, wireDoc, type DocStore } from './doc-store'
 import { looksMacOnly, sharedConfigDoc, writtenConfig } from './docs'
 import { PREDECESSOR_APP_MCP } from '../../shared/legacy-names'
 import { parse } from 'yaml'
@@ -50,6 +50,7 @@ function rig() {
         if (down) throw new HubUnreachable('down')
         return store.changes(since)
       },
+      doc: async (path) => wireDoc(store.doc(path)),
       mcpPlaces: async () => {
         if (down) throw new HubUnreachable('down')
         return store.mcpPlaces()
@@ -150,6 +151,20 @@ describe('config sync between two machines (spec 2026-12-12 §5)', () => {
       expect(m.events.conflicts).toEqual([])
     }
     expect((await r.mac.sync.pass()).pushed).toBe(0)
+  })
+
+  it('a file deleted on one machine and edited later on the other comes back, and the deletion is the one that lost', async () => {
+    const r = rig()
+    r.mac.write('default', 'skills/notes/SKILL.md', 'v1')
+    await r.mac.sync.pass()
+    await r.vps.sync.pass()
+    fs.rmSync(join(r.mac.home, 'skills'), { recursive: true })
+    await r.mac.sync.pass()
+    r.vps.write('default', 'skills/notes/SKILL.md', 'v2')
+    await r.vps.sync.pass()
+    await r.mac.sync.pass()
+    expect(r.mac.read('default', 'skills/notes/SKILL.md')).toBe('v2')
+    expect(r.store.conflictsSince(0)).toMatchObject([{ kept: VPS, lost: MAC }])
   })
 
   it('a deleted skill file is deleted on the other side; the skills cache is dropped there', async () => {

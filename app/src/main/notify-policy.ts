@@ -16,7 +16,8 @@ const TITLE_KEYS: Partial<Record<InboxKind, string>> = {
   takeover: 'notify.title.takeover',
   engine: 'notify.title.engine',
   homebase: 'notify.title.homebase',
-  'guest-join': 'notify.title.guestJoin'
+  'guest-join': 'notify.title.guestJoin',
+  project: 'notify.title.project'
 }
 
 /** Who the item is from, in a notification and in the tray. */

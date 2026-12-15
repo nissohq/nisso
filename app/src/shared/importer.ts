@@ -38,6 +38,8 @@ export interface ImportAgent {
   /** Why the conversations, or a part of them, cannot be read. The counts are then of what can be. */
   sessionsError: SessionsError | null
   schedules: number
+  /** On all boards of the old install, told with its main agent; 0 with the others. */
+  tasks: number
   telegram: boolean
   /** The other messaging channels in use, by name only. They have to be set up again. */
   channels: string[]
@@ -67,6 +69,8 @@ export interface AgentChoice {
   /** The runs without a person too. */
   automatic: boolean
   schedules: boolean
+  /** The tasks of all boards, those of other agents too. Only of the main agent. */
+  tasks: boolean
   telegram: boolean
 }
 
@@ -78,7 +82,7 @@ export interface ImportChoice {
 }
 
 /** In the order of a run: each one is done for all agents before the next begins. */
-export const IMPORT_PHASES = ['agents', 'skills', 'mcp', 'schedules', 'telegram', 'memories', 'conversations'] as const
+export const IMPORT_PHASES = ['agents', 'skills', 'mcp', 'schedules', 'tasks', 'telegram', 'memories', 'conversations'] as const
 export type ImportPhase = (typeof IMPORT_PHASES)[number]
 
 /** `exists`: the same thing is here. `ownKept`: the bot had something else in its place, which was left alone, so the old one
@@ -119,6 +123,8 @@ export type ItemWarningCode =
   | 'noCounterpart'
   | 'detached'
   | 'partial'
+  | 'tasksPaused'
+  | 'unassigned'
 
 /** What is missing on a bot, in phase `agents`: a step of its creation, `description`, its shown `name`, or a set of tools
  * that is not here (`toolset`, by name in `detail`). `access` is its tools as a whole.

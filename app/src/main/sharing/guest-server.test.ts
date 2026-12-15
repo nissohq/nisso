@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
 import type { OpenedSession, StoredRow } from '../../shared/chat'
 import { encodeError } from '../../shared/i18n/errors'
-import type { Share, ShareRules } from '../../shared/sharing'
+import { UNLIMITED, type Share, type ShareRules } from '../../shared/sharing'
 import { GUEST_EVENTS, GUEST_METHODS, GUEST_PROTOCOL, UPLOAD_LIMIT, type GuestPush } from '../../shared/sharing-protocol'
 import { MEDIA_NOTE } from '../../shared/media'
 import { freezeStateFiles } from '../state-file'
@@ -1269,6 +1269,15 @@ describe('the daily limit', () => {
     expect((await rpc(anna, 'hello', 1)).body.value.bots.map((b: any) => b.remaining)).toEqual([0, 4])
     t = new Date(2026, 5, 11).getTime()
     expect((await submit(anna, own)).body.value.remaining).toBe(1)
+  })
+  it('unlimited: nothing is refused, use is still counted, and a limit holds again once it is set', async () => {
+    shares.set(anna.shares[0], { dailyLimit: UNLIMITED })
+    for (let n = 1; n <= 3; n++) expect((await steer()).body.value.remaining).toBe(UNLIMITED - n)
+    vi.spyOn(sessions, 'used').mockReturnValue(UNLIMITED + 5)
+    expect((await steer()).body.value.remaining).toBe(1)
+    vi.mocked(sessions.used).mockRestore()
+    shares.set(anna.shares[0], { dailyLimit: 2 })
+    expect(await steer()).toEqual(no('limit'))
   })
   it('holds also for messages sent all at once', async () => {
     await submit(anna, own)

@@ -90,6 +90,15 @@ describe('deleteBot', () => {
     expect(f.prefs.get().pausedBots).toEqual({ nim: { at: 2, jobs: [] } })
     expect(after).toHaveBeenCalled()
   })
+
+  it('the main bot is the primary one again when that is deleted', async () => {
+    const f = fakeDeps()
+    f.prefs.set({ primaryBot: 'sage' })
+    await deleteBot(f.deps, 'vesper', 'vesper')
+    expect(f.prefs.get().primaryBot).toBe('sage')
+    await deleteBot(f.deps, 'sage', 'sage')
+    expect(f.prefs.get().primaryBot).toBe('default')
+  })
 })
 
 describe('exportBot', () => {

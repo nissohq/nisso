@@ -60,10 +60,11 @@ test('onOpenItem shows that item in the inbox detail area (no tab), switching to
 
 test('onOpenItem for a key not yet in the inbox shows it once it arrives', async () => {
   const m = mock()
-  let push: ((i: InboxItem[]) => void) | null = null
+  const inboxListeners = new Set<(i: InboxItem[]) => void>()
+  const push = (i: InboxItem[]) => inboxListeners.forEach((cb) => cb(i))
   ;(m.api.onInbox as ReturnType<typeof vi.fn>).mockImplementation((cb: (i: InboxItem[]) => void) => {
-    push = cb
-    return () => {}
+    inboxListeners.add(cb)
+    return () => void inboxListeners.delete(cb)
   })
   render(<App />)
   await screen.findByText('Done')
@@ -71,7 +72,7 @@ test('onOpenItem for a key not yet in the inbox shows it once it arrives', async
   expect(screen.queryByRole('tab')).toBeNull()
   expect(screen.queryByRole('region', { name: 'Item details' })).toBeNull()
   const fresh: InboxItem = { key: 'cron:j:new', kind: 'failed', title: 'Fresh', who: 'cron', summary: 'Just ran', at: now }
-  act(() => push?.([fresh, ...items]))
+  act(() => push([fresh, ...items]))
   const panel = await screen.findByRole('region', { name: 'Item details' })
   expect(within(panel).getByText('Just ran')).toBeInTheDocument()
 })
@@ -127,16 +128,17 @@ test('onOpenHome (summary notification) switches to Home without opening the pan
 
 test('an item tab closes when the item leaves the inbox', async () => {
   const m = mock()
-  let push: ((i: InboxItem[]) => void) | null = null
+  const inboxListeners = new Set<(i: InboxItem[]) => void>()
+  const push = (i: InboxItem[]) => inboxListeners.forEach((cb) => cb(i))
   ;(m.api.onInbox as ReturnType<typeof vi.fn>).mockImplementation((cb: (i: InboxItem[]) => void) => {
-    push = cb
-    return () => {}
+    inboxListeners.add(cb)
+    return () => void inboxListeners.delete(cb)
   })
   render(<App />)
   await userEvent.click(await screen.findByRole('button', { name: 'Needs you' }))
   fireEvent.click(await screen.findByRole('button', { name: /Scheduled job(?!s)/ }), { metaKey: true })
   expect(await screen.findByRole('tab', { name: 'Daily summary' })).toBeInTheDocument()
-  act(() => push?.(items.filter((i) => i.key !== 'cron:j:r')))
+  act(() => push(items.filter((i) => i.key !== 'cron:j:r')))
   expect(screen.queryByRole('tab', { name: 'Daily summary' })).toBeNull()
 })
 

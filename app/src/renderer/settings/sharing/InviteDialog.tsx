@@ -1,12 +1,14 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import type { Lang } from '../../../shared/i18n'
 import type { ShareRules } from '../../../shared/sharing'
-import type { SharingSource } from '../../../shared/sharing-host'
+import type { DoorView, InviteAsk, SharingSource } from '../../../shared/sharing-host'
+import { PUBLIC_DOOR_SINCE } from '../../../shared/sharing-protocol'
 import { useT } from '../../i18n/I18nProvider'
 import { errorText } from '../../ui/errorText'
 import { Btn, Note, Row, Select, Switch } from '../ui'
 import { dayText, momentText, untilOf, type Until } from './dates'
 import { ConfirmDialog, CopyBtn, PrimaryBtn, ShDialog } from './parts'
+import { PrepareDialog } from './PublicDoor'
 import { defaultRules, RulesForm } from './RulesForm'
 
 /** An invite being put together. */
@@ -25,7 +27,12 @@ export interface MadeInvite {
   guestName: string
   invite: string
   expiresAt: number
+  /** The guest comes in from the internet, and needs no Tailscale. */
+  isPublic?: true
 }
+
+/** Where the guest gets the app. */
+const DOWNLOAD = 'https://github.com/nissohq/nisso-releases/releases/latest'
 
 export const newDraft = (): Draft => ({ name: '', until: 'never', date: '', sources: [], picked: [], rules: {} })
 
@@ -162,8 +169,33 @@ function DropInvite({ onYes, onClose }: { onYes: () => void; onClose: () => void
   )
 }
 
-/** The rules of each bot of the invite, one page a bot; the last one makes the invite. */
-export function InviteRules({ draft, onChange, onBack, onCancel, onMade }: { draft: Draft; onChange: (d: Draft) => void; onBack: () => void; onCancel: () => void; onMade: (m: MadeInvite) => void }) {
+/** Makes an invite to the public door, which may have to be opened first. `null`: it was cancelled, or its screen is gone; then there is none. */
+function usePublicInvite() {
+  const live = useRef(true)
+  const waits = useRef(false)
+  useEffect(() => {
+    live.current = true
+    return () => {
+      live.current = false
+      if (waits.current) void window.nisso.sharingCancelPrepare().catch(() => {})
+    }
+  }, [])
+  return async (ask: InviteAsk) => {
+    waits.current = true
+    try {
+      const made = await window.nisso.sharingInvitePublic(ask)
+      if (!made || live.current) return made
+      // Nobody will ever see it.
+      await window.nisso.sharingCancelInvite(made.id).catch(() => {})
+      return null
+    } finally {
+      waits.current = false
+    }
+  }
+}
+
+/** The rules of each bot of the invite, one page a bot; the last one makes the invite. `door`: guests can come in from the internet. */
+export function InviteRules({ door, draft, onChange, onBack, onCancel, onMade }: { door?: DoorView; draft: Draft; onChange: (d: Draft) => void; onBack: () => void; onCancel: () => void; onMade: (m: MadeInvite) => void }) {
   const { t } = useT()
   const [index, setIndex] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -172,6 +204,8 @@ export function InviteRules({ draft, onChange, onBack, onCancel, onMade }: { dra
   const [choosing, setChoosing] = useState(false)
   const head = useRef<HTMLHeadingElement>(null)
   const making = useRef(false)
+  const [preparing, setPreparing] = useState(false)
+  const invitePublic = usePublicInvite()
 
   useEffect(() => {
     head.current?.focus()
@@ -187,25 +221,37 @@ export function InviteRules({ draft, onChange, onBack, onCancel, onMade }: { dra
     setError(null)
     setIndex(to)
   }
-  const make = async () => {
+  const make = async (isPublic: boolean) => {
     if (making.current) return
     making.current = true
     setBusy(true)
+    setPreparing(isPublic)
     setError(null)
+    const ask: InviteAsk = {
+      guestName: draft.name,
+      accessUntil: untilOf(draft.until, draft.date, Date.now()) ?? null,
+      shares: draft.picked.map((p) => ({ sourceProfile: p, rules: rulesOf(draft, p) }))
+    }
     try {
-      const made = await window.nisso.sharingInvite({
-        guestName: draft.name,
-        accessUntil: untilOf(draft.until, draft.date, Date.now()) ?? null,
-        shares: draft.picked.map((p) => ({ sourceProfile: p, rules: rulesOf(draft, p) }))
-      })
-      onMade({ ...made, guestName: draft.name })
+      if (!isPublic) return onMade({ ...(await window.nisso.sharingInvite(ask)), guestName: draft.name })
+      const made = await invitePublic(ask)
+      if (made) onMade({ invite: made.invite, expiresAt: made.expiresAt, guestName: draft.name, isPublic })
     } catch (e) {
       setError(errorText(e))
     } finally {
       making.current = false
       setBusy(false)
+      setPreparing(false)
     }
   }
+  /** What waits ends with it. */
+  const stop = () => window.nisso.sharingCancelPrepare().catch((e) => setError(errorText(e)))
+  const overTailnet = useRef(false)
+  useEffect(() => {
+    if (busy || !overTailnet.current) return
+    overTailnet.current = false
+    void make(false)
+  })
 
   return (
     <div className="sh-page">
@@ -230,9 +276,21 @@ export function InviteRules({ draft, onChange, onBack, onCancel, onMade }: { dra
         <Btn disabled={busy} onClick={() => (changedRules(draft) ? setDropping(true) : onCancel())}>
           {t('common.cancel')}
         </Btn>
-        {last ? <PrimaryBtn disabled={busy || choosing} onClick={() => void make()}>{busy ? t('sharing.invite.making') : t('sharing.invite.make')}</PrimaryBtn> : <PrimaryBtn disabled={choosing} onClick={() => go(index + 1)}>{t('sharing.invite.nextBot')}</PrimaryBtn>}
+        {last ? <PrimaryBtn disabled={busy || choosing} onClick={() => void make(door !== undefined)}>{busy ? t('sharing.invite.making') : t('sharing.invite.make')}</PrimaryBtn> : <PrimaryBtn disabled={choosing} onClick={() => go(index + 1)}>{t('sharing.invite.nextBot')}</PrimaryBtn>}
       </div>
       {dropping && <DropInvite onYes={onCancel} onClose={() => setDropping(false)} />}
+      {/* Where it is open already the invite is there at once. */}
+      {preparing && door && door.state !== 'open' && (
+        <PrepareDialog
+          guest={draft.name}
+          door={door}
+          onCancel={() => void stop()}
+          onTailnet={() => {
+            overTailnet.current = true
+            void stop()
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -252,19 +310,29 @@ export function InviteDialog({ made, host, onClose, returnTo }: { made: MadeInvi
       </p>
       <CopyBtn primary text={made.invite} label={t('sharing.made.copy')} onCopied={() => (setCopied(true), setWarn(false))} />
       <p className="st-dialog-body">{t('sharing.made.once')}</p>
-      <h3 className="sh-h3">{t('sharing.made.reachTitle')}</h3>
-      <ol className="sh-steps">
-        <li>{t('sharing.made.reach1', { guest: made.guestName })}</li>
-        <li>
-          {host ? t('sharing.made.reach2Host', { host }) : t('sharing.made.reach2')}{' '}
-          <button type="button" className="st-link" onClick={() => void window.nisso.openExternal('https://login.tailscale.com/admin/machines').catch(() => {})}>
-            {t('sharing.made.machines')}
-          </button>
-        </li>
-        <li>{t('sharing.made.reach3')}</li>
-      </ol>
-      <p className="st-dialog-body">{t('sharing.made.already')}</p>
-      <p className="st-dialog-body">{t('sharing.made.approve')}</p>
+      {made.isPublic ? (
+        <>
+          <p className="st-dialog-body">{t('sharing.made.needs', { version: PUBLIC_DOOR_SINCE })}</p>
+          <CopyBtn text={DOWNLOAD} label={t('sharing.made.download')} />
+          <p className="st-dialog-body">{t('sharing.made.approvePublic')}</p>
+        </>
+      ) : (
+        <>
+          <h3 className="sh-h3">{t('sharing.made.reachTitle')}</h3>
+          <ol className="sh-steps">
+            <li>{t('sharing.made.reach1', { guest: made.guestName })}</li>
+            <li>
+              {host ? t('sharing.made.reach2Host', { host }) : t('sharing.made.reach2')}{' '}
+              <button type="button" className="st-link" onClick={() => void window.nisso.openExternal('https://login.tailscale.com/admin/machines').catch(() => {})}>
+                {t('sharing.made.machines')}
+              </button>
+            </li>
+            <li>{t('sharing.made.reach3')}</li>
+          </ol>
+          <p className="st-dialog-body">{t('sharing.made.already')}</p>
+          <p className="st-dialog-body">{t('sharing.made.approve')}</p>
+        </>
+      )}
       {warn && (
         <p className="sh-bad" role="alert">
           {t('sharing.made.notCopied')}

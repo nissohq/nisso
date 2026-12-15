@@ -14,6 +14,7 @@ import type { ChatService } from '../chat/service'
 import type { Handlers } from '../ipc'
 import { IPC } from '../../shared/ipc'
 import { foreignRequest } from '../web-guard'
+import type { ProjectItems } from '../../shared/projects'
 import { PUSH_CHANNELS, decodeArgs, encodeArgs, isRemoteChannel } from '../../shared/remote'
 import type { PushSubscriptionData } from '../../shared/mobile'
 import type { DeviceStore } from './devices'
@@ -315,9 +316,14 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     try {
       if (key === 'chatOpen') value = await o.chat.open(String(args[0]), str(args[1]) ?? 'default', client)
       else if (key === 'chatCreate')
-        value = await o.chat.create(str(args[0]) ?? 'default', str(args[1]), str(args[2]), str(args[3]), client)
+        value = await o.chat.create(str(args[0]) ?? 'default', str(args[1]), str(args[2]), str(args[3]), client, ...(str(args[4]) ? [{ projectId: str(args[4]) }] : []))
       else if (key === 'chatClose') value = await o.chat.close(String(args[0]), client)
       else value = await handler(...args)
+      // A published app's address is this machine's own loopback: it opens on the Mac only.
+      if (key === 'projectItems') {
+        const items = value as ProjectItems
+        value = { ...items, apps: items.apps.map((a) => ({ ...a, url: null })) }
+      }
     } catch (e) {
       return sendJson(res, 200, { ok: false, error: errorMessage(e) })
     }

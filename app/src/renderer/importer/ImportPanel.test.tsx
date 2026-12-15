@@ -51,8 +51,8 @@ it('everything that is safe is ticked, and the rest waits for the user', async (
     source: OLD,
     keys: false,
     agents: [
-      { id: 'default', persona: false, skills: ['invoices', 'notes'], mcp: ['files', 'crm'], memories: true, conversations: 'all', automatic: false, schedules: true, telegram: false },
-      { id: 'dev', persona: false, skills: ['invoices', 'notes'], mcp: ['files', 'crm'], memories: true, conversations: 'all', automatic: false, schedules: false, telegram: false }
+      { id: 'default', persona: false, skills: ['invoices', 'notes'], mcp: ['files', 'crm'], memories: true, conversations: 'all', automatic: false, schedules: true, tasks: false, telegram: false },
+      { id: 'dev', persona: false, skills: ['invoices', 'notes'], mcp: ['files', 'crm'], memories: true, conversations: 'all', automatic: false, schedules: false, tasks: false, telegram: false }
     ]
   })
   await waitFor(() => expect(onStarted).toHaveBeenCalledTimes(1))
@@ -439,4 +439,23 @@ it('says that new messages of conversations that are here already do not come wi
   mount()
   await box('Office Anna')
   expect(screen.queryByText(/You brought things over from here/)).toBeNull()
+})
+
+it('the tasks of all boards are one tick of the main agent, and can be left out', async () => {
+  const m = mockImportApi({ agents: [agentOf({ tasks: 40 }), devOf()] })
+  mount()
+  const tasks = await box('Office Anna: Tasks')
+  expect(tasks).toBeChecked()
+  expect(await rowOf('Office Anna')).toHaveTextContent('those of the other bots too; open ones arrive paused')
+  await userEvent.click(tasks)
+  await userEvent.click(start())
+  expect(sent(m).agents.map((a) => a.tasks)).toEqual([false, false])
+})
+
+it('tasks that are ticked are brought', async () => {
+  const m = mockImportApi({ agents: [agentOf({ tasks: 40 }), devOf()] })
+  mount()
+  await box('Office Anna: Tasks')
+  await userEvent.click(start())
+  expect(sent(m).agents.map((a) => a.tasks)).toEqual([true, false])
 })

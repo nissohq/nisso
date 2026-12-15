@@ -21,32 +21,45 @@ const policy = (port: string): string =>
 const open = (url: string) => void window.nisso.openExternal(url).catch(() => {})
 
 /** What sharing opens on this Mac, and how to narrow it. With `onYes` it is the question before turning it on. */
-export function TailscaleDialog({ address, onClose, onYes, returnTo }: { address: string | null; onClose: () => void; onYes?: () => void; returnTo?: RefObject<HTMLElement | null> }) {
+export function TailscaleDialog({ address, isPublic = false, hasTailnet = true, onClose, onYes, returnTo }: { address: string | null; /** Guests come in from the internet. */ isPublic?: boolean; /** Some come in over Tailscale. */ hasTailnet?: boolean; onClose: () => void; onYes?: () => void; returnTo?: RefObject<HTMLElement | null> }) {
   const { t } = useT()
   const port = portOf(address)
   return (
     <ShDialog title={onYes ? t('sharing.open.ask') : t('sharing.open.title')} onClose={onClose} returnTo={returnTo} wide>
-      <p className="st-dialog-body">{t('sharing.open.what')}</p>
-      <h3 className="sh-h3">{t('sharing.open.careTitle')}</h3>
-      <p className="st-dialog-body">{t('sharing.open.care')}</p>
-      <h3 className="sh-h3">{t('sharing.open.narrowTitle')}</h3>
-      <ol className="sh-steps">
-        <li>
-          {t('sharing.open.step1')}{' '}
-          <button type="button" className="st-link" onClick={() => open('https://login.tailscale.com/admin/acls/file')}>
-            {t('sharing.open.step1Link')}
-          </button>
-        </li>
-        <li>
-          {t('sharing.open.step2')}
-          <pre className="sh-code" tabIndex={0} aria-label={t('sharing.open.ruleLabel')}>
-            {policy(port)}
-          </pre>
-          <CopyBtn text={policy(port)} label={t('sharing.open.copyRule')} />
-        </li>
-        <li>{t('sharing.open.step3')}</li>
-      </ol>
-      <p className="st-dialog-body">{t('sharing.open.own')}</p>
+      {isPublic ? (
+        <>
+          <p className="st-dialog-body">{t('sharing.open.public')}</p>
+          <p className="st-dialog-body">{t('sharing.open.publicWho')}</p>
+          <p className="st-dialog-body">{t('sharing.open.publicName')}</p>
+        </>
+      ) : (
+        <p className="st-dialog-body">{t('sharing.open.what')}</p>
+      )}
+      {/* Narrowing Tailscale is of no use where nobody comes in by it. */}
+      {(!isPublic || (!onYes && hasTailnet)) && (
+        <>
+          <h3 className="sh-h3">{t('sharing.open.careTitle')}</h3>
+          <p className="st-dialog-body">{t('sharing.open.care')}</p>
+          <h3 className="sh-h3">{t('sharing.open.narrowTitle')}</h3>
+          <ol className="sh-steps">
+            <li>
+              {t('sharing.open.step1')}{' '}
+              <button type="button" className="st-link" onClick={() => open('https://login.tailscale.com/admin/acls/file')}>
+                {t('sharing.open.step1Link')}
+              </button>
+            </li>
+            <li>
+              {t('sharing.open.step2')}
+              <pre className="sh-code" tabIndex={0} aria-label={t('sharing.open.ruleLabel')}>
+                {policy(port)}
+              </pre>
+              <CopyBtn text={policy(port)} label={t('sharing.open.copyRule')} />
+            </li>
+            <li>{t('sharing.open.step3')}</li>
+          </ol>
+          <p className="st-dialog-body">{t('sharing.open.own')}</p>
+        </>
+      )}
       <div className="st-dialog-actions">
         {onYes ? (
           <>

@@ -149,6 +149,9 @@
       "conflictsTitle": "Mindkét gépen módosítva",
       "conflictsDesc": "Ugyanazt a fájlt a Macen és a VPS-en is elmentetted. A később mentett változat maradt meg; a másikat visszaállíthatod.",
       "conflictRow": "{{file}} · megmaradt: {{kept}}",
+      "conflictProject": "Projekt",
+      "conflictProjectGone": "törölt projekt",
+      "conflictProjectsSwitch": "Projektek be- vagy kikapcsolása",
       "restore": "Visszaállítás",
       "ok": "Rendben",
       "syncOn": "A botok változásai mindkét gépre átmennek.",
@@ -160,6 +163,10 @@
     },
     "configConflict": {
       "title": "A(z) {{bot}} bot beállítása mindkét gépen módosult",
+      "summary": "A Macen és a VPS-en is módosítottad. A később mentett változat maradt meg ({{machine}}). A másikat a Beállítások › Otthon alatt visszaállíthatod."
+    },
+    "projectConflict": {
+      "title": "A(z) {{project}} projekt mindkét gépen módosult",
       "summary": "A Macen és a VPS-en is módosítottad. A később mentett változat maradt meg ({{machine}}). A másikat a Beállítások › Otthon alatt visszaállíthatod."
     },
     "syncLoop": {

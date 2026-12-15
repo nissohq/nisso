@@ -2,6 +2,8 @@ import { Inbox, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { groupInbox, itemTitle, type InboxItem } from '../../shared/inbox'
 import { choicesOf, previewOf, senderOf, subjectOf } from '../../shared/inboxText'
+import { ProjectFilter, useProjectChoice, type ProjectChoice } from '../projects/ProjectFilter'
+import { useProjects } from '../projects/useProjects'
 import { useT } from '../i18n/I18nProvider'
 import { InboxRow, type RowMode } from './InboxRow'
 
@@ -16,6 +18,9 @@ interface Props {
   nameOf?: (name: string) => string
   /** j / k / Enter / e on the list (the inbox page; off where the list is embedded). */
   keyboard?: boolean
+  /** The project that the list is narrowed to, held by the page: it outlives an opened item. */
+  project?: ProjectChoice
+  onProject?: (p: ProjectChoice) => void
 }
 
 /** Lower case, accents removed: the search ignores case and accents. */
@@ -52,7 +57,7 @@ function Group({ title, count, extra, children, collapsed }: { title: string; co
  * inbox as a message list: For you (to-dos, priority then longest waiting), Activity (informational items),
  * Snoozed and Done ma (both collapsed), with a search. Only to-dos count toward the badge.
  */
-export function InboxList({ items, selectedKey, onSelect, onDismissAll, nameOf, keyboard }: Props) {
+export function InboxList({ items, selectedKey, onSelect, onDismissAll, nameOf, keyboard, project = 'all', onProject }: Props) {
   const { t } = useT()
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState<string | null>(null)
@@ -61,8 +66,11 @@ export function InboxList({ items, selectedKey, onSelect, onDismissAll, nameOf, 
   const nowS = Math.floor(Date.now() / 1000)
   const g = groupInbox(items, nowS)
   const q = fold(query.trim())
+  const { ofItem } = useProjects()
+  const isChosen = useProjectChoice(project)
   const match = (i: InboxItem): boolean =>
-    !q || fold([senderOf(i, name), itemTitle(i), subjectOf(i), previewOf(i) ?? '', choicesOf(i) ?? ''].join('\n')).includes(q)
+    isChosen(ofItem(i)) &&
+    (!q || fold([senderOf(i, name), itemTitle(i), subjectOf(i), previewOf(i) ?? '', choicesOf(i) ?? ''].join('\n')).includes(q))
   const todo = g.todo.filter(match)
   const info = g.info.filter(match)
   const snoozed = g.snoozed.filter(match)
@@ -109,30 +117,34 @@ export function InboxList({ items, selectedKey, onSelect, onDismissAll, nameOf, 
   }, [keyboard, onSelect])
 
   const nothing = todo.length + info.length + snoozed.length + done.length === 0
+  const hasAny = g.todo.length + g.info.length + g.snoozed.length + g.doneToday.length > 0
   return (
     <div className="rmv-list" ref={root}>
-      <label className="rmv-search">
-        <Search size={14} strokeWidth={1.8} aria-hidden="true" />
-        <input
-          type="search"
-          aria-label={t('home.list.search')}
-          placeholder={t('home.list.search')}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' && query) {
-              e.preventDefault()
-              setQuery('')
-            }
-          }}
-        />
-        {query && (
-          <button type="button" className="rmv-search-x" aria-label={t('home.list.clearSearch')} onClick={() => setQuery('')}>
-            <X size={13} strokeWidth={1.8} aria-hidden="true" />
-          </button>
-        )}
-      </label>
-      {q && nothing ? (
+      <div className="rmv-tools">
+        <label className="rmv-search">
+          <Search size={14} strokeWidth={1.8} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label={t('home.list.search')}
+            placeholder={t('home.list.search')}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && query) {
+                e.preventDefault()
+                setQuery('')
+              }
+            }}
+          />
+          {query && (
+            <button type="button" className="rmv-search-x" aria-label={t('home.list.clearSearch')} onClick={() => setQuery('')}>
+              <X size={13} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          )}
+        </label>
+        {onProject && <ProjectFilter value={project} onChange={onProject} />}
+      </div>
+      {(q || hasAny) && nothing ? (
         <p className="rmv-empty">{t('home.list.noMatch')}</p>
       ) : (
         <>

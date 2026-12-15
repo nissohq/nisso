@@ -1,3 +1,4 @@
+import type { SessionListItem } from '../../shared/chat'
 import { translateLive } from '../../shared/i18n/errors'
 import type { ChatMessage, ToolPart } from '../chat/model'
 import { basename } from '../viewers/paths'
@@ -25,6 +26,8 @@ export interface Artifact {
   /** Set by callers that list several sessions (Published apps). */
   sessionId?: string
   sessionTitle?: string
+  /** As at `SessionListItem`. */
+  sessionOrigin?: SessionListItem['origin']
 }
 
 /** Fenced blocks shorter than this many lines are not artifacts. */

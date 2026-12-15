@@ -63,7 +63,7 @@ export function useGuestConnections(): Snapshot {
 }
 
 /** What stands in the way of talking to a lent bot; `live` when nothing does. */
-export type Reach = 'live' | 'connecting' | 'unreachable' | 'suspended' | 'expired' | 'tooOld' | 'ended' | 'gone' | 'stopped' | 'quota'
+export type Reach = 'live' | 'connecting' | 'unreachable' | 'suspended' | 'expired' | 'tooOld' | 'stranger' | 'ended' | 'gone' | 'stopped' | 'quota'
 
 export function reachOf(c: ConnectionView | null, bot: GuestBot | null, loaded: boolean): Reach {
   if (!c) return loaded ? 'ended' : 'connecting'

@@ -8,6 +8,12 @@
       "tools": "Eszközök"
     },
     "placeholder": "Ez a rész a következő frissítéssel érkezik a telefonra.",
+    "discard": {
+      "title": "Elveted a módosításokat?",
+      "text": "Amit itt írtál, még nincs elmentve.",
+      "keep": "Folytatom",
+      "go": "Elvetés"
+    },
     "connecting": "Kapcsolódás…",
     "inbox": {
       "notFound": "Nem található.",
@@ -78,7 +84,8 @@
     },
     "all": {
       "noMatch": "Nincs találat.",
-      "older": "Korábbiak"
+      "older": "Korábbiak",
+      "options": "Lehetőségek: {{title}}"
     },
     "composer": {
       "more": "További lehetőségek"

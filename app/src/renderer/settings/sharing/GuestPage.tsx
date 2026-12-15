@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next'
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import type { Lang } from '../../../shared/i18n'
 import { decodeError } from '../../../shared/i18n/errors'
-import type { ShareRules } from '../../../shared/sharing'
+import { isUnlimited, type ShareRules } from '../../../shared/sharing'
 import type { GuestView, ShareView, SharingSource } from '../../../shared/sharing-host'
 import { useT } from '../../i18n/I18nProvider'
 import { errorText } from '../../ui/errorText'
@@ -10,7 +10,7 @@ import { Avatar, Btn, Group, Note, Row, Select, Switch } from '../ui'
 import { dayText, untilOf, type Until } from './dates'
 import { GuestLog } from './GuestLog'
 import { GuestMemories } from './GuestMemories'
-import { stateKey, stateTone } from './guestState'
+import { stateKey, stateTone, wayKey } from './guestState'
 import { UNTIL_KEY } from './InviteDialog'
 import { ConfirmDialog, PageHead, PrimaryBtn, ShDialog } from './parts'
 import { EndShareDialog, RevokeDialog, type Taught } from './RevokeDialog'
@@ -40,7 +40,7 @@ const WAITS_KEY: Record<'off' | 'preparing' | Exclude<GuestView['state'], 'activ
 function rulesLine(s: ShareView, t: TFunction): string {
   const folder = s.folder ? t(s.folder.write ? 'sharing.share.writes' : 'sharing.share.reads', { folder: baseName(s.folder.path) }) : t('sharing.share.noFolder')
   return [
-    t('sharing.share.used', { used: s.usedToday, limit: s.dailyLimit }),
+    isUnlimited(s.dailyLimit) ? t('sharing.share.usedUnlimited', { count: s.usedToday }) : t('sharing.share.used', { used: s.usedToday, limit: s.dailyLimit }),
     t(MEMORY_KEY[s.memory]),
     folder,
     s.folder && s.terminal ? t('sharing.share.terminal') : '',
@@ -61,6 +61,15 @@ export function GuestPage({ guest: g, on, gone, reload, onBack }: { guest: Guest
   const [view, setView] = useState<View>(null)
   const [dialog, setDialog] = useState<Dialog>(null)
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null)
+  // The bots whose memory can be shared now: a share made before that keeps its own until the owner changes it.
+  const [memoryNow, setMemoryNow] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    let live = true
+    void Promise.resolve(window.nisso.sharingSources?.())
+      .then((all) => live && all && setMemoryNow(new Set(all.filter((s) => s.memoryShareable).map((s) => s.profile))))
+      .catch(() => undefined)
+    return () => void (live = false)
+  }, [])
   const { busy, error, act } = useAct()
   const head = useRef<HTMLHeadingElement>(null)
   const taughtOf = useTaught(g, view === null)
@@ -121,7 +130,7 @@ export function GuestPage({ guest: g, on, gone, reload, onBack }: { guest: Guest
     )
   }
 
-  const line = [g.device, g.login, g.expiresAt === null ? t('sharing.host.noExpiry') : t('sharing.host.expires', { date: dayText(g.expiresAt, i18n.language as Lang) })]
+  const line = [g.device, g.door === 'public' ? t(wayKey(g)) : g.login, g.expiresAt === null ? t('sharing.host.noExpiry') : t('sharing.host.expires', { date: dayText(g.expiresAt, i18n.language as Lang) })]
   return (
     <div className="sh-page">
       <PageHead ref={head} back={t('sharing.section.label')} onBack={onBack} title={g.name}>
@@ -170,7 +179,7 @@ export function GuestPage({ guest: g, on, gone, reload, onBack }: { guest: Guest
       >
         {g.shares.length === 0 && <Note>{t('sharing.guest.noBots')}</Note>}
         {g.shares.map((s) => (
-          <ShareRow key={s.id} share={s} guest={g} busy={busy} onRestart={() => run(() => window.nisso.sharingStartShare(s.id))} onRules={() => edit(s)} onEnd={() => setDialog({ kind: 'end', share: s })} onEndAgain={() => run(() => window.nisso.sharingEndShare(s.id, { deleteProfile: s.deleteProfile ?? false }))} />
+          <ShareRow key={s.id} share={s} guest={g} busy={busy} memoryNow={s.memory === 'own' && memoryNow.has(s.sourceProfile)} onRestart={() => run(() => window.nisso.sharingStartShare(s.id))} onRules={() => edit(s)} onEnd={() => setDialog({ kind: 'end', share: s })} onEndAgain={() => run(() => window.nisso.sharingEndShare(s.id, { deleteProfile: s.deleteProfile ?? false }))} />
         ))}
       </Group>
 
@@ -220,13 +229,15 @@ interface ShareRowProps {
   share: ShareView
   guest: GuestView
   busy: boolean
+  /** Its own memory, of a bot whose memory can be shared now. */
+  memoryNow?: boolean
   onRestart: () => void
   onRules: () => void
   onEnd: () => void
   onEndAgain: () => void
 }
 
-function ShareRow({ share: s, guest: g, busy, onRestart, onRules, onEnd, onEndAgain }: ShareRowProps) {
+function ShareRow({ share: s, guest: g, busy, memoryNow = false, onRestart, onRules, onEnd, onEndAgain }: ShareRowProps) {
   const { t } = useT()
   const ending = s.state === 'ending'
   // Of a guest who may not come in every bot is stopped; there is nothing to explain or start.
@@ -239,6 +250,7 @@ function ShareRow({ share: s, guest: g, busy, onRestart, onRules, onEnd, onEndAg
         <span className="st-row-label">{s.botName}</span>
         <span className="st-row-desc">{rulesLine(s, t)}</span>
         {why && <span className="st-row-desc sh-warn">{why}</span>}
+        {memoryNow && !ending && <span className="st-row-desc">{t('sharing.share.memoryNow')}</span>}
       </span>
       {s.state !== 'ready' && <span className="st-meta st-meta-warn">{t(SHARE_KEY[s.state])}</span>}
       <span className="sh-btns">

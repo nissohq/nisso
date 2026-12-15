@@ -18,10 +18,12 @@ export interface AppPorts {
   sharing: number
   /** the tailnet HTTPS port it is published on */
   sharingHttps: number
+  /** the guests' server's second door: what Tailscale Funnel leads to from the internet */
+  sharingPublic: number
 }
 
 /** The predecessor app's fixed ports: it may still run on this Mac, so no identity uses them. */
-export const LEGACY_PORTS: Readonly<AppPorts> = Object.freeze({ mcp: 9131, relay: 9137, mobile: 9781, apps: 9782, tailscaleHttps: 8781, sharing: 9785, sharingHttps: 8782 })
+export const LEGACY_PORTS: Readonly<AppPorts> = Object.freeze({ mcp: 9131, relay: 9137, mobile: 9781, apps: 9782, tailscaleHttps: 8781, sharing: 9785, sharingHttps: 8782, sharingPublic: 9786 })
 
 /** FNV-1a (32 bit): a stable hash of the identity name. */
 function fnv1a(s: string): number {
@@ -37,10 +39,11 @@ function fnv1a(s: string): number {
 export const PORT_BLOCK_BASE = 19100
 export const PORT_BLOCKS = 200
 
-/** Ports of an identity: a block of ten derived from the name (base = 19100 + (fnv1a(name) % 200) * 10). */
+/** Ports of an identity: a block of ten derived from the name (base = 19100 + (fnv1a(name) % 200) * 10). Every port of the
+ * block is taken, so a later one sits a whole number of block ranges above its neighbour. */
 export function appPorts(id: Identity = IDENTITY): AppPorts {
   const base = PORT_BLOCK_BASE + (fnv1a(id.name) % PORT_BLOCKS) * 10
-  return { mcp: base + 1, relay: base + 2, mobile: base + 3, apps: base + 4, tailscaleHttps: base + 5, sharing: base + 8, sharingHttps: base }
+  return { mcp: base + 1, relay: base + 2, mobile: base + 3, apps: base + 4, tailscaleHttps: base + 5, sharing: base + 8, sharingHttps: base, sharingPublic: base + 8 + 2 * PORT_BLOCKS * 10 }
 }
 
 /** Names this app writes into a (possibly shared) engine home, and other per-app names. */
@@ -87,12 +90,12 @@ export interface DevPorts {
   relay: number
   apps: number
   sharing: number
+  sharingPublic: number
 }
 
 export function devPorts(id: Identity = IDENTITY): DevPorts {
   const p = appPorts(id)
-  // Every port of the block is taken.
-  return { mcp: p.mcp + 5, relay: p.relay + 5, apps: p.apps + 5, sharing: p.sharing + PORT_BLOCKS * 10 }
+  return { mcp: p.mcp + 5, relay: p.relay + 5, apps: p.apps + 5, sharing: p.sharing + PORT_BLOCKS * 10, sharingPublic: p.sharingPublic + PORT_BLOCKS * 10 }
 }
 
 export const DEV_PORTS: Readonly<DevPorts> = Object.freeze(devPorts())

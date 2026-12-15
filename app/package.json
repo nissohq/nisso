@@ -1,7 +1,7 @@
 {
   "name": "nisso",
   "productName": "Nisso",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "license": "Apache-2.0",
   "description": "Nisso",
@@ -16,6 +16,7 @@
     "dist:dir": "pnpm -s icon && pnpm -s licenses list --prod --json | pnpm -s notices && electron-vite build && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --config electron-builder.config.cjs --mac --dir && node scripts/check-size.cjs release",
     "dist:local": "pnpm -s icon && pnpm -s licenses list --prod --json | pnpm -s notices && electron-vite build && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --config electron-builder.config.cjs --mac --dir && node scripts/check-size.cjs release",
     "dist:signed": "pnpm -s icon && pnpm -s licenses list --prod --json | pnpm -s notices && electron-vite build && NISSO_EXPECT_SIGNED=1 electron-builder --config electron-builder.config.cjs --mac --arm64",
+    "release": "node scripts/release/release.mjs",
     "release:publish": "node scripts/release/publish.mjs",
     "dist:release": "pnpm -s icon && pnpm -s licenses list --prod --json | pnpm -s notices && electron-vite build && NISSO_RELEASE=1 electron-builder --config electron-builder.config.cjs --mac --arm64 --publish always",
     "icon": "./scripts/make-icon.sh",

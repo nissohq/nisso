@@ -1,0 +1,211 @@
+{
+  "projects": {
+    "title": "Projektek",
+    "new": "Új projekt",
+    "newEllipsis": "Új projekt…",
+    "none": "Nincs projekt",
+    "all": "Minden projekt",
+    "unnamed": "Névtelen projekt",
+    "pick": "Projekt",
+    "page": "Projekt",
+    "sidebar": {
+      "show": "Projektek megjelenítése",
+      "hide": "Projektek elrejtése",
+      "waiting": "Rád vár",
+      "noChats": "Még nincs beszélgetés",
+      "chatsFailed": "A beszélgetések most nem tölthetők be.",
+      "allChats": "Összes beszélgetés ({{n}})",
+      "foldersWait": "A mappáidból projektek készülnek…",
+      "foldersFailed": "A mappáidból még nem készültek projektek.",
+      "retry": "Újra"
+    },
+    "menu": {
+      "into": "Projektbe",
+      "takeOut": "Kivétel a projektből",
+      "more": "További lehetőségek",
+      "edit": "Szerkesztés",
+      "archive": "Archiválás",
+      "restore": "Visszaállítás"
+    },
+    "dialog": {
+      "newTitle": "Új projekt",
+      "editTitle": "Projekt szerkesztése",
+      "name": "Név",
+      "color": "Szín",
+      "description": "Leírás",
+      "descriptionHint": "A botok ezt minden, a projektben indított beszélgetésben megkapják. Írd le, miről szól és mire figyeljenek.",
+      "descriptionHintPlain": "Írd le, miről szól a projekt.",
+      "folder": "Dokumentumok mappája",
+      "folderMoved": "A dokumentumok a régi mappában maradnak, a projekt az újat használja.",
+      "board": "Feladattábla",
+      "newBoard": "Új tábla",
+      "boardTaken": "{{board}} ({{project}} projekt)",
+      "create": "Létrehozás"
+    },
+    "color": {
+      "blue": "Kék",
+      "red": "Piros",
+      "indigo": "Indigó",
+      "green": "Zöld",
+      "brown": "Barna",
+      "purple": "Lila",
+      "gray": "Szürke"
+    },
+    "tab": {
+      "label": "Projekt részei",
+      "overview": "Áttekintés",
+      "sessions": "Beszélgetések",
+      "docs": "Dokumentumok",
+      "tasks": "Feladatok",
+      "jobs": "Ütemezett",
+      "apps": "Appok"
+    },
+    "make": {
+      "session": "Új beszélgetés",
+      "doc": "Új dokumentum",
+      "task": "Új feladat",
+      "job": "Új"
+    },
+    "empty": {
+      "sessions": "Még nincs beszélgetés.",
+      "docs": "Még nincs dokumentum.",
+      "tasks": "Még nincs feladat.",
+      "jobs": "Még nincs ütemezett feladat.",
+      "apps": "Még nincs app."
+    },
+    "failed": {
+      "sessions": "A beszélgetések most nem tölthetők be.",
+      "docs": "A dokumentumok most nem tölthetők be.",
+      "tasks": "A feladatok most nem tölthetők be.",
+      "jobs": "Az ütemezett feladatok most nem tölthetők be.",
+      "apps": "Az appok most nem tölthetők be.",
+      "some": "Lehet, hogy nem látszik minden: egy részét most nem sikerült beolvasni."
+    },
+    "archivedNote": "Ez a projekt archiválva van.",
+    "overview": {
+      "placeholder": "Min dolgozzon a csapat ebben a projektben?",
+      "all": "Mind a {{n}}",
+      "allVowel": "Mind az {{n}}",
+      "needsYou": "Neked kell",
+      "noneOpen": "Nincs nyitott feladat.",
+      "nextRuns": "Következő futások",
+      "noRuns": "Nincs ütemezett futás.",
+      "folder": "Projektmappa",
+      "noDescription": "Még nincs leírás.",
+      "editDescription": "Leírás szerkesztése",
+      "descriptionNote": "A botok ezt minden itt indított beszélgetésben megkapják."
+    },
+    "docs": {
+      "newFolder": "Új mappa",
+      "noFolder": "Nincs dokumentummappa, ahol létrejöhetne."
+    },
+    "task": {
+      "title": "Cím",
+      "body": "Részletek",
+      "bot": "Bot",
+      "nobody": "Senki"
+    },
+    "delete": {
+      "title": "Törlöd ezt a projektet: „{{name}}”?",
+      "text": "A benne lévő dolgok közül semmi sem törlődik: a beszélgetések, dokumentumok, feladatok, ütemezések és appok megmaradnak, csak projekt nélkül."
+    },
+    "list": {
+      "which": "Melyik projektek",
+      "active": "Aktív",
+      "archived": "Archivált",
+      "none": "Még nincs projekted.",
+      "noArchived": "Nincs archivált projekt.",
+      "waiting_one": "{{count}} feladat vár rád",
+      "waiting_other": "{{count}} feladat vár rád",
+      "replies_one": "{{count}} új válasz",
+      "replies_other": "{{count}} új válasz",
+      "suggestedBy": "{{name}} javasolta",
+      "quiet_one": "Csendes, {{count}} napja",
+      "quiet_other": "Csendes, {{count}} napja",
+      "last": "Utoljára: {{when}}",
+      "nothing": "Még nincs benne semmi"
+    },
+    "left": {
+      "title": "Projekt nélkül maradt",
+      "line": "Projekt nélkül maradt: {{what}}",
+      "sort": "Besorolás",
+      "leave": "Maradjon így",
+      "unread": "Most nem olvasható",
+      "session_one": "{{count}} beszélgetés",
+      "session_other": "{{count}} beszélgetés",
+      "task_one": "{{count}} feladat",
+      "task_other": "{{count}} feladat",
+      "job_one": "{{count}} ütemezett feladat",
+      "job_other": "{{count}} ütemezett feladat",
+      "app_one": "{{count}} app",
+      "app_other": "{{count}} app",
+      "doc_one": "{{count}} dokumentum",
+      "doc_other": "{{count}} dokumentum",
+      "folder_one": "{{count}} mappa",
+      "folder_other": "{{count}} mappa",
+      "kind": {
+        "session": "Beszélgetés",
+        "task": "Feladat",
+        "job": "Ütemezett feladat",
+        "app": "App",
+        "doc": "Dokumentum"
+      }
+    },
+    "chat": {
+      "open": "Projekt megnyitása",
+      "put": "Projektbe helyezés",
+      "knows": "{{bot}} ismeri a projekt leírását, dokumentumait és feladatait"
+    },
+    "proposal": {
+      "by": "{{bot}} projektet javasol, a jóváhagyásodra vár",
+      "created": "A projekt létrejött",
+      "moving": "A projekt létrejött, a tartalma még kerül át…",
+      "rejected": "Elutasítottad ezt a projektet",
+      "replaced": "Egy újabb javaslat lépett a helyére",
+      "noDescription": "Nincs leírása.",
+      "contents": "Ezek kerülnének bele: {{what}}",
+      "empty": "Egyelőre semmi nem kerülne bele.",
+      "left": "Ezek kimaradtak: {{what}}",
+      "all": "Összes megjelenítése ({{n}})",
+      "less": "Kevesebb",
+      "whole": "A teljes leírás megjelenítése",
+      "untitled": "Cím nélküli beszélgetés",
+      "create": "Létrehozás",
+      "edit": "Szerkesztés",
+      "reject": "Elutasítás",
+      "open": "Megnyitás",
+      "files_one": "{{count}} fájl",
+      "files_other": "{{count}} fájl",
+      "filesMore": "{{count}}+ fájl",
+      "gone": "most nincs a dokumentumok között",
+      "unread": "a fájlok száma nem olvasható",
+      "andHidden": "{{files}} és rejtett fájlok"
+    },
+    "result": {
+      "doc": "Dokumentum",
+      "docIn": "Dokumentum {{the}} {{project}} projektben",
+      "jobIn": "{{when}}, {{the}} {{project}} projektben",
+      "open": "Megnyitás"
+    },
+    "filter": {
+      "sessions": "Nincs ilyen beszélgetés.",
+      "apps": "Nincs ilyen app.",
+      "cut": "Nem minden találatot lehetett megnézni, így hiányozhat néhány. Próbálj pontosabb keresést.",
+      "cutMessages": "A címeket és az előnézeteket mind átnéztük. Az üzenetek szövegéből hiányozhat találat.",
+      "more": "Továbbiak betöltése",
+      "unknown_one": "{{count}} elemről most nem tudni, hogy van-e projektje.",
+      "unknown_other": "{{count}} elemről most nem tudni, hogy van-e projektje."
+    },
+    "setting": {
+      "use": "Projektek használata",
+      "useDesc": "Kikapcsolva eltűnnek az appból, és a botok sem használják őket. Semmi nem törlődik.",
+      "failed": "Nem sikerült átkapcsolni."
+    },
+    "phone": {
+      "newSession": "Új beszélgetés a projektben",
+      "latest": "Legutóbb",
+      "appOnComputer": "A számítógépen nyílik meg",
+      "setOnComputer": "A dokumentumok mappáját és a feladattáblát a számítógépen állíthatod be."
+    }
+  }
+}

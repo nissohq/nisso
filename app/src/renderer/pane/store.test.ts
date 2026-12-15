@@ -365,3 +365,15 @@ test('tabs of removed kinds (coding: tasks, project, work) are dropped on restor
   storage.setItem('nisso.pane.v1', JSON.stringify(raw))
   expect(createPaneStore(storage).getState().tabs.map((t) => t.kind)).toEqual(['file'])
 })
+
+test('an empty new conversation is another one in a project than without it, and the stored one is the same', () => {
+  const s = createPaneStore(memStorage())
+  const chat = (project?: string) => ({ kind: 'chat' as const, sessionId: '', profile: 'nim', title: 'New', ...(project ? { start: { project } } : {}) })
+  s.open(chat())
+  s.open(chat('p_1'))
+  s.open(chat('p_1'))
+  expect(s.getState().tabs).toHaveLength(2)
+  s.retarget(s.getState().active!, 's1')
+  s.open({ ...chat(), sessionId: 's1' })
+  expect(s.getState().tabs).toHaveLength(2)
+})

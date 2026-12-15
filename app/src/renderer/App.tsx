@@ -35,7 +35,10 @@ import { PaneHostProvider, type PaneHost } from './shell/PaneHost'
 import { SessionSidebar } from './shell/SessionSidebar'
 import { useSettingsSection } from './settings/sectionStore'
 import { unreadStore } from './sessions/unread'
-import { ROUTE_LABELS, type Route } from './shell/routes'
+import { parseProjectHash, projectHash, ROUTE_LABELS, type ProjectTab, type Route } from './shell/routes'
+import { ProjectDialogHost } from './projects/ProjectDialog'
+import { ProjectPage } from './projects/ProjectPage'
+import { ProjectsPage } from './projects/ProjectsPage'
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import { translateLive } from '../shared/i18n/errors'
 import { isRemote, parseRemote } from '../shared/sharing-guest'
@@ -62,7 +65,7 @@ function localStore(): Storage | null {
 }
 
 export function App() {
-  const [nav, setNav] = useState<{ route: Route; bot?: string; botSection?: BotSection; reveal?: { path: string; n: number } }>({ route: 'home' })
+  const [nav, setNav] = useState<{ route: Route; bot?: string; botSection?: BotSection; project?: string; projectTab?: ProjectTab; reveal?: { path: string; n: number } }>(() => parseProjectHash(window.location.hash) ?? { route: 'home' })
   const route = nav.route
   const mainRef = useRef<HTMLElement>(null)
   const { conn, api } = useEngine()
@@ -94,6 +97,21 @@ export function App() {
     setNav((n) => ({ ...n, route: r, ...(r === 'sessions' || r === 'bots' ? { bot: undefined, botSection: undefined, botHome: false } : {}) }))
     if (r === 'inbox') setHomeItem(null)
     store.deselect()
+  }, [store])
+  // Only the pages of projects have an address.
+  const hash = projectHash(nav)
+  useEffect(() => {
+    if (window.location.hash !== hash && (hash || parseProjectHash(window.location.hash))) window.history.replaceState(null, '', hash || window.location.pathname + window.location.search)
+  }, [hash])
+  useEffect(() => {
+    const onHash = () => {
+      const at = parseProjectHash(window.location.hash)
+      if (!at) return
+      setNav((n) => ({ ...n, ...at }))
+      store.deselect()
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
   }, [store])
   const openItem = useCallback(
     (key: string) => {
@@ -165,7 +183,7 @@ export function App() {
       navigate,
       // A conversation opens (or focuses) as a chat tab; an empty id is a new conversation.
       openSession: (storedId, profile = 'default', draft, send, start) => {
-        store.open({ kind: 'chat', sessionId: storedId, profile, title: storedId ? translateLive('pane.chatTitle') : translateLive('sessions.new'), ...(draft ? { draft } : {}), ...(send && (draft || start?.files?.length) ? { send: true, ...(start ? { start } : {}) } : {}) }, { inPlace: true })
+        store.open({ kind: 'chat', sessionId: storedId, profile, title: storedId ? translateLive('pane.chatTitle') : translateLive('sessions.new'), ...(draft ? { draft } : {}), ...(send && (draft || start?.files?.length) ? { send: true, ...(start ? { start } : {}) } : start?.project ? { start: { project: start.project } } : {}) }, { inPlace: true })
       },
       openBotHome: (name) => {
         store.deselect()
@@ -179,6 +197,10 @@ export function App() {
       openSessions: (name) => {
         store.deselect()
         setNav((n) => ({ ...n, route: 'sessions', bot: name }))
+      },
+      openProject: (id, tab = 'overview') => {
+        store.deselect()
+        setNav((n) => ({ ...n, route: 'project', project: id, projectTab: tab }))
       },
       consumeReveal: () => setNav((n) => (n.reveal ? { ...n, reveal: undefined } : n)),
       openFile: (path) => {
@@ -289,7 +311,7 @@ export function App() {
     ) : conn.feed === 'down' ? (
       <FeedNotice />
     ) : null
-  const flush = activeTab !== null || route === 'bots' || route === 'files' || route === 'settings' || route === 'inbox' || route === 'cron' || route === 'apps' || route === 'tasks'
+  const flush = activeTab !== null || route === 'bots' || route === 'files' || route === 'settings' || route === 'inbox' || route === 'cron' || route === 'apps' || route === 'tasks' || route === 'projects' || route === 'project'
   return (
     <PaneStoreProvider value={store}>
     <PaneHostProvider value={host}>
@@ -297,6 +319,7 @@ export function App() {
       <div className="app">
         <GuestStrip onMoveBack={() => openSettings(navValue, 'homebase')} />
         <BotCreateHost />
+        <ProjectDialogHost />
         <QuickSearchHost />
         {!isMobile() && <ImportHost />}
         <GuestToolStack />
@@ -319,7 +342,7 @@ export function App() {
             ) : (
               // keyed by route: a crashed page recovers when the user navigates away
               <ErrorBoundary key={route}>
-                {route === 'home' ? <Home items={items} server={conn.server} onSelect={setHomeItem} /> : route === 'inbox' ? <InboxPage items={items} selectedKey={homeItem} onSelect={setHomeItem} /> : route === 'tasks' ? <Tasks server={conn.server} /> : route === 'bots' ? <Bots /> : route === 'files' ? <Files /> : route === 'cron' ? <Cron /> : route === 'settings' ? <SettingsPage /> : route === 'apps' ? <PublishedAppsPage /> : route === 'sessions' ? <SessionsPage /> : route === 'profile' ? <Profile /> : <h1 className="page-title">{ROUTE_LABELS[route]}</h1>}
+                {route === 'home' ? <Home items={items} server={conn.server} onSelect={setHomeItem} /> : route === 'inbox' ? <InboxPage items={items} selectedKey={homeItem} onSelect={setHomeItem} /> : route === 'tasks' ? <Tasks server={conn.server} /> : route === 'bots' ? <Bots /> : route === 'files' ? <Files /> : route === 'cron' ? <Cron /> : route === 'settings' ? <SettingsPage /> : route === 'apps' ? <PublishedAppsPage /> : route === 'sessions' ? <SessionsPage /> : route === 'profile' ? <Profile /> : route === 'projects' ? <ProjectsPage /> : route === 'project' ? <ProjectPage key={nav.project} /> : <h1 className="page-title">{ROUTE_LABELS[route]}</h1>}
               </ErrorBoundary>
             )}
           </main>

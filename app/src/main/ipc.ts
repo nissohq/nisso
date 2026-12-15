@@ -51,6 +51,8 @@ import { builtinLayout } from './engine/paths'
 import { loadLock } from './engine/lock'
 import { runEngineUpgrade } from './engine/upgrade'
 import type { Engine } from './engine/types'
+import { botDeleted } from '../core/sync/guard'
+import { readFolderState } from '../shared/projects'
 import { remoteHandlers, writeName, writeProf, type Handlers } from '../core/remote-handlers'
 import type { CoreServices } from '../core/services'
 import { SHARING_GUEST_METHODS } from '../shared/sharing-guest'
@@ -294,6 +296,9 @@ function buildAll(s: Services, extra: Handlers = {}): { table: Handlers } {
     [IPC.getAppPrefs]: async () => s.appPrefs.get(),
     [IPC.setAppPrefs]: async (patch?: AppPrefsPatch) => s.appPrefs.set(patch && typeof patch === 'object' ? patch : {}),
     [IPC.pickFolder]: () => pickFolder(),
+    [IPC.projectsImportFolders]: async (v: unknown) => s.projects.importFolders(readFolderState(v)),
+    [IPC.projectFolder]: async (id: unknown) => s.projects.ensureFolder(writeName(id)),
+    [IPC.projectTakeDoc]: async (id: unknown, path: unknown) => s.projects.takeDoc(writeName(id), writeName(path)),
     // Round 24: bot create, delete, pause/resume (main/bots).
     ...botHandlers({
       admin,
@@ -311,6 +316,7 @@ function buildAll(s: Services, extra: Handlers = {}): { table: Handlers } {
       },
       afterDelete: (bot) => {
         s.importer?.map.remove(bot)
+        botDeleted(bot)
         broadcaster.send(IPC.inboxChanged, s.inbox.items())
       }
     }),
@@ -334,6 +340,12 @@ function buildAll(s: Services, extra: Handlers = {}): { table: Handlers } {
     ...sharingTable(s).handlers,
     ...(s.onboarding ? onboardingHandlers(s.onboarding, { providers: () => listProviderChoices(s.http, admin) }) : {}),
     ...extra
+  }
+  const renameBot = table[IPC.adminRenameProfile] as (bot: unknown, to: unknown) => Promise<{ name: string }>
+  table[IPC.adminRenameProfile] = async (bot: unknown, to: unknown) => {
+    const r = await renameBot(bot, to)
+    s.prefs.botRenamed(String(bot ?? '').trim(), r.name)
+    return r
   }
   const { importer } = s
   if (importer) {
@@ -377,6 +389,7 @@ export function registerIpc(s: Services, extra: Handlers = {}): Handlers {
   s.chat?.on('request', (storedId: string, req: ServerRequest) => broadcast(IPC.chatRequest, storedId, req))
   s.chat?.on('status', (st: ChatStatus) => broadcast(IPC.chatStatusChanged, st))
   s.apps?.on('changed', () => broadcast(IPC.appsChanged))
+  s.projects?.on('changed', () => broadcast(IPC.projectsChanged))
   s.onboarding?.on('state', (st) => broadcast(IPC.onboardingStateChanged, st))
   s.importer?.run.on('state', (st) => broadcast(IPC.importStateChanged, st))
   s.inbox.on('changed', () => {
@@ -397,6 +410,7 @@ export function registerFallbackIpc(error: unknown): void {
     IPC.adminSkillContent, IPC.adminSetSkillEnabled, IPC.adminSaveSkillContent, IPC.adminSetMcpEnabled,
     IPC.adminMemoryEntry, IPC.adminSaveMemory, IPC.adminDeleteMemory, IPC.adminModelInfo, IPC.adminModelOptions,
     IPC.adminSetModel, IPC.adminSetModelEffort, IPC.cronRuns, IPC.cronCreate, IPC.cronUpdate, IPC.cronPause, IPC.cronResume, IPC.cronTrigger, IPC.cronCancel, IPC.cronDelete,
+    IPC.projectItems, IPC.projectCreate, IPC.projectUpdate, IPC.projectRemove, IPC.projectLink, IPC.projectLeaveOut, IPC.projectDecide, IPC.projectsSetEnabled, IPC.projectsImportFolders, IPC.projectTaskCreate, IPC.projectFolder, IPC.projectTakeDoc,
     IPC.signOut, IPC.userName, IPC.getAppPrefs, IPC.setAppPrefs,
     IPC.mobileStatus, IPC.mobileSetEnabled, IPC.mobilePairStart, IPC.mobileDevices, IPC.mobileRevoke, IPC.appsOpen, IPC.appsSetVersion, IPC.appsRemove, IPC.appsRename, IPC.appsList, IPC.appsReveal, IPC.appsUninstall, IPC.appsInstall, IPC.appsServerStatus, IPC.appsServerRetry, IPC.appsLegacyLaunchers, IPC.appsRelaunchers, IPC.updateState, IPC.updateRestart, IPC.updateCheck, IPC.updateDownload, IPC.updateSetAutoDownload,
     IPC.pickFolder,
@@ -417,7 +431,7 @@ export function registerFallbackIpc(error: unknown): void {
   const lists = [IPC.getConn, IPC.inbox, IPC.bots, IPC.botProfiles, IPC.recentSessions, IPC.boards, IPC.sessionTasks, IPC.stuckTasks, IPC.sessions, IPC.sessionsPage, IPC.chatStatus, IPC.fsList, IPC.fsPlaces, IPC.searchFiles,
     IPC.adminSkills, IPC.adminMcpServers, IPC.adminMemoryEntries, IPC.adminProfiles, IPC.adminRecentArtifactsSource,
     IPC.adminToolsets, IPC.adminMessagingPlatforms, IPC.adminEnvKeys,
-    IPC.cronJobs, IPC.cronDeliveryTargets]
+    IPC.cronJobs, IPC.cronDeliveryTargets, IPC.projects]
   for (const ch of [...lists, ...rejecting]) ipcMain.removeHandler(ch)
   const fail = () => Promise.reject(error instanceof Error ? error : new Error(String(error)))
   register({
@@ -446,6 +460,7 @@ export function registerFallbackIpc(error: unknown): void {
     [IPC.adminEnvKeys]: () => null,
     [IPC.cronJobs]: () => [],
     [IPC.cronDeliveryTargets]: () => [],
+    [IPC.projects]: () => ({ enabled: false, projects: [], proposals: [], sessions: {}, foldersImported: false, projectContext: false }),
     ...Object.fromEntries(rejecting.map((ch) => [ch, fail]))
   })
 }

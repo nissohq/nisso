@@ -6,6 +6,18 @@ All notable changes to Nisso are listed here, newest first. Dates are release da
 
 Nothing yet.
 
+## [0.1.1] - 2026-12-15
+
+- The import now brings the tasks of your old assistant too: all boards, with their comments and attached files. Open tasks arrive paused.
+- When you invite a guest, you can now also share bots that run on your Claude subscription.
+- A shared bot can now have up to 2000 messages a day, or no daily limit.
+- You can choose a primary bot: new conversations start with it.
+- Projects: one place for the conversations, documents, tasks, scheduled jobs and apps of one piece of work, with a description. Conversation folders become projects. You can switch it off in Settings.
+- If you use Nisso on your Mac and on a server, keeping the settings in step no longer gets stuck when you delete something on one machine and later change it on the other.
+- A shared bot can now bring its Hindsight memory too: shared, read-only or separate, and you see what it learnt from the guest.
+- Bots can now see everything in a project: its conversations, documents, tasks, scheduled job runs and apps.
+- With Hindsight memory, new conversations now go ahead of imported old memories, and interrupted processing continues even after you change networks.
+
 ## [0.1.0] - 2026-12-14
 
 First public release.
@@ -38,4 +50,5 @@ First public release.
 - There is no Slack or Gmail integration.
 
 [Unreleased]: https://github.com/nissohq/nisso-releases/releases
+[0.1.1]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.1
 [0.1.0]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.0

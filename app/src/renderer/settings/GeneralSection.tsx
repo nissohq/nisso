@@ -8,6 +8,8 @@ import { ProfileSelect } from '../manage/ProfileSelect'
 import { useT } from '../i18n/I18nProvider'
 import { ImportProgress } from '../importer/ImportProgress'
 import { isActive, openImport, useImport } from '../importer/importStore'
+import { projectsSwitched, useProjects } from '../projects/useProjects'
+import { errorText } from '../ui/errorText'
 import { isMobile } from '../mobile/platform'
 import { Btn, Group, Note, Row, Select, Switch } from './ui'
 
@@ -156,6 +158,40 @@ function RerunWizard() {
         </Btn>
       </Row>
       {asking && <ConfirmRow text={t('onboarding.rerunConfirm')} onYes={run} onNo={() => setAsking(false)} />}
+      {error && (
+        <Note tone="bad" role="alert">
+          {error}
+        </Note>
+      )}
+    </Group>
+  )
+}
+
+/** Whether there are projects. The answer that every screen shares tells it, so that a switch on another device shows too. */
+function ProjectsGroup() {
+  const { t } = useT()
+  const { loaded, enabled } = useProjects()
+  const [wanted, setWanted] = useState<boolean | null>(null)
+  const [error, setError] = useState('')
+  // An older app has none.
+  if (!loaded) return null
+  const toggle = async () => {
+    const on = !enabled
+    setWanted(on)
+    setError('')
+    try {
+      await window.nisso.projectsSetEnabled(on)
+      await projectsSwitched(on)
+    } catch (e) {
+      setError(errorText(e) || t('projects.setting.failed'))
+    }
+    setWanted(null)
+  }
+  return (
+    <Group title={t('projects.title')}>
+      <Row label={t('projects.setting.use')} desc={t('projects.setting.useDesc')}>
+        <Switch label={t('projects.setting.use')} checked={wanted ?? enabled} disabled={wanted !== null} onChange={() => void toggle()} />
+      </Row>
       {error && (
         <Note tone="bad" role="alert">
           {error}
@@ -384,6 +420,7 @@ export function GeneralSection() {
         {!isMobile() && <MigratedNote prefs={prefs} />}
       </Group>
 
+      <ProjectsGroup />
       {!isMobile() && <ImportGroup />}
       {!isMobile() && <RerunWizard />}
 

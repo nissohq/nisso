@@ -1,10 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { InboxItem } from '../../shared/inbox'
 import type { NissoApi } from '../../shared/ipc'
 import { createI18n } from '../../shared/i18n'
 import { clearRunsCache } from '../cron/runsData'
 import { I18nProvider } from '../i18n/I18nProvider'
+import { project, projectsApi } from '../projects/testApi'
 import { NavProvider } from '../shell/Nav'
 import { PaneHostProvider } from '../shell/PaneHost'
 import { Home } from './Home'
@@ -50,6 +51,31 @@ test('a task goes to the orchestrator by default, the message already sent', asy
   await waitFor(() => expect(nav.openSession).toHaveBeenCalledWith('', 'default', 'Make the supplier overview', true, {}))
 })
 
+test('a task goes to the primary bot, which is first in the list; another pick holds and is not stored', async () => {
+  const setAppPrefs = vi.fn()
+  const asked: ((p: unknown) => void)[] = []
+  const tell = (p: unknown) => asked.forEach((r) => r(p))
+  const { nav } = mount([], { getAppPrefs: vi.fn(() => new Promise((r) => asked.push(r))), setAppPrefs })
+  await act(async () => tell({ primaryBot: 'writer' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Who gets the task: Writer' }))
+  const rows = within(await screen.findByRole('dialog', { name: /./ })).getAllByRole('button')
+  expect(rows[0]).toHaveTextContent('Writer')
+  await userEvent.click(rows[1])
+  await write('Hello{Enter}')
+  await waitFor(() => expect(nav.openSession).toHaveBeenCalledWith('', 'default', 'Hello', true, {}))
+  expect(setAppPrefs).not.toHaveBeenCalled()
+})
+
+test('a pick made before the primary bot is known stays', async () => {
+  const asked: ((p: unknown) => void)[] = []
+  const tell = (p: unknown) => asked.forEach((r) => r(p))
+  mount([], { getAppPrefs: vi.fn(() => new Promise((r) => asked.push(r))) })
+  await userEvent.click(await screen.findByRole('button', { name: /Who gets the task/ }))
+  await userEvent.click(await screen.findByRole('button', { name: /^Nisso/ }))
+  await act(async () => tell({ primaryBot: 'writer' }))
+  expect(screen.getByRole('button', { name: 'Who gets the task: Nisso' })).toBeInTheDocument()
+})
+
 test('another bot can be picked, and the typed text stays', async () => {
   const { nav } = mount()
   await write('Write it')
@@ -72,6 +98,21 @@ test('the composer has the chat\'s model picker and attachments, and hands the f
   await waitFor(() => expect(document.querySelector('.composer-chip:not(.busy)')).not.toBeNull())
   await userEvent.click(screen.getByRole('button', { name: 'Send' }))
   expect(nav.openSession).toHaveBeenCalledWith('', 'default', '', true, { files: [{ name: 'a.txt', path: '/up/a.txt' }] })
+})
+
+test('a model picked for one bot does not go to the primary one that is known later', async () => {
+  const asked: ((p: unknown) => void)[] = []
+  const { nav } = mount([], {
+    getAppPrefs: vi.fn(() => new Promise((r) => asked.push(r))),
+    adminModelInfo: vi.fn(async () => ({ model: 'opus', provider: 'anthropic', effectiveContextLength: 200000, effort: 'medium' })),
+    adminModelOptions: vi.fn(async () => ({ provider: 'anthropic', model: 'opus', providers: [{ slug: 'anthropic', name: 'Anthropic', models: ['opus', 'haiku'], isCurrent: true }] }))
+  })
+  await userEvent.click(await screen.findByRole('combobox', { name: /^Model: opus/ }))
+  await userEvent.click(await screen.findByRole('option', { name: /haiku/ }))
+  expect(await screen.findByRole('combobox', { name: /^Model: haiku/ })).toBeInTheDocument()
+  await act(async () => asked.forEach((r) => r({ primaryBot: 'writer' })))
+  await write('Hello{Enter}')
+  await waitFor(() => expect(nav.openSession).toHaveBeenCalledWith('', 'writer', 'Hello', true, {}))
 })
 
 test('an engine command is handed over as a command', async () => {
@@ -167,4 +208,42 @@ test('on the phone, what waits comes before the recent conversations, and Review
   } finally {
     delete flag.__NISSO_MOBILE__
   }
+})
+
+describe('projects', () => {
+  const state = { projects: [project('p_1', 'Webshop', { board: 'main' }), project('p_2', 'Old one', { archived: true })], sessions: { 'writer/s1': 'p_1' }, jobs: { 'writer/j1': 'p_1' } }
+
+  test('the composer hands over the project that was picked', async () => {
+    const { nav } = mount([], projectsApi(state).api)
+    await userEvent.click(await screen.findByRole('button', { name: 'Project: No project' }))
+    expect(screen.queryByRole('menuitemradio', { name: 'Old one' })).toBeNull()
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Webshop' }))
+    await write('Write it{Enter}')
+    await waitFor(() => expect(nav.openSession).toHaveBeenCalledWith('', 'default', 'Write it', true, { project: 'p_1' }))
+  })
+
+  test('the rows say their project', async () => {
+    clearRunsCache()
+    const items: InboxItem[] = [
+      { key: 'kanban:main:t1', kind: 'approval', title: 'Send it?', who: 'writer', board: 'main', taskId: 't1', at: nowS() - 60 },
+      { key: 'kanban:other:t1', kind: 'done', title: 'Another board', who: 'writer', board: 'other', taskId: 't1', at: nowS() - 60 }
+    ]
+    const run = { id: 'r1', source: 'cron', title: 'x', preview: 'Fresh', started_at: nowS() - 60, ended_at: nowS() - 30 }
+    mount(items, { ...projectsApi(state).api, cronJobs: vi.fn(async () => [{ id: 'j1', name: 'Morning report', profile: 'writer', enabled: true }]), cronRuns: vi.fn(async () => [run]) })
+    const tagIn = async (region: string, text: string) => {
+      const li = (await within(await screen.findByRole('region', { name: region })).findByText(text)).closest('li')!
+      return li.querySelector('.pj-tag')?.textContent ?? null
+    }
+    expect(await tagIn('Recent conversations', 'A weekly report')).toBe('Webshop')
+    expect(await tagIn('Waiting on you', 'Send it?')).toBe('Webshop')
+    expect(await tagIn('Done', 'Morning report')).toBe('Webshop')
+    expect(await tagIn('Done', 'Another board')).toBeNull()
+  })
+
+  test('nothing of projects while the feature is off', async () => {
+    mount([], projectsApi({ enabled: false }).api)
+    await screen.findByText('A weekly report')
+    expect(screen.queryByRole('button', { name: /^Project/ })).toBeNull()
+    expect(document.querySelector('.pj-tag, .has-projects')).toBeNull()
+  })
 })

@@ -10,6 +10,7 @@ import { useNav } from '../shell/Nav'
 import { errorText } from '../ui/errorText'
 import { EndedPage, GonePage, StateLine } from './ConnectionState'
 import { GuestAvatar, Pill, PrimaryBtn } from './parts'
+import { isUnlimited } from '../../shared/sharing'
 import { usedToday } from './RemoteChat'
 import { useRemoteBot, validTime } from './useGuest'
 import { MEMORY_DESC_KEY, MEMORY_LABEL_KEY } from './words'
@@ -53,7 +54,7 @@ export function RemoteBotPage({ profile }: { profile: string }) {
           {bot && <Rules bot={bot} host={host} />}
           {bot && (
             <Group title={t('guest.bot.limits')}>
-              <Row label={t('guest.bot.today')} meta={t('guest.bot.messages', usedToday(bot))} />
+              <Row label={t('guest.bot.today')} meta={isUnlimited(bot.dailyLimit) ? t('guest.bot.messagesUnlimited', { count: usedToday(bot).used }) : t('guest.bot.messages', usedToday(bot))} />
               <Row label={t('guest.bot.access')} meta={until !== null ? t('guest.until', { date: untilDate(until, i18n.language as Lang) }) : t('guest.noEnd')} />
             </Group>
           )}

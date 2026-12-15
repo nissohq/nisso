@@ -7,6 +7,9 @@ import { isThemeSetting, type AppPrefs, type AppPrefsPatch, type DocumentRoot, t
 import { isEngineMode, isMemoryBackend, type EngineMode, type MemoryBackend } from '../shared/engine'
 import { isOnboardingStatus, type OnboardingStatus } from '../shared/onboarding'
 import { isLanguageSetting, resolveLanguage, type Lang, type LanguageSetting } from '../shared/i18n/lang'
+import { MAIN_BOT } from '../shared/main-bot'
+import { isMemoryProfile } from '../shared/memory-view'
+import { SHARE_PROFILE } from '../shared/sharing'
 import type { StateFile } from './state-file'
 import { assertNotEngineHome } from './engine-home-guard'
 import { defaultOwnerName, userName } from './user-name'
@@ -24,6 +27,8 @@ export interface PrefsData {
   briefTime: string
   /** Bot profile names hidden from the sidebar. */
   hiddenBots: string[]
+  /** The bot a new conversation starts with (its profile); the main bot until the owner chooses. */
+  primaryBot: string
   language: LanguageSetting
   /** Light, dark or the Mac's own setting (Settings › Appearance). */
   theme: ThemeSetting
@@ -191,9 +196,12 @@ const freshRoots = (home: string): DocumentRoot[] => [{ label: APP_NAMES.documen
 
 const names = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x !== ''))] : [])
 
+/** A profile's name that may be one of the owner's bots: not a share's, nor a bot of somebody else's. */
+const isOwnBot = (v: unknown): v is string => typeof v === 'string' && isMemoryProfile(v) && !SHARE_PROFILE.test(v)
+
 export const BRIEF_TIME = /^([01]\d|2[0-3]):[0-5]\d$|^$/
 
-const DEFAULTS: Omit<PrefsData, 'language' | 'ownerName' | 'documentRoots' | 'prefsVersion' | 'engine' | 'onboarding'> = { notificationsEnabled: true, loginItemConfigured: false, mobileEnabled: false, briefTime: '08:00', hiddenBots: [], pausedBots: {}, theme: 'system', autoDownloadUpdates: true }
+const DEFAULTS: Omit<PrefsData, 'language' | 'ownerName' | 'documentRoots' | 'prefsVersion' | 'engine' | 'onboarding'> = { notificationsEnabled: true, loginItemConfigured: false, mobileEnabled: false, briefTime: '08:00', hiddenBots: [], primaryBot: MAIN_BOT, pausedBots: {}, theme: 'system', autoDownloadUpdates: true }
 
 export class Prefs {
   private data: PrefsData
@@ -227,6 +235,7 @@ export class Prefs {
       mobileEnabled: typeof o.mobileEnabled === 'boolean' ? o.mobileEnabled : DEFAULTS.mobileEnabled,
       briefTime: typeof o.briefTime === 'string' && BRIEF_TIME.test(o.briefTime) ? o.briefTime : DEFAULTS.briefTime,
       hiddenBots: names(o.hiddenBots),
+      primaryBot: isOwnBot(o.primaryBot) ? o.primaryBot : DEFAULTS.primaryBot,
       // A new install starts in English (the setup does not ask); an older one without a choice keeps following the Mac.
       language: isLanguage(o.language) ? o.language : fresh ? 'en' : 'auto',
       theme: isThemeSetting(o.theme) ? o.theme : DEFAULTS.theme,
@@ -281,6 +290,17 @@ export class Prefs {
     return resolveLanguage(this.data.language, this.env.osLocale())
   }
 
+  /** The primary bot has another name now. */
+  botRenamed(from: string, to: string): void {
+    // The main bot only gets another shown name.
+    if (from !== MAIN_BOT && this.data.primaryBot === from) this.set({ primaryBot: to })
+  }
+
+  /** The primary bot is gone. A later bot of that name is another one. */
+  botDeleted(name: string): void {
+    if (this.data.primaryBot === name) this.set({ primaryBot: MAIN_BOT })
+  }
+
   set(patch: Partial<PrefsData>): void {
     this.data = { ...this.data, ...patch }
     this.file.write(this.data)
@@ -328,6 +348,7 @@ export function createAppPrefs(prefs: Prefs, login: LoginItemPort, onLanguage?: 
       notificationsEnabled: d.notificationsEnabled,
       briefTime: d.briefTime,
       hiddenBots: d.hiddenBots,
+      primaryBot: d.primaryBot,
       language: d.language,
       languageResolved: prefs.languageResolved(),
       ownerName: d.ownerName,
@@ -350,6 +371,7 @@ export function createAppPrefs(prefs: Prefs, login: LoginItemPort, onLanguage?: 
     if (typeof p.notificationsEnabled === 'boolean') prefs.set({ notificationsEnabled: p.notificationsEnabled })
     if (typeof p.briefTime === 'string' && BRIEF_TIME.test(p.briefTime)) prefs.set({ briefTime: p.briefTime })
     if (Array.isArray(p.hiddenBots)) prefs.set({ hiddenBots: names(p.hiddenBots) })
+    if (isOwnBot(p.primaryBot)) prefs.set({ primaryBot: p.primaryBot })
     if (isThemeSetting(p.theme) && p.theme !== prefs.get().theme) {
       prefs.set({ theme: p.theme })
       onTheme?.(p.theme)

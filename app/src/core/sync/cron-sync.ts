@@ -436,6 +436,8 @@ export function cronSync(o: { syncDir: string; self: string; home: () => string;
     gate,
     retry,
     renamed,
+    uidOf,
+    localOf,
     /** The other machine runs this job now (the cron screens show that instead of a pause). */
     elsewhere(profile: string, id: string): { paused: boolean } | null {
       const s = readCronState(o.syncDir)

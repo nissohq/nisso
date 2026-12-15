@@ -6,6 +6,7 @@ import path from 'node:path'
 import { actionsForItem, type InboxItem, type InboxKind } from '../shared/inbox'
 import { badgeCount, expiredNotification, notificationFor, reminderNotification, snoozeEndNotification, planNotifications, trayEntries, morningNotification } from './notify-policy'
 import { InboxStore } from './inbox/store'
+import { payloadFor } from './mobile/push'
 import { StateFile } from './state-file'
 
 const NOW = 1_000_000
@@ -33,7 +34,8 @@ describe('notificationFor', () => {
       takeover: 'Take over the browser',
       engine: 'The engine stopped',
       homebase: 'Home: a decision is needed',
-      'guest-join': 'A guest wants to join'
+      'guest-join': 'A guest wants to join',
+      project: 'A bot proposes a project'
     }
     for (const [kind, title] of Object.entries(titles) as [InboxKind, string][]) {
       expect(notificationFor(it_(kind))).toEqual({ title, body: 'vesper · Write the article' })
@@ -168,5 +170,20 @@ describe('morningNotification', () => {
 
   it('does not count snoozed to-dos', () => {
     expect(morningNotification([{ ...it_('approval'), snoozedUntil: NOW + 3600 }], NOW)).toBeNull()
+  })
+})
+
+describe('a bot proposes a project', () => {
+  const proposal: InboxItem = { key: 'project:pp_1', kind: 'project', title: 'New project: Wholesale', titleKey: 'inbox.projectProposal', titleParams: { name: 'Wholesale' }, who: 'neo', proposal: 'pp_1', at: NOW }
+
+  it('notifies with the name of the project, and the phone opens that item in the inbox', () => {
+    const [plan] = planNotifications([proposal])
+    expect(plan).toEqual({ title: 'A bot proposes a project', body: 'neo · New project: Wholesale', key: 'project:pp_1' })
+    expect(payloadFor(plan, [proposal], 1).url).toBe('/#/inbox/project%3App_1')
+  })
+
+  it('decided before the notification went: it still opens that item, which shows how it was decided', () => {
+    const [plan] = planNotifications([proposal])
+    expect(payloadFor(plan, [], 0).url).toBe('/#/inbox/project%3App_1')
   })
 })

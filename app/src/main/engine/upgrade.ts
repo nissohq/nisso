@@ -287,7 +287,43 @@ export async function prefetchPinned(o: {
   return true
 }
 
-/** The production install for prefetchPinned: the verified pack install, without switching the active pack. */
+/** The pinned memory (Hindsight) pack when it should replace the installed one; else null. Only a rebuild of the same
+ * Hindsight version: a new version may migrate its database, and there is no way back from that here. */
+function memoryUpdate(o: { layout: BuiltinLayout; lock: EngineLock; platform?: { platform: string; arch: string } }): { ref: PackRef; old: string } | null {
+  const plat = o.platform ?? { platform: process.platform, arch: process.arch }
+  const ref = packFor(o.lock, 'memory', plat.platform, plat.arch)
+  const old = readState(o.layout).memory.active
+  if (!ref || !old || ref.id === old) return null
+  try {
+    return readPackManifest(o.layout.runtime(old)).hindsight?.version === o.lock.hindsight.version ? { ref, old } : null
+  } catch {
+    return null
+  }
+}
+
+/** At launch, before anything starts: a pinned memory pack that was downloaded and self-tested takes over. True when it did. */
+export function switchMemoryPack(o: { layout: BuiltinLayout; lock: EngineLock; platform?: { platform: string; arch: string } }): boolean {
+  const u = memoryUpdate(o)
+  if (!u || !installed(o.layout, u.ref.id)) return false
+  editState(o.layout, (s) => ({ ...s, memory: { active: u.ref.id } }))
+  dropUnreferencedPack(o.layout, u.old)
+  return true
+}
+
+/** Downloads a newer pinned memory pack in the background, for who has one; it takes over at the next launch. */
+export async function prefetchMemory(o: {
+  layout: BuiltinLayout
+  lock: EngineLock
+  install: (ref: PackRef, kind: PackKind) => Promise<{ packId: string }>
+  platform?: { platform: string; arch: string }
+}): Promise<boolean> {
+  const u = memoryUpdate(o)
+  if (!u || installed(o.layout, u.ref.id)) return false
+  await o.install(u.ref, 'memory')
+  return true
+}
+
+/** The production install for prefetchPinned and prefetchMemory: the verified pack install, without switching the active pack. */
 export function upgradeInstall(layout: BuiltinLayout, signal?: AbortSignal): (ref: PackRef, kind: PackKind) => Promise<{ packId: string }> {
   return (ref, kind) =>
     installPack({
@@ -311,7 +347,11 @@ export type Alone = <T>(update: () => Promise<T>, signal?: AbortSignal) => Promi
  */
 export async function runEngineUpgrade(engine: Engine, o: { layout: BuiltinLayout; lock: EngineLock; signal: AbortSignal; manual?: boolean; alone?: Alone }): Promise<UpgradeResult> {
   const upgrade = async (): Promise<UpgradeResult> => {
-    const update = () => upgradeAtLaunch({ layout: o.layout, lock: o.lock, engine, signal: o.signal })
+    const update = () => {
+      // Only at launch: a manual retry finds the engine, and Hindsight, running.
+      if (!o.manual && switchMemoryPack(o)) console.log('Engine upgrade: new memory pack')
+      return upgradeAtLaunch({ layout: o.layout, lock: o.lock, engine, signal: o.signal })
+    }
     return o.alone ? ((await o.alone(update, o.signal)) ?? 'skipped') : update()
   }
   if (o.manual) clearUpgradeFailure(o.layout)
@@ -325,13 +365,17 @@ export async function runEngineUpgrade(engine: Engine, o: { layout: BuiltinLayou
   }
   if (o.signal.aborted) return r
   await engine.start()
-  if (r === 'download') {
-    void prefetchPinned({ layout: o.layout, lock: o.lock, install: upgradeInstall(o.layout, o.signal) })
-      .then(async (ran) => {
-        // A manual retry applies right away; at launch the new pack waits for the next launch.
-        if (ran && o.manual && !o.signal.aborted) await upgrade()
-      })
-      .catch((e) => console.error('Engine pack download failed:', e instanceof Error ? e.message : e))
+  const fetchCore = async (): Promise<void> => {
+    if (r !== 'download') return
+    const ran = await prefetchPinned({ layout: o.layout, lock: o.lock, install: upgradeInstall(o.layout, o.signal) })
+    // A manual retry applies right away; at launch the new pack waits for the next launch.
+    if (ran && o.manual && !o.signal.aborted) await upgrade()
   }
+  const failed = (e: unknown) => console.error('Engine pack download failed:', e instanceof Error ? e.message : e)
+  // One after the other: the packs are hundreds of megabytes.
+  void fetchCore()
+    .catch(failed)
+    .then(() => (o.signal.aborted ? false : prefetchMemory({ layout: o.layout, lock: o.lock, install: upgradeInstall(o.layout, o.signal) })))
+    .catch(failed)
   return r
 }

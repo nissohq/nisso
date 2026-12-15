@@ -37,6 +37,7 @@ import type { BrowserNavOp, BrowserRect, BrowserState, BrowserTabOp, TakeoverAns
 import type { CuaStatus, ScreenHoldInfo, ScreenSettingsPane, WorkPlace } from './screen'
 import type { BotLifecycle, CreateBotInput, CreateBotResult, CreateProgress, DeleteBotPreview, DeleteBotResult, PauseOutcome } from './bots'
 import type { PublishedAppView } from './apps'
+import type { FolderState, ItemRef, LeftItem, Project, ProjectDecision, ProjectInput, ProjectItems, ProjectPatch, ProjectProposal, ProjectsState, ProjectTaskInput } from './projects'
 import type { VaultKey, VaultLoginInput, VaultSource } from './vault'
 import type { Lang } from './i18n/lang'
 import type { SharingHostApi, SharingOverview } from './sharing-host'
@@ -127,7 +128,8 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   chatOpen(storedId: string, profile: string): Promise<OpenedSession>
   /** The next 200 rows before `offset` rows (counted from the newest). */
   chatOlder(storedId: string, offset: number): Promise<OlderPage>
-  chatCreate(profile: string, title?: string, model?: string, cwd?: string): Promise<OpenedSession>
+  /** `projectId`: the project it is made in; an unknown or archived one means none. */
+  chatCreate(profile: string, title?: string, model?: string, cwd?: string, projectId?: string): Promise<OpenedSession>
   /** `{status:'readonly'}` when the session runs elsewhere (a 'readonly' chat event follows). */
   chatSubmit(storedId: string, text: string, attachments?: string[]): Promise<{ status: string }>
   /** Stage a picked file on the host; resolves to the host path to send as an attachment. */
@@ -264,13 +266,40 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   cronJobs(profile?: string): Promise<CronJob[]>
   cronRuns(jobId: string, limit?: number, profile?: string): Promise<CronRun[]>
   cronDeliveryTargets(profile?: string): Promise<DeliveryTarget[]>
-  cronCreate(input: CronJobInput, profile?: string): Promise<CronJob>
+  /** `projectId` as at `chatCreate`. `notLinked`: the job is made, but it could not be put into the project. */
+  cronCreate(input: CronJobInput, profile?: string, projectId?: string): Promise<CronJob & { notLinked?: true }>
   cronUpdate(id: string, updates: CronJobUpdates, profile?: string): Promise<CronJob>
   cronPause(id: string, profile?: string): Promise<void>
   cronResume(id: string, profile?: string): Promise<void>
   cronTrigger(id: string, profile?: string): Promise<void>
   cronCancel(id: string, profile?: string): Promise<void>
   cronDelete(id: string, profile?: string): Promise<void>
+  // ---- projects ----
+  /** Every project with its numbers. Nothing else than `projectsSetEnabled` is accepted while the feature is off. */
+  projects(): Promise<ProjectsState>
+  /** What belongs to a project; null: what belongs to none. On the phone the apps have no url. */
+  projectItems(id: string | null): Promise<ProjectItems>
+  projectCreate(input: ProjectInput): Promise<Project>
+  projectUpdate(id: string, patch: ProjectPatch): Promise<Project>
+  /** Its conversations, documents, tasks, jobs and apps stay. */
+  projectRemove(id: string): Promise<void>
+  /** Puts one item into a project, or takes it out of every one (null). */
+  projectLink(ref: ItemRef, id: string | null): Promise<void>
+  /** What an approved proposal could not move stays as it is: it goes from `ProjectsState.left`, and nothing else changes. */
+  projectLeaveOut(item: Pick<LeftItem, 'kind' | 'key'>): Promise<void>
+  /** A task on the project's board, which is made now when there is none yet. */
+  projectTaskCreate(id: string, input: ProjectTaskInput): Promise<{ board: string; id: string }>
+  /** The absolute path of the project's documents folder, made now when it is missing; null without a documents folder. Not on the phone. */
+  projectFolder(id: string): Promise<string | null>
+  /** Moves a document (its path under the documents folder) into the project's folder. Not on the phone. */
+  projectTakeDoc(id: string, path: string): Promise<void>
+  /** The owner's answer to a bot's proposal, the only way that one becomes a project. Fails when it is decided already. */
+  projectDecide(id: string, d: ProjectDecision): Promise<ProjectProposal>
+  projectsSetEnabled(on: boolean): Promise<void>
+  /** The folders that this window kept for conversations become projects; done once, a later call changes nothing. Not on the phone. */
+  projectsImportFolders(s: FolderState): Promise<void>
+  /** The list, a link, a proposal or the switch changed: read `projects` again. */
+  onProjects(cb: () => void): () => void
   // ---- settings ----
   signOut(): Promise<void>
   /** Full name of the signed-in OS account (falls back to the login name). */
@@ -694,6 +723,20 @@ export const IPC = {
   cronTrigger: 'nisso:cronTrigger',
   cronCancel: 'nisso:cronCancel',
   cronDelete: 'nisso:cronDelete',
+  projects: 'nisso:projects',
+  projectItems: 'nisso:projectItems',
+  projectCreate: 'nisso:projectCreate',
+  projectUpdate: 'nisso:projectUpdate',
+  projectRemove: 'nisso:projectRemove',
+  projectLink: 'nisso:projectLink',
+  projectLeaveOut: 'nisso:projectLeaveOut',
+  projectTaskCreate: 'nisso:projectTaskCreate',
+  projectFolder: 'nisso:projectFolder',
+  projectTakeDoc: 'nisso:projectTakeDoc',
+  projectDecide: 'nisso:projectDecide',
+  projectsSetEnabled: 'nisso:projectsSetEnabled',
+  projectsImportFolders: 'nisso:projectsImportFolders',
+  projectsChanged: 'nisso:projectsChanged',
   signOut: 'nisso:signOut',
   userName: 'nisso:userName',
   getAppPrefs: 'nisso:getAppPrefs',
@@ -859,6 +902,9 @@ export const IPC = {
   sharingPickFolder: 'nisso:sharingPickFolder',
   sharingCheckFolder: 'nisso:sharingCheckFolder',
   sharingInvite: 'nisso:sharingInvite',
+  sharingInvitePublic: 'nisso:sharingInvitePublic',
+  sharingCancelPrepare: 'nisso:sharingCancelPrepare',
+  sharingDoorRetry: 'nisso:sharingDoorRetry',
   sharingCancelInvite: 'nisso:sharingCancelInvite',
   sharingAnswer: 'nisso:sharingAnswer',
   sharingAddShare: 'nisso:sharingAddShare',

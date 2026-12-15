@@ -4,6 +4,7 @@ import type { PublishedAppView } from '../../shared/apps'
 import { BotAvatar } from '../bots/BotAvatar'
 import { ConfirmRow } from '../manage/ConfirmRow'
 import { useBotNames } from '../hooks/useBotNames'
+import { ProjectTag } from '../projects/ProjectTag'
 import { useOptionalPaneHost } from '../shell/PaneHost'
 import { botColor } from '../ui/botColor'
 import type { Lang } from '../../shared/i18n'
@@ -12,11 +13,22 @@ import { dateTimeOf, whenLabel } from './appsUtil'
 import { Thumb } from './Thumb'
 import { useAppActions } from './useAppActions'
 
+/** The title of a card, with the project that it is in. */
+export function TitleLine({ title, project }: { title: string; project?: string | null }) {
+  const h2 = <h2 className="ap-title" title={title}>{title}</h2>
+  return project ? (
+    <div className="ap-title-line">
+      {h2}
+      <ProjectTag id={project} />
+    </div>
+  ) : h2
+}
+
 /** Clicks on these do their own thing; anywhere else on the card selects it (preview panel). */
 const OWN_CLICK = 'button, a, input, textarea, form, [role="menu"], [role="group"], [role="status"], [role="alert"]'
 
 /** One published app: thumbnail, title, note, `bot · time · version`. A click (or Enter) opens it in a pane tab; the ⋯ menu has the rest. */
-export function AppCard({ app, selected = false, onSelect }: { app: PublishedAppView; selected?: boolean; onSelect: () => void }) {
+export function AppCard({ app, selected = false, readOnly = false, project, onSelect }: { app: PublishedAppView; selected?: boolean; /** Only shown, as on the phone, where apps cannot be opened or changed. */ readOnly?: boolean; /** Shown beside the title. */ project?: string | null; onSelect: () => void }) {
   const { t, i18n } = useT()
   const lang = i18n.language as Lang
   const nameOf = useBotNames()
@@ -42,6 +54,7 @@ export function AppCard({ app, selected = false, onSelect }: { app: PublishedApp
   }, [menu])
 
   const openTab = () => {
+    if (readOnly) return
     if (host && app.url) host.open({ kind: 'url', url: app.url, title: app.title })
     else act.open()
   }
@@ -55,12 +68,12 @@ export function AppCard({ app, selected = false, onSelect }: { app: PublishedApp
   const name = nameOf(app.profile)
   const cls = ['ap-card', menu ? 'is-active' : '', selected ? 'is-selected' : ''].filter(Boolean).join(' ')
   return (
-    <article className={cls} aria-label={app.title} ref={root} tabIndex={0} onClick={onCardClick} onKeyDown={(e) => { if (e.target === e.currentTarget && e.key === 'Enter') { e.preventDefault(); openTab() } }} style={{ ['--ap-bot' as string]: botColor(app.profile) } as CSSProperties}>
+    <article className={cls} aria-label={app.title} ref={root} tabIndex={readOnly ? undefined : 0} onClick={onCardClick} onKeyDown={(e) => { if (e.target === e.currentTarget && e.key === 'Enter') { e.preventDefault(); openTab() } }} style={{ ['--ap-bot' as string]: botColor(app.profile) } as CSSProperties}>
       <div className="ap-media">
         <Thumb kind="app" profile={app.profile} src={app.thumbnail} />
-        <button type="button" className="ap-more" aria-label={t('docs.list.more')} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+        {!readOnly && <button type="button" className="ap-more" aria-label={t('docs.list.more')} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
           <Ellipsis size={16} strokeWidth={1.5} aria-hidden="true" />
-        </button>
+        </button>}
         {menu && (
           <div className="ap-menu" role="menu" aria-label={t('docs.list.more')}>
             {act.menuItems(false, { onVersions: onSelect }).map((m, i) => (
@@ -96,7 +109,7 @@ export function AppCard({ app, selected = false, onSelect }: { app: PublishedApp
             <button type="button" className="btn-ghost" onClick={act.cancelRename}>{t('common.cancel')}</button>
           </form>
         ) : (
-          <h2 className="ap-title" title={app.title}>{app.title}</h2>
+          <TitleLine title={app.title} project={project} />
         )}
         {desc && <p className="ap-desc" title={desc}>{desc}</p>}
         <p className="ap-meta" title={dateTimeOf(app.updatedAt, lang)}>

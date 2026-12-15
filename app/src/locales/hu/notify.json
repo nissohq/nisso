@@ -13,7 +13,8 @@
       "takeover": "Vedd át a böngészőt",
       "engine": "A motor leállt",
       "homebase": "Otthon: döntés kell",
-      "guestJoin": "Vendég szeretne csatlakozni"
+      "guestJoin": "Vendég szeretne csatlakozni",
+      "project": "Egy bot projektet javasol"
     },
     "reminder": "Még mindig a válaszodra vár",
     "expired": "Lezártam, mert 3 napig nem jött válasz",

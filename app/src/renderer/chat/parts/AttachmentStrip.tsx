@@ -28,14 +28,19 @@ export function filesFromParts(parts: readonly AnyPart[]): string[] {
   return [...out]
 }
 
+// The owner's home is written in full in one place, and as `~` in another.
+const short = (path: string): string => path.replace(/^\/(?:Users|home)\/[^/]+\//, '~/').normalize('NFC')
+
 /**
  * Chips under a message for files its tool calls touched; clicking opens the file in the pane (the file
  * tab / file-service enforces the permission rules, so nothing is validated here). Nothing without a pane host.
+ * `shown`: files that the message shows in another way.
  */
-export function AttachmentStrip({ parts }: { parts: readonly AnyPart[] }) {
+export function AttachmentStrip({ parts, shown = [] }: { parts: readonly AnyPart[]; shown?: readonly string[] }) {
   const host = useOptionalPaneHost()
   const stranger = useStranger()
-  const files = filesFromParts(parts)
+  const without = new Set(shown.map(short))
+  const files = filesFromParts(parts).filter((path) => !without.has(short(path)))
   if (!host || stranger || files.length === 0) return null
   return (
     <div className="attachment-strip">

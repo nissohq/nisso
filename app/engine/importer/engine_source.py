@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from board_tasks import copy_tasks, count_tasks
 from import_shared import (
     AUTOMATIC, DAY, Problems, Refused, Skill, copy_database, copy_file, copy_if_there, engine_schema, find_skills, homes,
     json_line, load_yaml, names_folder, parse_env, part_of, query_source, read_text, settle_secrets, stage_skills, time_or_zero,
@@ -88,7 +89,7 @@ class EngineSource:
         if not root.is_dir():
             raise Refused("no_source")
 
-    # --- the three commands
+    # --- the commands
 
     def scan(self, work: Path) -> list[dict]:
         return [self._scan_agent(a, work) for a in self._agents()]
@@ -164,6 +165,9 @@ class EngineSource:
             part.unlink(missing_ok=True)
         return done
 
+    def tasks(self, work: Path, home: Path, bots: dict[str, str]) -> dict:
+        return copy_tasks(self.root, home, bots, work)
+
     # --- agents
 
     def _agents(self) -> list[Agent]:
@@ -214,6 +218,11 @@ class EngineSource:
             memory = agent.home / "nisso_memory" / "memory.db"
             if memory.exists():
                 nisso = query_source(memory, work, lambda c: c.execute("SELECT count(*) FROM memories").fetchone()[0])
+        tasks = 0
+        if agent.main:
+            tasks, is_whole = count_tasks(self.root, work)
+            if not is_whole:
+                problems.append("tasks")
         self._hindsight(agent, problems)  # only to say early that it cannot be read
         sessions, sessions_error = _count_sessions(agent.home / "state.db", work)
         return {
@@ -227,6 +236,7 @@ class EngineSource:
             "sessions": sessions,
             "sessions_error": sessions_error,
             "schedules": len(self._jobs(agent, problems)),
+            "tasks": tasks,
             "telegram": bool(settle_secrets(self._telegram(config, env, problems), env, True)[0].get("TELEGRAM_BOT_TOKEN")),
             "channels": channels,
             "problems": problems,

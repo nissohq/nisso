@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs app/engine/engine-tests against the pinned engine, with the nisso_jail and nisso_memory plugins bundled into it.
+# Runs app/engine/engine-tests against the pinned engine, with the nisso_jail, nisso_projects and nisso_memory plugins bundled into it.
 # ENGINE_SRC: a local engine clone to fetch the commit from; it is only read.
 # Arguments go to pytest. Nothing here can see the real ~/.hermes: HOME and HERMES_HOME are temp folders.
 set -euo pipefail
@@ -19,6 +19,7 @@ git -C "$work/hermes" fetch --quiet --depth 1 --no-tags "$src" "$commit"
 git -C "$work/hermes" checkout --quiet --detach "$commit"
 [ "$(git -C "$work/hermes" rev-parse HEAD)" = "$commit" ]
 cp -R "$app/engine/plugins/nisso_jail" "$work/hermes/plugins/nisso_jail"
+cp -R "$app/engine/plugins/nisso_projects" "$work/hermes/plugins/nisso_projects"
 cp -R "$app/engine/plugins/nisso_memory" "$work/hermes/plugins/memory/nisso_memory"
 mkdir -p "$work/home/.hermes" "$work/tmp"
 

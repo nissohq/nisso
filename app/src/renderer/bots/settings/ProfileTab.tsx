@@ -7,6 +7,7 @@ import { Btn, Group, Note } from '../../settings/ui'
 import { Chip, Stack } from './cardParts'
 import { HandsPlace } from './HandsPlace'
 import { BotAvatar, saveBotAvatar, toAvatarDataUrl, useBotAvatar } from '../BotAvatar'
+import { LIFECYCLE_EVENT } from '../../hooks/useBotNames'
 import { useNav } from '../../shell/Nav'
 import { useT } from '../../i18n/I18nProvider'
 
@@ -98,6 +99,7 @@ export function ProfileTab({ cards = false }: { cards?: boolean } = {}) {
                   'rename',
                   async () => {
                     const r = await window.nisso.adminRenameProfile(profile, nameInput.trim())
+                    window.dispatchEvent(new CustomEvent(LIFECYCLE_EVENT))
                     setDisplayName(nameInput.trim())
                     // The profile has a new id: follow it, or the page shows "No such bot." at the next poll.
                     if (r?.name && r.name !== profile && nav.bot === profile) nav.openBot(r.name, 'personality')
@@ -198,6 +200,7 @@ export function ProfileTab({ cards = false }: { cards?: boolean } = {}) {
                 'rename',
                 async () => {
                   await window.nisso.adminRenameProfile(profile, nameInput.trim())
+                  window.dispatchEvent(new CustomEvent(LIFECYCLE_EVENT))
                   setDisplayName(nameInput.trim())
                 },
                 t('bots.profile.renamed')

@@ -1,5 +1,6 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import * as z from 'zod'
+import { SESSION_ID } from '../../shared/chat'
 import { errorMessage } from '../../shared/i18n/errors'
 
 /**
@@ -14,6 +15,17 @@ export function advertise(shape: z.ZodRawShape) {
 }
 
 export type Args = Record<string, unknown>
+
+/**
+ * The stored id of the conversation that called, which the engine's project plugin puts on the calls of some tools (it is
+ * not in their schemas). Only while the projects are on: else the plugin leaves alone whatever the model wrote there. An
+ * old engine pack has no plugin, so the id must only ever be looked up as one of the url's own profile.
+ */
+export const sessionArg = (a: Args): string | null => (typeof a._nisso_session === 'string' && SESSION_ID.test(a._nisso_session) ? a._nisso_session : null)
+
+/** The project that the same plugin found for the call; null: none, or it could not tell. As little to be trusted as the id. */
+export const projectArg = (a: Args): string | null => (typeof a._nisso_project === 'string' && a._nisso_project ? a._nisso_project : null)
+
 export const ok = (v: unknown): CallToolResult => ({ content: [{ type: 'text', text: JSON.stringify(v, null, 2) }] })
 export const fail = (m: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text: m }] })
 

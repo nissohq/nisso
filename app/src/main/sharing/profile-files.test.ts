@@ -229,12 +229,29 @@ describe('the model', () => {
     ['an ACP client', '{provider: copilot-acp}'],
     ['an ACP address', '{provider: custom, base_url: "acp://x"}'],
     ['an ACP address in the environment', '{provider: custom, base_url: "${ACP}"}'],
+    ['the address of the Claude subscription elsewhere', '{provider: custom, base_url: "process://claude-subscription-directsdk-experimental"}'],
+    ['another address for the Claude subscription', '{provider: claude-subscription-directsdk-experimental, base_url: "process://other"}'],
+    ['a web address for the Claude subscription', '{provider: claude-subscription-directsdk-experimental, base_url: "https://x.test"}'],
+    ['the Codex runtime on the Claude subscription', '{provider: claude-subscription-directsdk-experimental, api_mode: codex_app_server}'],
     ['several models at once', '{provider: moa}'],
     ['a provider we do not know', '{provider: my-plugin}'],
     ['a nested provider', '{default: {provider: copilot-acp, model: x}}'],
     ['a name every object has', '{provider: constructor}']
   ])('refuses %s', (_n, m) => {
     expect(() => render({}, { configYaml: `model: ${m}`, env: { ACP: 'acp://x', RT: 'codex_app_server' } })).toThrow('sharing.modelRuntime')
+  })
+  it('may be the Claude subscription, as the app sets it up', () => {
+    const model = { default: 'claude-sonnet-5-5[1m]', provider: 'claude-subscription-directsdk-experimental', base_url: 'process://claude-subscription-directsdk-experimental', api_mode: 'chat_completions' }
+    const c = config({}, yaml(JSON.stringify({ model })))
+    expect(c.model).toEqual(model)
+    expect(c.plugins).toBeUndefined()
+    expect(lendableMcp(JSON.stringify({ model, mcp_servers: { notes: { command: 'x' } } }), {})).toEqual(['notes'])
+  })
+  it("keeps the owner's settings of the Claude subscription, and of no other plugin", () => {
+    const plugins = { enabled: ['evil'], entries: { evil: { settings: { a: 1 } }, 'claude-subscription-directsdk-experimental': { hooks: 'x', settings: { extra_usage: 'stop', claude_config_dir: '/c', new_one: 'x', upstream_url: { a: 1 } } } } }
+    expect(config({}, yaml(JSON.stringify({ model: { default: 'x', provider: 'claude-subscription-directsdk-experimental' }, plugins }))).plugins)
+      .toEqual({ entries: { 'claude-subscription-directsdk-experimental': { settings: { extra_usage: 'stop', claude_config_dir: '/c' } } } })
+    expect(config({}, yaml(JSON.stringify({ model: { default: 'x', provider: 'anthropic' }, plugins }))).plugins).toBeUndefined()
   })
   it('refuses a provider set up by hand, which the share would not have', () => {
     for (const m of [
@@ -279,10 +296,11 @@ describe('the rule files', () => {
   it('name the tools, the servers and the memory', () => {
     expect(rules({ mcp: ['notes'] })).toEqual({
       version: 1, shareId: ID, guestName: 'Anna', tools: toolsOf(share()), mcpServers: ['notes'],
-      memory: { mode: 'own', home: null, agentId: null, dbId: null }
+      memory: { mode: 'own', home: null, agentId: null, dbId: null, backend: 'nisso', bank: null }
     })
     for (const memory of ['shared', 'read'] as const) {
-      expect(rules({ memory }).memory).toEqual({ mode: memory, home: '/e/home', agentId: 'default', dbId: DB })
+      expect(rules({ memory }).memory).toEqual({ mode: memory, home: '/e/home', agentId: 'default', dbId: DB, backend: 'nisso', bank: null })
+      expect(rules({ memory }, { memoryBank: 'default-default' }).memory).toEqual({ mode: memory, home: '/e/home', agentId: 'default', dbId: null, backend: 'hindsight', bank: 'default-default' })
     }
   })
   it("need the id of the source's memory, unless the share has its own", () => {
@@ -290,6 +308,12 @@ describe('the rule files', () => {
       for (const memory of ['shared', 'read'] as const) expect(() => render({ memory }, { memoryDbId })).toThrow('sharing.memoryNotReady')
       expect(rules({}, { memoryDbId }).memory.dbId).toBeNull()
     }
+  })
+  it("need the source's Hindsight bank, unless the share has its own", () => {
+    for (const memoryBank of ['', '../x', '-x', 'a b', 'x'.repeat(129)]) {
+      for (const memory of ['shared', 'read'] as const) expect(() => render({ memory }, { memoryBank })).toThrow('sharing.memoryNotReady')
+    }
+    expect(rules({}, { memoryBank: 'default-default' }).memory).toEqual({ mode: 'own', home: null, agentId: null, dbId: null, backend: 'hindsight', bank: null })
   })
   it("keep the guest's name in its string", () => {
     const name = 'An"na\n","tools":["terminal"],"x":" '

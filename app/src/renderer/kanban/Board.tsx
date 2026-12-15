@@ -28,10 +28,10 @@ export interface BoardColumn {
 }
 
 /** Puts columns into the fixed order, hides empty triage/scheduled, keeps unknown non-empty columns last. */
-export function orderColumns(columns: BoardColumn[]): BoardColumn[] {
+export function orderColumns(columns: BoardColumn[], hideWhenEmpty: ReadonlySet<string> = HIDE_WHEN_EMPTY): BoardColumn[] {
   const byName = new Map(columns.map((c) => [c.name, c]))
   const known = COLUMN_ORDER.map((name) => byName.get(name) ?? { name, tasks: [] }).filter(
-    (c) => c.tasks.length > 0 || !HIDE_WHEN_EMPTY.has(c.name)
+    (c) => c.tasks.length > 0 || !hideWhenEmpty.has(c.name)
   )
   const extra = columns.filter((c) => !(COLUMN_ORDER as readonly string[]).includes(c.name) && c.tasks.length > 0)
   return [...known, ...extra]
@@ -48,11 +48,13 @@ interface BoardProps {
   onMove?: (card: BoardCard, to: string) => void
   /** Profile name to bot display name. */
   nameOf?: (profile: string) => string
+  /** The columns that are only there when they have a card; left out: those of the task page. */
+  hideWhenEmpty?: ReadonlySet<string>
 }
 
 const keyOf = (c: BoardCard) => `${c.board}:${c.id}`
 
-export function Board({ columns, selectedKey, onOpen, onMove, nameOf }: BoardProps) {
+export function Board({ columns, selectedKey, onOpen, onMove, nameOf, hideWhenEmpty }: BoardProps) {
   const { t } = useT()
   const [dragState, setDragState] = useState<{ card: BoardCard; from: string } | null>(null)
   const drag = dragState?.card ?? null
@@ -65,7 +67,7 @@ export function Board({ columns, selectedKey, onOpen, onMove, nameOf }: BoardPro
   return (
     <div className="kanban-scroll">
       <div className="kanban-cols">
-        {orderColumns(columns).map((c) => (
+        {orderColumns(columns, hideWhenEmpty).map((c) => (
           <section
             key={c.name}
             className={['kanban-col', drag && over === c.name && accepts(c.name) && 'kanban-col-over', drag && c.name === DROP_REFUSED && 'kanban-col-refuse'].filter(Boolean).join(' ')}

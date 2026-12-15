@@ -9,7 +9,7 @@ import { freezeStateFiles } from '../state-file'
 import type { InboxItem } from '../../shared/inbox'
 import { IPC } from '../../shared/ipc'
 import type { Share, ShareRules } from '../../shared/sharing'
-import { SHARING_HOST_METHODS, type SharingOverview } from '../../shared/sharing-host'
+import { SHARING_HOST_METHODS, type DoorView, type SharingOverview } from '../../shared/sharing-host'
 import { parseInvite } from '../../shared/sharing-protocol'
 import { GuestSessions } from './guest-sessions'
 import { GuestBook, GuestStore, type GuestShares } from './guests'
@@ -72,7 +72,7 @@ function make(o: Partial<SharingHostDeps> = {}): SharingHost {
       calls.push('listen')
       return {
         port: 4321, connected: () => false, drop: () => undefined, close: async () => void calls.push('close'),
-        turnKey: () => null, relay: async () => ({ ok: false, reason: 'gone' }) as const
+        openPublic: async (port: number) => port, closePublic: async () => undefined, turnKey: () => null, relay: async () => ({ ok: false, reason: 'gone' }) as const
       }
     }),
     cannot: () => null, sources: async () => [], botName: (p) => `A ${p}`, checkFolder: () => undefined,
@@ -742,10 +742,91 @@ describe('quitting', () => {
     tail.takeBack.mockImplementation(() => new Promise<'gone'>((r) => (done = () => r('gone'))))
     vi.useFakeTimers({ toFake: ['setTimeout'] })
     a.go()
-    await vi.advanceTimersByTimeAsync(3000)
+    await vi.advanceTimersByTimeAsync(8000)
     vi.useRealTimers()
     await vi.waitFor(() => expect(a.quit).toHaveBeenCalledTimes(1))
     expect(a.held).toBe(1)
     done()
+  })
+})
+
+describe('the door from the internet', () => {
+  let view: DoorView
+  let left: SharingOverview['problem']
+  let door: { [K in keyof NonNullable<SharingHostDeps['door']>]: ReturnType<typeof vi.fn> }
+  const ask = () => ({ guestName: 'Anna', accessUntil: null, shares: [{ sourceProfile: 'kira', rules: rules() }] })
+  const withDoor = async () => {
+    await start({ door: door as unknown as SharingHostDeps['door'] })
+    calls = [] // what may be left from before was put away
+  }
+  beforeEach(() => {
+    view = { state: 'closed', address: null, problem: null }
+    left = null
+    door = {
+      up: vi.fn((s) => void calls.push(s ? 'door up' : 'door up, no server')), down: vi.fn(async () => void calls.push('door down')), look: vi.fn(), wake: vi.fn(),
+      view: vi.fn(() => view), left: vi.fn(() => left), isUp: vi.fn(() => false), cancel: vi.fn(), retry: vi.fn(), putAway: vi.fn(async () => undefined),
+      prepare: vi.fn(async (make: (a: string) => unknown) => make('https://mac.tail.ts.net'))
+    }
+  })
+
+  it('is told when sharing goes on and off, when a guest changes, and when the Mac wakes', async () => {
+    await withDoor()
+    expect(door.up).not.toHaveBeenCalled()
+    await host.sharingSetOn(true)
+    expect(calls).toEqual(['status', 'listen', 'publish 4321', 'door up'])
+    door.look.mockClear()
+    await asked()
+    expect(door.look).toHaveBeenCalled()
+    host.wake()
+    expect(door.wake).toHaveBeenCalled()
+    await wait()
+    calls = []
+    await host.sharingSetOn(false)
+    expect(calls).toEqual(['door down', 'status', 'unpublish 4321', 'close'])
+  })
+
+  it('what is wrong with one does not touch the other', async () => {
+    await withDoor()
+    tail.publish.mockRejectedValue(new Error('no https'))
+    view = { state: 'open', address: 'https://mac.tail.ts.net', problem: null }
+    expect(await host.sharingSetOn(true)).toMatchObject({ address: null, problem: { code: 'serve' }, door: view })
+    expect(calls).toEqual(['status', 'listen', 'door up']) // it still has its server
+    const made = (await host.sharingInvitePublic(ask()))!
+    expect(parseInvite(made.invite)).toMatchObject({ url: 'https://mac.tail.ts.net', door: 'public' })
+    tail.publish.mockResolvedValue('https://mac.tail.ts.net:8782/')
+    view = { state: 'failed', address: null, problem: { code: 'noFreePort', ports: [443] } }
+    expect(await host.sharingSetOn(true)).toMatchObject({ address: expect.any(String), problem: null, door: view })
+  })
+
+  it('an invite to it waits for it, and may be cancelled by its id', async () => {
+    await withDoor()
+    await expect(host.sharingInvitePublic(ask())).rejects.toThrow('sharing.off')
+    await host.sharingSetOn(true)
+    door.prepare.mockResolvedValueOnce(null)
+    expect(await host.sharingInvitePublic(ask())).toBeNull()
+    expect(book.invites()).toEqual([])
+    const { id } = (await host.sharingInvitePublic(ask()))!
+    expect(book.invites()).toMatchObject([{ id, door: 'public' }])
+    await host.sharingCancelInvite(id)
+    expect(book.invites()).toEqual([])
+    await host.sharingCancelPrepare()
+    await host.sharingDoorRetry()
+    expect([door.cancel, door.retry].map((f) => f.mock.calls.length)).toEqual([1, 1])
+  })
+
+  it('what it left behind is told, after what is wrong now', async () => {
+    await withDoor()
+    left = { code: 'otherAccount', text: 'x' }
+    expect(await host.sharingSetOn(true)).toMatchObject({ problem: left })
+    state = { ...HERE, running: false }
+    expect(await host.sharingSetOn(true)).toMatchObject({ problem: { code: 'tailscaleOff' }, also: left })
+    await host.sharingPutAway()
+    expect(door.putAway).toHaveBeenCalled()
+  })
+
+  it('where there is none, there is no word of it', async () => {
+    await start()
+    expect(await host.sharingSetOn(true)).not.toHaveProperty('door')
+    await expect(host.sharingInvitePublic(ask())).rejects.toThrow('sharing.unavailable')
   })
 })

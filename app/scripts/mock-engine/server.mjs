@@ -1,12 +1,12 @@
 // Mock engine dashboard server for development and visual checks. In-memory only; no real credentials.
-// Usage: node scripts/mock-engine/server.mjs --port 9799 [--emit-review-after <sec>]
+// Usage: node scripts/mock-engine/server.mjs --port 9799 [--emit-review-after <sec>] [--projects-into <dev userData>]
 import { createServer } from 'node:http'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer } from 'ws'
-import { applySettingsDemo, COLUMN_ORDER, makeAdmin, makeBoards, makeCron, makeProfiles, makeSessions } from './fixtures.mjs'
+import { applySettingsDemo, COLUMN_ORDER, makeAdmin, makeBoards, makeCron, makeProfiles, makeProjects, makeSessions } from './fixtures.mjs'
 
 const nowS = () => Math.floor(Date.now() / 1000)
 const K = '/api/plugins/kanban'
@@ -241,6 +241,18 @@ if (process.env.MOCK_DEMO_SETTINGS === '1') applySettingsDemo(admin)
     if (p.startsWith(K)) {
       const sub = p.slice(K.length)
       const slug = q.get('board') ?? 'product'
+      if (sub === '/boards' && m === 'POST') {
+        // As the engine: a board that is there keeps its tasks and gets the name.
+        const b = await readBody(req)
+        const s = String(b.slug ?? '')
+        if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(s)) return json(res, 400, { detail: 'bad slug' })
+        if (!boards[s]) {
+          boards[s] = { meta: { slug: s, name: s, description: '', icon: '', color: '#6d5efc' }, tasks: [] }
+          eventLog[s] = []
+        }
+        if (b.name) boards[s].meta.name = String(b.name)
+        return json(res, 200, { board: boards[s].meta })
+      }
       if (sub === '/boards') {
         return json(res, 200, {
           boards: Object.entries(boards).map(([s, b]) => ({
@@ -448,6 +460,24 @@ if (process.env.MOCK_DEMO_SETTINGS === '1') applySettingsDemo(admin)
       }
       cron.jobs.push(job)
       return json(res, 200, job)
+    }
+    const ct = p.match(/^\/api\/cron\/jobs\/([^/]+)\/trigger$/)
+    if (ct && m === 'POST') {
+      // Runs at once: a finished run with its conversation, as the engine leaves one.
+      const job = cron.jobs.find((j) => j.id === decodeURIComponent(ct[1]))
+      if (!job) return json(res, 404, { detail: 'job not found' })
+      const t = nowS()
+      const id = `${new Date().toISOString().slice(0, 10).replace(/-/g, '')}_run_${randomBytes(3).toString('hex')}`
+      const at = new Date(t * 1000).toISOString()
+      const run = { id, source: 'cron', title: job.name, preview: 'Done: the run went through.', started_at: t - 5, ended_at: t, last_active: t, message_count: 2, cron_job_id: job.id, cron_execution_id: `ex_${id}`, is_active: false, scheduler_owned: true, profile: job.profile }
+      ;(cron.runs[job.id] ??= []).unshift(run)
+      sessions.unshift({ ...run, tool_call_count: 0, model: 'claude-opus-5-5', cwd: null, parent_session_id: null, _lineage_root_id: id, archived: false, pinned: false })
+      messages[id] = [
+        { id: 1, session_id: id, role: 'user', content: job.prompt, timestamp: t - 5, display_kind: 'normal', message_uid: `${id}-1` },
+        { id: 2, session_id: id, role: 'assistant', content: 'Done: the run went through.', timestamp: t, finish_reason: 'stop', display_kind: 'normal', message_uid: `${id}-2` }
+      ]
+      Object.assign(job, { last_run_at: at, latest_execution: { id: `ex_${id}`, status: 'success', claimed_at: at, error: null } })
+      return json(res, 200, { ok: true })
     }
     const cj = p.match(/^\/api\/cron\/jobs\/([^/]+)\/(pause|resume)$/)
     if (cj && m === 'POST') {
@@ -766,7 +796,9 @@ if (process.env.MOCK_DEMO_SETTINGS === '1') applySettingsDemo(admin)
     const sm = p.match(/^\/api\/sessions\/([^/]+)(\/messages)?$/)
     if (sm) {
       const s = sessions.find((x) => x.id === decodeURIComponent(sm[1]))
-      if (!s) return json(res, 404, { detail: 'session not found' })
+      // Each bot has its own sessions, as in the engine: another bot does not find it.
+      const prof = q.get('profile')
+      if (!s || (prof && prof !== 'all' && prof !== 'current' && prof !== s.profile)) return json(res, 404, { detail: 'session not found' })
       if (!sm[2]) return json(res, 200, s)
       const list = [...(messages[s.id] ?? [])]
       const offset = Number(q.get('offset') ?? 0)
@@ -1183,12 +1215,27 @@ if (process.env.MOCK_DEMO_SETTINGS === '1') applySettingsDemo(admin)
   }
 }
 
+/**
+ * Puts the projects of the fixtures into a dev userData (`nisso-projects.json`), where the app keeps them. A file that
+ * is there is never overwritten. Returns what was done.
+ */
+export function writeProjects(userData) {
+  if (!userData) throw new Error('--projects-into needs the dev userData folder')
+  const file = join(userData, 'nisso-projects.json')
+  if (existsSync(file)) return `${file} is there already, left as it is`
+  mkdirSync(userData, { recursive: true })
+  writeFileSync(file, JSON.stringify(makeProjects(), null, 2), { mode: 0o600 })
+  return `written to ${file}`
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const arg = (name, dflt) => {
     const i = process.argv.indexOf(`--${name}`)
     return i >= 0 ? Number(process.argv[i + 1]) : dflt
   }
   const m = await startMock({ port: arg('port', 9799), emitReviewAfter: arg('emit-review-after', 0) })
+  const i = process.argv.indexOf('--projects-into')
+  if (i >= 0) console.log(`[mock-engine] projects: ${writeProjects(process.argv[i + 1])}`)
   console.log(`[mock-engine] listening on ${m.url}`)
   const stop = () => void m.close().then(() => process.exit(0))
   process.on('SIGINT', stop)

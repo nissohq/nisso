@@ -9,6 +9,7 @@ import { ChatScreen } from './ChatScreen'
 import { CronScreen } from './CronScreen'
 import { HomeScreen } from './HomeScreen'
 import { InboxScreen } from './InboxScreen'
+import { ProjectsScreen } from './projects/ProjectsScreen'
 import { SettingsScreen } from './SettingsScreen'
 import type { MobileScreens } from './MobileApp'
 import { goBack, pushRoute, type MobileRoute } from './routes'
@@ -24,6 +25,7 @@ function MoreSectionBody({ route }: { route: MoreRouteT }) {
   const { t } = useT()
   const { conn } = useEngine()
   const bar = (labelKey: string) => <BackBar label={t('mobile.back')} title={t(labelKey)} onBack={() => goBack({ tab: 'more' })} />
+  if (route.section === 'projects') return <ProjectsScreen path={route.path} />
   if (route.section === 'kanban')
     return (
       <>

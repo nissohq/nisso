@@ -15,10 +15,11 @@ import {
   priorityOf,
   snoozeOptions,
   GUEST_JOIN_TITLE,
+  PROJECT_PROPOSAL_TITLE,
   type InboxItem,
   type InboxKind
 } from './inbox'
-import { reasonOf, senderOf, subjectOf } from './inboxText'
+import { previewOf, reasonOf, senderOf, subjectOf } from './inboxText'
 
 const NOW = new Date(2026, 10, 26, 10, 0).getTime() / 1000
 const at = (y: number, mo: number, d: number, h: number, mi: number) => new Date(y, mo, d, h, mi).getTime() / 1000
@@ -252,5 +253,18 @@ describe('guest-join', () => {
     expect(subjectOf(named)).toBe('Wants to join your bots')
     expect(reasonOf(named)).toBe('Asks to join')
     expect(senderOf({ ...named, who: 'cron' }, (n) => `bot ${n}`)).toBe('cron')
+  })
+})
+
+describe('project', () => {
+  const proposal = it('project', 'project:pp_1', 1, { titleKey: PROJECT_PROPOSAL_TITLE, titleParams: { name: 'Webshop' }, summary: 'Sells bread.', proposal: 'pp_1' })
+  test('is a to-do among the approvals that never closes by itself', () => {
+    expect(isTodo(proposal)).toBe(true)
+    expect(filterInbox([proposal], 'approval', NOW)).toEqual([proposal])
+    expect(actionsForItem(proposal)).toEqual(['reject', 'snooze'])
+    expect([canCloseWithoutAnswer(proposal), autoCloses(proposal), canDiscuss(proposal)]).toEqual([false, false, false])
+  })
+  test('says who wants what', () => {
+    expect([reasonOf(proposal), subjectOf(proposal), previewOf(proposal)]).toEqual(['Waiting for your approval', 'New project: Webshop', 'Sells bread.'])
   })
 })

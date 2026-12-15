@@ -37,7 +37,8 @@
       "manage": "Kezelés",
       "unreadable": "Most nem látszik, ki a vendéged",
       "unreadableDesc": "Azt sem tudni biztosan, be van-e kapcsolva a megosztás. Amíg ez így van, senki sem tud csatlakozni.",
-      "off": "Kikapcsolom"
+      "off": "Kikapcsolom",
+      "switchDescPublic": "Csak az jut be, akit meghívtál és jóvá is hagytál. Ha kikapcsolod, minden vendég azonnal lecsatlakozik."
     },
     "state": {
       "online": "Online",
@@ -100,7 +101,10 @@
       "ruleLabel": "A beillesztendő szabály",
       "copyRule": "Szabály másolása",
       "step3": "Mentsd el. A vendégeid ezután csak a megosztást érik el, a te gépeid pedig egymást, mint eddig.",
-      "own": "Ha a szabályaidat már átírtad, vagy más kezeli a hálózatodat, vele egyeztess előbb."
+      "own": "Ha a szabályaidat már átírtad, vagy más kezeli a hálózatodat, vele egyeztess előbb.",
+      "public": "Amíg van vendéged vagy felhasználható meghívód, ennek a Macnek nyilvános címe van az interneten. Ha nincs, a cím megszűnik.",
+      "publicWho": "A botjaidhoz csak az jut be, akit meghívtál, és akit utána jóvá is hagytál. A Mac többi részét ezen a címen senki sem éri el.",
+      "publicName": "A Maced Tailscale-neve ezzel nyilvánosan ismertté válik, és később is az marad."
     },
     "invite": {
       "title": "Vendég meghívása",
@@ -183,6 +187,8 @@
       "dailyDesc": "A te modell-előfizetésedet használja.",
       "messages_one": "{{count}} üzenet",
       "messages_other": "{{count}} üzenet",
+      "unlimited": "Korlátlan",
+      "unlimitedNote": "A vendég üzenetei a te előfizetésedet vagy keretedet fogyasztják, és el is használhatják.",
       "ask": "Kockázatos művelet előtt engem kérdez",
       "askDesc": "Mindig bekapcsolva. A kérés hozzád jön a Rám várba."
     },
@@ -224,7 +230,10 @@
       "approve": "A meghívó önmagában nem elég: a belépést neked is jóvá kell hagynod.",
       "done": "Kész",
       "notCopied": "Még nem másoltad ki a meghívót. Ha bezárod, többé nem láthatod.",
-      "closeAnyway": "Bezárás másolás nélkül"
+      "closeAnyway": "Bezárás másolás nélkül",
+      "needs": "Neki csak a {{product}} kell ({{version}} vagy újabb).",
+      "download": "Letöltési link másolása",
+      "approvePublic": "Amikor belép, nálad megjelenik egy szám. Egyeztessétek, és hagyd jóvá."
     },
     "join": {
       "title": "{{guest}} csatlakozna",
@@ -245,7 +254,8 @@
       "failed": "{{guest}} beengedése nem sikerült: {{reason}}",
       "read": "Rendben",
       "partly": "{{guest}} bejöhet, de még nem minden működik. {{bots}}",
-      "until": "Meddig"
+      "until": "Meddig",
+      "way": "Így jön"
     },
     "card": {
       "behalf": "{{guest}} kérésére",
@@ -256,6 +266,8 @@
     },
     "share": {
       "used": "ma {{used}} / {{limit}} üzenet",
+      "usedUnlimited_one": "ma {{count}} üzenet, korlátlan",
+      "usedUnlimited_other": "ma {{count}} üzenet, korlátlan",
       "preparing": "Készül",
       "stopped": "Áll",
       "ending": "Megszűnik",
@@ -273,6 +285,7 @@
       "terminal": "terminál",
       "web": "webkeresés",
       "guestMcp": "Használhatja a vendég saját MCP-it",
+      "memoryNow": "A bot memóriája már megosztható. A Szabályok gombbal kapcsolhatod be.",
       "memory": {
         "shared": "közös memória",
         "read": "csak olvassa a memóriát",
@@ -405,6 +418,55 @@
     "ended": {
       "title": "Amit korábbi vendégek tanítottak",
       "desc": "Ők már nem férnek hozzá a botjaidhoz, de a botod ezeket még használja."
+    },
+    "way": {
+      "public": "Interneten át",
+      "tailnet": "Tailscale-en át"
+    },
+    "door": {
+      "title": "Nyilvános cím",
+      "open": "Él: {{address}}. Magától megszűnik, ha már nincs, aki használja.",
+      "closed": "Most nincs. Magától elkészül, ha meghívsz valakit.",
+      "opening": "Készül… Első alkalommal ez akár 10 perc is lehet.",
+      "preparing": "Cím előkészítése…",
+      "preparingLong": "Első alkalommal ez akár 10 perc is lehet.",
+      "allow": "Engedélyezem a Tailscale-nél",
+      "goesOn": "Ha kész, ez itt magától folytatódik.",
+      "tailnet": "Meghívás Tailscale-en át",
+      "problem": {
+        "noTailscale": {
+          "title": "Nincs meg a Tailscale",
+          "what": "A nyilvános címet ez adja ennek a Macnek. Csak neked kell, a vendégednek nem. Telepítsd, jelentkezz be, aztán próbáld újra."
+        },
+        "tailscaleOff": {
+          "title": "A Tailscale nincs bekapcsolva",
+          "what": "A nyilvános cím ezen át él. Nyisd meg a Tailscale-t, jelentkezz be, kapcsold be, aztán próbáld újra."
+        },
+        "notAllowed": {
+          "title": "Engedélyezd a nyilvános címet",
+          "what": "Ezt egyszer kell megtenned, a Tailscale oldalán, ahol Funnel a neve. Ha a hálózatodat más kezeli, őt kérd meg rá."
+        },
+        "noCerts": {
+          "title": "Hiányzik a HTTPS a Tailscale-nél",
+          "what": "Kapcsold be a Tailscale oldalán, a DNS lap alján, aztán próbáld újra."
+        },
+        "noFreePort": {
+          "title": "Nincs szabad hely a nyilvános címnek",
+          "what": "A Tailscale ezeken a portokon enged be az internetről, és mind foglalt: {{ports}}. Szabadítsd fel az egyiket, aztán próbáld újra."
+        },
+        "portTaken": {
+          "title": "Más használja a nyilvános címet",
+          "what": "A vendégeid címét ezen a porton valami más foglalta el: {{ports}}. Állítsd le, és magától helyreáll."
+        },
+        "failed": {
+          "title": "A nyilvános cím nem készült el",
+          "what": "A Tailscale nem tudta elérhetővé tenni ezt a Macet az internetről."
+        },
+        "timeout": {
+          "title": "A nyilvános cím még nem érhető el",
+          "what": "Kívülről még nem sikerült elérni. Néha tovább tart, amíg az új cím mindenhol ismertté válik. Próbáld újra egy kicsit később."
+        }
+      }
     }
   }
 }

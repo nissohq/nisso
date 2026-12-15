@@ -2,7 +2,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import * as z from 'zod'
 import { currentOwnerName } from '../prefs'
 import { uiNames } from '../reply-language'
-import { advertise, safe, type Args } from './tool-kit'
+import type { BotProjects } from '../projects/bots'
+import { advertise, projectArg, safe, sessionArg, type Args } from './tool-kit'
 import { IDENTITY } from '../../shared/identity'
 
 export interface BotApp {
@@ -18,6 +19,8 @@ export interface AppToolsService {
   listApps(profile: string): BotApp[]
   unpublishApp(profile: string, slug: string): Promise<void>
 }
+
+export type AppProjects = Pick<BotProjects, 'appMade'>
 
 export const APP_TOOL_NAMES = ['publish_app', 'list_apps', 'unpublish_app'] as const
 
@@ -36,7 +39,8 @@ const publishSchema = (owner: string) => advertise({
 })
 const UNPUBLISH_SCHEMA = advertise({ slug: z.string().describe('Id of your own app (list_apps).') })
 
-export function registerAppTools(server: McpServer, apps: AppToolsService, profile: string): void {
+/** `projects`: only while they are on. A new app then belongs to the project of the conversation it was made in. */
+export function registerAppTools(server: McpServer, apps: AppToolsService, profile: string, projects?: AppProjects): void {
   const owner = currentOwnerName()
   server.registerTool(
     'publish_app',
@@ -52,6 +56,8 @@ export function registerAppTools(server: McpServer, apps: AppToolsService, profi
       const path = str(a.path, 'path') ?? bad('The folder path (path) is missing.')
       const title = str(a.title, 'title') ?? bad('The app title cannot be empty.')
       const r = await apps.publishApp(profile, { path, title, slug: str(a.slug, 'slug'), note: str(a.note, 'note') })
+      // It is published already: the project must not turn that into an error.
+      await projects?.appMade(profile, sessionArg(a), r, projectArg(a)).catch((e) => console.error('[projects] an app could not be linked', e instanceof Error ? e.message : e))
       return { ...r, note: `Works only on ${owner}'s computer. The app's data stays on their computer.` }
     })
   )

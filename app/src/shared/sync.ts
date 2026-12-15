@@ -3,8 +3,11 @@
  * No Node imports: the renderer reads these types too.
  */
 
-/** Bumped whenever a hub route or a document format changes incompatibly. Both sides must match (§12). */
-export const SYNC_PROTOCOL = 1
+/**
+ * Bumped whenever a hub route or a document format changes incompatibly, or a kind of document is new: an older hub drops
+ * what it does not know, and the sender would take it as agreed. Both sides must match (§12). 2: the projects.
+ */
+export const SYNC_PROTOCOL = 2
 
 /** What every sync request says about the machine that sends it (§12, version skew). */
 export interface SyncVersion {
@@ -81,8 +84,10 @@ export const NOT_PAIRED: SyncStatus = { paired: false, here: 'mac', reachable: f
 export interface ConflictView {
   id: number
   profile: string
-  /** The file within the bot ("SOUL.md", "skills/x/SKILL.md", "env › OPENAI_API_KEY"). */
+  /** The file within the bot ("SOUL.md", "skills/x/SKILL.md", "env › OPENAI_API_KEY"); a project's name ('': deleted here). */
   file: string
+  /** Not a bot's file, but a project, or the switch of the projects. */
+  about?: 'project' | 'projectsSwitch'
   kept: 'mac' | 'vps' | null
   lost: 'mac' | 'vps' | null
   /** Hub time of the save that lost. */

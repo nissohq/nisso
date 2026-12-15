@@ -5,11 +5,12 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Share } from '../../shared/sharing'
+import { APP_PORTS, DEV_PORTS } from '../../shared/coexist'
 import { GUEST_PROTOCOL, parseInvite } from '../../shared/sharing-protocol'
 import { isolateHome, tempUserData } from '../engine/fixtures'
 import type { Engine } from '../engine/types'
 import type { SharingHost } from './host'
-import { createSharingHost, shareSources } from './wiring'
+import { createSharingHost, publicWayIn, shareSources } from './wiring'
 
 vi.mock('./engine-ops', async (original) => ({ ...(await original<object>()), packKnowsSharing: () => true }))
 
@@ -37,6 +38,7 @@ beforeEach(() => {
   fails = []
   vi.spyOn(console, 'error').mockImplementation((...a) => void fails.push(a.join(' ')))
   host = createSharingHost({
+    publicWay: null,
     userData, engine, http: {} as never, memoryBackend: () => 'nisso', systemVersion: () => '27.0', port: 0, isPackaged: true,
     chat: Object.assign(new EventEmitter(), { avatar: async () => 'data:x', clientGone: () => undefined }) as never,
     inbox: { items: () => [], upsertExternal: () => true, resolve: () => undefined },
@@ -135,4 +137,10 @@ it.runIf(process.platform === 'darwin')('what a guest taught is there also when 
   fs.renameSync(join(home, 'profiles/kira'), join(home, 'profiles/mira'))
   expect(await host.sharingMemories('0123456789abcdef')).toMatchObject([{ id: 'm1', text: 'x' }])
   expect(await host.sharingEnded()).toMatchObject([{ share: '0123456789abcdef', memories: 1 }])
+})
+
+it('the door from the internet is there only when asked for', () => {
+  for (const env of [{}, { NISSO_PUBLIC_DOOR: '0' }]) for (const packaged of [true, false]) expect(publicWayIn(packaged, env)).toBeNull()
+  expect(publicWayIn(true, { NISSO_PUBLIC_DOOR: '1' })?.port).toBe(APP_PORTS.sharingPublic)
+  expect(publicWayIn(false, { NISSO_PUBLIC_DOOR: '1' })?.port).toBe(DEV_PORTS.sharingPublic)
 })

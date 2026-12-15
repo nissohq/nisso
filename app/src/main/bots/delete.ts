@@ -1,6 +1,7 @@
 import { AdminError } from '../admin/admin'
 import type { DeleteBotPreview, DeleteBotResult } from '../../shared/bots'
 import type { BotDeps } from './deps'
+import { MAIN_BOT } from '../../shared/main-bot'
 import { assertBotNotShared } from '../share-lock'
 import { assertNotDefault } from './guard'
 
@@ -46,6 +47,7 @@ export async function deleteBot(d: BotDeps, name: string, typedName: string, aft
   const p = d.prefs.get()
   d.prefs.set({
     hiddenBots: p.hiddenBots.filter((x) => x !== n),
+    ...(p.primaryBot === n ? { primaryBot: MAIN_BOT } : {}),
     pausedBots: Object.fromEntries(Object.entries(p.pausedBots).filter(([x]) => x !== n))
   })
   after?.()

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { createI18n } from '../../../shared/i18n'
 import { LocalizedError, encodeError } from '../../../shared/i18n/errors'
 import type { NissoApi } from '../../../shared/ipc'
-import type { ShareRules } from '../../../shared/sharing'
+import { UNLIMITED, type ShareRules } from '../../../shared/sharing'
 import type { SharingSource } from '../../../shared/sharing-host'
 import { I18nProvider } from '../../i18n/I18nProvider'
 import { RULES, source } from './fixtures'
@@ -217,6 +217,21 @@ test('the daily limit, also one that is not on the list', async () => {
   expect(sel).toHaveValue('33')
   await userEvent.selectOptions(sel, '100')
   expect(lastOf(onChange).dailyLimit).toBe(100)
+})
+
+test('the daily limit goes up to unlimited, which says what it costs', async () => {
+  const { onChange, view } = mount()
+  const sel = screen.getByRole('combobox', { name: 'Daily limit' })
+  expect(within(sel).getAllByRole('option').map((o) => o.textContent)).toEqual([
+    '10 messages', '20 messages', '50 messages', '100 messages', '200 messages', '500 messages', '1000 messages', '2000 messages', 'Unlimited'
+  ])
+  expect(screen.queryByText(/can use it up/)).toBeNull()
+  await userEvent.selectOptions(sel, 'Unlimited')
+  expect(lastOf(onChange).dailyLimit).toBe(UNLIMITED)
+  view.unmount()
+  mount({ value: { dailyLimit: UNLIMITED } })
+  expect(screen.getByRole('combobox', { name: 'Daily limit' })).toHaveDisplayValue('Unlimited')
+  expect(screen.getByText(/can use it up/)).toBeInTheDocument()
 })
 
 test('the summary follows the rules', async () => {

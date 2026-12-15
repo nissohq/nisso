@@ -6,6 +6,8 @@ import { onBehalfOf } from '../../shared/taskThread'
 import { choicesOf, previewOf, reasonOf, senderOf, subjectOf } from '../../shared/inboxText'
 import { BotAvatar } from '../bots/BotAvatar'
 import { fullTime, messageTime } from '../ui/messageTime'
+import { ProjectTag } from '../projects/ProjectTag'
+import { useProjects } from '../projects/useProjects'
 import { useT } from '../i18n/I18nProvider'
 import { SnoozeMenu } from './SnoozeMenu'
 
@@ -67,6 +69,8 @@ export function ItemAvatar({ item, sender, size }: { item: InboxItem; sender: st
  */
 export function InboxRow({ item, variant, mode, selected, focused, nameOf, thumb, liRef, footer, onOpen }: Props) {
   const { t } = useT()
+  const { byId, ofItem } = useProjects()
+  const project = variant === 'list' ? byId(ofItem(item)) : null
   const sender = senderOf(item, nameOf)
   const reason = reasonOf(item)
   const subject = subjectOf(item)
@@ -106,6 +110,7 @@ export function InboxRow({ item, variant, mode, selected, focused, nameOf, thumb
             <span className="ir-name">{sender}</span>
             <span className="ir-reason">{reason}</span>
             {behalf && <span className="ir-behalf">· {behalf}</span>}
+            {project && <ProjectTag id={project.id} />}
             <time className="ir-time" title={fullTime(when)}>{time}</time>
           </span>
           <span className="ir-subject">

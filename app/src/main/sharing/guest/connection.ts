@@ -1,13 +1,17 @@
 // One host this machine is joined to: asking for the token, then one socket that is kept open, and calls over HTTP.
+// At a public door there is no token to keep: a key of this connection's own gets it a new one again and again.
 import { randomBytes } from 'node:crypto'
+import os from 'node:os'
 import WebSocket from 'ws'
 import type { z } from 'zod'
+import { keyIdOf, newMacDeviceKey } from '../../../core/auth/keys'
 import type { SecretBox } from '../../../core/host'
 import type { ConnectionState, ConnectionView } from '../../../shared/sharing-guest'
-import { GUEST_CLOSE, GUEST_PROTOCOL, UPLOAD_LIMIT, type ClaimAnswer, type ClaimAsk, type EventsAsk, type GuestBot, type GuestHello, type GuestPush, type GuestRpc, type JoinAsk } from '../../../shared/sharing-protocol'
+import { GUEST_CLOSE, GUEST_PROTOCOL, KEY_HEADER, UPLOAD_LIMIT, type DoorName, type ClaimAnswer, type ClaimAsk, type EventsAsk, type GuestBot, type GuestHello, type GuestPush, type GuestRpc, type JoinAsk } from '../../../shared/sharing-protocol'
 import { CLAIM, JOIN, OK, PUSH, UPLOADED, VALUES } from './answers'
 import type { Clock } from './clock'
 import { failureOf, guestError, type Failure } from './errors'
+import { KeyLogin } from './key-login'
 import { ANSWER_LIMIT, download, isHostUrl, request, type RequestOptions } from './transport'
 
 const BACKOFF_MS = [500, 1000, 2000, 5000, 10_000]
@@ -40,13 +44,18 @@ const SEAL_MS = 30_000
 export interface StoredConnection {
   id: string
   url: string
+  door: DoorName
   phase: 'joining' | 'joined' | 'ended'
   createdAt: number
   /** These three while joining, once the host has answered. */
   number: string | null
   request: string | null
+  /** At a public door the invite's code, until the host has answered: it may be asked again, with the same key. */
   secret: string | null
   token: string | null
+  /** Only at a public door: the private key, and its id. */
+  key: string | null
+  keyId: string | null
   hostName: string | null
   guestName: string | null
   expiresAt: number | null
@@ -67,7 +76,7 @@ export interface ConnectionDeps {
   push(c: Connection, p: GuestPush): void
 }
 
-type Sender = Pick<RequestOptions, 'url' | 'clock' | 'dev' | 'signal' | 'token'>
+type Sender = Pick<RequestOptions, 'url' | 'clock' | 'dev' | 'signal' | 'token' | 'key'>
 
 function shaped<T>(schema: z.ZodType<T>, v: unknown): T {
   const r = schema.safeParse(v)
@@ -80,14 +89,28 @@ const post = (o: Sender, path: string, body: unknown, limit = SMALL_LIMIT): Prom
 
 /** Before the host is asked. */
 export const newConnection = (url: string, now: number): StoredConnection => ({
-  id: randomBytes(8).toString('hex'), url, phase: 'joining', createdAt: now, number: null, request: null,
+  id: randomBytes(8).toString('hex'), url, door: 'tailnet', key: null, keyId: null, phase: 'joining', createdAt: now, number: null, request: null,
   secret: null, token: null, hostName: null, guestName: null, expiresAt: null, lastSeenAt: null
 })
+
+/** One of a public door, with a key of its own. Throws when that cannot be sealed. */
+export function newKeyConnection(url: string, code: string, box: SecretBox, now: number): StoredConnection {
+  const { publicKey, privateKey } = newMacDeviceKey()
+  const seal = (s: string): string => box.seal(s).toString('base64')
+  return { ...newConnection(url, now), door: 'public', key: seal(privateKey), keyId: keyIdOf(publicKey), secret: seal(code) }
+}
+
+/** What the host's owner sees of this machine. */
+export const deviceName = (): string => os.hostname().replace(/\.local$/, '').slice(0, 100)
 
 export class Connection {
   // Private to the language, so that no log or inspection shows them.
   #secret: string | null = null
   #token: string | null = null
+  /** At a public door. */
+  #login: KeyLogin | null = null
+  /** The host wanted a new session, and got it, since it was last live. */
+  #renewed = false
   #ws: WebSocket | null = null
   /** Grows with every new start; what belongs to an older one counts no more. */
   #run = 0
@@ -126,20 +149,20 @@ export class Connection {
   view(): ConnectionView {
     const s = this.stored
     const number = this.#state === 'joining' ? s.number : null
-    return { id: s.id, url: s.url, state: this.#state, hostName: s.hostName, guestName: s.guestName, number, expiresAt: s.expiresAt, bots: this.#bots, lastSeenAt: s.lastSeenAt }
+    return { id: s.id, url: s.url, ...(s.door === 'public' ? { door: s.door } : {}), state: this.#state, hostName: s.hostName, guestName: s.guestName, number, expiresAt: s.expiresAt, bots: this.#bots, lastSeenAt: s.lastSeenAt }
   }
 
   /** At first, and to try at once: the owner asked, or the Mac woke. */
   start(): void {
     if (this.#closed || this.#asking) return
-    const { phase, secret, token } = this.stored
+    const { door, phase, secret, token } = this.stored
     // Cut off before the host answered, or before the token could be sealed: nothing can come of it any more.
-    const lost = phase === 'joining' ? !secret && !this.#secret : phase === 'joined' && !token && !this.#token
+    const lost = door === 'tailnet' && (phase === 'joining' ? !secret && !this.#secret : phase === 'joined' && !token && !this.#token)
     if (lost) return this.#end()
     if (phase === 'ended' || !this.#unseal()) return this.#set('ended')
     if (phase === 'joining') {
       this.#set('joining')
-      return void this.#claim()
+      return void (door === 'public' ? this.#knock() : this.#claim())
     }
     this.#attempt = 0
     // Unreachable or suspended: so it stays until something else is known.
@@ -157,9 +180,12 @@ export class Connection {
   async join(ask: JoinAsk): Promise<void> {
     this.#asking = true
     try {
-      const a = shaped(JOIN, await post(this.#sender(), '/guest/join', ask))
-      this.#secret = a.secret
-      Object.assign(this.stored, { createdAt: this.#d.clock.now(), number: a.number, request: a.request })
+      if (this.stored.door === 'public') await this.#askIn(ask)
+      else {
+        const a = shaped(JOIN, await post(this.#sender(), '/guest/join', ask))
+        this.#secret = a.secret
+        Object.assign(this.stored, { createdAt: this.#d.clock.now(), number: a.number, request: a.request })
+      }
     } finally {
       this.#asking = false
     }
@@ -172,6 +198,7 @@ export class Connection {
   close(): void {
     this.#closed = true
     this.#stopSeal()
+    this.#login?.close()
     this.#drop()
     this.#gone.abort()
     this.#tell()
@@ -215,24 +242,48 @@ export class Connection {
     if (bytes.byteLength > UPLOAD_LIMIT) throw guestError('tooBig')
     const path = `/guest/upload?${new URLSearchParams({ share, name })}`
     const o = { method: 'POST', path, type: 'application/octet-stream', body: bytes, limit: SMALL_LIMIT, timeoutMs: UPLOAD_MS }
-    const answer = await this.#live(() => request({ ...this.#sender(), ...o }))
+    const answer = await this.#live(() => this.#let((to) => request({ ...to, ...o })))
     return shaped(UPLOADED, shaped(OK, answer).value).name
   }
 
   /** Saves a file of the lent folder as `target`. */
   download(share: string, path: string, target: string): Promise<void> {
     const query = new URLSearchParams({ share, path })
-    return this.#live(() => download({ ...this.#sender(), path: `/guest/download?${query}`, timeoutMs: DOWNLOAD_IDLE_MS, totalMs: DOWNLOAD_MS }, target))
+    return this.#live(() => this.#let((to) => download({ ...to, path: `/guest/download?${query}`, timeoutMs: DOWNLOAD_IDLE_MS, totalMs: DOWNLOAD_MS }, target)))
   }
 
   // ---- calls
 
   #sender(): Sender {
-    return { url: this.stored.url, clock: this.#d.clock, dev: this.#d.dev, signal: this.#gone.signal, token: this.#token ?? undefined }
+    return { url: this.stored.url, clock: this.#d.clock, dev: this.#d.dev, signal: this.#gone.signal, token: this.#token ?? undefined, key: this.stored.keyId ?? undefined }
+  }
+
+  /**
+   * Asks what is behind the gates. At a public door one that says no does not mean it: the session may have ended, or the
+   * host started again. So there is one more try, with a new session; how things stand is told when that is asked for.
+   */
+  async #let<T>(ask: (to: Sender) => Promise<T>): Promise<T> {
+    const login = this.#login
+    if (!login) return ask(this.#sender())
+    const token = await login.token()
+    try {
+      return await ask({ ...this.#sender(), token })
+    } catch (e) {
+      const f = failureOf(e)
+      if (f !== 'session' && f !== 'refused') throw e
+      login.stale(token)
+    }
+    const again = await login.token()
+    try {
+      return await ask({ ...this.#sender(), token: again })
+    } catch (e) {
+      const f = failureOf(e)
+      throw f === 'session' ? guestError('unreachable') : f === 'refused' ? guestError('failed') : e
+    }
   }
 
   async #rpc<M extends keyof GuestRpc>(method: M, ...args: Parameters<GuestRpc[M]>): Promise<ReturnType<GuestRpc[M]>> {
-    const { value } = shaped(OK, await post(this.#sender(), `/guest/rpc/${method}`, { args }, ANSWER_LIMIT))
+    const { value } = shaped(OK, await this.#let((to) => post(to, `/guest/rpc/${method}`, { args }, ANSWER_LIMIT)))
     // Before its shape: another protocol may have another one.
     if (method === 'hello' && value && typeof value === 'object' && 'protocol' in value && value.protocol !== GUEST_PROTOCOL) throw guestError('protocol')
     return shaped(VALUES[method], value)
@@ -243,12 +294,13 @@ export class Connection {
     if (s === 'suspended' || s === 'expired') throw guestError(s)
     if (s === 'ended') throw guestError('refused')
     if (s === 'tooOld') throw guestError('protocol')
+    if (s === 'stranger') throw guestError('stranger')
     if (s !== 'live') throw guestError('unreachable')
     try {
       return await ask()
     } catch (e) {
       const f = failureOf(e)
-      if (f === 'refused' || f === 'suspended' || f === 'expired' || (f === 'protocol' && protocolIsOld)) this.#refresh()
+      if (f === 'refused' || f === 'suspended' || f === 'expired' || f === 'stranger' || (f === 'protocol' && protocolIsOld)) this.#refresh()
       throw e
     }
   }
@@ -286,10 +338,16 @@ export class Connection {
   // ---- joining
 
   #unseal(): boolean {
-    const { url, phase, secret, token } = this.stored
+    const { url, door, phase, secret, token, key, keyId, number } = this.stored
     if (!isHostUrl(url, this.#d.dev)) return false
     try {
       const open = (s: string | null): string | null => (s ? this.#d.secretBox.open(Buffer.from(s, 'base64')) : null)
+      if (door === 'public') {
+        const privateKey = this.#login ? null : open(key)
+        if (privateKey && keyId) this.#login = new KeyLogin({ origin: url, privateKey, keyId, clock: this.#d.clock, send: (path, body) => post({ ...this.#sender(), token: undefined }, path, body) })
+        if (phase === 'joining' && number === null) this.#secret ??= open(secret)
+        return !!this.#login && (phase !== 'joining' || number !== null || !!this.#secret)
+      }
       if (phase === 'joining') return !!(this.#secret ??= open(secret))
       return !!(this.#token ??= open(token))
     } catch {
@@ -318,7 +376,39 @@ export class Connection {
     this.#stopTimer = this.#d.clock.after(CLAIM_MS, () => void this.#claim())
   }
 
-  #joined(token: string): void {
+  /** At a public door: uses up the invite, or asks again for what came of it. */
+  async #askIn({ code, device }: JoinAsk): Promise<void> {
+    if (!this.#unseal()) throw guestError('cannotStore')
+    const number = await this.#login!.join(code, device)
+    this.#secret = null
+    Object.assign(this.stored, { createdAt: this.#d.clock.now(), number, secret: null })
+  }
+
+  /** At a public door: whether the owner has answered. They are in when the key gets a session. */
+  async #knock(): Promise<void> {
+    this.#stopTimer()
+    if (this.#d.clock.now() - this.stored.createdAt >= JOIN_TTL_MS) return this.#end()
+    let failure: Failure | null = null
+    let isIn = false
+    this.#asking = true
+    try {
+      if (this.stored.number === null) {
+        // The app ended before the host's answer came.
+        await this.#askIn({ code: this.#secret ?? '', device: deviceName() })
+        if (!this.#closed) this.#keep()
+      }
+      isIn = (await this.#login!.ask()).state === 'in'
+    } catch (e) {
+      failure = failureOf(e)
+    }
+    this.#asking = false
+    if (this.#closed) return
+    if (failure === 'refused') return this.#end()
+    if (isIn || failure === 'suspended' || failure === 'expired') return this.#joined(null)
+    this.#stopTimer = this.#d.clock.after(failure === 'stranger' ? SLOW_MS : CLAIM_MS, () => void this.#knock())
+  }
+
+  #joined(token: string | null): void {
     this.#token = token
     this.#secret = null
     Object.assign(this.stored, { phase: 'joined', number: null, request: null, secret: null })
@@ -346,12 +436,27 @@ export class Connection {
     this.#drop()
     const run = this.#run
     this.#flood = { since: this.#d.clock.now(), count: 0, bytes: 0 }
-    const ws = new WebSocket(`${this.stored.url.replace(/^http/, 'ws')}/guest/events`, { followRedirects: false, maxPayload: PUSH_LIMIT, perMessageDeflate: false })
+    if (!this.#login) return this.#open(run, this.#token ?? '')
+    this.#login.token().then(
+      (token) => {
+        if (run === this.#run) this.#open(run, token)
+      },
+      (e) => {
+        if (run === this.#run && !this.#judged(failureOf(e))) this.#again()
+      }
+    )
+  }
+
+  #open(run: number, token: string): void {
+    const { url, keyId } = this.stored
+    const ws = new WebSocket(`${url.replace(/^http/, 'ws')}/guest/events`, {
+      followRedirects: false, maxPayload: PUSH_LIMIT, perMessageDeflate: false, ...(keyId ? { headers: { [KEY_HEADER]: keyId } } : {})
+    })
     this.#ws = ws
     this.#watch(CONNECT_MS)
     ws.on('open', () => {
       this.#watch(WATCHDOG_MS)
-      ws.send(JSON.stringify({ token: this.#token ?? '', protocol: GUEST_PROTOCOL } satisfies EventsAsk))
+      ws.send(JSON.stringify({ token, protocol: GUEST_PROTOCOL } satisfies EventsAsk))
       void this.#hello(run, 'connect')
     })
     ws.on('ping', () => {
@@ -363,7 +468,7 @@ export class Connection {
       if (!binary) this.#message(String(data))
     })
     ws.on('error', () => {}) // `close` follows
-    ws.on('close', (code) => this.#lost(code))
+    ws.on('close', (code) => this.#lost(code, token))
   }
 
   /** Counts a message of so many bytes; true when that was too much, and the socket is gone. */
@@ -393,9 +498,20 @@ export class Connection {
     this.#stopWatchdog = this.#d.clock.after(ms, () => (this.#state === 'live' ? this.start() : this.#again()))
   }
 
-  #lost(code: number): void {
+  #lost(code: number, token: string): void {
     this.#drop()
     if (code === GUEST_CLOSE.protocol) return this.#slow('tooOld')
+    if (this.#login && (code === GUEST_CLOSE.session || code === GUEST_CLOSE.refused || code === GUEST_CLOSE.stopped)) {
+      // At a public door that is said only to one who had been let in, and it is for good.
+      if (code === GUEST_CLOSE.refused) return this.#state === 'live' ? this.#end() : this.#again()
+      this.#login.stale(token)
+      if (code === GUEST_CLOSE.session) {
+        if (this.#renewed) return this.#again()
+        this.#renewed = true // once at once, then as after any break
+        if (this.#state === 'live') this.#set('connecting')
+        return this.#connect()
+      }
+    }
     // Before a token is thrown away, and to tell suspended from expired: how do things stand?
     if (code === GUEST_CLOSE.refused || code === GUEST_CLOSE.stopped) {
       if (this.#state === 'live') this.#set('connecting')
@@ -414,9 +530,7 @@ export class Connection {
       failure = failureOf(e)
     }
     if (run !== this.#run) return
-    if (failure === 'refused') return this.#end()
-    if (failure === 'suspended' || failure === 'expired') return this.#slow(failure)
-    if (failure === 'protocol') return this.#slow('tooOld')
+    if (this.#judged(failure)) return
     if (hello) {
       this.#bots = hello.bots
       Object.assign(this.stored, { hostName: hello.hostName || new URL(this.stored.url).hostname, guestName: hello.guestName, expiresAt: hello.expiresAt })
@@ -426,12 +540,22 @@ export class Connection {
       if (why === 'connect') {
         this.#liveSince = this.#d.clock.now()
         this.stored.lastSeenAt = this.#liveSince
+        this.#renewed = false
         this.#set('live')
       }
       this.#d.save(this)
       this.#d.changed(this)
     } else if (why === 'stopped' && !hello) this.#slow('suspended')
     else this.#again()
+  }
+
+  /** Whether the host said how things stand; then what follows was done. */
+  #judged(failure: Failure | null): boolean {
+    if (failure === 'refused') this.#end()
+    else if (failure === 'suspended' || failure === 'expired' || failure === 'stranger') this.#slow(failure)
+    else if (failure === 'protocol') this.#slow('tooOld')
+    else return false
+    return true
   }
 
   /** Once a second at most. */
@@ -456,7 +580,7 @@ export class Connection {
   #again(fresh = true): void {
     // Nothing new is known: what the host said last still holds.
     const s = this.#state
-    if (s === 'suspended' || s === 'expired' || s === 'tooOld') return this.#slow(s)
+    if (s === 'suspended' || s === 'expired' || s === 'tooOld' || s === 'stranger') return this.#slow(s)
     const wasLive = this.#state === 'live'
     this.#drop()
     if (fresh && wasLive && this.#d.clock.now() - this.#liveSince >= STABLE_MS) this.#attempt = 0
@@ -466,7 +590,7 @@ export class Connection {
     this.#stopTimer = this.#d.clock.after(ms, () => this.#connect())
   }
 
-  #slow(state: 'suspended' | 'expired' | 'tooOld'): void {
+  #slow(state: 'suspended' | 'expired' | 'tooOld' | 'stranger'): void {
     this.#drop()
     this.#set(state)
     this.#stopTimer = this.#d.clock.after(SLOW_MS, () => this.#connect())
@@ -477,7 +601,9 @@ export class Connection {
     this.#stopSeal()
     this.#token = null
     this.#secret = null
-    Object.assign(this.stored, { phase: 'ended', number: null, request: null, secret: null, token: null })
+    this.#login?.close()
+    this.#login = null
+    Object.assign(this.stored, { phase: 'ended', number: null, request: null, secret: null, token: null, key: null })
     this.#d.save(this)
     this.#set('ended')
   }

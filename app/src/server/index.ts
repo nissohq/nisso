@@ -36,6 +36,7 @@ import { setShareLookup } from '../main/share-lock'
 import { GuestStore } from '../main/sharing/guests'
 import { ShareStore } from '../main/sharing/store'
 import type { InboxItem } from '../shared/inbox'
+import { IPC } from '../shared/ipc'
 import { nodeExec, type Exec } from '../core/exec'
 import { systemdEngine } from '../core/vps/systemd-engine'
 import { VPS_PATHS } from '../core/vps/units'
@@ -150,7 +151,8 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     baseUrl: await engine.baseUrl(),
     tokenFile: join(dataDir, 'tokens.bin'),
     isRendererAttentive: () => visibleDevices().size > 0,
-    prefs
+    prefs,
+    packDir: o.env[SERVER_ENV.ENGINE] === 'systemd' ? VPS_PATHS.enginePack : undefined
   })
   syncConflictItem(core.inbox, plan.conflict)
   // Spec 2026-12-12: shared mode with a paired Mac: the sync hub, and this machine's own gateway loop.
@@ -216,10 +218,14 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   }
 
   try {
+    const broadcaster = createBroadcaster(() => [])
+    const onProjects = () => broadcaster.send(IPC.projectsChanged)
+    core.projects.on('changed', onProjects)
+    stops.push(() => void core.projects.off('changed', onProjects))
     bridge = await startBridge({
       handlers: remoteHandlers(core),
       devices,
-      broadcaster: createBroadcaster(() => []),
+      broadcaster,
       chat: core.chat,
       snapshot: () => ({ conn: core.connection.getState(), inbox: core.inbox.items() }),
       staticDir: staticDirOf(o.env, import.meta.dirname),
@@ -240,6 +246,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
 
     const mcp = await startAppMcp({
       asks: core.asks,
+      projects: core.botProjects,
       profiles: () => listProfiles(),
       config: loadMcpConfig(dataDir, undefined, mcpPort || DEFAULT_MCP_PORT),
       saveConfig: (c) => saveMcpConfig(dataDir, c),
@@ -253,12 +260,13 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
 
     if (plan.background) {
       const notify = (plans: PlannedNotification[]): void => notifyPhone(plans)
+      void core.projects.syncEngine()
       const wiring = wireBackground({
         auth: core.auth,
         http: core.http,
         store: core.inbox,
         createFeed: (getCursor, onAuthRejected) => new KanbanFeed(core.baseUrl, core.http, getCursor, { onAuthRejected }),
-        createPoller: () => new CronPoller(core.http, core.inbox),
+        createPoller: () => new CronPoller(core.http, core.inbox).on('polled', () => void core.projects.syncEngine()),
         createStuckPoller: () => new StuckPoller(() => fetchStuckTasks(core.http, { strict: true }), core.inbox),
         createSkillWatcher: () => new LedgerWatcher({ root: engine.home(), store: core.inbox, isChatSession: () => false }),
         createTimers: () => new InboxTimers(core.inbox, core.inboxActions, notify),
@@ -271,6 +279,8 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       const onAskItems = (items: InboxItem[]) => notify(planNotifications(items))
       core.asks.on('items', onAskItems)
       stops.push(() => void core.asks.off('items', onAskItems))
+      core.proposals.on('items', onAskItems)
+      stops.push(() => void core.proposals.off('items', onAskItems))
     }
 
     let handsWatch = false

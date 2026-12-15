@@ -158,3 +158,28 @@ it('before any import, and while one goes on, it says so', () => {
   // Not made YET is not "not made".
   expect(screen.queryByText(/No bot was made from it/)).toBeNull()
 })
+
+it('tasks: how many came, what to do with the open ones, and what stayed behind', async () => {
+  show(
+    resultOf({
+      done: { tasks: 40 },
+      skipped: [
+        { phase: 'tasks', name: 'Shop', reason: 'unreadable' },
+        { phase: 'tasks', name: 'Attic', reason: 'deletedHere' },
+        { phase: 'tasks', name: 'tasks/files', reason: 'unreadable', count: 2 }
+      ],
+      warnings: [
+        { phase: 'tasks', name: 'tasks', code: 'tasksPaused', count: 5 },
+        { phase: 'tasks', name: 'tasks', code: 'unassigned', count: 1 }
+      ]
+    })
+  )
+  expect(screen.getByRole('region', { name: 'Left for you to do' })).toHaveTextContent('5 open tasks arrived paused.')
+  expect(screen.getByText(/^40 tasks/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: /Tasks: It could not be read/ }))
+  expect(screen.getByText('board: Shop')).toBeInTheDocument()
+  expect(screen.getByText('files attached to tasks')).toBeInTheDocument()
+  expect(screen.getByText('Tasks: You have archived this board here, so it was not brought back.')).toBeInTheDocument()
+  expect(screen.getByText(/Their bot is not here/)).toBeInTheDocument()
+  expect(screen.queryByText(/They arrived paused/)).toBeNull()
+})

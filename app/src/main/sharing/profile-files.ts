@@ -1,5 +1,6 @@
 import { basename, isAbsolute, join } from 'node:path'
 import { parse, stringify } from 'yaml'
+import { CLAUDE_SUBSCRIPTION_PROVIDER } from '../../shared/admin'
 import { APP_NAMES } from '../../shared/coexist'
 import { PREDECESSOR_APP_MCP } from '../../shared/legacy-names'
 import { LocalizedError } from '../../shared/i18n/errors'
@@ -29,6 +30,8 @@ export interface ShareSource {
   modelKeyNames: string[]
   /** The id of the source's memory database; null when it has none yet. */
   memoryDbId: string | null
+  /** With Hindsight memory: the source's bank, instead of the database. */
+  memoryBank?: string | null
 }
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
@@ -60,7 +63,8 @@ function readConfig(text: string): Obj {
 
 /** The engine's own providers and their other names, one per line. Their turns run in the engine's own tool loop, where the
  * engine's plugin sees every call. Not here, so refused: `copilot-acp` and its kin (an ACP agent runs its own tools),
- * `moa` (it names other models), and what a plugin brings. */
+ * `moa` (it names other models), and what a plugin brings. But for the one that the app ships: it starts Claude Code with no
+ * tools of its own (`--tools ''`, and an MCP server that refuses every call), and the engine runs what the model asks for. */
 const PROVIDERS = `
 actual actual-computer actualcomputer aci
 ai-gateway vercel vercel-ai-gateway ai_gateway aigateway
@@ -115,6 +119,7 @@ xai grok x-ai x.ai
 xai-oauth x-ai-oauth grok-oauth xai-grok-oauth
 xiaomi mimo xiaomi-mimo
 zai glm z-ai z.ai zhipu
+${CLAUDE_SUBSCRIPTION_PROVIDER}
 `
 export const PROVIDER_ID: ReadonlyMap<string, string> = new Map(
   PROVIDERS.trim().split('\n').flatMap((line) => {
@@ -129,6 +134,13 @@ const API_MODES = new Set([
   'anthropic_messages', 'anthropic', 'anthropic-messages', 'messages',
   'bedrock_converse', 'bedrock', 'bedrock-converse'
 ])
+/** The address that the engine itself gives the Claude subscription; no other provider may have it. */
+const CLAUDE_SUBSCRIPTION_URL = `process://${CLAUDE_SUBSCRIPTION_PROVIDER}`
+/** What its plugin.yaml lets the owner set (v0.5.0): the login, the way out, and when paid extra usage stops. */
+const CLAUDE_SUBSCRIPTION_SETTINGS = [
+  'claude_config_dir', 'claude_code_telemetry', 'max_concurrent', 'extra_usage', 'extra_usage_allowed_until', 'extra_usage_reserve_percent',
+  'upstream_url', 'upstream_proxy', 'upstream_ca_file'
+]
 const MODEL_KEYS = [
   'base_url', 'api_mode', 'api_key', 'api', 'key_env', 'api_key_env', 'auth_mode', 'context_length', 'ollama_num_ctx', 'supports_vision', 'streaming'
 ]
@@ -181,7 +193,8 @@ function checkModel(config: Obj, model: Obj, env: Record<string, string>): void 
   if (provider && !id) throw unsafe
   const address = (v: Json | undefined) => word(v).replace(/\/+$/, '')
   const baseUrl = typeof model.base_url === 'string' ? model.base_url : ''
-  if (baseUrl && !/^https?:\/\//i.test(expand(baseUrl, env).trim())) throw unsafe
+  const isClaude = id === CLAUDE_SUBSCRIPTION_PROVIDER
+  if (isClaude ? baseUrl && baseUrl !== CLAUDE_SUBSCRIPTION_URL : baseUrl && !/^https?:\/\//i.test(expand(baseUrl, env).trim())) throw unsafe
   // The engine also finds an entry by the address alone.
   const here = entries.filter(([, e]) => baseUrl && ['base_url', 'url', 'api'].some((k) => address(own(e, k)) === address(baseUrl)))
   for (const e of [model, ...here.map(([, e]) => e)]) if (!apiModes(e).every((m) => API_MODES.has(m))) throw unsafe
@@ -196,6 +209,21 @@ function renderModel(config: Obj, env: Record<string, string>): Obj {
     if (v !== undefined && v !== null && v !== '' && typeof v !== 'object') out[key] = v
   }
   return out
+}
+
+/** Whether the turns of this config run on the Claude subscription, whose provider comes from a plugin of the app's. */
+export const usesClaudeSubscription = (configYaml: string): boolean => word(sourceModel(readConfig(configYaml)).provider) === CLAUDE_SUBSCRIPTION_PROVIDER
+
+/** The owner's settings of the Claude subscription, which hold for the guest's turns too. */
+function renderPlugins(config: Obj, model: Obj): Obj {
+  if (word(model.provider) !== CLAUDE_SUBSCRIPTION_PROVIDER) return {}
+  const from = obj(obj(obj(obj(config, 'plugins'), 'entries'), CLAUDE_SUBSCRIPTION_PROVIDER), 'settings')
+  const settings: Obj = {}
+  for (const key of CLAUDE_SUBSCRIPTION_SETTINGS) {
+    const v = own(from, key)
+    if (v !== undefined && v !== null && typeof v !== 'object') settings[key] = v
+  }
+  return Object.keys(settings).length ? { plugins: { entries: { [CLAUDE_SUBSCRIPTION_PROVIDER]: { settings } } } } : {}
 }
 
 // --- MCP servers and web search
@@ -391,6 +419,8 @@ const HEADER = `# Written by the app; changes are lost.
 `
 
 const MEMORY_DB_ID = /^[0-9a-f]{32}$/
+/** As nisso_memory/share.py takes a bank. */
+const HINDSIGHT_BANK = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/
 
 /**
  * The files of a share's profile. `o.home` is that profile's home. `o.guestTools`: the endpoint of the guest's own
@@ -403,7 +433,9 @@ export function renderShareProfile(share: Share, src: ShareSource, o: { guestNam
   const config = readConfig(src.configYaml)
   const mcp = [...new Set(share.mcp)]
   const ownMemory = share.memory === 'own'
-  if (!ownMemory && !(src.memoryDbId && MEMORY_DB_ID.test(src.memoryDbId))) throw new LocalizedError('sharing.memoryNotReady')
+  const bank = src.memoryBank ?? null
+  const ready = bank !== null ? HINDSIGHT_BANK.test(bank) : !!src.memoryDbId && MEMORY_DB_ID.test(src.memoryDbId)
+  if (!ownMemory && !ready) throw new LocalizedError('sharing.memoryNotReady')
 
   const servers = renderMcp(config, mcp, src.env)
   if (share.guestMcp && !o.guestTools) throw new LocalizedError('sharing.guestToolsDown')
@@ -414,8 +446,10 @@ export function renderShareProfile(share: Share, src: ShareSource, o: { guestNam
   if (share.folder && share.terminal) toolsets.push('terminal')
   if (share.webSearch) toolsets.push('search') // `web` would bring web_extract too
 
+  const model = renderModel(config, src.env)
   const out = {
-    model: renderModel(config, src.env),
+    model,
+    ...renderPlugins(config, model),
     terminal: { backend: 'nisso_jail', cwd: join(o.home, 'engine-cwd') },
     agent: {
       coding_context: 'off',
@@ -466,7 +500,9 @@ export function renderShareProfile(share: Share, src: ShareSource, o: { guestNam
         mode: share.memory,
         home: ownMemory ? null : src.home,
         agentId: ownMemory ? null : src.agentId,
-        dbId: ownMemory ? null : src.memoryDbId
+        dbId: ownMemory || bank !== null ? null : src.memoryDbId,
+        backend: bank !== null ? 'hindsight' : 'nisso',
+        bank: ownMemory ? null : bank
       }
     }),
     jailJson: share.folder ? JSON.stringify({ shareId, folder: share.folder.path, write: share.folder.write }) : null

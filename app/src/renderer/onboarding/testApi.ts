@@ -27,7 +27,7 @@ export function appPrefs(over: Partial<AppPrefs> = {}): AppPrefs {
     notificationsEnabled: true,
     briefTime: '08:00',
     theme: 'system',
-    hiddenBots: [],
+    hiddenBots: [], primaryBot: 'default',
     language: 'auto',
     languageResolved: 'en',
     ownerName: 'Anna',

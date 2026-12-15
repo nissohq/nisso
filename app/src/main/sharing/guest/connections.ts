@@ -1,5 +1,4 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import { join as joinPath } from 'node:path'
 import { z } from 'zod'
 import type { SecretBox } from '../../../core/host'
@@ -10,7 +9,7 @@ import { parseInvite, type GuestPush } from '../../../shared/sharing-protocol'
 import { StateFile, stateFilesFrozen } from '../../state-file'
 import { date } from './answers'
 import { realClock, type Clock } from './clock'
-import { Connection, newConnection, type ConnectionDeps, type StoredConnection } from './connection'
+import { Connection, deviceName, newConnection, newKeyConnection, type ConnectionDeps, type StoredConnection } from './connection'
 import { failureOf, guestError } from './errors'
 
 export interface ConnectionsDeps {
@@ -33,14 +32,17 @@ const SAVE_AGAIN_MS = 30_000
 const text = z.string().nullable()
 /** What a host sent before it was checked may be there too. */
 const name = text.transform((s) => s && s.slice(0, 200))
-const storedSchema: z.ZodType<StoredConnection> = z.object({
+const storedSchema = z.object({
   id: z.string().regex(/^[0-9a-f]{16}$/),
   url: z.string(),
+  door: z.enum(['tailnet', 'public']).default('tailnet'),
+  key: text.default(null), keyId: text.default(null),
   phase: z.enum(['joining', 'joined', 'ended']),
   createdAt: z.number(),
   number: text, request: text, secret: text, token: text, hostName: name, guestName: name, expiresAt: date, lastSeenAt: date
 })
-const dataSchema = z.object({ version: z.literal(1), connections: z.array(z.unknown()) })
+/** 2 while one comes in by a public door: an app that knows only 1 would drop its key, and with it the access. It leaves the file alone instead. */
+const dataSchema = z.object({ version: z.union([z.literal(1), z.literal(2)]), connections: z.array(z.unknown()) })
 
 /** Without a folder, and nothing that hides the file or what it is. */
 function fileName(path: string): string {
@@ -71,6 +73,8 @@ export class Connections implements SharingGuestApi {
   readonly #goneCbs = new Set<(id: string) => void>()
   /** Entries of the file that cannot be read: they are left as they are. */
   #strange: unknown[] = []
+  /** Invites to a public door whose answer was lost, by their code: the host gives it again, to the same key. */
+  readonly #unanswered = new Map<string, StoredConnection>()
   #broken = false
   #listening = false
   #closed = false
@@ -102,17 +106,22 @@ export class Connections implements SharingGuestApi {
     // An invite works once: first, what comes of it must have its place.
     if (stateFilesFrozen()) throw new LocalizedError('sharing.moving')
     if (!this.#canSeal()) throw guestError('cannotStore')
-    const c = new Connection(newConnection(at.url, this.#clock.now()), this.#deps())
+    const stored = at.door
+      ? (this.#unanswered.get(at.code) ?? newKeyConnection(at.url, at.code, this.#d.secretBox, this.#clock.now()))
+      : newConnection(at.url, this.#clock.now())
+    const c = new Connection(stored, this.#deps())
     this.#keep(new Map(this.#all).set(c.id, c))
     this.#listen()
     this.#show()
     try {
-      await c.join({ code: at.code, device: os.hostname().replace(/\.local$/, '').slice(0, 100) })
+      await c.join({ code: at.code, device: deviceName() })
+      this.#unanswered.delete(at.code)
     } catch (e) {
       c.close()
       // Not when the app quits meanwhile.
       if (!this.#closed && this.#all.delete(c.id)) this.#save()
       this.#show()
+      if (at.door && failureOf(e) === 'unreachable') this.#unanswered.set(at.code, stored)
       throw failureOf(e) === 'refused' ? guestError('inviteRefused') : e
     }
     // It takes the place of what has ended there.
@@ -311,7 +320,8 @@ export class Connections implements SharingGuestApi {
     // StateFile.write drops what is written during a move, and says nothing.
     if (stateFilesFrozen()) throw new LocalizedError('sharing.moving')
     const entries = [...this.all().map((c) => c.stored), ...this.#strange]
-    if (entries.length) this.#file.write({ version: 1, connections: entries }, 0o600)
+    const isPublic = (e: unknown): boolean => !!e && typeof e === 'object' && 'door' in e && e.door === 'public'
+    if (entries.length) this.#file.write({ version: entries.some(isPublic) ? 2 : 1, connections: entries }, 0o600)
     else this.#file.remove()
     this.#saveAgain?.()
     this.#saveAgain = null

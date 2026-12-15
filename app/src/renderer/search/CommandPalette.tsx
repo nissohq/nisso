@@ -2,6 +2,12 @@ import { Bot, Clock, File, Folder, KanbanSquare, MessageSquare, Search } from 'l
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useT } from '../i18n/I18nProvider'
 import { isMobile } from '../mobile/platform'
+import type { ProjectView } from '../../shared/projects'
+import { BotAvatar } from '../bots/BotAvatar'
+import { useDocsRoot } from '../projects/docsRoot'
+import { ProjectMark } from '../projects/ProjectMark'
+import { ProjectTag } from '../projects/ProjectTag'
+import { useProjects } from '../projects/useProjects'
 import { useNav } from '../shell/Nav'
 import { useOptionalPaneHost } from '../shell/PaneHost'
 import { readRecents, pushRecent } from './recents'
@@ -9,7 +15,7 @@ import type { SearchGroup, SearchItem, SearchKind } from './types'
 import { useQuickSearch } from './useQuickSearch'
 import './search.css'
 
-const ICONS: Record<SearchKind, typeof Search> = {
+const ICONS: Record<Exclude<SearchKind, 'project'>, typeof Search> = {
   page: Folder,
   session: MessageSquare,
   bot: Bot,
@@ -66,10 +72,28 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const [recents] = useState(readRecents)
   const [sel, setSel] = useState(0)
   const groups: SearchGroup[] = useQuickSearch(query)
+  const { enabled: hasProjects, projects, byId, sessionIn, taskIn } = useProjects()
+  const root = useDocsRoot()
+  /** The project that a found thing is in. */
+  const projectOf = ({ target: x }: SearchItem): ProjectView | null => {
+    if (!hasProjects) return null
+    if (x.type === 'session') return byId(sessionIn(x))
+    if (x.type === 'task') return byId(taskIn(x.board, x.id))
+    if (x.type === 'file') return (root && projects.find((p) => x.path.startsWith(`${root}/${p.folder}/`))) || null
+    return null
+  }
   const searching = query.trim() !== ''
   const shown: SearchGroup[] = useMemo(
-    () => (searching ? groups : recents.length ? [{ id: 'page', label: t('search.recents'), items: recents }] : []),
-    [searching, groups, recents, t]
+    () => {
+      if (searching) return groups
+      const left = recents.flatMap((i) => {
+        if (i.target.type !== 'project') return [i]
+        const project = hasProjects ? byId(i.target.id) : null
+        return project ? [{ ...i, title: project.name }] : []
+      })
+      return left.length ? [{ id: 'page', label: t('search.recents'), items: left }] : []
+    },
+    [searching, groups, recents, hasProjects, byId, t]
   )
   const flat = useMemo(() => shown.flatMap((g) => g.items), [shown])
   const listRef = useRef<HTMLDivElement>(null)
@@ -85,6 +109,9 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     switch (t.type) {
       case 'page':
         nav.navigate(t.route)
+        break
+      case 'project':
+        nav.openProject?.(t.id)
         break
       case 'session':
         if (newColumn && host) host.open({ kind: 'chat', sessionId: t.id, profile: t.profile, title: item.title }, { newColumn: true })
@@ -146,7 +173,10 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
               {g.items.map((item) => {
                 idx++
                 const i = idx
-                const Icon = ICONS[item.kind]
+                const Icon = item.kind === 'project' ? Folder : ICONS[item.kind]
+                const own = item.target.type === 'project' ? byId(item.target.id) : null
+                const project = projectOf(item)
+                const hint = own ? t(own.archived ? 'search.projectArchived' : 'search.project') : item.hint
                 return (
                   <div
                     key={item.key}
@@ -157,9 +187,21 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
                     onMouseMove={() => setSel(i)}
                     onClick={(e) => open(item, e.metaKey || e.ctrlKey)}
                   >
-                    <Icon size={15} aria-hidden="true" />
+                    {own ? (
+                      <ProjectMark project={own} size={18} />
+                    ) : hasProjects && item.target.type === 'session' ? (
+                      <BotAvatar profile={item.target.profile} label={item.hint ?? ''} size={18} />
+                    ) : (
+                      <Icon size={15} aria-hidden="true" />
+                    )}
                     <span className="qs-title">{item.title}</span>
-                    {item.hint && <span className="qs-hint">{item.hint}</span>}
+                    {project ? (
+                      <span className="qs-hint">
+                        <ProjectTag id={project.id} />
+                      </span>
+                    ) : (
+                      hint && <span className="qs-hint">{hint}</span>
+                    )}
                   </div>
                 )
               })}

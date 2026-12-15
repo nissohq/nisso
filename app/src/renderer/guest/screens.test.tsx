@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { makeInvite } from '../../shared/sharing-protocol'
 import { createPaneStore } from '../pane/store'
 import { GuestTab } from './GuestTab'
 import { SharingSection } from '../settings/sharing/SharingSection'
@@ -7,6 +8,7 @@ import { openJoin } from './joinSignal'
 import { HostGroups } from './HostGroups'
 import { RemoteBotPage } from './RemoteBotPage'
 import { StateLine } from './ConnectionState'
+import { UNLIMITED } from '../../shared/sharing'
 import { BOT, connected, CONN, lent, mockGuest, S1, show } from './testApi'
 
 describe('joining', () => {
@@ -97,6 +99,19 @@ describe('joining', () => {
     expect(invite()).toHaveValue('x')
   })
 
+  test.each([
+    ['tailnet', /can't be reached right now.* Check that Tailscale is on here/],
+    ['public', /can't be reached right now.* It may be asleep or turned off/]
+  ] as const)('a host that cannot be reached: what to look at, by the way of the invite (%s)', async (door, says) => {
+    const m = mockGuest([])
+    m.api.guestJoin.mockRejectedValue(new Error("Error invoking remote method 'x': Error: ⟦guest.unreachable⟧{}"))
+    show(<GuestTab />)
+    await screen.findByText('Got an invite?')
+    await userEvent.type(invite(), makeInvite('https://mac.tail.ts.net', 'A'.repeat(43), door))
+    await userEvent.keyboard('{Enter}')
+    expect(await screen.findByRole('alert')).toHaveTextContent(says)
+  })
+
   test('the list that cannot be read', async () => {
     const m = mockGuest()
     m.api.guestConnections.mockRejectedValue(new Error("Error invoking remote method 'x': Error: ⟦guest.storeBroken⟧{}"))
@@ -118,7 +133,7 @@ describe('connections', () => {
     expect(v.nav.openBot).toHaveBeenCalledWith(BOT)
     const p = within(screen.getByRole('region', { name: "Paula's Nisso" }))
     expect(p.getByText("Can't be reached")).toBeInTheDocument()
-    expect(p.getByText('Last seen: 2 hours ago.')).toBeInTheDocument()
+    expect(p.getByText(/^Last seen: 2 hours ago\. Check that Tailscale is on here/)).toBeInTheDocument()
     expect(screen.queryByText('Got an invite?')).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Add another Nisso' }))
     expect(screen.getByText('Got an invite?')).toBeInTheDocument()
@@ -275,6 +290,12 @@ describe("the bot's page", () => {
     mockGuest([connected({ bots: [lent({ description: 'The customer service of your bank.' })] })])
     show(<RemoteBotPage profile={BOT} />)
     expect(within(await screen.findByRole('region', { name: "Oscar's description of the bot" })).getByText('The customer service of your bank.')).toBeInTheDocument()
+  })
+
+  test('a bot without a daily limit', async () => {
+    mockGuest([connected({ bots: [lent({ dailyLimit: UNLIMITED, remaining: UNLIMITED - 37 })] })])
+    show(<RemoteBotPage profile={BOT} />)
+    expect(await screen.findByText('37 messages, unlimited')).toBeInTheDocument()
   })
 
   test('its rules in words, what is left of today, and the conversations', async () => {

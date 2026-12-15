@@ -1,4 +1,4 @@
-import type { CronJob } from './cron'
+import type { CronJob, CronRun } from './cron'
 
 const RUNNING = new Set(['running', 'in_progress', 'active', 'claimed', 'started'])
 
@@ -24,3 +24,16 @@ export function cronStatus(j: CronJob): CronStatus {
 
 /** Enabled jobs whose last run failed, whatever the day: the one "still failing" definition (Cron Failed filter, Home brief, morning notification, phone strip). */
 export const failedJobs = (jobs: CronJob[]): CronJob[] => jobs.filter((j) => cronStatus(j) === 'bad')
+
+/** A run that is an output document, not a conversation. */
+export function isOutputDoc(r: CronRun): boolean {
+  return r.source === 'cron_output' || String(r.id).startsWith('cron_output:')
+}
+
+const FAIL_TITLE = /^\s*(FAILED|CANCELLED|MISSED)\b/i
+
+/** The engine carries the outcome in the title ("FAILED · …"); older shapes with status/error stay recognised. */
+export function runFailed(r: CronRun): boolean {
+  const s = String((r.status as string | undefined) ?? '').toLowerCase()
+  return FAIL_TITLE.test(String(r.title ?? '')) || s === 'error' || s === 'failed' || !!r.error
+}

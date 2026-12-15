@@ -516,3 +516,52 @@ describe('round 24: bot lifecycle endpoints', () => {
     expect(all.find((t) => t.id === created.id)).toMatchObject({ title: 'Getting started', assignee: 'dev', status: 'ready' })
   })
 })
+
+describe('projects for the dev UI', () => {
+  it('a board made for a project is listed, and making it again keeps its tasks', async () => {
+    const made = await (await post('/api/plugins/kanban/boards', { slug: 'spring-fair', name: 'Spring fair' })).json()
+    expect(made.board).toMatchObject({ slug: 'spring-fair', name: 'Spring fair' })
+    await post('/api/plugins/kanban/tasks?board=spring-fair', { title: 'Book the stand', assignee: 'default', status: 'todo' })
+    await post('/api/plugins/kanban/boards', { slug: 'spring-fair', name: 'Spring fair 2' })
+    const { boards } = await get('/api/plugins/kanban/boards')
+    expect(boards.find((b) => b.slug === 'spring-fair')).toMatchObject({ name: 'Spring fair 2', total: 1 })
+    expect((await post('/api/plugins/kanban/boards', { slug: '../x' })).status).toBe(400)
+  })
+
+  it('a job run now leaves a finished run with its conversation', async () => {
+    const job = await (await post('/api/cron/jobs?profile=nim', { name: 'Price list', prompt: 'Collect the prices.', schedule: '0 9 * * *' })).json()
+    expect((await post(`/api/cron/jobs/${job.id}/trigger?profile=nim`)).status).toBe(200)
+    const { runs } = await get(`/api/cron/jobs/${job.id}/runs`)
+    expect(runs).toHaveLength(1)
+    expect(runs[0]).toMatchObject({ source: 'cron', cron_job_id: job.id, profile: 'nim' })
+    const conv = await get(`/api/sessions/${runs[0].id}/messages?profile=nim`)
+    expect(conv.messages.map((x) => x.role)).toEqual(['user', 'assistant'])
+    expect((await get('/api/cron/jobs?profile=nim')).find((j) => j.id === job.id).latest_execution.status).toBe('success')
+    expect((await post('/api/cron/jobs/nope/trigger')).status).toBe(404)
+  })
+
+  it('the fixtures load in the app\'s store as they are, with a waiting proposal, and are never written over', async () => {
+    const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const { writeProjects } = await import('./server.mjs')
+    const { ProjectStore } = await import('../../src/main/projects/store')
+    const { StateFile } = await import('../../src/main/state-file')
+    const dir = mkdtempSync(join(tmpdir(), 'mock-projects-'))
+    try {
+      expect(writeProjects(dir)).toMatch(/^written/)
+      const store = new ProjectStore(new StateFile(join(dir, 'nisso-projects.json')))
+      expect(store.list().map((p) => p.name)).toEqual(['Spring fair', 'Acme blog'])
+      expect(store.list({ archived: true }).map((p) => p.name)).toEqual(['Black Friday campaign'])
+      const blog = store.list().find((p) => p.name === 'Acme blog')
+      expect(store.links(blog.id).map((r) => `${r.kind}:${r.key}`).sort()).toEqual([
+        'session:nim/20261120_101500_n0n0n1', 'session:nim/20261121_083000_ddeeff', 'task:product/t_bl2', 'task:product/t_mx48'
+      ])
+      expect(store.proposals().filter((p) => p.status === 'waiting').map((p) => p.name)).toEqual(['Blog SEO'])
+      writeFileSync(join(dir, 'nisso-projects.json'), '{}')
+      expect(writeProjects(dir)).toMatch(/left as it is$/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

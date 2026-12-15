@@ -1,14 +1,14 @@
 import { Check, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { LocalizedError } from '../../../shared/i18n/errors'
-import type { ShareMemory, ShareRules } from '../../../shared/sharing'
+import { isUnlimited, UNLIMITED, type ShareMemory, type ShareRules } from '../../../shared/sharing'
 import type { SharingSource } from '../../../shared/sharing-host'
 import { useT } from '../../i18n/I18nProvider'
 import { errorText } from '../../ui/errorText'
 import { Btn, Group, Row, Select, Switch } from '../ui'
 import './sharing.css'
 
-const LIMITS = [10, 20, 50, 100, 200]
+const LIMITS = [10, 20, 50, 100, 200, 500, 1000, 2000, UNLIMITED]
 
 /** What a new share allows until the owner says otherwise. */
 export const defaultRules = (source: SharingSource): ShareRules => ({
@@ -216,11 +216,16 @@ export function RulesForm({
             <Select id={`${id}-daily`} value={value.dailyLimit} onChange={(e) => patch({ dailyLimit: Number(e.target.value) })}>
               {limits.map((n) => (
                 <option key={n} value={n}>
-                  {t('sharing.rules.messages', { count: n })}
+                  {isUnlimited(n) ? t('sharing.rules.unlimited') : t('sharing.rules.messages', { count: n })}
                 </option>
               ))}
             </Select>
           </Row>
+          {isUnlimited(value.dailyLimit) && (
+            <p className="st-note" role="note">
+              {t('sharing.rules.unlimitedNote')}
+            </p>
+          )}
           <Row label={t('sharing.rules.ask')} desc={t('sharing.rules.askDesc')} />
         </Group>
       </fieldset>

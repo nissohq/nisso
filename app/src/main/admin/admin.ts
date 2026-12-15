@@ -31,7 +31,7 @@ import { LocalizedError, type ErrorParams } from '../../shared/i18n/errors'
 import { tMain } from '../i18n'
 import { ownProfiles, SHARE_PROFILE } from '../../shared/sharing'
 import { assertBotNotShared } from '../share-lock'
-import { assertGatewayHere, tellBotRenamed } from '../../core/sync/guard'
+import { assertGatewayHere, botRenamed, tellBotRenamed } from '../../core/sync/guard'
 
 type Http = Pick<EngineHttp, 'get' | 'send'>
 
@@ -480,7 +480,10 @@ export function createAdmin(http: Http, { storeRetrySleep }: { storeRetrySleep?:
       return r
     }
     const r = await wrap(http.send<{ name?: string }>('PATCH', profPath(profile), { new_name: String(newName ?? '') }))
-    return { name: str(r?.name) || profile }
+    const name = str(r?.name) || profile
+    // The main bot only gets another shown name.
+    if (profile && profile !== DEFAULT_PROFILE && name !== profile) botRenamed(profile, name)
+    return { name }
   }
 
   // ---- toolsets ----

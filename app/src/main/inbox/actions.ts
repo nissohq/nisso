@@ -37,6 +37,9 @@ export class InboxActions {
   /** Closes an `ask` question without an answer; plan 18c sets it. Unset: not supported. */
   onAskClose?: (item: InboxItem, reason: 'no-answer' | 'expired') => Promise<void>
 
+  /** Rejects the proposal of a `project` item. Unset: not supported. */
+  onProjectReject?: (proposal: string) => Promise<unknown>
+
   constructor(
     private readonly http: Http,
     private readonly store: Store,
@@ -105,6 +108,12 @@ export class InboxActions {
 
   /** Sends the task back to `blocked` with a fixed reason; the optional note goes in as a comment first. */
   async reject(item: InboxItem, note: string): Promise<void> {
+    if (item.kind === 'project') {
+      if (!item.proposal || !this.onProjectReject) throw new LocalizedError('inbox.unsupported')
+      // The proposals close the item themselves.
+      await this.onProjectReject(item.proposal)
+      return
+    }
     if (item.kind !== 'approval' && item.kind !== 'blocked') throw new LocalizedError('inbox.cannotReject')
     const { path, query } = this.target(item)
     const text = note.trim()

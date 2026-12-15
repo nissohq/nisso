@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { ProjectStore } from '../projects/store'
 import { StateFile } from '../state-file'
 import { AppsService, publishRoots } from './service'
 import { createDesktopInstaller, type DesktopInstaller } from './desktop'
@@ -82,6 +83,29 @@ it('a bot sees and unpublishes only its own apps', async () => {
     await svc.unpublishApp('dev', 'r-2')
     expect(svc.listApps('dev')).toEqual([])
     expect(svc.listApps('seo')).toHaveLength(1)
+  } finally {
+    await svc.stop()
+  }
+})
+
+it('an app stays in its project through a rename and a new version, and leaves it when it is deleted', async () => {
+  const { svc } = await botSetup()
+  const projects = new ProjectStore(new StateFile(path.join(tmp, 'projects.json')))
+  const { id } = projects.create({ name: 'A' }, null)
+  svc.on('removed', (slug: string) => projects.dropItems([{ kind: 'app', key: slug }]))
+  const inProject = () => projects.links(id).map((r) => r.key)
+  try {
+    for (const slug of ['mine', 'theirs']) {
+      await svc.publishApp('seo', { path: 'site', title: 'Report', slug })
+      projects.link({ kind: 'app', key: slug }, id)
+    }
+    svc.store.rename('mine', 'Other')
+    await svc.publishApp('seo', { path: 'site', title: 'Other', slug: 'mine' })
+    expect(inProject()).toEqual(['mine', 'theirs'])
+    await svc.removeApp('mine')
+    expect(inProject()).toEqual(['theirs'])
+    await svc.unpublishApp('seo', 'theirs')
+    expect(inProject()).toEqual([])
   } finally {
     await svc.stop()
   }

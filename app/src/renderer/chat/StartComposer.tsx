@@ -5,7 +5,9 @@ import type { BotName } from '../../shared/home'
 import { BotAvatar } from '../bots/BotAvatar'
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover'
 import { botNamesOf, useBots } from '../hooks/useBotNames'
+import { usePrimaryBot } from '../hooks/usePrimaryBot'
 import { useT } from '../i18n/I18nProvider'
+import { ProjectPicker } from '../projects/ProjectPicker'
 import { useNav } from '../shell/Nav'
 import { AttachButton, AttachChips, useAttachments } from './ComposerAttach'
 import { ComposerMore, moreAttr } from './ComposerMore'
@@ -17,7 +19,7 @@ import { ComposerSend, textOf } from './thread'
 import './chat.css'
 import './start-composer.css'
 
-/** The main agent: it hands the work to the right bot, so a new task goes to it unless another bot is picked. */
+/** The main agent: it hands the work to the right bot. A new task goes to the primary bot, which it is until the owner chooses another. */
 const ORCHESTRATOR = 'default'
 const NO_MESSAGES: ChatMessage[] = []
 
@@ -26,7 +28,8 @@ const nameIn = (bots: readonly BotName[], profile: string) => botNamesOf(bots)(p
 export function BotPicker({ bots, value, onPick }: { bots: readonly BotName[]; value: string; onPick: (profile: string) => void }) {
   const { t } = useT()
   const [open, setOpen] = useState(false)
-  const rows = [ORCHESTRATOR, ...bots.map((b) => b.name).filter((n) => n !== ORCHESTRATOR)]
+  const primary = usePrimaryBot()
+  const rows = [...new Set([primary, ORCHESTRATOR, ...bots.map((b) => b.name)])]
   const name = nameIn(bots, value)
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -52,15 +55,20 @@ export function BotPicker({ bots, value, onPick }: { bots: readonly BotName[]; v
 }
 
 /** The chat's composer for a conversation that does not exist yet (Home): the same commands, files and model
- * choice, plus who gets the task. Sending opens the conversation as a chat tab with everything picked here. */
-export function StartComposer() {
+ * choice, plus who gets the task. Sending opens the conversation as a chat tab with everything picked here.
+ * `project`: the one that is picked at first; left out, no project can be chosen. */
+export function StartComposer({ project, placeholder }: { project?: string | null; placeholder?: string } = {}) {
   const { t } = useT()
   const nav = useNav()
   const bots = useBots()
-  const [target, setTarget] = useState(ORCHESTRATOR)
+  const primary = usePrimaryBot()
+  /** Only for this conversation. */
+  const [picked, setPicked] = useState<string | null>(null)
+  const target = picked ?? primary
+  const [projectId, setProjectId] = useState(project ?? null)
   const [openToken, setOpenToken] = useState(0)
   const [more, setMore] = useState(false)
-  const model = useRef<string | undefined>(undefined)
+  const model = useRef<{ of: string; model: string } | null>(null)
   const att = useAttachments(target)
   const catalog = useSlashCatalog(target, null)
   const pendingUploads = att.items.some((a) => !a.path)
@@ -71,8 +79,9 @@ export function StartComposer() {
     const command = isCommandOf(catalog, text)
     nav.openSession('', target, text, true, {
       ...(ready.length > 0 ? { files: ready } : {}),
-      ...(model.current ? { model: model.current } : {}),
-      ...(command ? { command } : {})
+      ...(model.current?.of === target ? { model: model.current.model } : {}),
+      ...(command ? { command } : {}),
+      ...(projectId ? { project: projectId } : {})
     })
   }
   const runtime = useExternalStoreRuntime({
@@ -81,8 +90,8 @@ export function StartComposer() {
     onNew: async (m: AppendMessage) => start(textOf(m))
   })
   const pick = (profile: string) => {
-    model.current = undefined // the next bot has its own models
-    setTarget(profile)
+    model.current = null // the next bot has its own models
+    setPicked(profile)
   }
   const label = t('home.today.messageLabel')
 
@@ -111,7 +120,7 @@ export function StartComposer() {
           <AttachChips items={att.items} error={att.error} onRemove={att.remove} />
           <ComposerPrimitive.Input
             className="composer-input"
-            placeholder={t('home.today.placeholder')}
+            placeholder={placeholder ?? t('home.today.placeholder')}
             aria-label={label}
             rows={1}
             maxRows={8}
@@ -127,6 +136,7 @@ export function StartComposer() {
           />
           <div className="composer-bar">
             <BotPicker bots={bots} value={target} onPick={pick} />
+            {project !== undefined && <ProjectPicker value={projectId} onChange={setProjectId} allowNone />}
             <ComposerMore open={more} onToggle={() => setMore(!more)} />
             <AttachButton onFiles={(f) => (setMore(false), void att.add(f))} />
             <ComposerTools
@@ -137,7 +147,7 @@ export function StartComposer() {
               renderContext={(w) => <ContextMeter storedId={null} fallbackWindow={w} refreshKey={0} />}
               hasSession={false}
               onModelChosen={(m) => {
-                model.current = m
+                model.current = m ? { of: target, model: m } : null
               }}
             />
             <ComposerSend blocked={pendingUploads} readyCount={ready.length} loading={false} onSendFiles={() => start('')} />

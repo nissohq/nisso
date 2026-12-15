@@ -14,12 +14,13 @@ import { EndedGroup } from './EndedGroup'
 import { GuestMemories } from './GuestMemories'
 import { GuestPage } from './GuestPage'
 import { onOpenGuest, takeGuest } from './guestSignal'
-import { stateKey, stateTone } from './guestState'
+import { stateKey, stateTone, wayKey } from './guestState'
 import { InviteDialog, InviteRules, InviteWho, newDraft, type Draft, type MadeInvite } from './InviteDialog'
 import { JoinDialog, whyOf } from './JoinDialog'
 import { forgetJoining, useJoining } from './joining'
 import { KeptGroup } from './KeptGroup'
 import { PrimaryBtn } from './parts'
+import { DoorRow } from './PublicDoor'
 import { TailscaleDialog } from './TailscaleDialog'
 import { useAct, useSharing } from './useSharing'
 import './sharing.css'
@@ -141,6 +142,7 @@ export function SharingSection() {
   if (step === 'rules' && draft) {
     return (
       <InviteRules
+        door={sharing.overview?.door}
         draft={draft}
         onChange={setDraft}
         onBack={() => setStep('who')}
@@ -272,7 +274,10 @@ function HostTab({
 
   const impossible = o.problem !== null && IMPOSSIBLE.includes(o.problem.code)
   const keptOut = o.problem !== null && !isLeftover(o.problem.code)
-  const canInvite = o.on && !keptOut
+  // Who comes in from the internet does not need the address on the tailnet.
+  const canInvite = o.on && (!keptOut || (o.door !== undefined && o.problem?.code === 'serve'))
+  /** Somebody comes in, or may, over Tailscale. */
+  const hasTailnet = [...o.guests, ...o.requests, ...o.invites].some((x) => x.door !== 'public')
   return (
     <>
       {outcomes.map((j) => (
@@ -284,7 +289,7 @@ function HostTab({
       ))}
       <Group title={t('sharing.host.join')}>
         {problems(() => (o.on ? setOn(true) : setDialog('ask')))}
-        <Row label={t('sharing.host.switch')} desc={busy ? t('sharing.host.working') : t('sharing.host.switchDesc')}>
+        <Row label={t('sharing.host.switch')} desc={busy ? t('sharing.host.working') : t(o.door ? 'sharing.host.switchDescPublic' : 'sharing.host.switchDesc')}>
           <Switch label={t('sharing.host.switch')} checked={o.on} disabled={impossible && !o.on} onChange={() => (busy ? undefined : o.on ? setOn(false) : setDialog('ask'))} />
         </Row>
         {error && (
@@ -292,6 +297,7 @@ function HostTab({
             {error}
           </Note>
         )}
+        {o.door && canInvite && <DoorRow door={o.door} />}
         {!impossible && (
           <Row label={t('sharing.open.title')}>
             <Btn label={`${t('sharing.host.look')}: ${t('sharing.open.title')}`} onClick={() => setDialog('help')}>
@@ -324,14 +330,14 @@ function HostTab({
       >
         {o.guests.length === 0 && <Note>{t('sharing.host.empty')}</Note>}
         {o.guests.map((g) => (
-          <GuestRow key={g.id} guest={g} onManage={() => onManage(g)} />
+          <GuestRow key={g.id} guest={g} showWay={o.door !== undefined} onManage={() => onManage(g)} />
         ))}
       </Group>
 
       {o.invites.length > 0 && (
         <Group title={t('sharing.host.invites')} desc={t('sharing.host.invitesDesc')}>
           {o.invites.map((i) => (
-            <Row key={i.id} label={i.guestName} desc={[i.bots.join(', '), t('sharing.host.inviteUntil', { date: momentText(i.expiresAt, lang) })].filter(Boolean).join(' · ')}>
+            <Row key={i.id} label={i.guestName} desc={[o.door ? t(wayKey(i)) : '', i.bots.join(', '), t('sharing.host.inviteUntil', { date: momentText(i.expiresAt, lang) })].filter(Boolean).join(' · ')}>
               <Btn danger label={`${t('sharing.host.cancelInvite')}: ${i.guestName}`} onClick={() => cancelInvite(i.id)}>
                 {t('sharing.host.cancelInvite')}
               </Btn>
@@ -356,6 +362,8 @@ function HostTab({
       {dialog === 'ask' && (
         <TailscaleDialog
           address={o.address}
+          isPublic={o.door !== undefined}
+          hasTailnet={hasTailnet}
           onClose={() => setDialog(null)}
           onYes={() => {
             setDialog(null)
@@ -363,7 +371,7 @@ function HostTab({
           }}
         />
       )}
-      {dialog === 'help' && <TailscaleDialog address={o.address} onClose={() => setDialog(null)} />}
+      {dialog === 'help' && <TailscaleDialog address={o.address} isPublic={o.door !== undefined} hasTailnet={hasTailnet} onClose={() => setDialog(null)} />}
     </>
   )
 }
@@ -381,7 +389,7 @@ function guestLine(g: GuestView, t: TFunction, lang: Lang): string {
 }
 
 /** Not a `Row` with `bot`: that would ask the engine for the picture of a bot called like the guest. */
-function GuestRow({ guest: g, onManage }: { guest: GuestView; onManage: () => void }) {
+function GuestRow({ guest: g, showWay, onManage }: { guest: GuestView; /** There is more than one way in. */ showWay: boolean; onManage: () => void }) {
   const { t, i18n } = useT()
   return (
     <div className="st-row">
@@ -390,7 +398,7 @@ function GuestRow({ guest: g, onManage }: { guest: GuestView; onManage: () => vo
       </span>
       <span className="st-row-text">
         <span className="st-row-label">{g.name}</span>
-        <span className="st-row-desc">{guestLine(g, t, i18n.language as Lang)}</span>
+        <span className="st-row-desc">{[showWay ? t(wayKey(g)) : '', guestLine(g, t, i18n.language as Lang)].filter(Boolean).join(' · ')}</span>
       </span>
       <span className={`st-meta st-meta-${stateTone(g)}`}>{t(stateKey(g))}</span>
       <button type="button" id={manageId(g.id)} className="st-btn" aria-label={`${t('sharing.host.manage')}: ${g.name}`} onClick={onManage}>

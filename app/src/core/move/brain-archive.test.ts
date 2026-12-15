@@ -80,10 +80,10 @@ describe('brain archive', () => {
   it('takes an archive of an older app and leaves out the files of removed features', async () => {
     const d = tmp()
     const old = join(d, 'old.tar')
-    fs.writeFileSync(old, rawTar([{ name: 'prefs.json', data: '{}' }, { name: 'goals.json', data: '{}' }, { name: 'projects.json', data: '{}' }]))
+    fs.writeFileSync(old, rawTar([{ name: 'prefs.json', data: '{}' }, { name: 'goals.json', data: '{}' }, { name: 'projects.json', data: '{}' }, { name: 'nisso-projects.json', data: '{}' }]))
     const into = join(d, 'into')
     await stageBrain(old, into, tar)
-    expect(fs.readdirSync(into)).toEqual(['prefs.json'])
+    expect(fs.readdirSync(into).sort()).toEqual(['nisso-projects.json', 'prefs.json'])
   })
 
   it('unpack refuses ../ members', async () => {

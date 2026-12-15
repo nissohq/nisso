@@ -37,6 +37,8 @@ export function reasonOf(i: InboxItem): string {
       return translateLive('homebase.reason')
     case 'guest-join':
       return translateLive('inbox.reason.guestJoin')
+    case 'project':
+      return translateLive('inbox.reason.project')
   }
 }
 

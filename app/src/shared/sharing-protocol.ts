@@ -13,6 +13,17 @@
 //   rpc, upload     200 GuestAnswer: past the gates an error is a 200 too
 //   download        200 and the bytes, else 404 {ok:false, error}
 //   join, claim     200 and the bare answer, else 401 {ok:false, error:'refused'}
+//
+// From the internet (the public door) nobody says who a guest is, so it proves that with a key. Instead of `claim`:
+//   GET  /guest/ping       PING_HEADER: 32 hex digits                PingAnswer
+//   POST /guest/challenge  ChallengeAsk                              ChallengeAnswer, for any key
+//   POST /guest/join       KeyJoinAsk                                KeyJoinAnswer
+//   POST /guest/session    SessionAsk                                SessionAnswer, or 403 as below
+// The token of a session goes where the token goes otherwise. KEY_HEADER is sent with every request: it only says whose
+// place in the queue this is. What is signed is `signedText(origin, key id, nonce)` of core/auth. There a 401 is
+//   session   the session or the nonce is not good (any more): ask for another
+//   stranger  no key that the host knows, or not signed with it: ask again, later
+//   refused   to `join`: the code is not good. Elsewhere it is for good, and only a key that was proven hears it.
 // A host that is busy, or where something failed before it was told whether to refuse, cuts the connection: the guest
 // asks again later. Only a 401 ends anything.
 import type { StoredRow } from './chat'
@@ -23,29 +34,37 @@ export const UPLOAD_LIMIT = 25 * 1024 * 1024
 /** "uploads" in Hungarian. Part of the protocol and of every shared folder on disk: the guest refuses an answer whose
  * path starts with anything else, so a host and a guest of different versions only work together while it stays. */
 export const UPLOAD_FOLDER = 'feltoltes'
-/** Why the host closes `/guest/events`; `stopped` is suspended or expired. */
-export const GUEST_CLOSE = { refused: 4401, stopped: 4403, protocol: 4409 } as const
+/** Why the host closes `/guest/events`; `stopped` is suspended or expired, `session`: sign in again. */
+export const GUEST_CLOSE = { refused: 4401, stopped: 4403, session: 4408, protocol: 4409 } as const
 
-const INVITE = 'nisso1.'
+/** By the door it is for. An older Nisso takes one of the public door for no invite. */
+/** The first version that can join with a `nisso2.` invite. To be checked at the release that brings the public door. */
+export const PUBLIC_DOOR_SINCE = '0.1.1'
+const INVITES = { tailnet: 'nisso1.', public: 'nisso2.' } as const
 
-/** `nisso1.` + base64url of {"u": url, "c": code}. */
-export function makeInvite(url: string, code: string): string {
+/** `nisso1.` or `nisso2.` + base64url of {"u": url, "c": code}. */
+export function makeInvite(url: string, code: string, door: DoorName = 'tailnet'): string {
   const bytes = new TextEncoder().encode(JSON.stringify({ u: url, c: code }))
-  return INVITE + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return INVITES[door] + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-/** Null unless it is one, with an https URL on *.ts.net (or http://127.0.0.1 when `dev`). Spaces and line breaks are ignored. */
-export function parseInvite(text: string, dev = false): { url: string; code: string } | null {
+/** The ports Tailscale Funnel knows, as `URL.port` has them. */
+const PUBLIC_PORTS = ['', '8443', '10000']
+
+/** Null unless it is one, with an https URL on *.ts.net (or http://127.0.0.1 when `dev`). Spaces and line breaks are
+ * ignored. `door`: absent for the one on the tailnet. */
+export function parseInvite(text: string, dev = false): { url: string; code: string; door?: 'public' } | null {
   const t = String(text ?? '').replace(/\s+/g, '')
-  if (t.length > 4096 || !t.startsWith(INVITE)) return null
+  const isPublic = t.startsWith(INVITES.public)
+  if (t.length > 4096 || !(isPublic || t.startsWith(INVITES.tailnet))) return null
   try {
-    const raw = atob(t.slice(INVITE.length).replace(/-/g, '+').replace(/_/g, '/'))
+    const raw = atob(t.slice(INVITES.public.length).replace(/-/g, '+').replace(/_/g, '/'))
     const o = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(raw, (c) => c.charCodeAt(0))))
     if (typeof o.u !== 'string' || typeof o.c !== 'string' || !o.c) return null
     const u = new URL(o.u)
     if (u.href !== `${u.origin}/`) return null // a user name, a path, a query
-    const known = u.protocol === 'https:' ? /^([a-z0-9-]+\.)+ts\.net$/.test(u.hostname) : dev && u.protocol === 'http:' && u.hostname === '127.0.0.1'
-    return known ? { url: u.origin, code: o.c } : null
+    const known = u.protocol === 'https:' ? /^([a-z0-9-]+\.)+ts\.net$/.test(u.hostname) && (!isPublic || PUBLIC_PORTS.includes(u.port)) : dev && u.protocol === 'http:' && u.hostname === '127.0.0.1'
+    return known ? { url: u.origin, code: o.c, ...(isPublic ? { door: 'public' as const } : {}) } : null
   } catch {
     return null
   }
@@ -54,6 +73,9 @@ export function parseInvite(text: string, dev = false): { url: string; code: str
 export type GuestErrorCode =
   | 'refused' // any failed gate: never says which
   | 'suspended' | 'expired' // only after the token and login were found valid
+  // Only at the public door:
+  | 'session' // the session, or what was signed for a new one, is not good any more: sign in again
+  | 'stranger' // no key that the host knows, or not signed with it
   | 'notReady' | 'limit' | 'badText' | 'tooBig' | 'readOnlyFolder' | 'oldConversation'
   | 'notFound' | 'busy' | 'failed' | 'protocol'
 
@@ -86,18 +108,56 @@ export function forbiddenText(text: string): 'command' | 'reference' | null {
   return 'command' // markers within markers within markers: nobody's paste
 }
 
+/** How a guest comes in: over the tailnet, where Tailscale says who it is, or from the internet, with a key of its own. */
+export type DoorName = 'tailnet' | 'public'
+
 /** The HTTP statuses of `/guest/*`. */
 export const GUEST_STATUS = { ok: 200, refused: 401, stopped: 403, notFound: 404 } as const
 
 export type GuestFailure<E extends GuestErrorCode = GuestErrorCode> = { ok: false; error: E }
 export type GuestAnswer<T> = { ok: true; value: T } | GuestFailure
 /** The body of a 401 and of a 403. */
-export type GateFailure = GuestFailure<'refused' | 'suspended' | 'expired'>
+export type GateFailure = GuestFailure<'refused' | 'suspended' | 'expired' | 'session' | 'stranger'>
 
 export interface UploadAnswer {
   /** Relative to the lent folder: what `submit` takes. */
   name: string
 }
+
+export const PING_HEADER = 'x-nisso-ping'
+export const KEY_HEADER = 'x-nisso-key'
+
+export interface PingAnswer {
+  ping: string
+}
+/** `key` is always a key's id: the first 16 hex digits of the SHA-256 of the public key. */
+export interface ChallengeAsk {
+  key: string
+}
+export interface ChallengeAnswer {
+  nonce: string
+}
+export interface KeyJoinAsk {
+  code: string
+  device: string
+  /** Ed25519, base64url of the raw key. */
+  publicKey: string
+  nonce: string
+  origin: string
+  sig: string
+}
+/** The same again when the same is asked again. */
+export interface KeyJoinAnswer {
+  number: string
+}
+export interface SessionAsk {
+  key: string
+  nonce: string
+  origin: string
+  sig: string
+}
+/** `waiting`: for the owner's approval. `ttlMs`: how long the token is good, from now. */
+export type SessionAnswer = { state: 'in'; token: string; ttlMs: number } | { state: 'waiting' }
 
 export interface EventsAsk {
   token: string

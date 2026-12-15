@@ -1,18 +1,15 @@
-import { Check, ChevronRight, EyeOff, List, MessageSquarePlus, Pencil, Pin, PinOff, Settings, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import type { SessionListItem } from '../../shared/chat'
+import { Check, ChevronRight, EyeOff, List, MessageSquarePlus, Settings } from 'lucide-react'
+import { useState } from 'react'
 import type { InboxItem } from '../../shared/inbox'
 import { BotAvatar } from '../bots/BotAvatar'
-import { usePaneStore } from '../pane/store'
-import { NEW_TAB_ICON, RowContextMenu, type RowMenuItem } from '../sessions/RowContextMenu'
-import { groupByDate, previewLine, sessionTitle, visibleSource } from '../sessions/SessionList'
-import { SourceIcon } from '../sessions/SourceIcon'
+import { RowContextMenu, type RowMenuItem } from '../sessions/RowContextMenu'
+import { groupByDate } from '../sessions/SessionList'
 import { useUnread } from '../sessions/unread'
 import { botColor } from '../ui/botColor'
 import { useNav } from './Nav'
 import { usePaneHost } from './PaneHost'
+import { SidebarConversation } from './SidebarConversation'
 import { useBotSessions, type SidebarBot } from './useSidebarBots'
-import { errorText } from '../ui/errorText'
 import { useT } from '../i18n/I18nProvider'
 
 const OPEN_KEY = 'nisso.sidebar.openBots'
@@ -186,7 +183,7 @@ function BotBlock({ bot, open, onToggle, onHide, items, activeSession }: { bot: 
             <div key={g.label} className="sb-group" role="group" aria-label={g.label}>
               <span className="sb-group-label">{g.label}</span>
               {g.rows.map((s) => (
-                <Thread key={s.id} row={s} selected={activeSession !== null && (s.id === activeSession || !!s.lineage?.includes(activeSession))} waiting={waitingIds.has(s.id)} unread={unread.ids.has(s.id)} onChanged={() => setReload((n) => n + 1)} />
+                <SidebarConversation key={s.id} row={s} selected={activeSession !== null && (s.id === activeSession || !!s.lineage?.includes(activeSession))} waiting={waitingIds.has(s.id)} unread={unread.ids.has(s.id)} onChanged={() => setReload((n) => n + 1)} />
               ))}
             </div>
           ))}
@@ -196,95 +193,6 @@ function BotBlock({ bot, open, onToggle, onHide, items, activeSession }: { bot: 
           </button>
         </div>
       )}
-    </div>
-  )
-}
-
-/** One conversation under a bot: opens in the active tab; right-click keeps the actions of the old session list. */
-function Thread({ row, selected, waiting, unread, onChanged }: { row: SessionListItem; selected: boolean; waiting: boolean; unread: boolean; onChanged: () => void }) {
-  const { t } = useT()
-  const host = usePaneHost()
-  const paneStore = usePaneStore()
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
-  const [renaming, setRenaming] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    if (!error) return
-    const t = setTimeout(() => setError(null), 6000)
-    return () => clearTimeout(t)
-  }, [error])
-  const profile = row.profile || 'default'
-  const ids = new Set([row.id, ...(row.lineage ?? [])])
-  const fail = (e: unknown) => setError(errorText(e) || t('manage.failed'))
-  const rename = (raw: string) => {
-    setRenaming(false)
-    const title = raw.trim()
-    if (!title || title === sessionTitle(row)) return
-    for (const t of paneStore.getState().tabs) if (t.kind === 'chat' && ids.has(t.sessionId)) paneStore.retitle(t.id, title)
-    void window.nisso.sessionUpdate(row.id, profile, { title }).then(onChanged, fail)
-  }
-  const items: RowMenuItem[] = [
-    {
-      label: t('sessions.openInTab'),
-      icon: NEW_TAB_ICON,
-      onSelect: () => host.open({ kind: 'chat', sessionId: row.id, profile, title: sessionTitle(row) })
-    },
-    row.pinned
-      ? { label: t('sessions.unpin'), icon: PinOff, separator: true, onSelect: () => void window.nisso.sessionUpdate(row.id, profile, { pinned: false }).then(onChanged, fail) }
-      : { label: t('sessions.pin'), icon: Pin, separator: true, onSelect: () => void window.nisso.sessionUpdate(row.id, profile, { pinned: true }).then(onChanged, fail) },
-    { label: t('sessions.rename'), icon: Pencil, onSelect: () => setRenaming(true) },
-    {
-      label: t('common.delete'),
-      icon: Trash2,
-      confirm: t('sessions.confirmDelete'),
-      separator: true,
-      onSelect: () => void window.nisso.sessionDelete(row.id, profile).then(() => {
-        paneStore.closeWhere((t) => t.kind === 'chat' && ids.has(t.sessionId))
-        onChanged()
-      }, fail)
-    }
-  ]
-  const prev = previewLine(row) || row.preview?.trim().replace(/\s+/g, ' ') || ''
-  return (
-    <div
-      onContextMenu={(e) => {
-        e.preventDefault()
-        setMenu({ x: e.clientX, y: e.clientY })
-      }}
-    >
-      {renaming ? (
-        <input
-          className="sb-rename"
-          aria-label={t('sessions.newTitle')}
-          defaultValue={sessionTitle(row)}
-          autoFocus
-          onFocus={(e) => e.currentTarget.select()}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') rename(e.currentTarget.value)
-            if (e.key === 'Escape') setRenaming(false)
-          }}
-          onBlur={(e) => rename(e.currentTarget.value)}
-        />
-      ) : (
-        <button
-          type="button"
-          className="sb-row sb-recent"
-          aria-current={selected ? 'true' : undefined}
-          title={prev || undefined}
-          onClick={() => host.open({ kind: 'chat', sessionId: row.id, profile, title: sessionTitle(row) }, { inPlace: true, sameAs: row.lineage })}
-        >
-          <span className="sb-recent-title">{sessionTitle(row)}</span>
-          {visibleSource(row) && <SourceIcon source={visibleSource(row)!} />}
-          {unread && <span className="unread-dot" role="img" aria-label={t('sessions.newReply')} />}
-          {waiting && <span className="sb-wait" role="img" aria-label={t('shell.bots.waitsForYou')} />}
-        </button>
-      )}
-      {error && (
-        <p className="sb-note" role="alert">
-          {error}
-        </p>
-      )}
-      {menu && <RowContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />}
     </div>
   )
 }

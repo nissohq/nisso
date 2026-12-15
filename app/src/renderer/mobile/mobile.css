@@ -641,10 +641,59 @@ a {
 .m-conv-pick {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
   padding: 10px 16px 0;
   color: var(--muted-foreground);
+  font-size: 14px;
+}
+.m-conv-pick-bot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+/* The project of a new conversation: a pill like the bot's, which opens a sheet. */
+.m-pick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 12px 0 11px;
+  border: 0;
+  border-radius: var(--r-full);
+  background: var(--neutral-btn);
+  color: var(--foreground);
+  font: 500 14px var(--font);
+}
+.m-pick-btn > svg,
+.m-pick-btn > .pj-mark {
+  flex: none;
+}
+.m-pick-btn:active {
+  background: var(--hover);
+}
+.m-pick-btn:disabled {
+  color: var(--muted-foreground);
+}
+.m-pick-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The project in the header gives way to the title; only its mark is sure to stay. */
+.m-conv .pj-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 42%;
+  height: auto;
+  min-height: 44px;
+  padding: 0 10px;
   font-size: 14px;
 }
 .m-conv .chat {
@@ -1657,6 +1706,49 @@ a {
 .m-conv-row:active {
   background: var(--accent);
 }
+/* A row with a menu: held, it opens the menu, which its own button opens too. */
+.m-conv-li {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.m-conv-li > .m-conv-row {
+  flex: 1;
+  min-width: 0;
+  padding-right: 4px;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.m-row-menu {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-full);
+  background: none;
+  color: var(--muted-foreground);
+}
+.m-row-menu:active,
+.m-row-menu[data-state='open'] {
+  background: var(--accent);
+}
+/* The project filter is one of the phone's chips. */
+.m-filters .pj-filter {
+  min-height: 44px;
+  height: auto;
+  max-width: 100%;
+  padding: 0 16px;
+  border-radius: var(--r-full);
+  background: var(--m-surface);
+  box-shadow: var(--ring-edge);
+  font-size: 15px;
+}
 .m-conv-row-text {
   display: flex;
   flex: 1;
@@ -1836,6 +1928,9 @@ a {
   margin-bottom: 12px;
   color: var(--bad);
 }
+.m-filters .m-chip-bad {
+  margin-bottom: 0;
+}
 .m-chip-select {
   appearance: none;
   flex: none;
@@ -1886,6 +1981,11 @@ a {
 }
 .m-shell .cs-name {
   font-size: 16px;
+  overflow-wrap: anywhere;
+}
+/* On a narrow screen the project's name gives way to the job's or the task's. */
+.m-shell :is(.cs-row, .tk-row) .pj-tag {
+  max-width: 96px;
 }
 .m-shell .cs-when {
   font-size: 15px;
@@ -2438,4 +2538,229 @@ a {
 }
 .m-shell .m-st .st-tr-head + .st-tr > .st-td-bot {
   box-shadow: none;
+}
+
+/* ---- Projects ---- */
+.m-back.is-named {
+  flex: 0 1 auto;
+  min-width: 44px;
+  margin-right: auto;
+}
+.m-back.is-named > svg {
+  flex: none;
+}
+.m-back.is-named > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-pj {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.m-pj > .m-title {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+.m-pj .m-cardlist {
+  margin: 0;
+}
+.m-pj-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
+.m-pj-head h1 {
+  min-width: 0;
+  margin: 0;
+  font-size: 24px;
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.m-pj-about {
+  max-height: 40dvh;
+  margin: 0;
+  overflow-y: auto;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.m-pj-new {
+  min-height: 46px;
+  padding: 8px 16px;
+  background: var(--accent-blue);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: none;
+}
+.m-pj-archived {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--m-radius);
+  background: var(--neutral-btn);
+  font-size: 14px;
+}
+.m-pj-n {
+  color: var(--muted-foreground);
+}
+.m-pj-go {
+  flex: none;
+  color: var(--muted-foreground);
+}
+.m-pj-app {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+}
+.m-pj-app > svg {
+  flex: none;
+  color: var(--muted-foreground);
+}
+.m-shell .pj-more {
+  width: 44px;
+  height: 44px;
+  margin-right: -12px;
+}
+.m-pj-app .m-pj-where {
+  white-space: normal;
+}
+.m-shell .pj-field {
+  min-height: 44px;
+  font-size: 16px;
+}
+.m-shell .pj-failed .pd-btn {
+  height: auto;
+  min-height: 44px;
+}
+/* The menu and its questions stand outside the shell. */
+body:has(.m-shell) .pj-menu-item {
+  min-height: 44px;
+  font-size: 15px;
+}
+body:has(.m-shell) .pj-ask .pd-btn {
+  height: auto;
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 15px;
+}
+body:has(.m-shell) .pj-ask {
+  overflow-wrap: anywhere;
+}
+
+/* A proposal in an item of the inbox: the whole width, so that its contents and buttons have room. */
+.m-detail .th-text:has(> .pj-prop-card) {
+  padding-left: 0;
+}
+.m-detail .th-text > .pj-prop-card {
+  max-width: none;
+}
+
+/* Above every other dialog: it is always the last one that was asked for. */
+.m-sheet-view {
+  z-index: 60;
+}
+.m-pj-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.m-pj-form .pd-hint {
+  margin: 0;
+  font-size: 13px;
+}
+.m-pj-form .pd-label {
+  font-size: 14px;
+}
+.m-pj-form .pd-input {
+  height: auto;
+  min-height: 44px;
+  background: var(--m-surface);
+  font-size: 16px;
+}
+.m-pj-form .pd-text {
+  min-height: 120px;
+}
+/* The whole 44 px take the touch, the colour itself is smaller. */
+.m-pj-form .pd-colors {
+  gap: 4px;
+  padding: 0;
+  margin: 0 -8px;
+}
+.m-pj-form .pd-color {
+  width: 28px;
+  height: 28px;
+  margin: 8px;
+}
+.m-pj-form .pd-color input {
+  inset: -8px;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+}
+.m-pj-form .m-wide {
+  margin: 0;
+}
+.m-pj-form .m-error {
+  margin: 0;
+}
+/* The computer's tabs, without their own frame and scrolling. */
+.m-pj .pj-split,
+.m-pj .pj-split-main {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 0;
+  overflow: visible;
+}
+.m-shell .m-pj .pj-split-main > .tk-list-view {
+  min-height: 0;
+}
+/* Who wrote it and when stand under the name. */
+.m-shell .m-pj .dc-row {
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 2px 8px;
+  height: auto;
+  min-height: 60px;
+  padding: 8px 16px;
+}
+.m-pj .dc-row > .dc-col-name {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.m-pj .dc-row > .dc-col-who {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding-left: 32px;
+}
+.m-shell .m-pj .dc-row > .dc-col-who .dc-who-text {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.m-pj .dc-row > .dc-col-size {
+  width: auto;
+  flex: none;
+  font-size: 13px;
+}
+.m-shell .m-pj .dc-row > :is(.dc-col-act, .dc-col-check) {
+  display: none;
 }

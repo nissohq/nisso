@@ -26,6 +26,7 @@ export const agentOf = (o: Partial<ImportAgent> = {}): ImportAgent => ({
   sessions: { people: 120, automatic: 30, people90d: 40 },
   sessionsError: null,
   schedules: 3,
+  tasks: 0,
   telegram: true,
   channels: [],
   problems: [],

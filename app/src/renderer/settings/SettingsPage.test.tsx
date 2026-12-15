@@ -10,7 +10,7 @@ const prof = (name: string, extra: Partial<AdminProfile> = {}): AdminProfile => 
   name, displayName: name, isDefault: name === 'default', model: null, provider: null, skillCount: 0, description: null, ...extra
 })
 const PREFS: AppPrefs = {
-  launchAtLogin: false, launchAtLoginAvailable: true, notificationsEnabled: true, briefTime: '08:00', hiddenBots: [],
+  launchAtLogin: false, launchAtLoginAvailable: true, notificationsEnabled: true, briefTime: '08:00', hiddenBots: [], primaryBot: 'default',
   language: 'auto', languageResolved: 'hu', ownerName: 'Anna', documentRoots: [], engineMode: 'external', onboardingStatus: 'done', theme: 'system'
 }
 

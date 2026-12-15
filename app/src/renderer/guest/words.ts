@@ -11,7 +11,8 @@ export const SHORT_KEY = {
   suspended: 'guest.short.suspended',
   expired: 'guest.short.expired',
   ended: 'guest.short.ended',
-  tooOld: 'guest.short.tooOld'
+  tooOld: 'guest.short.tooOld',
+  stranger: 'guest.short.stranger'
 } as const satisfies Record<ConnectionState, string>
 
 export const PILL_KEY = {
@@ -22,7 +23,8 @@ export const PILL_KEY = {
   suspended: 'guest.pill.suspended',
   expired: 'guest.pill.expired',
   ended: 'guest.pill.ended',
-  tooOld: 'guest.pill.tooOld'
+  tooOld: 'guest.pill.tooOld',
+  stranger: 'guest.pill.stranger'
 } as const satisfies Record<ConnectionState, string>
 
 export const SUM_KEY = {

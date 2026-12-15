@@ -43,7 +43,8 @@ export function skippedGroups(a: ResultAgent, t: T): Group[] {
 
 export function warningGroups(a: ResultAgent, t: T): Group[] {
   return collect(
-    a.warnings.map((w) => {
+    // What there is to do about paused tasks stands in todoTexts.
+    a.warnings.filter((w) => w.code !== 'tasksPaused').map((w) => {
       const item = warningItem(w, a.name, t)
       return { key: w.code, phase: w.phase, text: warningText(w.code, t), n: w.count ?? (item ? 1 : 0), item }
     }),
@@ -64,12 +65,14 @@ export function todoTexts(r: ImportResult, t: T, many: (n: number) => Record<str
   const sum = (f: (a: ResultAgent) => number) => r.agents.reduce((n, a) => n + f(a), 0)
   const notPaused = sum((a) => a.warnings.filter((w) => w.code === 'notPaused').length)
   const paused = sum((a) => a.done.schedules ?? 0)
+  const tasks = sum((a) => a.warnings.reduce((n, w) => n + (w.code === 'tasksPaused' ? (w.count ?? 0) : 0), 0))
   const telegram = r.agents.filter((a) => a.done.telegram).map((a) => a.name)
   const keyless = (a: ResultAgent) => a.skipped.filter((s) => s.phase === 'mcp' && s.reason === 'needsKeys').length
   const mcp = sum(keyless)
   return [
     ...(notPaused > 0 ? [t('importer.todo.notPaused', many(notPaused))] : []),
     ...(paused > 0 ? [t('importer.todo.schedules', many(paused))] : []),
+    ...(tasks > 0 ? [t('importer.todo.tasks', many(tasks))] : []),
     ...(telegram.length ? [t('importer.todo.telegram', { names: telegram.join(', ') })] : []),
     ...(mcp > 0 ? [t(r.keys ? 'importer.todo.mcpNoKeyThere' : 'importer.todo.mcp', { ...many(mcp), names: r.agents.filter(keyless).map((a) => a.name).join(', ') })] : [])
   ]

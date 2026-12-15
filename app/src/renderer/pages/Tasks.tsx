@@ -6,8 +6,11 @@ import { Board, type BoardColumn } from '../kanban/Board'
 import type { BoardCard } from '../kanban/Card'
 import { useBotNames } from '../hooks/useBotNames'
 import { errorText } from '../ui/errorText'
+import { BotPicker } from '../cron/BotPicker'
 import { TaskList } from '../tasks/TaskList'
 import { TaskPanel } from '../tasks/TaskPanel'
+import { ProjectFilter, ProjectUnknown, useProjectChoice, type ProjectChoice } from '../projects/ProjectFilter'
+import { useProjects } from '../projects/useProjects'
 import { usePaneHost } from '../shell/PaneHost'
 import '../cron/cronSchedule.css'
 import '../tasks/tasks.css'
@@ -130,7 +133,9 @@ export function Tasks({ server = 'up', compact = false }: { server?: 'up' | 'dow
   }, [api, recovered, boardsTick])
 
   // A remembered board that no longer exists falls back to all boards.
-  const current = boards && selected !== ALL && !boards.some((b) => b.slug === selected) ? ALL : selected
+  // Where there are projects, every board is read: a task can be in a project without being on its board.
+  const { enabled: hasProjects, projects, byId, taskIn } = useProjects()
+  const current = hasProjects || (boards && selected !== ALL && !boards.some((b) => b.slug === selected)) ? ALL : selected
   const shown = boards ? (current === ALL ? boards : boards.filter((b) => b.slug === current)) : null
   const shownKey = shown?.map((b) => b.slug).join('\n') ?? null
 
@@ -232,15 +237,40 @@ export function Tasks({ server = 'up', compact = false }: { server?: 'up' | 'dow
   const [bot, setBot] = useState(takeBotFilter)
   const nameOf = useBotNames()
   const bots = useMemo(() => [...new Set((columns ?? []).flatMap((c) => c.tasks.map((t) => t.assignee).filter((a): a is string => !!a)))].sort(), [columns])
-  const shownColumns = useMemo(
-    () =>
-      columns?.map((c) => ({
-        ...c,
-        tasks: c.tasks.filter((t) => !bot || t.assignee === bot)
-      })) ?? null,
-    [columns, bot]
+  const [project, setProject] = useState<ProjectChoice>('all')
+  const [ownBoard, setOwnBoard] = useState('')
+  const isChosen = useProjectChoice(project)
+  // A board that belongs to no project is picked by its name.
+  const ownBoards = hasProjects ? (boards ?? []).filter((b) => !projects.some((p) => p.board === b.slug)).map((b) => ({ id: b.slug, name: b.name })) : []
+  const boardNow = ownBoards.some((b) => b.id === ownBoard) ? ownBoard : ''
+  const ofBot = (t: BoardCard) => !bot || t.assignee === bot
+  const shownColumns =
+    columns?.map((c) => ({
+      ...c,
+      tasks: !hasProjects
+        ? c.tasks.filter(ofBot)
+        : c.tasks.filter((t) => ofBot(t) && (boardNow ? t.board === boardNow : isChosen(taskIn(t.board, t.id)))).map((t) => {
+            const of = byId(taskIn(t.board, t.id))
+            return of ? { ...t, project: of.id, boardLabel: undefined } : t
+          })
+    })) ?? null
+  const filter = hasProjects && boards && (
+    <ProjectFilter
+      value={project}
+      onChange={(v) => {
+        setProject(v)
+        setOwnBoard('')
+      }}
+      others={ownBoards}
+      other={boardNow}
+      onOther={(slug) => {
+        setProject('all')
+        setOwnBoard(slug)
+      }}
+    />
   )
-  const allCards = useMemo(() => (shownColumns ?? []).flatMap((c) => c.tasks), [shownColumns])
+  const unknown = hasProjects && !boardNow && <ProjectUnknown choice={project} of={(columns ?? []).flatMap((c) => c.tasks.filter(ofBot).map((t) => taskIn(t.board, t.id)))} />
+  const allCards = (shownColumns ?? []).flatMap((c) => c.tasks)
   function setView(v: View) {
     setViewState(v)
     try {
@@ -259,10 +289,11 @@ export function Tasks({ server = 'up', compact = false }: { server?: 'up' | 'dow
     return (
       <div className="tk-page">
         <div className="tk-main">
-          <div className="tk-head">
+          <div className={hasProjects ? 'tk-head has-projects' : 'tk-head'}>
             <h1>{t('pages.tasks.title')}</h1>
             <span className="tk-grow" />
-            {boards && (
+            {filter}
+            {boards && !hasProjects && (
               <span className="tk-pick">
                 <select aria-label={t('pages.tasks.board')} value={current} onChange={(e) => choose(e.target.value)}>
                   <option value={ALL}>{t('pages.tasks.allBoards')}</option>
@@ -274,16 +305,20 @@ export function Tasks({ server = 'up', compact = false }: { server?: 'up' | 'dow
                 </select>
               </span>
             )}
-            <span className="tk-pick">
-              <select aria-label={t('pages.tasks.bot')} value={bot} onChange={(e) => setBot(e.target.value)}>
-                <option value="">{t('pages.tasks.allBots')}</option>
-                {bots.map((b) => (
-                  <option key={b} value={b}>
-                    {nameOf(b)}
-                  </option>
-                ))}
-              </select>
-            </span>
+            {hasProjects ? (
+              <BotPicker bots={(bot && !bots.includes(bot) ? [bot, ...bots] : bots).map((b) => ({ id: b, label: nameOf(b) }))} value={bot} onChange={setBot} />
+            ) : (
+              <span className="tk-pick">
+                <select aria-label={t('pages.tasks.bot')} value={bot} onChange={(e) => setBot(e.target.value)}>
+                  <option value="">{t('pages.tasks.allBots')}</option>
+                  {bots.map((b) => (
+                    <option key={b} value={b}>
+                      {nameOf(b)}
+                    </option>
+                  ))}
+                </select>
+              </span>
+            )}
             <div className="cs-seg" role="group" aria-label={t('pages.tasks.view')}>
               <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>{t('pages.tasks.viewList')}</button>
               <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}>{t('pages.tasks.viewBoard')}</button>
@@ -296,6 +331,7 @@ export function Tasks({ server = 'up', compact = false }: { server?: 'up' | 'dow
               <button type="button" aria-label={t('pages.tasks.dismissMessage')} onClick={() => setMoveErrors((l) => l.filter((x) => x.key !== m.key))}>×</button>
             </p>
           ))}
+          {unknown}
           {failed ? (
             <p className="tk-empty tk-pad">{t('common.unavailable')}</p>
           ) : (
@@ -321,9 +357,10 @@ export function Tasks({ server = 'up', compact = false }: { server?: 'up' | 'dow
   // The phone: the same list; a tap opens the task as a sheet.
   return (
     <div className="m-tasks">
-      {((boards && boards.length > 1) || bots.length > 1 || bot) && (
+      {(filter || (boards && boards.length > 1) || bots.length > 1 || bot) && (
         <div className="m-filters">
-          {boards && boards.length > 1 && (
+          {filter}
+          {!hasProjects && boards && boards.length > 1 && (
             <select className="m-chip-select" aria-label={t('pages.tasks.board')} value={current} onChange={(e) => choose(e.target.value)}>
               <option value={ALL}>{t('pages.tasks.allBoards')}</option>
               {boards.map((b) => (
@@ -345,6 +382,7 @@ export function Tasks({ server = 'up', compact = false }: { server?: 'up' | 'dow
           )}
         </div>
       )}
+      {unknown}
       {failed ? <p className="muted-line">{t('common.unavailable')}</p> : shownColumns && <TaskList nameOf={nameOf} cards={allCards} onOpen={openCard} />}
     </div>
   )

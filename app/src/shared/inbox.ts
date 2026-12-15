@@ -2,8 +2,9 @@ import { translateLive } from './i18n/errors'
 import type { AskedPart } from './asked'
 import type { Signal } from './signals'
 import type { TakeoverRequest } from './browser'
+import type { ProjectProposal } from './projects'
 
-export type InboxKind = 'approval' | 'blocked' | 'failed' | 'done' | 'cron' | 'chat-approval' | 'stuck' | 'ask' | 'skill' | 'app' | 'takeover' | 'engine' | 'homebase' | 'guest-join'
+export type InboxKind = 'approval' | 'blocked' | 'failed' | 'done' | 'cron' | 'chat-approval' | 'stuck' | 'ask' | 'skill' | 'app' | 'takeover' | 'engine' | 'homebase' | 'guest-join' | 'project'
 
 export interface ChatRequestInfo {
   /** 'approval' | 'clarify' */
@@ -109,9 +110,37 @@ export interface InboxItem {
   guest?: { name: string; bot: string; id?: string }
   /** guest-join: the JoinRequest's id; `who` is the guest's name, `titleKey` GUEST_JOIN_TITLE */
   joinRequest?: string
+  /** project: the id of the ProjectProposal that waits for the owner; `who` is the bot that proposes it */
+  proposal?: string
 }
 
 export const GUEST_JOIN_TITLE = 'inbox.guestJoin'
+export const PROJECT_PROPOSAL_TITLE = 'inbox.projectProposal'
+
+const PROPOSAL_KEY = 'project:'
+/** The key of the item of a project that a bot proposed. */
+export const proposalKey = (id: string): string => `${PROPOSAL_KEY}${id}`
+/**
+ * The to-do of a proposal, the same wherever it is made: the computer's inbox, or the phone that opens one decided
+ * meanwhile. `title` is the title in the language it is stored in, `t` of PROJECT_PROPOSAL_TITLE with `{ name }`.
+ */
+export function proposalItem(p: Pick<ProjectProposal, 'id' | 'name' | 'profile' | 'description' | 'session' | 'at'>, title: string): InboxItem {
+  return {
+    key: proposalKey(p.id),
+    kind: 'project',
+    title,
+    titleKey: PROJECT_PROPOSAL_TITLE,
+    titleParams: { name: p.name },
+    who: p.profile,
+    ...(p.description ? { summary: p.description } : {}),
+    ...(p.session ? { sessionId: p.session } : {}),
+    at: Math.floor(p.at / 1000),
+    proposal: p.id
+  }
+}
+
+/** The proposal whose item `key` is; null for any other item. */
+export const proposalOfKey = (key: string): string | null => (key.startsWith(PROPOSAL_KEY) && key.length > PROPOSAL_KEY.length ? key.slice(PROPOSAL_KEY.length) : null)
 
 export type InboxAction = 'approve' | 'changes' | 'reject' | 'read' | 'snooze' | 'close' | 'restart' | 'release' | 'answer'
 export type InboxFilter = 'all' | 'question' | 'approval' | 'stuck' | 'failed' | 'snoozed'
@@ -194,6 +223,7 @@ export function isTodo(item: InboxItem): boolean {
     case 'engine':
     case 'homebase':
     case 'guest-join':
+    case 'project':
       return true
     case 'ask':
       return isAskQuestion(item)
@@ -251,6 +281,7 @@ export function priorityOf(item: InboxItem): Priority | null {
     case 'ask':
       return 3
     case 'approval':
+    case 'project':
       return 4
     case 'stuck':
       return item.stuck?.severity === 'warning' ? 6 : 5
@@ -288,6 +319,9 @@ export function actionsForItem(item: InboxItem): InboxAction[] {
     case 'guest-join':
     case 'takeover':
       return ['snooze']
+    // Created only where it is shown whole (its card); no other action may stand for that.
+    case 'project':
+      return ['reject', 'snooze']
     // Its own buttons (Open log, Restart engine); it leaves when the engine runs again.
     case 'engine':
       return []
@@ -345,7 +379,7 @@ export function filterInbox(items: InboxItem[], filter: InboxFilter, nowS: numbe
     case 'question':
       return g.todo.filter((i) => i.kind === 'blocked' || i.kind === 'ask' || isClarify(i))
     case 'approval':
-      return g.todo.filter((i) => i.kind === 'approval' || i.kind === 'guest-join' || (i.kind === 'chat-approval' && !isClarify(i)))
+      return g.todo.filter((i) => i.kind === 'approval' || i.kind === 'guest-join' || i.kind === 'project' || (i.kind === 'chat-approval' && !isClarify(i)))
     case 'stuck':
       return g.todo.filter((i) => i.kind === 'stuck')
     case 'failed':

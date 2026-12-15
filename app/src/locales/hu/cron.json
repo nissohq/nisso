@@ -82,6 +82,7 @@
       "advanced": "Haladó: modell, skillek, időzóna, ismétlésszám",
       "atMinute": "ennyi perckor",
       "create": "Létrehozás",
+      "createdNotLinked": "A rutin mentve, de nem került be a projektbe. A szerkesztésénél beállíthatod.",
       "createdNotRun": "A rutin létrejött, de az indítás nem sikerült",
       "createdNotRunWhy": "A rutin létrejött, de az indítás nem sikerült: {{why}}",
       "day": "Nap",
@@ -132,7 +133,10 @@
         "watchPrompt": "Nézd meg, történt-e valami, ami figyelmet igényel; csak akkor jelezz, ha igen."
       },
       "when": "Mikor fusson?",
-      "who": "Ki futtassa?"
+      "who": "Ki futtassa?",
+      "projectHint": "A bot a projekt leírásával fut, és amit készít, ide kerül.",
+      "linkFailed": "A rutin mentve, de a projektje nem változott. Próbáld újra.",
+      "linkFailedWhy": "A rutin mentve, de a projektje nem változott: {{why}}"
     },
     "duration": {
       "hoursMinutes": "{{h}} ó {{m}} perc",

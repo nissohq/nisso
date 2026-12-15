@@ -102,6 +102,8 @@ if (isSmoke(process.argv)) {
   let migrationPending = true
   /** Set once services exist: the renderer lost its state, so no chat session is open in it any more. */
   let rendererGone: () => void = () => {}
+  /** The main window went away, hidden or for good: an invite that is being prepared in it is not wanted any more. */
+  let inviteGone: () => void = () => {}
 
   // Before anything reads userData: dev gets its own dir; only one instance runs.
   // <scheme>://apps/<slug> (the installed desktop-app launchers, current or legacy scheme) opens that app's own window. Urls that arrive before
@@ -244,6 +246,7 @@ if (isSmoke(process.argv)) {
     // Closing hides: the app keeps running in the menu bar. Cmd+Q / tray "Quit" really quit.
     win.on('close', (e) => {
       presenceSeen()
+      inviteGone()
       if (quitting) return
       e.preventDefault()
       win.hide()
@@ -719,7 +722,11 @@ if (isSmoke(process.argv)) {
         installSkill()
         onLanguageChanged(installSkill)
         onOwnerNameChanged(installSkill)
-        rendererGone = () => s.chat.rendererGone()
+        inviteGone = () => void s.sharingHost?.sharingCancelPrepare()
+        rendererGone = () => {
+          s.chat.rendererGone()
+          inviteGone()
+        }
         appsOpen = (url) => s.apps.openUrl(url)
         app.on('before-quit', () => void s.apps.stop().catch(() => undefined))
         s.apps

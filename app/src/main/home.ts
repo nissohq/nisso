@@ -6,7 +6,7 @@ import { stripReplyLanguage, withReplyLanguage } from './reply-language'
 import { sessionLineage } from './session-lineage'
 import { readSessionList, sessionListError } from './engine-api/session-store'
 import { LocalizedError } from '../shared/i18n/errors'
-import { stripMediaNote } from '../shared/media'
+import { stripNotes } from '../shared/projects'
 import { IDENTITY } from '../shared/identity'
 import { APP_NAMES } from '../shared/coexist'
 import { ownProfiles } from '../shared/sharing'
@@ -15,11 +15,11 @@ type Http = Pick<EngineHttp, 'get' | 'getBinary'> & Partial<Pick<EngineHttp, 'se
 
 const K = '/api/plugins/kanban'
 
-/** A card the app creates (28: the wizard's welcome card). */
+/** A card the app creates (28: the wizard's welcome card; one made in a project). */
 export interface NewTask {
   title: string
-  body: string
-  assignee: string
+  body?: string
+  assignee?: string
   status: 'ready'
 }
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp|heic)$/i
@@ -224,7 +224,7 @@ export function createHome(http: Http, { titleWaitMs = TITLE_WAIT_MS, storeRetry
       storeRetry
     )
     if (state === 'busy' || (state === 'starting' && strict)) throw sessionListError(state)
-    return r.sessions.map((s) => ({ id: s.id, title: s.title ? stripMediaNote(s.title) : s.title, preview: s.preview ? stripMediaNote(s.preview) : s.preview, lastActive: s.last_active, source: s.source }))
+    return r.sessions.map((s) => ({ id: s.id, title: s.title ? stripNotes(s.title, true) : s.title, preview: s.preview ? stripNotes(s.preview, true) : s.preview, lastActive: s.last_active, source: s.source }))
   }
 
   /** The owner's and the app's comments carry a reply-language line for the bot; it is stripped for display (TaskPanel, ItemDetail, discussion seed). */
@@ -268,6 +268,12 @@ export function createHome(http: Http, { titleWaitMs = TITLE_WAIT_MS, storeRetry
         name: b.name || b.slug,
         total: typeof b.total === 'number' ? b.total : Object.values(b.counts ?? {}).reduce((a, n) => a + n, 0)
       }))
+  }
+
+  /** Every slug in use, the archived boards' too. */
+  async function boardSlugs(): Promise<string[]> {
+    const r = await http.get<{ boards?: Board[] }>(`${K}/boards`, { include_archived: true })
+    return (r.boards ?? []).map((b) => b.slug)
   }
 
   async function board(slug: string): Promise<BoardViewOut> {
@@ -405,7 +411,7 @@ export function createHome(http: Http, { titleWaitMs = TITLE_WAIT_MS, storeRetry
     const b = needId(board, 'board')
     const title = typeof input?.title === 'string' ? input.title.trim() : ''
     if (!title) throw new LocalizedError('home.emptyTaskTitle')
-    const body = { title, body: String(input.body ?? ''), assignee: String(input.assignee ?? ''), status: input.status }
+    const body = { title, body: String(input.body ?? ''), ...(input.assignee ? { assignee: String(input.assignee) } : {}), status: input.status }
     let r: { id?: unknown; task?: { id?: unknown } } | undefined
     try {
       r = await http.send<{ id?: unknown; task?: { id?: unknown } }>('POST', `${K}/tasks`, body, { board: b })
@@ -417,10 +423,21 @@ export function createHome(http: Http, { titleWaitMs = TITLE_WAIT_MS, storeRetry
     return { id }
   }
 
+  /** A new kanban board. The caller picks a free slug (`boardSlugs`): the engine writes the name over a board that already has it. */
+  async function createBoard(slug: string, name: string): Promise<string> {
+    if (!http.send) throw new LocalizedError('common.unavailable')
+    try {
+      const r = await http.send<{ board?: { slug?: unknown } }>('POST', `${K}/boards`, { slug: needId(slug, 'board'), name })
+      return typeof r?.board?.slug === 'string' && r.board.slug ? r.board.slug : slug
+    } catch (e) {
+      throw engineRefusal(e)
+    }
+  }
+
   async function assignees(board: string): Promise<string[]> {
     const r = await http.get<{ assignees?: { name?: unknown }[] }>(`${K}/assignees`, { board: needId(board, 'board') })
     return (r.assignees ?? []).map((a) => a?.name).filter((n): n is string => typeof n === 'string' && !!n)
   }
 
-  return { updateTask, commentTask, createTask, assignees, bots, profiles, recentSessions, taskDetail, attachmentDataUrl, imageDataUrl, boards, board, sessionTasks, stuckTasks, reclaimTask, resumeTask }
+  return { updateTask, commentTask, createTask, createBoard, assignees, bots, profiles, recentSessions, taskDetail, attachmentDataUrl, imageDataUrl, boards, boardSlugs, board, sessionTasks, stuckTasks, reclaimTask, resumeTask }
 }

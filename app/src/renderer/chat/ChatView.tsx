@@ -30,6 +30,9 @@ import { useLiveDots } from './panel/liveDot'
 import { useInfoPanel } from './panel/useInfoPanel'
 import { TakeoverCard } from './panel/browser/TakeoverCard'
 import { ScreenHoldBanner } from './panel/screen/ScreenHoldBanner'
+import { ProjectChip, ProjectKnown } from '../projects/ProjectChip'
+import { ProjectPicker } from '../projects/ProjectPicker'
+import { useProjects } from '../projects/useProjects'
 import { ViewHead } from '../shell/ViewHead'
 import { useSessionTasks } from './SessionTasks'
 import { ComposerSend, Messages, SteerSend, textOf } from './thread'
@@ -69,6 +72,8 @@ export interface ChatViewProps {
   start?: ChatStart
   /** Called with the real session title once known (lets a pane tab show it). */
   onTitle?: (title: string) => void
+  /** The project of a new conversation, picked where the host shows it (the phone's header): the composer has no picker then. */
+  newProject?: string | null
 }
 
 /** A guest's conversation in the inbox is opened to be read from the request's beginning. */
@@ -112,9 +117,9 @@ export function ChatView(props: ChatViewProps) {
   )
 }
 
-function ChatViewInner({ storedId, profile, displayName, inPane, embedded, headless, onCreated, onStarted, onTitle, draft, sendDraft, start }: ChatViewProps) {
+function ChatViewInner({ storedId, profile, displayName, inPane, embedded, headless, onCreated, onStarted, onTitle, draft, sendDraft, start, newProject: hostProject }: ChatViewProps) {
   const names = useBotNames()
-  const botName = profile === MAIN_BOT ? names(MAIN_BOT) : displayName || profile
+  const botName = (profile !== MAIN_BOT && displayName) || names(profile)
   const { t } = useT()
   const startRef = useRef(start)
   const pendingModelRef = useRef<string | undefined>(undefined)
@@ -122,9 +127,17 @@ function ChatViewInner({ storedId, profile, displayName, inPane, embedded, headl
   const [createdId, setCreatedId] = useState<string | null>(null)
   const [openToken, setOpenToken] = useState(0)
   const [more, setMore] = useState(false)
+  /** The project that a new conversation is stored with. */
+  const [ownProject, setNewProject] = useState(start?.project ?? null)
+  const newProject = hostProject !== undefined ? hostProject : ownProject
+  const { loaded: projectsLoaded, byId: projectById } = useProjects()
+  const projectRef = useRef<string | undefined>(undefined)
+  // One that was deleted, or switched off, since it was picked; before the first answer nothing is known of it.
+  projectRef.current = newProject && (!projectsLoaded || projectById(newProject)) ? newProject : undefined
   // The view is not remounted when the selected conversation changes: drop per-conversation state.
   useEffect(() => {
     pendingModelRef.current = storedId === null ? startRef.current?.model : undefined
+    setNewProject(storedId === null ? (startRef.current?.project ?? null) : null)
     setCreatedId(null)
   }, [profile, storedId])
   const s = useChatSession(storedId, profile, {
@@ -132,7 +145,8 @@ function ChatViewInner({ storedId, profile, displayName, inPane, embedded, headl
       setCreatedId(id)
       onCreated?.(id)
     },
-    getCreateModel: () => pendingModelRef.current
+    getCreateModel: () => pendingModelRef.current,
+    getCreateProject: () => projectRef.current
   })
   const sessionTitle = s.title
   useEffect(() => {
@@ -259,6 +273,7 @@ function ChatViewInner({ storedId, profile, displayName, inPane, embedded, headl
   // The Browser and Screen tabs make the panel useful in every stored conversation.
   const showInfo = !isMobile() && (showTasks || showArtifacts || infoKey != null)
   const showColumn = !isMobile() && !!host && typeof storedId === 'string' && !inPane
+  const isNew = storedId === null && createdId === null
   const placeholder = `${t('chat.placeholder.bot', { name: botName })}${isMobile() ? '' : t('chat.placeholder.keys')}`
   const profileLabel = profile === MAIN_BOT ? t('chat.defaultProfile') : botName
   const appCommands: AppCommand[] = [
@@ -294,6 +309,7 @@ function ChatViewInner({ storedId, profile, displayName, inPane, embedded, headl
                     <Columns2 size={14} strokeWidth={1.6} aria-hidden />
                   </button>
                 )}
+                {infoKey && storedId && <ProjectChip profile={profile} id={storedId} />}
                 {showInfo && <InfoButton count={tasks.length + artifacts.length} open={infoOpen} dot={dots.any} onClick={() => setInfoOpen(!infoOpen)} />}
               </ViewHead>
             )}
@@ -305,6 +321,7 @@ function ChatViewInner({ storedId, profile, displayName, inPane, embedded, headl
                     {t('chat.loadOlder')}
                   </button>
                 )}
+                {storedId && !embedded && !s.hasOlder && s.messages.length > 0 && <ProjectKnown profile={profile} id={storedId} />}
                 <Messages />
                 {s.notices.map((n, i) => (
                   <p key={i} className="msg msg-system">
@@ -377,6 +394,7 @@ function ChatViewInner({ storedId, profile, displayName, inPane, embedded, headl
                       autoFocus
                     />
                     <div className="composer-bar">
+                      {isNew && !embedded && hostProject === undefined && <ProjectPicker value={newProject} onChange={setNewProject} allowNone />}
                       <ComposerMore open={more} onToggle={() => setMore(!more)} />
                       <AttachButton onFiles={(f) => (setMore(false), void att.add(f))} />
                       <ComposerTools

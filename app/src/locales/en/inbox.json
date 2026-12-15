@@ -12,9 +12,11 @@
       "app": "Published an app",
       "takeover": "Asks you to take over the browser",
       "engine": "Stopped",
-      "guestJoin": "Asks to join"
+      "guestJoin": "Asks to join",
+      "project": "Waiting for your approval"
     },
     "guestJoin": "Wants to join your bots",
+    "projectProposal": "New project: {{name}}",
     "skill": {
       "created": "Created a new skill",
       "updated": "Updated this skill"

@@ -2,7 +2,7 @@
 // List | Grid, multi-select, row menu, move dialog. Files open here, on the page: .md in the editor (DocEditor), the
 // rest in the preview. A tab beside the page is only the row menu's "Open in a new tab".
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { PanelLeftClose, PanelLeftOpen, Plus } from 'lucide-react'
 import type { DocEntry, DocListing } from '../../shared/docs'
 import { DOCS_PLACE_LABEL, isDocPath } from '../../shared/docs'
 import type { DirEntry, Place } from '../../shared/files'
@@ -10,6 +10,8 @@ import { useBotNames } from '../hooks/useBotNames'
 import { useT } from '../i18n/I18nProvider'
 import { DocsPhoneBar } from './DocsPhoneBar'
 import { isMobile } from '../mobile/platform'
+import type { ProjectView } from '../../shared/projects'
+import { useProjects } from '../projects/useProjects'
 import { useNav } from '../shell/Nav'
 import { usePaneHost } from '../shell/PaneHost'
 import { errorText } from '../ui/errorText'
@@ -285,6 +287,24 @@ export function DocsPage() {
     setQuery('')
   }
 
+  // Their folders are in the documents folder, which is the first place.
+  const { enabled: hasProjects, projects } = useProjects()
+  const docsPlace = places?.find((p) => p.label === DOCS_PLACE_LABEL)
+  const projectOf = (path: string): ProjectView | undefined => docsPlace && projects.find((p) => path === `${docsPlace.path}/${p.folder}`)
+  const openProjectFolder = async (p: ProjectView) => {
+    try {
+      const path = await window.nisso.projectFolder(p.id)
+      if (!path) throw new Error(t('projects.docs.noFolder'))
+      if (docsPlace) setPlacePath(docsPlace.path)
+      goFolder(path)
+      // It may have been made just now.
+      requested.current.clear()
+      setDirs({})
+    } catch (e) {
+      fail(e)
+    }
+  }
+
   const pickPlace = (p: Place) => {
     setPlacePath(p.path)
     goFolder(p.path)
@@ -513,6 +533,7 @@ export function DocsPage() {
     showHidden={showHidden}
     onShowHidden={setShowHidden}
     favSet={favorites}
+    projects={hasProjects ? { list: projects.filter((p) => !p.archived), of: projectOf, onOpen: (p) => void openProjectFolder(p) } : undefined}
     drag={drag}
     dropProps={dropProps}
   />
@@ -613,15 +634,21 @@ export function DocsPage() {
                 ))}
               </div>
               <button type="button" className="dc-btn" onClick={() => setNewFolder(true)}>
-                {t('docs.page.newFolder')}
+                {hasProjects ? <><Plus size={14} strokeWidth={1.8} aria-hidden="true" />{t('projects.docs.newFolder')}</> : t('docs.page.newFolder')}
               </button>
               <button type="button" className="dc-btn dc-btn-primary" onClick={() => void doNewDoc()}>
-                {t('docs.page.newDoc')}
+                {hasProjects ? <><Plus size={14} strokeWidth={1.8} aria-hidden="true" />{t('projects.make.doc')}</> : t('docs.page.newDoc')}
               </button>
             </header>
             <p className="dc-sub">
-              {tildePath}
-              {listing && ` · ${t('docs.page.itemCount', { count: listing.entries.length })}`} · {t('docs.page.openHint')}
+              {hasProjects && projects.length > 0 && cur === docsPlace?.path ? (
+                t('docs.page.projectsHint')
+              ) : (
+                <>
+                  {tildePath}
+                  {listing && ` · ${t('docs.page.itemCount', { count: listing.entries.length })}`} · {t('docs.page.openHint')}
+                </>
+              )}
             </p>
           </>
         )}
@@ -689,6 +716,7 @@ export function DocsPage() {
               renaming={renaming}
               newFolder={newFolder}
               mobile={mobile}
+              projectOf={hasProjects ? projectOf : undefined}
               names={names}
               menuOpen={menu?.entry.path ?? null}
               onKeyDown={onListKey}

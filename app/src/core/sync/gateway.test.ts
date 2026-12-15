@@ -21,7 +21,7 @@ import {
   type LocalGateway,
   type PairingFile
 } from './gateway'
-import { openDocStore, type DocStore } from './doc-store'
+import { openDocStore, wireDoc, type DocStore } from './doc-store'
 import { createHub, type Hub } from './hub'
 import { openHubStore, SYNC_DIR, type HubStore } from './hub-store'
 import { gatewayStartGate, gatewaySync } from './machine'
@@ -109,6 +109,8 @@ describe('pairing and versions', () => {
     expect(skewOf(V, { ...V, app: '0.3.1' })).toBeNull()
     expect(skewOf(V, { ...V, core: 'e-0.23.6-0.9.1-core-2' })).toBe('core')
     expect(skewOf(V, { ...V, protocol: SYNC_PROTOCOL + 1 })).toBe('protocol')
+    // A Nisso from before the projects: its hub would drop their documents without a word.
+    expect(skewOf(V, { ...V, protocol: 1 })).toBe('protocol')
     expect(skewOf(V, { ...V, core: 'none' })).toBeNull()
     expect(parseVersion(JSON.stringify(V))).toEqual(V)
     expect(parseVersion('nope')).toBeNull()
@@ -418,6 +420,8 @@ describe('config routes over HTTP (§5.5)', () => {
     // a path outside the logical doc space is dropped
     await r.client.push(Date.now(), [{ path: '../../etc/passwd', baseRev: 0, sha256: sha('x'), content: b64('x') }], [])
     expect(r.docs!.doc('../../etc/passwd')).toBeNull()
+    expect(await r.client.doc('bot/default/SOUL.md')).toEqual(wireDoc(r.docs!.doc('bot/default/SOUL.md')))
+    expect(await r.client.doc('bot/default/none')).toBeNull()
     expect(typeof r.client.now()).toBe('number')
   })
 })

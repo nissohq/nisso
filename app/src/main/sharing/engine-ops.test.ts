@@ -9,7 +9,7 @@ import { isolateHome, tempUserData } from '../engine/fixtures'
 import { builtinLayout, type BuiltinLayout } from '../engine/paths'
 import { defaultEngineState, writeEngineState } from '../engine/state'
 import { nissoDbPath } from '../memory/nisso-view'
-import { createShareEngineOps, createShareSource, guestToolsMark, guestToolsMarked, guestToolsTurn, packKnowsSharing, parseEnv, shareProfiles, type EngineOpsDeps } from './engine-ops'
+import { createShareEngineOps, createShareSource, guestToolsMark, guestToolsMarked, guestToolsTurn, packKnowsHindsightShares, packKnowsSharing, parseEnv, shareProfiles, type EngineOpsDeps } from './engine-ops'
 import type { RenderedShare } from './profile-files'
 
 const ID = '0123456789abcdef'
@@ -41,6 +41,7 @@ const read = (name: string) => fs.readFileSync(join(home, name), 'utf8')
 const mode = (name: string) => fs.statSync(join(home, name)).mode & 0o777
 const ops = () => createShareEngineOps(deps)
 
+let backend = 'nisso'
 beforeEach(() => {
   isolateHome()
   layout = builtinLayout(tempUserData())
@@ -60,7 +61,8 @@ beforeEach(() => {
   chat = { interruptProfile: vi.fn(async () => undefined) }
   run = vi.fn(async () => ({ code: 0, stdout: '' }))
   nissoCli = vi.fn(async () => ({ code: 0, stdout: '' }))
-  deps = { layout, memoryBackend: () => 'nisso', engine: { mode: () => engine.mode, status: () => engine.status as never, cli: engine.cli }, http, admin, chat, run, nissoCli } as unknown as EngineOpsDeps
+  backend = 'nisso'
+  deps = { layout, memoryBackend: () => backend, engine: { mode: () => engine.mode, status: () => engine.status as never, cli: engine.cli }, http, admin, chat, run, nissoCli } as unknown as EngineOpsDeps
 })
 
 describe('profiles', () => {
@@ -234,6 +236,19 @@ describe('plugins in the profile', () => {
   it('are removed', async () => {
     put(join(home, 'plugins/evil/plugin.yaml'), 'x')
     await ops().writeFiles(NAME, FILES, source)
+    expect(fs.existsSync(join(home, 'plugins'))).toBe(false)
+  })
+  it('are only the app\'s own when the model needs it', async () => {
+    const ensureProfilePlugins = vi.fn((p: string) => put(join(layout.home, 'profiles', p, 'plugins/model-providers/claude/plugin.yaml'), 'ours'))
+    Object.assign(deps.engine, { ensureProfilePlugins })
+    put(join(home, 'plugins/model-providers/claude/plugin.yaml'), 'changed')
+    put(join(home, 'plugins/evil/plugin.yaml'), 'x')
+    await ops().writeFiles(NAME, { ...FILES, config: 'model: {provider: claude-subscription-directsdk-experimental}\n' }, source)
+    expect(ensureProfilePlugins.mock.calls).toEqual([[NAME]])
+    expect(fs.readdirSync(join(home, 'plugins'))).toEqual(['model-providers'])
+    expect(read('plugins/model-providers/claude/plugin.yaml')).toBe('ours')
+    await ops().writeFiles(NAME, FILES, source)
+    expect(ensureProfilePlugins).toHaveBeenCalledTimes(1)
     expect(fs.existsSync(join(home, 'plugins'))).toBe(false)
   })
   it('that a link leads to stay', async () => {
@@ -478,9 +493,16 @@ describe('packKnowsSharing', () => {
     expect(packKnowsSharing(layout)).toBe(false)
   })
   it('not without an engine', () => expect(packKnowsSharing(builtinLayout('/nowhere'))).toBe(false))
+  it('with Hindsight memory only when the memory plugin can bind a share to its bank', () => {
+    expect(packKnowsHindsightShares(layout)).toBe(false)
+    put(pack(`${MEMORY}/hindsight_share.py`))
+    expect(packKnowsHindsightShares(layout)).toBe(true)
+    fs.rmSync(pack(`${JAIL}/rules.py`))
+    expect(packKnowsHindsightShares(layout)).toBe(false)
+  })
   it('is told by files that the plugins really have', () => {
     const plugins = join(__dirname, '../../../engine/plugins')
-    for (const f of ['nisso_jail/stop.py', 'nisso_jail/selftest.py', 'nisso_jail/rules.py', 'nisso_memory/share.py']) expect(fs.existsSync(join(plugins, f))).toBe(true)
+    for (const f of ['nisso_jail/stop.py', 'nisso_jail/selftest.py', 'nisso_jail/rules.py', 'nisso_memory/share.py', 'nisso_memory/hindsight_share.py']) expect(fs.existsSync(join(plugins, f))).toBe(true)
   })
 })
 
@@ -519,6 +541,19 @@ describe('the source', () => {
     nissoCli.mockImplementation(async () => { db(source, 'cd'.repeat(16)); return { code: 0, stdout: '{}' } })
     expect(await src('kira', true)).toMatchObject({ memoryDbId: 'cd'.repeat(16) })
     expect(nissoCli.mock.calls).toEqual([[['stats', '--home', source], '']])
+  })
+  it('with Hindsight memory, has the bank of its settings instead', async () => {
+    backend = 'hindsight'
+    db(source, 'ab'.repeat(16))
+    put(join(source, 'hindsight', 'config.json'), JSON.stringify({ mode: 'local_external', bank_id: 'kira-default' }))
+    expect(await src('kira', true)).toMatchObject({ memoryDbId: null, memoryBank: 'kira-default' })
+    expect(await src('kira', false)).not.toHaveProperty('memoryBank')
+    for (const bad of ['{', '{"bank_id": 3}', '[]']) {
+      put(join(source, 'hindsight', 'config.json'), bad)
+      expect(await src('kira', true)).toMatchObject({ memoryDbId: null })
+      expect(await src('kira', true)).not.toHaveProperty('memoryBank')
+    }
+    expect(nissoCli).not.toHaveBeenCalled()
   })
   it('has no memory when that does not help', async () => {
     nissoCli.mockRejectedValue(new Error('x'))

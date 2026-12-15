@@ -55,6 +55,7 @@ export class CronPoller extends EventEmitter {
     if (!this.inflight) {
       this.inflight = this.poll()
         .then((items) => {
+          this.emit('polled')
           // Interval polls have no caller: consumers (notifications) listen here.
           if (items.length) {
             try {

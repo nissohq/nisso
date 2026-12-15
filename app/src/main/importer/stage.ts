@@ -32,7 +32,7 @@ export class WriterStopped extends LocalizedError {
 
 /** Something to tell of what came, or of why it did not.
  * `usesSourcePath`: an MCP server or a job that needs the old install's folder to stay.
- * `modelCleared`: a job ran on a model of its own, and now uses the bot's.
+ * `modelCleared`: a job, or `count` open tasks, ran on a model of its own, and now uses the bot's.
  * `fieldsDropped`: settings of a job that have no place here; `detail` has their names.
  * `notPaused`: a job could be neither switched off nor removed, so it may run.
  * `replacedStock`: a skill took the place of the one that ships with the engine, which was set aside.
@@ -43,6 +43,8 @@ export class WriterStopped extends LocalizedError {
  * `noCounterpart`: pieces of conversations (images, events of the old assistant) have no place here; `count` of them.
  * `detached`: conversations came without their link to the one they were started from; `count` of them.
  * `partial`: the first `count` parts of a long conversation came, and the rest was refused.
+ * `tasksPaused`: open tasks came so that no bot starts them by itself; `count` of them.
+ * `unassigned`: open tasks came without a bot, because theirs is not here; `count` of them.
  * `allowedUsersKept`: the bot had a list of allowed Telegram users already, so the old list did not come. */
 export interface WriterWarning {
   name: string

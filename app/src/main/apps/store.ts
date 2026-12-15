@@ -130,6 +130,7 @@ export class PublishedAppsStore extends EventEmitter {
       this.need(slug)
       this.apps = this.apps.filter((a) => a.slug !== slug)
       this.save()
+      this.emit('removed', slug)
       await fs.promises.rm(path.join(this.opts.root, slug), { recursive: true, force: true })
     })
   }

@@ -7,7 +7,7 @@ import { clearBotToast } from './toast'
 function mount(name: string, paused = false) {
   const api = {
     getAppPrefs: vi.fn(async () => ({ hiddenBots: [] })),
-    setAppPrefs: vi.fn(async () => ({})),
+    setAppPrefs: vi.fn(async (p: object) => p),
     botPause: vi.fn(async () => ({ ok: true, life: {} })),
     botResume: vi.fn(async () => ({ ok: true, life: {} })),
     botExport: vi.fn(async () => ({ archive: '/Users/x/Downloads/sage-2026-12-09.tar.gz' })),
@@ -36,6 +36,7 @@ test('a bot gets the full menu in the mockup order', () => {
   mount('sage')
   expect(screen.getAllByRole('menuitem').map((b) => b.textContent)).toEqual([
     '‖PauseDoes not answer on Telegram, its routines stop',
+    '★Make it the primary botNew conversations start with it',
     '⊘Hide from the sidebar',
     '▦Open on the Kanban',
     '▤Profile folder in Finder',
@@ -51,6 +52,14 @@ test('the main bot (default) can never be paused or deleted', () => {
   expect(labels.some((l) => l.includes('in Finder'))).toBe(true)
 })
 
+test('a bot is made the primary one, and then no longer offers it', async () => {
+  const { api } = mount('sage')
+  fireEvent.click(screen.getByRole('menuitem', { name: /primary/ }))
+  await waitFor(() => expect(api.setAppPrefs).toHaveBeenCalledWith({ primaryBot: 'sage' }))
+  fireEvent.click(screen.getByRole('button', { name: /actions/ }))
+  await waitFor(() => expect(screen.queryByRole('menuitem', { name: /primary/ })).toBeNull())
+})
+
 test('a paused bot offers Resume, which resumes', async () => {
   const { api } = mount('sage', true)
   fireEvent.click(screen.getByRole('menuitem', { name: /Resume/ }))
@@ -61,7 +70,7 @@ test('on the phone: no pause, delete, export or Finder', () => {
   ;(window as unknown as { __NISSO_MOBILE__?: boolean }).__NISSO_MOBILE__ = true
   mount('sage')
   const labels = screen.getAllByRole('menuitem').map((b) => b.textContent ?? '')
-  expect(labels).toEqual(['⊘Hide from the sidebar', '▦Open on the Kanban'])
+  expect(labels).toEqual(['★Make it the primary botNew conversations start with it', '⊘Hide from the sidebar', '▦Open on the Kanban'])
 })
 
 test('Finder reveals the folder of the bot; Kanban navigates', () => {

@@ -7,6 +7,8 @@ import type { Lang } from '../../shared/i18n'
 import { useT } from '../i18n/I18nProvider'
 import { useManagedProfile } from '../manage/ManagedProfile'
 import { profileLabel } from '../manage/ProfileSelect'
+import { ProjectPicker } from '../projects/ProjectPicker'
+import { refreshProjects, useProjects } from '../projects/useProjects'
 import { buildCron, describePick, nextOccurrences, parsePick, type SchedulePick } from './cronExpr'
 import { hhmm, shortDate, WEEKDAY_SHORT_KEYS, weekdayOf } from './dateLabels'
 import './cron.css'
@@ -67,7 +69,7 @@ function nextText(expr: string, t: TFunction, lang: Lang): string {
 }
 
 /** "New routine" / edit dialog: templates, name, prompt, schedule buttons with live preview, delivery, advanced. */
-export function CronDialog({ job, onClose, onSaved }: { job?: CronJob; onClose(): void; onSaved(): void }) {
+export function CronDialog({ job, projectId, onClose, onSaved }: { job?: CronJob; /** A new job begins with this project. */ projectId?: string; onClose(): void; onSaved(): void }) {
   const { t, i18n } = useT()
   const lang = i18n.language as Lang
   const edit = !!job
@@ -88,6 +90,11 @@ export function CronDialog({ job, onClose, onSaved }: { job?: CronJob; onClose()
   const [skills, setSkills] = useState('')
   const [timezone, setTimezone] = useState('')
   const [repeat, setRepeat] = useState('')
+  const { enabled: hasProjects, byId, jobIn } = useProjects()
+  // Undefined: it is not known, so it cannot be changed here either.
+  const current = job ? jobIn(job.profile, job.id) : (projectId ?? null)
+  const [picked, setPicked] = useState<{ id: string | null } | null>(null)
+  const project = byId(picked ? picked.id : current)?.id ?? null
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
@@ -115,7 +122,8 @@ export function CronDialog({ job, onClose, onSaved }: { job?: CronJob; onClose()
   }, [profile])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      // One that closed a list in here is not for the dialog.
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -153,22 +161,34 @@ export function CronDialog({ job, onClose, onSaved }: { job?: CronJob; onClose()
     try {
       if (job) {
         await window.nisso.cronUpdate(job.id, { ...(expr !== initialExpr && { schedule: expr }), name: name.trim() || undefined, prompt, ...(deliverTouched && { deliver }), ...extra }, job.profile)
+        if (hasProjects && picked && current !== undefined && project !== (byId(current)?.id ?? null)) {
+          try {
+            await window.nisso.projectLink({ kind: 'job', key: `${job.profile}/${job.id}` }, project)
+            await refreshProjects()
+          } catch (err) {
+            onSaved()
+            setError(adminErrorText(err) ? t('cron.dialog.linkFailedWhy', { why: adminErrorText(err) }) : t('cron.dialog.linkFailed'))
+            return
+          }
+        }
         onSaved()
         onClose()
         return
       }
-      const created = await window.nisso.cronCreate({ schedule: expr, name: name.trim() || undefined, prompt, deliver, ...extra }, profile)
+      const input = { schedule: expr, name: name.trim() || undefined, prompt, deliver, ...extra }
+      const created = await (project ? window.nisso.cronCreate(input, profile, project) : window.nisso.cronCreate(input, profile))
       onSaved()
+      const failed = created.notLinked ? [t('cron.dialog.createdNotLinked')] : []
       if (runNow) {
         try {
           await window.nisso.cronTrigger(created.id, profile)
         } catch (err) {
-          setDone(true)
-          setError(adminErrorText(err) ? t('cron.dialog.createdNotRunWhy', { why: adminErrorText(err) }) : t('cron.dialog.createdNotRun'))
-          return
+          failed.push(adminErrorText(err) ? t('cron.dialog.createdNotRunWhy', { why: adminErrorText(err) }) : t('cron.dialog.createdNotRun'))
         }
       }
-      onClose()
+      if (!failed.length) return onClose()
+      setDone(true)
+      setError(failed.join(' '))
     } catch (err) {
       setError(adminErrorText(err) || t('cron.dialog.failed'))
     } finally {
@@ -272,6 +292,14 @@ export function CronDialog({ job, onClose, onSaved }: { job?: CronJob; onClose()
                 <code className="cd-code">{expr}</code>
               </div>
             </div>
+
+            {hasProjects && current !== undefined && (
+              <div className="cd-field">
+                <span className="cd-lab">{t('projects.pick')}</span>
+                <ProjectPicker isField allowNone value={project} onChange={(id) => setPicked({ id })} />
+                <span className="cd-muted">{t('cron.dialog.projectHint')}</span>
+              </div>
+            )}
 
             <div className="cd-grid">
               <label className="cd-field">

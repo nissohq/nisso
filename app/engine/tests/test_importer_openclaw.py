@@ -264,7 +264,7 @@ def test_scan_of_the_current_format(scan, oc):
         ],
         "memories": {"files": 4 + 1 + 3, "nisso": 0},
         "sessions": {"people": 1, "automatic": 2, "people_90d": 1 if time.time() - T / 1000 < 89 * 86_400 else 0},
-        "sessions_error": None, "schedules": 2, "telegram": True, "channels": ["discord"], "problems": [],
+        "sessions_error": None, "schedules": 2, "tasks": 0, "telegram": True, "channels": ["discord"], "problems": [],
     }
     assert (dev["id"], dev["main"], dev["name"], dev["has_soul"]) == ("dev", False, "Dev", True)
     assert [s["id"] for s in dev["skills"]] == ["learned", "review"]

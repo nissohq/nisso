@@ -5,7 +5,7 @@ import { writeManagedPolicy } from '../../src/main/engine/builtin-config'
 import { builtinLayout, type BuiltinLayout } from '../../src/main/engine/paths'
 import { defaultEngineState, writeEngineState } from '../../src/main/engine/state'
 import { coreRunCli } from '../../src/main/memory/sink'
-import { createShareEngineOps, createShareSource, packKnowsSharing, shareProfiles, type EngineOpsDeps } from '../../src/main/sharing/engine-ops'
+import { createShareEngineOps, createShareSource, packKnowsHindsightShares, packKnowsSharing, shareProfiles, type EngineOpsDeps } from '../../src/main/sharing/engine-ops'
 import { ShareService } from '../../src/main/sharing/service'
 import { ShareStore } from '../../src/main/sharing/store'
 import type { ShareRules } from '../../src/shared/sharing'
@@ -170,6 +170,7 @@ export async function main(work: string): Promise<void> {
     macos: () => 14,
     memoryBackend: () => 'nisso',
     packKnowsSharing: () => packKnowsSharing(layout),
+    packKnowsHindsightShares: () => packKnowsHindsightShares(layout),
     profileHome,
     shareProfiles: () => shareProfiles(layout),
     checkFolder: (path) => fs.realpathSync.native(path), // the real one takes no folder in /tmp

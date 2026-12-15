@@ -35,7 +35,8 @@ export const CSS_FILES: string[] = [
   'importer/importer.css',
   'homebase/guest-strip.css',
   'homebase/vps-setup.css',
-  'machines/machines.css'
+  'machines/machines.css',
+  'projects/projects.css'
 ]
 
 const ROOT = join(__dirname, '..')

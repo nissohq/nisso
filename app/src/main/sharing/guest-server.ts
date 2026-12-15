@@ -6,19 +6,21 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import type { Share } from '../../shared/sharing'
 import {
   GUEST_CLOSE, GUEST_METHODS, GUEST_PROTOCOL, GUEST_STATUS, UPLOAD_LIMIT,
-  type GateFailure, type GuestAnswer, type GuestErrorCode, type GuestFailure, type GuestPush, type GuestRpc, type GuestToolCall, type GuestToolOutcome,
+  type DoorName, type GateFailure, type GuestAnswer, type GuestErrorCode, type GuestFailure, type GuestPush, type GuestRpc, type GuestToolCall, type GuestToolOutcome,
   type UploadAnswer
 } from '../../shared/sharing-protocol'
 import { foreignRequest } from '../web-guard'
 import { clientOf, complainer, GuestCalls, GuestError, type BotCard, type Caller, type GuestChat, type GuestToolsOffer } from './guest-calls'
 import { markUpload, openFile, receive, saveUpload } from './guest-files'
 import type { GuestSessions } from './guest-sessions'
-import type { Guest, GuestBook } from './guests'
+import type { Guest, GuestBook, Verdict } from './guests'
 import type { SharingLog } from './log'
 import type { ShareService } from './service'
 
-// The only door through which a guest reaches this machine. `tailscale serve` puts it on the tailnet, and says in a
-// header who is there; everything else that comes in is the guest's word, and is not believed.
+// The only doors through which a guest reaches this machine: one server with two listeners. `tailscale serve` puts the
+// first on the tailnet, and says in a header who is there. Tailscale Funnel puts the second on the internet, where nobody
+// says that: the guest proves it with a key (key-gate.ts). Which listener a request came in on decides how it is told who
+// is there, never a header. Everything else that comes in is the guest's word, and is not believed.
 
 const HOST = '127.0.0.1'
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
@@ -78,8 +80,30 @@ const DEFAULTS = {
   watchMs: 5000
 }
 
+/** What a door's own route says: an answer, the plain `refused`, or nothing at all. `then`: once it was sent. */
+export type GateAnswer = { status: number; body: unknown; then?(): void } | 'refused' | 'cut'
+/** `pass` tells whether they may still come in, and is asked again as long as something of theirs goes on. */
+export type Entry = { pass: () => Verdict } | { error: GateFailure['error'] }
+
+/** How one listener tells who is there. */
+export interface Gate {
+  /** By what the limits count whoever is not in yet. Null: it cannot be told, and they are refused. */
+  who(req: http.IncomingMessage): string | null
+  /** Whether that is a guest's: some places are kept for those. */
+  isGuests(who: string): boolean
+  /** How many requests at once may be under way of those that are no guest's: that pass no gate, and to join. */
+  quota?: { outside: number; joins: number }
+  /** What only this door answers, to a POST. */
+  routes: Readonly<Record<string, (who: string, body: Record<string, unknown> | null, req: http.IncomingMessage) => GateAnswer>>
+  /** The answer to `GET /guest/ping`, where there is one. */
+  ping?(req: http.IncomingMessage): GateAnswer
+  enter(who: string | null, token: string): Entry
+}
+
 export interface GuestServerOptions {
   port: number
+  /** The second listener, on the port given when it is opened. */
+  publicGate?: Gate
   book: Pick<GuestBook, 'isOn' | 'join' | 'claim' | 'verify' | 'guests' | 'onChange' | 'expire'>
   shares: Pick<ShareService, 'list' | 'get' | 'onChange'>
   chat: GuestChat
@@ -112,22 +136,40 @@ export interface GuestServer {
   turnKey(share: string, session: string, turn: string): string | null
   /** A call of the guest's tool, to the guest of the share and back. */
   relay(share: string, call: GuestToolCall, signal: AbortSignal): Promise<GuestToolOutcome>
+  /** Listens for the public door too; gives the port. */
+  openPublic(port: number): Promise<number>
+  /** Ends that, and what came in there. The other door does not notice. */
+  closePublic(): Promise<void>
   close(): Promise<void>
+}
+
+/** One listener, and who has not got past its gate. */
+interface Door {
+  name: DoorName
+  gate: Gate
+  server: http.Server
+  closing: Promise<void> | null
+  sockets: Set<WebSocket>
+  joins: Counter
+  strangers: Counter
+  outside: Counter
 }
 
 type GateError = GateFailure['error']
 /** `off`: nobody may come in, and nobody is told that they may not. */
 type Ask = { guest: Guest } | { error: GateError | 'off' }
+/** Whether they may come in now. */
+type Pass = () => Ask
 
-const GATE_ERRORS: ReadonlySet<string> = new Set<GateError>(['refused', 'suspended', 'expired'])
+const GATE_ERRORS: ReadonlySet<string> = new Set<GateError>(['refused', 'suspended', 'expired', 'session', 'stranger'])
 const isGateError = (code: GuestErrorCode): code is GateError => GATE_ERRORS.has(code)
 const methods: ReadonlySet<string> = new Set(GUEST_METHODS)
 const isMethod = (name: string): name is keyof GuestRpc => methods.has(name)
 
 interface Client {
   ws: WebSocket
-  login: string
-  token: string
+  door: Door
+  pass: Pass
   guest: string
   alive: boolean
   /** Since when each message waits to be sent. */
@@ -144,6 +186,7 @@ interface Client {
 /** What goes on over more than a moment, and ends with the right to it. */
 interface Transfer {
   guest: string
+  door: Door
   check(): void
   abort(): void
 }
@@ -218,6 +261,35 @@ class Counter {
   }
 }
 
+/** The door on the tailnet: Tailscale says who it is, and a token, given once, that it is the machine that was let in. */
+function loginGate(o: Pick<GuestServerOptions, 'book' | 'log'>): Gate {
+  const enter = (login: string | null, token: string): Entry =>
+    login === null || token === '' ? { error: 'refused' } : { pass: () => o.book.verify(login, token) }
+  return {
+    who: loginOf,
+    isGuests: (login) => o.book.guests().some((g) => g.login === login),
+    enter,
+    routes: {
+      '/guest/join': (login, b) => {
+        if (typeof b?.code !== 'string' || typeof b.device !== 'string') return 'refused'
+        const body = o.book.join(login, b.code, b.device)
+        return body ? { status: GUEST_STATUS.ok, body } : 'refused'
+      },
+      '/guest/claim': (login, b) => {
+        if (typeof b?.request !== 'string' || typeof b.secret !== 'string') return 'refused'
+        const body = o.book.claim(login, b.request, b.secret)
+        return {
+          status: GUEST_STATUS.ok, body,
+          then: () => {
+            const a = body.state === 'approved' ? o.book.verify(login, body.token) : null
+            if (a && 'guest' in a) o.log.add({ guest: a.guest.id, share: null, kind: 'join', detail: '' })
+          }
+        }
+      }
+    }
+  }
+}
+
 export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
   const limits = { ...DEFAULTS, ...o.limits }
   const clients = new Set<Client>()
@@ -227,9 +299,7 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
   const views = new Map<string, ReturnType<typeof setTimeout>>()
   /** The bytes of the answers that each guest has not read. */
   const unread = new Map<string, number>()
-  const joins = new Counter()
-  const strangers = new Counter()
-  const outside = new Counter()
+  let publicDoor: Door | null = null
   const complain = complainer(o.now)
   let closing: Promise<void> | null = null
 
@@ -244,16 +314,20 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
     }
   }
 
-  /** The gates up to the guest's own rights. */
-  const ask = (login: string | null, token: string): Ask => {
-    if (isOff()) return { error: 'off' }
-    if (login === null || token === '') return { error: 'refused' }
-    try {
-      return o.book.verify(login, token)
-    } catch (e) {
-      complain('a guest could not be checked', e)
-      return { error: 'off' } // `refused` would make them throw their token away
+  /** Through the gate of this door, with this token. Whoever got through is judged by `pass` alone from then on. */
+  const enter = (door: Door, who: string | null, token: string): { pass: Pass; now: Ask } => {
+    let entry: Entry | null = null
+    const pass = (): Ask => {
+      if (isOff() || door.closing) return { error: 'off' }
+      try {
+        entry ??= door.gate.enter(who, token)
+        return 'pass' in entry ? entry.pass() : entry
+      } catch (e) {
+        complain('a guest could not be checked', e)
+        return { error: 'off' } // `refused` would make them throw their token away
+      }
     }
+    return { pass, now: pass() }
   }
 
   const isIn = (guest: string): boolean => {
@@ -266,9 +340,9 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
 
   class Off extends Error {}
 
-  const callerOf = (login: string | null, token: string): Caller => {
+  const callerOf = (pass: Pass): Caller => {
     const now = (): Guest => {
-      const a = ask(login, token)
+      const a = pass()
       if ('guest' in a) return a.guest
       throw a.error === 'off' ? new Off('off') : new GuestError(a.error)
     }
@@ -313,8 +387,8 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
     if (e instanceof Off) return void res.req.socket.destroy()
     const code: GuestErrorCode = e instanceof GuestError ? e.code : 'failed'
     if (!(e instanceof GuestError) && !res.req.destroyed) complain('a request of a guest failed', e)
-    if (code === 'refused') return refuse(res, drainMs)
-    send(res, isGateError(code) ? GUEST_STATUS.stopped : otherwise, fail(code), drainMs)
+    const isStopped = code === 'suspended' || code === 'expired'
+    send(res, isStopped ? GUEST_STATUS.stopped : isGateError(code) ? GUEST_STATUS.refused : otherwise, fail(code), drainMs)
   }
 
   /** At most one row a minute for each guest and kind: one that hammers does not fill the log. */
@@ -346,22 +420,24 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
 
   // ---- requests
 
-  async function handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  async function handle(door: Door, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     // No answer at all: a guest takes `refused` for the end of their access.
-    if (isOff() || foreignRequest(req, false)) return void req.socket.destroy()
-    const login = loginOf(req)
+    if (isOff() || door.closing || foreignRequest(req, false)) return void req.socket.destroy()
+    const who = whoOf(door, req)
     const url = urlOf(req)
     const path = url?.pathname ?? ''
-    if (req.method === 'POST' && (path === '/guest/join' || path === '/guest/claim')) {
-      return isCrowded(res, login) ? void req.socket.destroy() : join(req, res, path, login)
+    const own = req.method === 'POST' && Object.hasOwn(door.gate.routes, path) ? door.gate.routes[path] : null
+    if (own) return isCrowded(door, res, who) ? void req.socket.destroy() : join(door, req, res, own, who)
+    if (door.gate.ping && req.method === 'GET' && path === '/guest/ping') {
+      return isCrowded(door, res, who) ? void req.socket.destroy() : answer(res, door.gate.ping(req), limits.refusedMs)
     }
 
-    const a = ask(login, bearerOf(req))
+    const { pass, now: a } = enter(door, who, bearerOf(req))
     if ('error' in a) {
-      if (a.error === 'off' || isCrowded(res, login)) return void req.socket.destroy()
+      if (a.error === 'off' || isCrowded(door, res, who)) return void req.socket.destroy()
       return sendError(res, new GuestError(a.error), GUEST_STATUS.ok, limits.refusedMs)
     }
-    const caller = callerOf(login, bearerOf(req))
+    const caller = callerOf(pass)
     const route = `${req.method} ${path}`
     const method = /^POST \/guest\/rpc\/([a-z]+)$/i.exec(route)?.[1] ?? ''
     const otherwise = route === 'GET /guest/download' ? GUEST_STATUS.notFound : GUEST_STATUS.ok
@@ -369,9 +445,9 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
       if (requests.of(a.guest.id) >= limits.requests) throw new GuestError('busy')
       // Until the answer is read: whoever does not read gets no more of them.
       finished(res, requests.add(a.guest.id))
-      if (isMethod(method)) await rpc(req, res, caller, method)
-      else if (route === 'POST /guest/upload') await upload(req, res, caller, url!.searchParams)
-      else if (route === 'GET /guest/download') await download(req, res, caller, url!.searchParams)
+      if (isMethod(method)) await rpc(door, req, res, caller, method)
+      else if (route === 'POST /guest/upload') await upload(door, req, res, caller, url!.searchParams)
+      else if (route === 'GET /guest/download') await download(door, req, res, caller, url!.searchParams)
       else throw new GuestError('refused')
     } catch (e) {
       if (e instanceof GuestError) noteError(a.guest.id, e.code)
@@ -382,11 +458,31 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
   }
 
   /** Whoever passes no gate does not get hold of all the connections. Counts this one, unless it is too many. */
-  function isCrowded(res: http.ServerResponse, login: string | null): boolean {
-    const who = login ?? ''
-    if (outside.total >= limits.outside || outside.of(who) >= limits.outsideEach) return true
+  function isCrowded({ gate, outside }: Door, res: http.ServerResponse, name: string | null): boolean {
+    const who = name ?? ''
+    if (outside.total >= mostFor(gate, who, 'outside') || outside.of(who) >= limits.outsideEach) return true
     finished(res, outside.add(who))
     return false
+  }
+
+  /** Some places are kept for guests, where the gate says so. */
+  function mostFor(gate: Gate, who: string, what: 'outside' | 'joins'): number {
+    return gate.quota && !isGuests(gate, who) ? Math.min(limits[what], gate.quota[what]) : limits[what]
+  }
+
+  function whoOf(door: Door, req: http.IncomingMessage): string | null {
+    try {
+      return door.gate.who(req)
+    } catch {
+      return null
+    }
+  }
+
+  function answer(res: http.ServerResponse, a: GateAnswer, drainMs?: number): void {
+    if (a === 'cut') return void res.req.socket.destroy()
+    if (a === 'refused') return refuse(res, drainMs)
+    send(res, a.status, a.body, drainMs) // before anything else: a token is given only once
+    a.then?.()
   }
 
   /** The guest's calls need not wait for their files. */
@@ -401,14 +497,14 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
   }
 
   /** What a guest asked for. It is cut off when their access ends. */
-  function reply(res: http.ServerResponse, caller: Caller, value: unknown): void {
+  function reply(door: Door, res: http.ServerResponse, caller: Caller, value: unknown): void {
     const { id } = caller.guest
     const body: GuestAnswer<unknown> = { ok: true, value }
     const size = Buffer.byteLength(JSON.stringify(body))
     const waits = unread.get(id) ?? 0
     if (waits > 0 && waits + size > limits.answers) return void res.req.socket.destroy()
     unread.set(id, waits + size)
-    const t: Transfer = { guest: id, check: caller.check, abort: () => res.req.socket.destroy() }
+    const t: Transfer = { guest: id, door, check: caller.check, abort: () => res.req.socket.destroy() }
     transfers.add(t)
     finished(res, () => {
       transfers.delete(t)
@@ -419,24 +515,15 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
     send(res, GUEST_STATUS.ok, body)
   }
 
-  async function join(req: http.IncomingMessage, res: http.ServerResponse, path: string, login: string | null): Promise<void> {
-    if (login === null) return refuse(res, limits.refusedMs)
+  async function join(door: Door, req: http.IncomingMessage, res: http.ServerResponse, route: Gate['routes'][string], who: string | null): Promise<void> {
+    if (who === null) return refuse(res, limits.refusedMs)
     // Not refused: that would end it for the guest.
-    if (joins.total >= limits.joins || joins.of(login) >= limits.joinsEach) return void req.socket.destroy()
-    const done = joins.add(login)
+    if (door.joins.total >= mostFor(door.gate, who, 'joins') || door.joins.of(who) >= limits.joinsEach) return void req.socket.destroy()
+    const done = door.joins.add(who)
     try {
       const b = fieldsOf(await bodyOf(req, limits.joinBody, limits.joinMs))
-      if (isOff()) return void req.socket.destroy()
-      const [x, y] = path === '/guest/join' ? [b?.code, b?.device] : [b?.request, b?.secret]
-      if (typeof x !== 'string' || typeof y !== 'string') return refuse(res)
-      if (path === '/guest/join') {
-        const answer = o.book.join(login, x, y)
-        return answer ? send(res, GUEST_STATUS.ok, answer) : refuse(res)
-      }
-      const answer = o.book.claim(login, x, y)
-      send(res, GUEST_STATUS.ok, answer) // before anything else: the token is given only once
-      const a = answer.state === 'approved' ? ask(login, answer.token) : null
-      if (a && 'guest' in a) o.log.add({ guest: a.guest.id, share: null, kind: 'join', detail: '' })
+      if (isOff() || door.closing) return void req.socket.destroy()
+      answer(res, route(who, b, req))
     } catch (e) {
       if (!req.destroyed) complain('joining failed', e)
       req.socket.destroy()
@@ -445,7 +532,7 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
     }
   }
 
-  async function rpc(req: http.IncomingMessage, res: http.ServerResponse, caller: Caller, method: keyof GuestRpc): Promise<void> {
+  async function rpc(door: Door, req: http.IncomingMessage, res: http.ServerResponse, caller: Caller, method: keyof GuestRpc): Promise<void> {
     const big = method === 'mcpResult' && calls.waits(caller.guest.id)
     const text = await bodyOf(req, big ? limits.resultBody : limits.rpcBody, limits.bodyMs)
     caller.check() // a body may have taken its time
@@ -454,10 +541,10 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
     if (!Array.isArray(args)) throw new GuestError('failed')
     const value = await calls.call(caller, method, args)
     caller.check()
-    reply(res, caller, value)
+    reply(door, res, caller, value)
   }
 
-  async function upload(req: http.IncomingMessage, res: http.ServerResponse, caller: Caller, q: URLSearchParams): Promise<void> {
+  async function upload(door: Door, req: http.IncomingMessage, res: http.ServerResponse, caller: Caller, q: URLSearchParams): Promise<void> {
     const folder = calls.folder(caller.guest.id, q.get('share'), true)
     /** Throws unless it is as it was. */
     const check = (): void => {
@@ -479,7 +566,7 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
     }
     let fd: number | null = null
     try {
-      fd = await transferred({ guest: id, check, abort: () => req.socket.destroy() }, () => receive(counted(), UPLOAD_LIMIT))
+      fd = await transferred({ guest: id, door, check, abort: () => req.socket.destroy() }, () => receive(counted(), UPLOAD_LIMIT))
     } finally {
       // What was sent counts, also when nothing comes of it.
       try {
@@ -498,13 +585,13 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
       if (name === null) throw new GuestError('notFound')
       await markUpload(folder, name).catch((e) => complain('an upload could not be marked', e))
       caller.check()
-      reply(res, caller, { name } satisfies UploadAnswer)
+      reply(door, res, caller, { name } satisfies UploadAnswer)
     } finally {
       fs.closeSync(fd)
     }
   }
 
-  async function download(req: http.IncomingMessage, res: http.ServerResponse, caller: Caller, q: URLSearchParams): Promise<void> {
+  async function download(door: Door, req: http.IncomingMessage, res: http.ServerResponse, caller: Caller, q: URLSearchParams): Promise<void> {
     const folder = calls.folder(caller.guest.id, q.get('share'), false)
     const check = (): void => {
       caller.check()
@@ -521,7 +608,7 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
     res.setTimeout(limits.idleMs, () => req.socket.destroy())
     // Not more than was announced, should it grow.
     const body = file.size > 0 ? fs.createReadStream('', { fd: file.fd, start: 0, end: file.size - 1 }) : null
-    await transferred({ guest: caller.guest.id, check, abort: () => req.socket.destroy() }, () =>
+    await transferred({ guest: caller.guest.id, door, check, abort: () => req.socket.destroy() }, () =>
       new Promise<void>((done) => {
         finished(res, () => {
           if (body) body.destroy()
@@ -583,7 +670,7 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
       return
     }
     for (const c of [...clients]) {
-      const a = ask(c.login, c.token)
+      const a = c.pass()
       if ('error' in a) {
         end(c, a.error)
         continue
@@ -619,10 +706,14 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
     ws.once('close', () => clearTimeout(timer))
   }
 
+  function closeOf(why: GateError | 'off' | 'dropped'): number {
+    if (why === 'off' || why === 'dropped') return CLOSE_AWAY
+    return why === 'refused' ? GUEST_CLOSE.refused : why === 'suspended' || why === 'expired' ? GUEST_CLOSE.stopped : GUEST_CLOSE.session
+  }
+
   function end(c: Client, why: GateError | 'off' | 'dropped'): void {
     forget(c)
-    const { refused, stopped } = GUEST_CLOSE
-    shut(c.ws, why === 'refused' ? refused : why === 'suspended' || why === 'expired' ? stopped : CLOSE_AWAY)
+    shut(c.ws, closeOf(why))
   }
 
   function forget(c: Client): void {
@@ -657,8 +748,9 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
     views.set(guest, timer)
   }
 
-  function accept(ws: WebSocket, login: string): void {
-    const counted = strangers.add(login)
+  function accept(door: Door, ws: WebSocket, who: string): void {
+    const counted = door.strangers.add(who)
+    door.sockets.add(ws)
     let known: Client | null = null
     const noStranger = (): void => {
       clearTimeout(timer)
@@ -669,6 +761,7 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
     timer.unref()
     ws.on('error', ignore)
     ws.on('close', () => {
+      door.sockets.delete(ws)
       noStranger()
       if (known) forget(known)
     })
@@ -678,12 +771,10 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
       if (ws.readyState !== ws.OPEN) return
       const said = fieldsOf(String(data))
       const token = typeof said?.token === 'string' ? said.token : ''
-      const a = ask(login, token)
-      if ('error' in a) {
-        return shut(ws, a.error === 'off' ? CLOSE_AWAY : a.error === 'refused' ? GUEST_CLOSE.refused : GUEST_CLOSE.stopped)
-      }
+      const { pass, now: a } = enter(door, who, token)
+      if ('error' in a) return shut(ws, closeOf(a.error))
       if (said?.protocol !== GUEST_PROTOCOL) return shut(ws, GUEST_CLOSE.protocol)
-      known = { ws, login, token, guest: a.guest.id, alive: true, waiting: [], taken: 0, takenAt: 0, beat: { taken: 0, waits: false }, seen: '' }
+      known = { ws, door, pass, guest: a.guest.id, alive: true, waiting: [], taken: 0, takenAt: 0, beat: { taken: 0, waits: false }, seen: '' }
       welcome(known, a.guest)
     })
   }
@@ -706,26 +797,26 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
     tell(c, { type: 'ping' })
   }
 
-  function upgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
+  function upgrade(door: Door, req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
     socket.on('error', ignore)
     // Too many is no reason to say `refused`, after which a guest would throw their token away.
-    if (isOff() || foreignRequest(req, true)) return void socket.destroy()
-    const login = loginOf(req)
-    if (req.method !== 'GET' || urlOf(req)?.pathname !== '/guest/events' || login === null) {
+    if (isOff() || door.closing || foreignRequest(req, true)) return void socket.destroy()
+    const who = whoOf(door, req)
+    if (req.method !== 'GET' || urlOf(req)?.pathname !== '/guest/events' || who === null) {
       const body = JSON.stringify(fail('refused'))
       setTimeout(() => socket.destroy(), limits.graceMs).unref()
       socket.end(`HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`)
       return
     }
-    const most = isGuests(login) ? limits.strangers : Math.min(limits.strangers, limits.strangersElse)
-    if (strangers.total >= most || strangers.of(login) >= limits.strangersEach) return void socket.destroy()
-    wss.handleUpgrade(req, socket, head, (ws) => accept(ws, login))
+    const { strangers } = door
+    const most = isGuests(door.gate, who) ? limits.strangers : Math.min(limits.strangers, limits.strangersElse)
+    if (strangers.total >= most || strangers.of(who) >= limits.strangersEach) return void socket.destroy()
+    wss.handleUpgrade(req, socket, head, (ws) => accept(door, ws, who))
   }
 
-  /** Whether a guest has this login; some sockets are kept for those. */
-  function isGuests(login: string): boolean {
+  function isGuests(gate: Gate, who: string): boolean {
     try {
-      return o.book.guests().some((g) => g.login === login)
+      return gate.isGuests(who)
     } catch {
       return false
     }
@@ -736,7 +827,7 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
     const now = Date.now()
     let expired = false
     for (const c of [...clients]) {
-      const a = ask(c.login, c.token)
+      const a = c.pass()
       if ('error' in a) {
         if (a.error === 'expired') expired = true
         end(c, a.error)
@@ -783,7 +874,7 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
     }
     if (isOn === false) return void close()
     for (const c of [...clients]) {
-      const a = ask(c.login, c.token)
+      const a = c.pass()
       if ('error' in a) end(c, a.error)
     }
     checkTransfers()
@@ -809,7 +900,7 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
   function drop(guest: string): void {
     for (const c of [...clients]) {
       if (c.guest !== guest) continue
-      const a = ask(c.login, c.token)
+      const a = c.pass()
       end(c, 'error' in a ? a.error : 'dropped')
     }
     for (const t of [...transfers]) if (t.guest === guest) t.abort()
@@ -843,47 +934,89 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
     } catch (e) {
       complain('what was sent could not be stored', e)
     }
-    const closed = new Promise<void>((done) => server.close(() => done()))
+    const doors = [tailnetDoor, ...(publicDoor ? [publicDoor] : [])]
+    const closed = Promise.all(doors.map(({ server }) => new Promise<void>((done) => server.close(() => done()))))
     for (const t of transfers) t.abort()
     const guests = new Set([...[...clients].map((c) => c.guest), ...views.keys(), ...requests.keys()])
     for (const c of clients) offline(c.guest)
     clients.clear()
     for (const timer of views.values()) clearTimeout(timer)
     for (const ws of wss.clients) shut(ws, CLOSE_AWAY)
-    server.closeAllConnections() // whatever is still asked gets no answer
+    for (const { server } of doors) server.closeAllConnections() // whatever is still asked gets no answer
     for (const g of guests) o.chat.clientGone(clientOf(g))
     await closed
     for (const g of guests) o.onConnected?.(g)
   }
 
-  // ----
+  // ---- the listeners
 
-  const server = http.createServer(
-    { headersTimeout: limits.headersMs, requestTimeout: limits.requestMs, connectionsCheckingInterval: Math.min(5000, limits.headersMs) },
-    (req, res) => {
-      req.on('error', ignore)
-      res.on('error', ignore)
-      handle(req, res).catch((e) => sendError(res, e, GUEST_STATUS.ok))
-    }
-  )
-  server.maxConnections = limits.connections
-  server.on('upgrade', upgrade)
+  function doorOf(name: DoorName, gate: Gate): Door {
+    const server = http.createServer(
+      { headersTimeout: limits.headersMs, requestTimeout: limits.requestMs, connectionsCheckingInterval: Math.min(5000, limits.headersMs) },
+      (req, res) => {
+        req.on('error', ignore)
+        res.on('error', ignore)
+        handle(door, req, res).catch((e) => sendError(res, e, GUEST_STATUS.ok))
+      }
+    )
+    const door: Door = { name, gate, server, closing: null, sockets: new Set(), joins: new Counter(), strangers: new Counter(), outside: new Counter() }
+    server.maxConnections = limits.connections
+    server.on('upgrade', (req, socket, head) => upgrade(door, req, socket, head))
+    return door
+  }
 
-  return new Promise((resolve, reject) => {
-    const onError = (e: Error): void => {
-      void close().catch(ignore)
-      reject(e)
-    }
-    server.once('error', onError)
-    server.listen(o.port, HOST, () => {
-      server.off('error', onError)
-      server.on('error', (e) => complain('the server for guests', e))
-      const address = server.address()
-      resolve({
-        port: typeof address === 'object' && address ? address.port : o.port, connected, drop, close,
-        turnKey: (share, session, turn) => (closing ? null : calls.turnKey(session, turn, share)),
-        relay: (share, call, signal) => (closing ? Promise.resolve({ ok: false, reason: 'gone' }) : calls.relay(share, call, signal))
+  function listen({ server }: Door, port: number): Promise<number> {
+    return new Promise((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(port, HOST, () => {
+        server.off('error', reject)
+        server.on('error', (e) => complain('the server for guests', e))
+        const address = server.address()
+        resolve(typeof address === 'object' && address ? address.port : port)
       })
     })
-  })
+  }
+
+  async function openPublic(port: number): Promise<number> {
+    if (!o.publicGate) throw new Error('There is no gate for the public door')
+    await publicDoor?.closing
+    if (closing) throw new Error('The server for guests is closed')
+    if (publicDoor) throw new Error('The public door is open')
+    const door = (publicDoor = doorOf('public', o.publicGate))
+    try {
+      return await listen(door, port)
+    } catch (e) {
+      if (publicDoor === door) publicDoor = null
+      throw e
+    }
+  }
+
+  async function closePublic(): Promise<void> {
+    const door = publicDoor
+    if (!door) return
+    door.closing ??= (async () => {
+      const closed = new Promise<void>((done) => door.server.close(() => done()))
+      for (const t of [...transfers]) if (t.door === door) t.abort()
+      for (const c of [...clients]) if (c.door === door) end(c, 'off')
+      for (const ws of door.sockets) shut(ws, CLOSE_AWAY)
+      door.server.closeAllConnections()
+      await closed
+      if (publicDoor === door) publicDoor = null
+    })()
+    await door.closing
+  }
+
+  const tailnetDoor = doorOf('tailnet', loginGate(o))
+
+  return listen(tailnetDoor, o.port).then(
+    (port) => ({
+      port, connected, drop, close, openPublic, closePublic,
+      turnKey: (share, session, turn) => (closing ? null : calls.turnKey(session, turn, share)),
+      relay: (share, call, signal) => (closing ? Promise.resolve({ ok: false, reason: 'gone' }) : calls.relay(share, call, signal))
+    }),
+    (e) => {
+      void close().catch(ignore)
+      throw e
+    }
+  )
 }

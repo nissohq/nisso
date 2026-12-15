@@ -15,7 +15,7 @@ import { allowsOwnMcp, hostOf, neverJoined, useNow, validTime } from './useGuest
 import { PILL_KEY, SUM_KEY } from './words'
 
 const TONE: Record<ConnectionView['state'], 'ok' | 'warn' | 'bad' | 'dim'> = {
-  joining: 'warn', connecting: 'dim', live: 'ok', unreachable: 'dim', suspended: 'warn', expired: 'warn', ended: 'bad', tooOld: 'warn'
+  joining: 'warn', connecting: 'dim', live: 'ok', unreachable: 'dim', suspended: 'warn', expired: 'warn', ended: 'bad', tooOld: 'warn', stranger: 'warn'
 }
 
 /** What the bot may do, in a line. */
@@ -68,7 +68,7 @@ function Connected({ c, onMcp }: { c: ConnectionView; onMcp?: (id: string) => vo
   const seen = c.state === 'live' ? t('guest.conn.seenNow') : at !== null ? t('guest.conn.seen', { when: relativeTime(at / 1000, now) }) : undefined
   return (
     <Group title={t('guest.hostGroup', { host })}>
-      <Row label={t('guest.conn.state')} desc={c.state === 'tooOld' ? t('guest.state.tooOld') : seen}>
+      <Row label={t('guest.conn.state')} desc={c.state === 'tooOld' ? t('guest.state.tooOld') : c.state === 'stranger' ? t('guest.state.stranger') : c.state === 'unreachable' ? [seen, t(c.door === 'public' ? 'guest.state.maybeOff' : 'guest.state.checkTailscale')].filter(Boolean).join(' ') : seen}>
         {c.state !== 'live' && !ended && <Btn onClick={() => void window.nisso.guestRetry(c.id).catch(() => {})}>{t('guest.state.retry')}</Btn>}
         <Pill tone={TONE[c.state]}>{never ? t('guest.pill.never') : t(PILL_KEY[c.state])}</Pill>
       </Row>

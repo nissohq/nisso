@@ -13,7 +13,8 @@
       "takeover": "Take over the browser",
       "engine": "The engine stopped",
       "homebase": "Home: a decision is needed",
-      "guestJoin": "A guest wants to join"
+      "guestJoin": "A guest wants to join",
+      "project": "A bot proposes a project"
     },
     "reminder": "Still waiting for your answer",
     "expired": "Closed: no answer for 3 days",

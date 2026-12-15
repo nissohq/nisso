@@ -16,6 +16,17 @@ export function matchesFilter(j: CronJob, f: CronFilter): boolean {
   return j.enabled
 }
 
+let asked: { profile: string; id: string } | null = null
+/** Another screen sets this before it navigates to one job; the Cron page reads it once. */
+export function writeCronJob(job: { profile: string; id: string }): void {
+  asked = job
+}
+export function takeCronJob(): { profile: string; id: string } | null {
+  const job = asked
+  asked = null
+  return job
+}
+
 /** Home sets this before navigating to the failed jobs; the Cron page reads it once. */
 const FILTER_KEY = 'nisso.cron.filter'
 export function writeCronFilter(f: CronFilter): void {

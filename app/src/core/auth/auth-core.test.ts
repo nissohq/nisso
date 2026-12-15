@@ -5,7 +5,7 @@ import path from 'node:path'
 import { generateKeyPairSync, sign, webcrypto } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
 import { authLog, cleanEntry } from './audit'
-import { newMacDeviceKey, signedText, signWithMacKey, verifySignature } from './keys'
+import { keyIdOf, newMacDeviceKey, signedText, signWithMacKey, verifySignature } from './keys'
 import { BLOCK_MS, ipKey, RateLimiter } from './rate-limit'
 import { MAX_SESSIONS_PER_DEVICE, SessionStore, SESSION_TTL_MS, type DeviceKeyInfo } from './sessions'
 import { scopesFor } from './types'
@@ -262,5 +262,41 @@ describe('audit log (§6.9)', () => {
     const all = log.read(100)
     expect(all.some((e) => e.reason === 'old')).toBe(false)
     expect(all[0].reason).toBe('n5')
+  })
+})
+
+describe('proving a key that is not on record', () => {
+  it('uses the nonce up once proven, and opens no session by itself', () => {
+    const c = clock()
+    const s = store(new Map(), c)
+    const k = newMacDeviceKey()
+    const id = keyIdOf(k.publicKey)
+    expect(id).toMatch(/^[0-9a-f]{16}$/)
+    const proof = (origin = ORIGIN, key = k) => {
+      const { nonce } = s.challenge(id)
+      return { deviceId: id, nonce, origin, sig: signWithMacKey(key.privateKey, signedText(origin, id, nonce)) }
+    }
+    const key = () => ({ alg: 'ed25519' as const, publicKey: k.publicKey })
+    const p = proof()
+    expect(s.prove(p, () => null)).toBe(false)
+    expect(s.prove(p, key)).toBe(true)
+    expect(s.prove(p, key)).toBe(false)
+    expect(s.lastRefusal).toBe('nonce')
+    expect(s.prove(proof('https://elsewhere.ts.net'), key)).toBe(false)
+    expect(s.lastRefusal).toBe('origin')
+    expect(s.prove(proof(ORIGIN, newMacDeviceKey()), key)).toBe(false)
+    expect(s.lastRefusal).toBe('signature')
+    expect(s.size()).toBe(0)
+  })
+
+  it('a session that was granted ends with the device, on review', () => {
+    const keys = new Map<string, DeviceKeyInfo>([[DEV, { alg: 'ed25519', publicKey: newMacDeviceKey().publicKey, scopes: [] }]])
+    const s = store(keys)
+    const { token } = s.grant(DEV, [])
+    s.review()
+    expect(s.verify(token)?.deviceId).toBe(DEV)
+    keys.clear()
+    s.review()
+    expect(s.size()).toBe(0)
   })
 })

@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { EventEmitter } from 'node:events'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -23,10 +24,14 @@ vi.mock('electron', () => ({
 }))
 
 import { buildHandlers, registerIpc, registerFallbackIpc, type Handlers } from './ipc'
+import { ProjectsService, type ProjectsDeps } from './projects/service'
+import { ProjectStore } from './projects/store'
+import { StateFile } from './state-file'
 import { APP_NAMES } from '../shared/coexist'
 import { IPC } from '../shared/ipc'
 import { setIpcRenderer } from './ipc-guard'
 import { setShareLookup } from './share-lock'
+import { setBotWatcher } from '../core/sync/guard'
 
 setIpcRenderer(OWN_EVENT.senderFrame.url)
 
@@ -165,6 +170,50 @@ describe('ipc', () => {
       await expect(handlers.get(ch)!({}, 'x')).rejects.toThrow('boom')
   })
 
+  it('a project change reaches the window; after a failed start the feature looks absent and writes fail', async () => {
+    const projects = new EventEmitter()
+    registerIpc({ connection: { on: vi.fn(), getState: vi.fn() }, inbox: { on: vi.fn(), items: () => [] }, http: {}, projects } as never)
+    projects.emit('changed')
+    expect(sent).toEqual([[IPC.projectsChanged]])
+    registerFallbackIpc(new Error('boom'))
+    expect(await handlers.get(IPC.projects)!({})).toEqual({ enabled: false, projects: [], proposals: [], sessions: {}, foldersImported: false, projectContext: false })
+    for (const ch of [IPC.projectItems, IPC.projectCreate, IPC.projectUpdate, IPC.projectRemove, IPC.projectLink, IPC.projectLeaveOut, IPC.projectDecide, IPC.projectsSetEnabled, IPC.projectsImportFolders, IPC.projectTaskCreate, IPC.projectFolder, IPC.projectTakeDoc]) await expect(handlers.get(ch)!({}, 'x')).rejects.toThrow('boom')
+  })
+
+  it('the folder of a project and a document for it: a bad id or path is refused, and so is everything while the projects are off', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'ipc-projects-'))
+    try {
+      const root = join(tmp, 'docs')
+      mkdirSync(root)
+      writeFileSync(join(root, 'plan.md'), 'x')
+      const move = vi.fn(async () => undefined)
+      const projects = new ProjectsService({ store: new ProjectStore(new StateFile(join(tmp, 'projects.json'))), docs: { root: () => root, home: tmp, move }, engineHome: () => null } as unknown as ProjectsDeps)
+      const { id } = await projects.create({ name: 'Webshop' })
+      registerIpc({ connection: { on: vi.fn(), getState: vi.fn() }, inbox: { on: vi.fn(), items: () => [] }, http: {}, projects } as never)
+      const folder = async (...a: unknown[]) => handlers.get(IPC.projectFolder)!({}, ...a)
+      const take = async (...a: unknown[]) => handlers.get(IPC.projectTakeDoc)!({}, ...a)
+      for (const bad of [undefined, null, '', 5, {}]) {
+        await expect(folder(bad), String(bad)).rejects.toThrow('ipc.missingName')
+        await expect(take(bad, 'plan.md'), String(bad)).rejects.toThrow('ipc.missingName')
+        await expect(take(id, bad), String(bad)).rejects.toThrow('ipc.missingName')
+      }
+      await expect(folder('p_none')).rejects.toThrow('projects.notFound')
+      await expect(take('p_none', 'plan.md')).rejects.toThrow('projects.notFound')
+      for (const bad of ['../x.md', '/etc/hosts', 'gone.md']) await expect(take(id, bad), bad).rejects.toThrow()
+      await projects.setEnabled(false)
+      await expect(folder(id)).rejects.toThrow('projects.off')
+      await expect(take(id, 'plan.md')).rejects.toThrow('projects.off')
+      expect(move).not.toHaveBeenCalled()
+      expect(existsSync(join(root, 'webshop'))).toBe(false)
+      await projects.setEnabled(true)
+      expect(await folder(id)).toBe(join(root, 'webshop'))
+      await take(id, 'plan.md')
+      expect(move).toHaveBeenCalledTimes(1)
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
   it('fallback replaces already registered handlers without a duplicate error', async () => {
     registerIpc({ connection: { on: vi.fn(), getState: vi.fn() }, inbox: { on: vi.fn(), items: () => [] }, http: {} } as never)
     expect(() => registerFallbackIpc(new Error('boom'))).not.toThrow()
@@ -205,7 +254,7 @@ describe('ipc', () => {
       sessions: vi.fn(async () => [{ id: 'a' }]),
       status: vi.fn(() => 'live')
     })
-    registerIpc({ connection: { on: vi.fn(), getState: vi.fn() }, inbox: { on: vi.fn(), items: () => [] }, http: {}, chat } as never)
+    registerIpc({ connection: { on: vi.fn(), getState: vi.fn() }, inbox: { on: vi.fn(), items: () => [] }, http: {}, chat, projects: { on: vi.fn(), placeRows: async (rows: unknown) => rows } } as never)
     expect(await handlers.get(IPC.chatOpen)!({}, 's1', 'nim')).toEqual({ storedId: 's1' })
     expect(chat.open).toHaveBeenCalledWith('s1', 'nim')
     await handlers.get(IPC.chatOlder)!({}, 's1', 200)
@@ -400,6 +449,22 @@ describe('bot lifecycle ipc (round 24)', () => {
     expect(b.http.send).not.toHaveBeenCalled()
   })
 
+  it('the primary bot stays that under its new name', async () => {
+    vi.stubEnv(`${APP_NAMES.envPrefix}BASE_URL`, 'http://127.0.0.1:1')
+    setShareLookup(() => [])
+    try {
+      const b = base()
+      b.http.send.mockImplementation((async () => ({ name: 'coder' })) as never)
+      const prefs = { botRenamed: vi.fn() }
+      const t = buildHandlers({ ...(b.s as object), prefs } as never)
+      await t[IPC.adminRenameProfile](' sage ', 'coder')
+      expect(prefs.botRenamed.mock.calls).toEqual([['sage', 'coder']])
+    } finally {
+      setShareLookup(null)
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('a rename and a delete ask the import first, and are told to it', async () => {
     vi.stubEnv(`${APP_NAMES.envPrefix}BASE_URL`, 'http://127.0.0.1:1')
     setShareLookup(() => [])
@@ -408,13 +473,15 @@ describe('bot lifecycle ipc (round 24)', () => {
       b.http.send.mockImplementation((async (method: string) => (method === 'PATCH' ? { name: 'coder' } : { ok: true })) as never)
       const changeBot = vi.fn((_bot: string, _fn: () => Promise<unknown>): Promise<unknown> => Promise.reject(new Error('in use')))
       const map = { remove: vi.fn(), rename: vi.fn() }
-      const t = buildHandlers({ ...(b.s as object), importer: { run: { on: vi.fn(), changeBot }, map } } as never)
+      const t = buildHandlers({ ...(b.s as object), prefs: { botRenamed: vi.fn(), get: () => ({ hiddenBots: [], pausedBots: {} }), set: vi.fn() }, importer: { run: { on: vi.fn(), changeBot }, map } } as never)
       await expect(t[IPC.adminRenameProfile](' sage ', 'coder')).rejects.toThrow('in use')
       await expect(t[IPC.botDelete](' sage ', 'sage')).rejects.toThrow('in use')
       expect(changeBot.mock.calls.map(([bot]) => bot)).toEqual(['sage', 'sage'])
       expect(b.http.send).not.toHaveBeenCalled()
       expect([map.rename, map.remove].flatMap((f) => f.mock.calls)).toEqual([])
 
+      const watcher = { renamed: vi.fn(), deleted: vi.fn() }
+      setBotWatcher(watcher)
       changeBot.mockImplementation((_bot, fn) => fn())
       expect(await t[IPC.adminRenameProfile]('sage', 'coder')).toEqual({ name: 'coder' })
       expect(map.rename).toHaveBeenCalledWith('sage', 'coder')
@@ -422,7 +489,9 @@ describe('bot lifecycle ipc (round 24)', () => {
       expect(map.rename).toHaveBeenCalledTimes(1) // only its shown name changed
       await t[IPC.botDelete]('sage', 'sage')
       expect(map.remove).toHaveBeenCalledWith('sage')
+      expect([watcher.renamed.mock.calls, watcher.deleted.mock.calls]).toEqual([[['sage', 'coder']], [['sage']]])
     } finally {
+      setBotWatcher(null)
       setShareLookup(null)
       vi.unstubAllEnvs()
     }

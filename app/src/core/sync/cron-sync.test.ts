@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { EngineHttpError } from '../../main/engine-api/http'
 import { configSync } from './config-sync'
 import { cronSync, HANDOVER_WAIT_MS, intervalMs, jobDef, readCronState, scheduleText, type CronApi, type Selection } from './cron-sync'
-import { openDocStore, type DocStore } from './doc-store'
+import { openDocStore, wireDoc, type DocStore } from './doc-store'
 
 const MAC = 'mac-1'
 const VPS = 'vps-1'
@@ -108,7 +108,7 @@ function rig() {
       isVps: self === VPS,
       key,
       now: () => clock,
-      hub: { push: async (at, f, ops) => store.push(self, at, f, ops), changes: async (s) => store.changes(s), mcpPlaces: async () => store.mcpPlaces(), now: () => clock },
+      hub: { push: async (at, f, ops) => store.push(self, at, f, ops), changes: async (s) => store.changes(s), mcpPlaces: async () => store.mcpPlaces(), doc: async (p) => wireDoc(store.doc(p)), now: () => clock },
       local: { home: () => home, profiles: () => ['default'], createProfile: async () => undefined, renameProfile: async () => undefined, virtualDocs: (p) => cron.virtualDocs(p), writeVirtual: (...a) => cron.writeVirtual(...a) }
     })
     const pass = async () => {

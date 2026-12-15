@@ -2,21 +2,22 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { SessionListItem } from '../../shared/chat'
 import type { NissoApi } from '../../shared/ipc'
+import { project, projectsApi } from '../projects/testApi'
 import { PaneHostProvider, type PaneHost } from '../shell/PaneHost'
-import { folderStore } from './folders'
 import { previewLine, rowTime, SessionList } from './SessionList'
 
 const row = (id: string, extra: Partial<SessionListItem> = {}): SessionListItem => ({
   id, title: `Title ${id}`, preview: null, lastActive: 1_700_000_000, source: 'desktop', profile: 'default', ...extra
 })
 
-function mount(sessions: ReturnType<typeof vi.fn>, props: Partial<Parameters<typeof SessionList>[0]> = {}) {
+function mount(sessions: ReturnType<typeof vi.fn>, props: Partial<Parameters<typeof SessionList>[0]> = {}, extra: object = {}) {
   const emitters = new Set<(e: { storedId: string; type: string; payload: unknown }) => void>()
   window.nisso = {
     sessions,
     sessionUpdate: vi.fn(async () => {}),
     sessionDelete: vi.fn(async () => {}),
-    onChatEvent: vi.fn((cb) => { emitters.add(cb); return () => void emitters.delete(cb) })
+    onChatEvent: vi.fn((cb) => { emitters.add(cb); return () => void emitters.delete(cb) }),
+    ...extra
   } as unknown as NissoApi
   const onSelect = vi.fn()
   const onNew = vi.fn()
@@ -208,7 +209,6 @@ describe('date groups and source logos', () => {
 describe('organized sidebar', () => {
   beforeEach(() => {
     localStorage.clear()
-    folderStore.reset()
   })
 
   test('pinned rows go on top under Pinned', async () => {
@@ -249,27 +249,42 @@ describe('organized sidebar', () => {
     expect(onDeleted).toHaveBeenCalled()
     expect(screen.queryByText('Report')).toBeNull()
   })
+})
 
-  test('a conversation can be filed into a new folder and taken out again', async () => {
-    mount(vi.fn(async () => [row('a'), row('b')]), { organize: true })
+describe('projects', () => {
+  const withProjects = (props: Partial<Parameters<typeof SessionList>[0]> = {}) => {
+    const { api } = projectsApi({ projects: [project('p_1', 'Webshop')], sessions: { 'neo/old': 'p_1' } })
+    const rows = vi.fn(async () => [row('a', { profile: 'neo', lineage: ['old', 'a'] }), row('b', { profile: 'neo' })])
+    mount(rows, props, api)
+    return api
+  }
+
+  test.each([['the full list', { organize: true }], ["the bot's page", { variant: 'bot' as const }]])('%s has them in the menu, and no folders', async (_name, props) => {
+    const api = withProjects(props)
     const user = userEvent.setup()
     fireEvent.contextMenu(await screen.findByText('Title a'))
-    await user.click(screen.getByRole('menuitem', { name: 'New folder…' }))
-    const name = screen.getByRole('textbox', { name: 'Folder name' })
-    await user.clear(name)
-    await user.type(name, 'Clients{Enter}')
-    const folder = screen.getByRole('region', { name: 'Folder: Clients' })
-    expect(folder).toHaveTextContent('Title a')
-    expect(folder).not.toHaveTextContent('Title b')
-    expect(JSON.parse(localStorage.getItem('nisso.sessionFolders')!).members.a.title).toBe('Title a')
+    expect(await screen.findByRole('menuitemradio', { name: 'Webshop' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByText(/folder/i)).toBeNull()
+    await user.click(screen.getByRole('menuitem', { name: 'Remove from project' }))
+    expect(api.projectLink).toHaveBeenCalledWith({ kind: 'session', key: 'neo/a' }, null)
+  })
 
-    await user.click(screen.getByRole('button', { name: new RegExp('^Clients') }))
-    expect(screen.queryByText('Title a')).toBeNull()
+  test('a row can be dragged only while projects are on', async () => {
+    const off = projectsApi({ enabled: false })
+    mount(vi.fn(async () => [row('a')]), { organize: true }, off.api)
+    const button = await screen.findByRole('button', { name: /Title a/ })
+    await act(async () => {})
+    expect(button).not.toHaveAttribute('draggable', 'true')
+    await off.push({ enabled: true })
+    expect(button).toHaveAttribute('draggable', 'true')
+  })
 
-    await user.click(screen.getByRole('button', { name: new RegExp('^Clients') }))
-    fireEvent.contextMenu(screen.getByText('Title a'))
-    await user.click(screen.getByRole('menuitem', { name: 'Remove from folder' }))
-    expect(screen.getByRole('region', { name: 'Folder: Clients' })).not.toHaveTextContent('Title a')
+  test.each([['automatic runs', { automatic: true, detailed: true }], ['the phone list', { detailed: true }]])('%s do not', async (_name, props) => {
+    withProjects(props)
+    fireEvent.contextMenu(await screen.findByText('Title a'))
+    await act(async () => {})
+    expect(screen.queryByText('Move to project')).toBeNull()
+    expect(screen.getByRole('button', { name: /Title a/ })).not.toHaveAttribute('draggable', 'true')
   })
 })
 

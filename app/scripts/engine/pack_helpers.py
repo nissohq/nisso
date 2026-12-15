@@ -16,6 +16,8 @@ Subcommands:
                                                    HF cache refs/.no_exist + licence rows for notices.mjs --model
   selftest-memory-plugin <plugin_dir>              a bundled engine memory provider is discoverable (static
                                                    checks only, nothing imported) and this Python's sqlite3 has FTS5
+  selftest-backend-plugin <plugin_dir>             a bundled engine plugin of kind backend is one that the engine
+                                                   loads by itself (static checks only)
 """
 from __future__ import annotations
 
@@ -310,6 +312,25 @@ def selftest_memory_plugin(plugin_dir: str) -> None:
     print(f"memory plugin ok: {d.name}")
 
 
+def selftest_backend_plugin(plugin_dir: str) -> None:
+    """What the engine needs to load a bundled plugin without an entry in the config: ``kind: backend``, its folder's
+    name, and ``register(ctx)``. Checked by parsing only."""
+    d = Path(plugin_dir)
+    manifest = dict(re.findall(r"^(\w+):\s*(.+?)\s*$", (d / "plugin.yaml").read_text(encoding="utf-8"), re.M))
+    if manifest.get("kind") != "backend":
+        raise SystemExit(f"{d}: kind is {manifest.get('kind')!r}, only a backend loads by itself")
+    if manifest.get("name") != d.name:
+        raise SystemExit(f"{d}: the name in plugin.yaml is {manifest.get('name')!r}")
+    trees = {}
+    for f in sorted(d.glob("*.py")):
+        try:
+            trees[f.name] = ast.parse(f.read_text(encoding="utf-8"), filename=str(f))
+        except SyntaxError as e:
+            raise SystemExit(f"{f}: {e}") from e
+    if not any(isinstance(n, ast.FunctionDef) and n.name == "register" for n in trees["__init__.py"].body):
+        raise SystemExit(f"{d}: __init__.py has no register(ctx)")
+    print(f"backend plugin ok: {d.name}")
+
 
 # ---------- the engine-side Hindsight provider (vendored, catalog-pinned) ----------
 def _sha256(path: Path) -> str:
@@ -338,6 +359,73 @@ HINDSIGHT_PATCHES = (
     ("__init__.py",
      '            return [str(Path.home() / ".hindsight")]\n',
      "            return []  # nisso: ~/.hindsight is the user's, never the built-in engine's (vendored patch)\n"),
+    # A shared bot: the bank, tags and rights its share's rules give it, and no other (nisso_memory/hindsight_share.py).
+    ("__init__.py",
+     "from .embedded import (\n",
+     "try:  # nisso: a shared bot's memory (vendored patch)\n"
+     "    from plugins.memory.nisso_memory import hindsight_share as _nisso_share\n"
+     "except Exception:  # pragma: no cover - the core pack bundles both\n"
+     "    _nisso_share = None\n"
+     "_NISSO_SHARE_HOME = re.compile(r\"share-[0-9a-f]{16}\")\n\n"
+     "from .embedded import (\n"),
+    ("__init__.py",
+     "        self._apply_connection_settings(cfg)\n"
+     "        self._apply_retain_settings(cfg)\n"
+     "        self._apply_recall_settings(cfg)\n",
+     "        self._apply_connection_settings(cfg)\n"
+     "        self._apply_retain_settings(cfg)\n"
+     "        self._apply_recall_settings(cfg)\n"
+     "        # nisso: a shared bot gets its share's bank or none (vendored patch)\n"
+     "        _home = get_hermes_home()\n"
+     "        if not (_nisso_share.enforce(self, _home) if _nisso_share else not _NISSO_SHARE_HOME.fullmatch(_home.name)):\n"
+     "            self._mode = \"disabled\"\n"
+     "            return\n"),
+    ("__init__.py",
+     "        write(bank_ids[0])\n",
+     "        if _nisso_share and not _nisso_share.may_write(self, bank_ids):  # nisso (vendored patch)\n"
+     "            return\n"
+     "        write(bank_ids[0])\n"),
+    ("__init__.py",
+     "    def _enqueue_retain(self, retain: _PendingRetain) -> None:\n",
+     "    def _enqueue_retain(self, retain: _PendingRetain) -> None:\n"
+     "        if _nisso_share and not _nisso_share.may_write(self, retain.bank_ids):  # nisso (vendored patch)\n"
+     "            return\n"),
+    ("__init__.py",
+     "        Single-bank configs query exactly ``_bank_id``.\n        \"\"\"\n",
+     "        Single-bank configs query exactly ``_bank_id``.\n        \"\"\"\n"
+     "        if _nisso_share and not _nisso_share.may_read(self):  # nisso (vendored patch)\n"
+     "            return []\n"),
+    ("__init__.py",
+     "            resp = self._retain_batch(item, bank_id=bank_id, retain_async=self._retain_async)\n",
+     "            resp = self._retain_batch(  # nisso: a share's tool retain is a document (vendored patch)\n"
+     "                item, bank_id=bank_id, retain_async=self._retain_async,\n"
+     "                document_id=_nisso_share.tool_document(self) if _nisso_share else None,\n"
+     "            )\n"),
+    ("__init__.py",
+     "            return tool_error(f\"Unknown tool: {tool_name}\")\n",
+     "            return tool_error(f\"Unknown tool: {tool_name}\")\n"
+     "        if _nisso_share and not _nisso_share.may_call(self, tool_name):  # nisso (vendored patch)\n"
+     "            return tool_error(\"This memory is not available to this bot.\")\n"),
+    ("__init__.py",
+     "        self._session_id, self._document_id = new_id, _mint_document_id(new_id)\n",
+     "        if _nisso_share:  # nisso: the guest's own tools stay marked in a compression or a branch (vendored patch)\n"
+     "            _nisso_share.session_switched(self, new_id, str(parent_session_id or \"\"), reset)\n"
+     "        self._session_id, self._document_id = new_id, _mint_document_id(new_id)\n"),
+    ("__init__.py",
+     "        if not require_checkpoint:\n",
+     "        if _nisso_share:  # nisso (vendored patch)\n"
+     "            _nisso_share.before_compress(self)\n"
+     "        if not require_checkpoint:\n"),
+    ("__init__.py",
+     "    def _reflect(self, query: str) -> str | None:\n",
+     "    def _reflect(self, query: str) -> str | None:\n"
+     "        if _nisso_share and not _nisso_share.may_read(self):  # nisso (vendored patch)\n"
+     "            return None\n"),
+    ("__init__.py",
+     "        block = f\"# Hindsight Memory\\nActive{label}. Bank: {self._bank_id}, budget: {self._budget}.\\n{tail}\"\n",
+     "        block = f\"# Hindsight Memory\\nActive{label}. Bank: {self._bank_id}, budget: {self._budget}.\\n{tail}\"\n"
+     "        if _nisso_share:  # nisso: who the guest is, in a shared bot (vendored patch)\n"
+     "            block = _nisso_share.prompt(self, block)\n"),
 )
 
 
@@ -352,9 +440,53 @@ def patch_hindsight_plugin(plugin_dir: str) -> None:
         f.write_text(text.replace(old, new), encoding="utf-8")
     (d / "NOTICE-NISSO").write_text(
         "Vendored from vectorize-io/hindsight (hindsight-integrations/hermes), MIT, Copyright (c) 2025 Vectorize AI, Inc.\n"
-        "Modified for the built-in engine: _load_config() does not fall back to ~/.hindsight/config.json, and\n"
-        "backup_paths() returns no path under the user's home.\n", encoding="utf-8")
+        "Modified for the built-in engine: _load_config() does not fall back to ~/.hindsight/config.json,\n"
+        "backup_paths() returns no path under the user's home, and a shared bot uses only the bank its share's rules\n"
+        "give it (nisso_memory/hindsight_share.py).\n", encoding="utf-8")
     print(f"hindsight plugin patched: {len(HINDSIGHT_PATCHES)} changes")
+
+
+# ---------- the Hindsight server (hindsight-api in the memory pack) ----------
+# Each patch: (file in hindsight_api, old, new, how many times old is there). Any other number stops the build.
+HINDSIGHT_SERVER_PATCHES = (
+    # What is said now before what was imported: an import queues thousands of texts, in batches; a turn or a tool call
+    # of a bot is one item. In the order of arrival alone, a bot would learn nothing new until the whole import is done.
+    ("engine/db/ops_postgresql.py",
+     "                    ORDER BY o.created_at\n",
+     "                    ORDER BY (COALESCE((o.result_metadata->>'items_count')::int, 1) > 1), o.created_at\n",
+     3),
+    # Work cut off by a crash is taken back whatever name this computer had then: the worker's name is the host name,
+    # which changes with the network. Only the built-in engine's one server uses this database, so no one else is at it.
+    ("worker/poller.py",
+     "                # First, recover batch API operations (before resetting worker tasks)\n",
+     "                async with self._backend.acquire() as conn:  # nisso: the only worker here (patch)\n"
+     "                    await conn.execute(\n"
+     "                        f\"UPDATE {fq_table('async_operations', schema)} SET worker_id = $1 \"\n"
+     "                        \"WHERE status = 'processing' AND worker_id IS DISTINCT FROM $1\",\n"
+     "                        self._worker_id,\n"
+     "                    )\n"
+     "                # First, recover batch API operations (before resetting worker tasks)\n",
+     1),
+)
+
+
+def patch_hindsight_server(package_dir: str) -> None:
+    """Patches the installed hindsight_api and compiles the changed files again (the pack ships bytecode)."""
+    import py_compile
+
+    d = Path(package_dir)
+    for name, old, new, times in HINDSIGHT_SERVER_PATCHES:
+        f = d / name
+        text = f.read_text(encoding="utf-8")
+        if text.count(old) != times:
+            raise SystemExit(f"{f}: patch anchor found {text.count(old)} times, expected {times}")
+        f.write_text(text.replace(old, new), encoding="utf-8")
+        py_compile.compile(str(f), doraise=True)
+    (d / "NOTICE-NISSO").write_text(
+        "hindsight-api (vectorize-io/hindsight), MIT, Copyright (c) 2025 Vectorize AI, Inc.\n"
+        "Modified for the built-in engine: single new memories go before queued batches, and a start takes back\n"
+        "the work that an earlier run left unfinished under another host name.\n", encoding="utf-8")
+    print(f"hindsight server patched: {len(HINDSIGHT_SERVER_PATCHES)} changes")
 
 
 # ---------- node, npm and uv shipped in the core (build-pack.sh, bundle_tools) ----------
@@ -433,6 +565,7 @@ if __name__ == "__main__":
     cmd, *args = sys.argv[1:]
     {"dist-info": dist_info, "stamp": stamp, "manifest": manifest, "launcher": launcher,
      "licenses": licenses, "models-plan": models_plan, "models-meta": models_meta,
-     "selftest-memory-plugin": selftest_memory_plugin, "hindsight-plugin-files": hindsight_plugin_files,
-     "patch-hindsight-plugin": patch_hindsight_plugin, "patch-mcp-launcher": patch_mcp_launcher,
+     "selftest-memory-plugin": selftest_memory_plugin, "selftest-backend-plugin": selftest_backend_plugin,
+     "hindsight-plugin-files": hindsight_plugin_files,
+     "patch-hindsight-plugin": patch_hindsight_plugin, "patch-hindsight-server": patch_hindsight_server, "patch-mcp-launcher": patch_mcp_launcher,
      "tool-version": tool_version, "tool-facts": tool_facts, "tool-licenses": tool_licenses}[cmd](*args)
