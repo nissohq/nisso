@@ -4,11 +4,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { failedFiles, finishMain, landOnMain, parseArgs, runSteps } from './release.mjs'
-import { gitAt, packReport, pinnedFiles, removeReleased } from './release-checks.mjs'
+import { gitAt, packReport, pinnedFiles, withoutNote } from './release-checks.mjs'
 import { addPublicChangelog, keepNewer, publicAuthor, publicOnly, setReadmeVersion, syncPublic } from './release-public.mjs'
 import { addChangelogEntry, setSiteVersion } from './release-site.mjs'
+import { checkNotes, feedNotes, formatNotes, notesMarkdown, notesSections, parseNotes, removeReleased } from './waiting-notes.mjs'
 
 const NOTES = 'docs/releases/next.json'
+const line = (text, kind = 'new') => ({ kind, hu: text, en: text })
 let root
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'nisso-release-test-'))
@@ -38,10 +40,11 @@ function setUp(dir, git) {
 
 describe('arguments', () => {
   it('a version, one phase, and the options of the preparation', () => {
-    expect(parseArgs(['0.1.1'])).toEqual({ version: '0.1.1', mode: 'prepare', from: null, packsOk: null })
+    expect(parseArgs(['0.1.1'])).toEqual({ version: '0.1.1', mode: 'prepare', from: null, packsOk: null, notesOk: false })
+    expect(parseArgs(['0.1.1', '--notes-ok']).notesOk).toBe(true)
     expect(parseArgs(['0.1.1', '--publish']).mode).toBe('publish')
     expect(parseArgs(['0.1.1', '--from', 'fix/x', '--packs-ok', 'a comment']).packsOk).toBe('a comment')
-    for (const bad of [[], ['0.1'], ['v0.1.1'], ['0.01.1'], ['0.1.1', '--publish', '--discard'], ['0.1.1', '--publish', '--packs-ok', 'x'], ['0.1.1', '--from'], ['0.1.1', '--from', '--publish'], ['0.1.1', '--force']]) expect(() => parseArgs(bad), bad.join(' ')).toThrow()
+    for (const bad of [[], ['0.1'], ['v0.1.1'], ['0.01.1'], ['0.1.1', '--publish', '--discard'], ['0.1.1', '--publish', '--packs-ok', 'x'], ['0.1.1', '--publish', '--notes-ok'], ['0.1.1', '--from'], ['0.1.1', '--from', '--publish'], ['0.1.1', '--force']]) expect(() => parseArgs(bad), bad.join(' ')).toThrow()
   })
 })
 
@@ -147,7 +150,7 @@ describe('main', () => {
   /** origin, the release worktree's stand-in with a release commit, and another clone that pushes to main meanwhile. */
   function scene() {
     const first = repo('seed')
-    first.commit({ [NOTES]: { hu: ['a', 'b'], en: ['a', 'b'] }, 'app/package.json': { version: '0.1.0' }, x: '1' })
+    first.commit({ [NOTES]: [line('a'), line('b')], 'app/package.json': { version: '0.1.0' }, x: '1' })
     gitAt(root)('clone', '-q', '--bare', 'seed', 'origin.git')
     const clone = (name) => {
       gitAt(root)('clone', '-q', 'origin.git', name)
@@ -163,12 +166,12 @@ describe('main', () => {
     }
     return { rel, other, onMain }
   }
-  const released = { hu: ['a', 'b'], en: ['a', 'b'] }
+  const released = [line('a'), line('b')]
 
   it('work that came to main meanwhile stays, and so do its notes', () => {
     const { rel, other, onMain } = scene()
     const commit = rel.commit({ 'app/package.json': { version: '0.1.1' } })
-    other.commit({ [NOTES]: { hu: ['a', 'b', 'c'], en: ['a', 'b', 'c'] }, x: '2' })
+    other.commit({ [NOTES]: [line('a'), line('b'), line('c', 'fixed')], x: '2' })
     other.git('push', '-q', 'origin', 'main')
     landOnMain(rel.git, commit, '0.1.1')
     landOnMain(rel.git, commit, '0.1.1')
@@ -176,18 +179,18 @@ describe('main', () => {
     finishMain(rel.git, rel.dir, '0.1.1', released, commit)
     expect(JSON.parse(onMain('app/package.json')).version).toBe('0.1.1')
     expect(onMain('x')).toBe('2')
-    expect(JSON.parse(onMain(NOTES))).toEqual({ hu: ['c'], en: ['c'] })
+    expect(JSON.parse(onMain(NOTES))).toEqual([line('c', 'fixed')])
     expect(other.git('log', '--format=%s', 'origin/main').split('\n').filter((s) => s.includes('is out'))).toHaveLength(1)
   })
 
   it('a hotfix and main both added notes: no conflict is left to solve', () => {
     const { rel, other, onMain } = scene()
-    const commit = rel.commit({ [NOTES]: { hu: ['fix'], en: ['fix'] }, 'app/package.json': { version: '0.1.1' } })
-    other.commit({ [NOTES]: { hu: ['a', 'b', 'c'], en: ['a', 'b', 'c'] } })
+    const commit = rel.commit({ [NOTES]: [line('fix', 'fixed')], 'app/package.json': { version: '0.1.1' } })
+    other.commit({ [NOTES]: [line('a'), line('b'), line('c')] })
     other.git('push', '-q', 'origin', 'main')
     landOnMain(rel.git, commit, '0.1.1')
-    finishMain(rel.git, rel.dir, '0.1.1', { hu: ['fix'], en: ['fix'] }, commit)
-    expect(JSON.parse(onMain(NOTES)).hu).toEqual(['a', 'b', 'c'])
+    finishMain(rel.git, rel.dir, '0.1.1', [line('fix', 'fixed')], commit)
+    expect(JSON.parse(onMain(NOTES)).map((l) => l.hu)).toEqual(['a', 'b', 'c'])
     expect(JSON.parse(onMain('app/package.json')).version).toBe('0.1.1')
   })
 
@@ -206,13 +209,13 @@ describe('main', () => {
     const { rel, other, onMain } = scene()
     const commit = rel.commit({ 'app/package.json': { version: '0.1.1' } })
     landOnMain(rel.git, commit, '0.1.1')
-    rel.commit({ [NOTES]: { hu: [], en: [] } }, 'release: 0.1.1 is out, left from a refused push')
+    rel.commit({ [NOTES]: [] }, 'release: 0.1.1 is out, left from a refused push')
     other.git('pull', '-q', '--ff-only')
     other.commit({ x: '3' })
     other.git('push', '-q', 'origin', 'main')
     finishMain(rel.git, rel.dir, '0.1.1', released, commit)
     expect(onMain('x')).toBe('3')
-    expect(JSON.parse(onMain(NOTES))).toEqual({ hu: [], en: [] })
+    expect(onMain(NOTES)).toBe('[]')
   })
 
   it('a merge made by hand but not committed is left alone', () => {
@@ -230,9 +233,49 @@ describe('main', () => {
     landOnMain(rel.git, commit, '0.1.1')
     expect(onMain('x')).toBe('both')
   })
+})
 
-  it('removeReleased keeps lines that were not released', () => {
-    expect(removeReleased({ hu: [' a ', 'later'], en: ['a', 'new'] }, { hu: ['a'], en: ['a'] })).toEqual({ hu: ['later'], en: ['new'] })
+describe('waiting notes', () => {
+  const lines = [line('Fixed it.', 'fixed'), line('A thing. It does $1 and "more".'), line('Faster', 'improved')]
+
+  it('are read and written one per line, the old format too; released lines leave', () => {
+    expect(formatNotes(lines).split('\n')).toHaveLength(6)
+    expect(parseNotes(formatNotes(lines))).toEqual(lines)
+    expect(formatNotes([])).toBe('[]\n')
+    const old = parseNotes('{"hu":[" x "],"en":["y"]}')
+    expect(old).toEqual([{ kind: undefined, hu: 'x', en: 'y' }])
+    expect(removeReleased([{ kind: 'new', hu: 'x', en: 'y' }, line('later')], old)).toEqual([line('later')])
+  })
+
+  it('need a known kind and both languages, and come out by kind', () => {
+    expect(checkNotes(lines).map((l) => l.kind)).toEqual(['new', 'improved', 'fixed'])
+    expect(() => checkNotes([])).toThrow(/no line/)
+    for (const bad of [{ hu: 'x', en: 'y' }, { kind: 'toString', hu: 'x', en: 'y' }, { kind: 'new', hu: '', en: 'y' }, { kind: 'new', hu: 'x', en: '' }]) expect(() => checkNotes([bad])).toThrow(/next\.json/)
+  })
+
+  it('are a plain list for the app and groups for the changelogs', () => {
+    const sorted = checkNotes(lines)
+    expect(feedNotes(sorted).en).toEqual(['A thing. It does $1 and "more".', 'Faster', 'Fixed it.'])
+    expect(notesMarkdown(sorted)).toBe('### New features\n\n- A thing. It does $1 and "more".\n\n### Improvements\n\n- Faster\n\n### Bug fixes\n\n- Fixed it.\n')
+    expect(notesSections(sorted).map((s) => [s.title, s.items])).toEqual([
+      ['New features', [{ title: 'A thing.', text: 'It does $1 and "more".' }]],
+      ['Improvements', [{ title: 'Faster' }]],
+      ['Bug fixes', [{ title: 'Fixed it.' }]]
+    ])
+    expect(notesSections([line('Needs 0.1.1 or newer.')])[0].items).toEqual([{ title: 'Needs 0.1.1 or newer.' }])
+  })
+
+  it('a feature or fix of the app without a line is listed', () => {
+    const r = repo('app')
+    const from = r.commit({ x: '1' })
+    r.commit({ 'app/src/a.ts': '1' }, 'feat(chat): silent')
+    r.commit({ 'app/src/b.ts': '1', [NOTES]: [line('b')] }, 'feat: told')
+    r.commit({ 'app/src/c.test.ts': '1' }, 'fix: only a test')
+    r.commit({ 'app/scripts/release/x.mjs': '1' }, 'fix: not the app')
+    r.commit({ 'app/src/d.ts': '1' }, 'refactor: same for users')
+    r.commit({ 'app/engine/plugins/p.py': '1' }, 'fix(engine)!: silent too')
+    expect(withoutNote(r.git, from, 'HEAD', NOTES).map((l) => l.replace(/^\S+ /, ''))).toEqual(['feat(chat): silent', 'fix(engine)!: silent too'])
+    expect(withoutNote(r.git, 'HEAD', 'HEAD', NOTES)).toEqual([])
   })
 })
 
@@ -292,9 +335,9 @@ describe('public changes a release would undo', () => {
 describe('the public changelog and README', () => {
   it('get the version once', () => {
     const src = '# Changelog\n\n## [Unreleased]\n\nNothing yet.\n\n## [0.1.0] - 2026-12-14\n\nFirst.\n\n[Unreleased]: https://x/releases\n[0.1.0]: https://x/v0.1.0\n'
-    const o = { owner: 'o', releases: 'r', version: '0.1.1', date: '2026-12-16', changes: ['costs $1', 'b'] }
+    const o = { owner: 'o', releases: 'r', version: '0.1.1', date: '2026-12-16', body: '### Bug fixes\n\n- costs $1\n- b\n' }
     const once = addPublicChangelog(src, o)
-    expect(once).toBe('# Changelog\n\n## [Unreleased]\n\nNothing yet.\n\n## [0.1.1] - 2026-12-16\n\n- costs $1\n- b\n\n## [0.1.0] - 2026-12-14\n\nFirst.\n\n[Unreleased]: https://x/releases\n[0.1.1]: https://github.com/o/r/releases/tag/v0.1.1\n[0.1.0]: https://x/v0.1.0\n')
+    expect(once).toBe('# Changelog\n\n## [Unreleased]\n\nNothing yet.\n\n## [0.1.1] - 2026-12-16\n\n### Bug fixes\n\n- costs $1\n- b\n\n## [0.1.0] - 2026-12-14\n\nFirst.\n\n[Unreleased]: https://x/releases\n[0.1.1]: https://github.com/o/r/releases/tag/v0.1.1\n[0.1.0]: https://x/v0.1.0\n')
     expect(addPublicChangelog(once, o)).toBe(once)
     expect(setReadmeVersion('[Download Nisso 0.1.0 for Mac]', '0.1.1')).toBe('[Download Nisso 0.1.1 for Mac]')
   })
@@ -303,12 +346,12 @@ describe('the public changelog and README', () => {
 describe('website', () => {
   const src = "x\nexport const changelog: ChangelogRelease[] = [\n  {\n    version: '0.1.0',\n  },\n];\n"
   it('adds the release on top, once, with any text', () => {
-    const changes = ['It\'s "quoted" with $& and `ticks` ${x}', 'b']
-    const once = addChangelogEntry(src, { version: '0.1.1', date: '2026-12-16', changes })
+    const sections = [{ title: 'New features', color: 'violet', items: [{ title: 'It\'s "quoted" with $& and `ticks` ${x}', text: 'b' }] }]
+    const once = addChangelogEntry(src, { version: '0.1.1', date: '2026-12-16', sections })
     const list = new Function(`${once.slice(once.indexOf('export')).replace('export const changelog: ChangelogRelease[] =', 'return')}`)()
-    expect(list).toEqual([{ version: '0.1.1', date: '2026-12-16', changes, sections: [] }, { version: '0.1.0' }])
-    expect(addChangelogEntry(once, { version: '0.1.1', date: '2026-12-17', changes })).toBe(once)
-    expect(() => addChangelogEntry('nothing', { version: '0.1.1', date: '', changes })).toThrow(/changelog/)
+    expect(list).toEqual([{ version: '0.1.1', date: '2026-12-16', sections }, { version: '0.1.0' }])
+    expect(addChangelogEntry(once, { version: '0.1.1', date: '2026-12-17', sections })).toBe(once)
+    expect(() => addChangelogEntry('nothing', { version: '0.1.1', date: '', sections })).toThrow(/changelog/)
   })
   it('sets the version', () => {
     expect(setSiteVersion("a\nexport const VERSION = 'v0.1.0';\nb", '0.1.1')).toBe("a\nexport const VERSION = 'v0.1.1';\nb")

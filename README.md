@@ -8,7 +8,7 @@ Nisso is a self-hosted AI agent app for macOS: a team of AI bots that works on y
 ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-only-black)
 [![Downloads](https://img.shields.io/github/downloads/nissohq/nisso-releases/total)](https://github.com/nissohq/nisso-releases/releases)
 
-**[Download Nisso 0.1.1 for Mac (.dmg, about 124 MB)](https://github.com/nissohq/nisso-releases/releases/latest)**
+**[Download Nisso 0.1.2 for Mac (.dmg, about 124 MB)](https://github.com/nissohq/nisso-releases/releases/latest)**
 macOS 13 or later, Apple silicon. [Install guide](https://nisso.app/install) · [Website](https://nisso.app)
 
 Free, open source, no account, no telemetry. The app checks GitHub for updates, and a few other background requests are listed under [Privacy](#privacy). You pay your model provider for what the bots use, never Nisso.
@@ -109,9 +109,10 @@ way back to an older version.
 - **Server (VPS) and using two machines together.** New, and not yet proven in real use: we know of no completed
   installation on a real server. Needs Ubuntu 24.04 or Debian 12 or later, 4 GB of memory and 20 GB of disk. Keep a
   backup.
-- **Sharing a bot with another person.** New, and not yet proven in real use between two people. Both sides need
-  Tailscale. A shared bot runs its commands in a macOS sandbox, but treat it as a way to work with people you trust, not
-  as protection against an attacker.
+- **Sharing a bot with another person.** New, and not yet proven in real use between two people. Your
+  Mac needs Tailscale with Funnel allowed; the guest needs only Nisso. While you have a guest or an open invite, your Mac
+  has a public address for them. A shared bot runs its commands in a macOS sandbox, but treat it as a way to work with
+  people you trust, not as protection against an attacker.
 
 Bots can make mistakes, and they can run commands and change files on your Mac. Text from a web page, an e-mail or a
 document can try to mislead them. Look at what you approve, and keep backups.

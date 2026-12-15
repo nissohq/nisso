@@ -111,8 +111,8 @@ export function signFeed(feed, keyFile, publicKeyPem, run = execFileSync) {
 export const releaseBody = (notes) => notes.en.map((l) => `- ${l}`).join('\n')
 
 /** `gh release create` arguments (the release is marked latest: the feed URL is …/releases/latest/download/…). */
-export function ghArgs({ owner, repo, version, dmg, feed, notes }) {
-  return ['release', 'create', `v${version}`, dmg, feed, '--repo', `${owner}/${repo}`, '--title', `Nisso ${version}`, '--notes', releaseBody(notes), '--latest']
+export function ghArgs({ owner, repo, version, dmg, feed, notes, body = releaseBody(notes) }) {
+  return ['release', 'create', `v${version}`, dmg, feed, '--repo', `${owner}/${repo}`, '--title', `Nisso ${version}`, '--notes', body, '--latest']
 }
 
 /** The DMG electron-builder made for this version (`<productName>-<version>-arm64.dmg`), the newest if several. */

@@ -139,8 +139,8 @@ it.runIf(process.platform === 'darwin')('what a guest taught is there also when 
   expect(await host.sharingEnded()).toMatchObject([{ share: '0123456789abcdef', memories: 1 }])
 })
 
-it('the door from the internet is there only when asked for', () => {
-  for (const env of [{}, { NISSO_PUBLIC_DOOR: '0' }]) for (const packaged of [true, false]) expect(publicWayIn(packaged, env)).toBeNull()
-  expect(publicWayIn(true, { NISSO_PUBLIC_DOOR: '1' })?.port).toBe(APP_PORTS.sharingPublic)
-  expect(publicWayIn(false, { NISSO_PUBLIC_DOOR: '1' })?.port).toBe(DEV_PORTS.sharingPublic)
+it('the door from the internet is there unless it is switched off', () => {
+  for (const packaged of [true, false]) expect(publicWayIn(packaged, { NISSO_PUBLIC_DOOR: '0' })).toBeNull()
+  expect(publicWayIn(true, {})?.port).toBe(APP_PORTS.sharingPublic)
+  expect(publicWayIn(false, {})?.port).toBe(DEV_PORTS.sharingPublic)
 })

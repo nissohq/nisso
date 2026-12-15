@@ -269,11 +269,11 @@ export function wayIn(isPackaged: boolean, env: NodeJS.ProcessEnv = process.env)
   return { port: APP_PORTS.sharing, tailscale: createTailscale(execFileExec(), undefined, undefined, APP_PORTS.sharingHttps, true) }
 }
 
-/** The door from the internet, while it is being built: only with `<prefix>PUBLIC_DOOR`. A run from the sources has one on
- * this machine alone, unless that is `funnel`. */
+/** The door from the internet; `<prefix>PUBLIC_DOOR=0` leaves it out. A run from the sources has one on this machine alone,
+ * unless that is `funnel`. */
 export function publicWayIn(isPackaged: boolean, env: NodeJS.ProcessEnv = process.env): Pick<PublicDoorDeps, 'port' | 'funnel' | 'status' | 'reach'> | null {
   const how = appEnv('PUBLIC_DOOR', env)
-  if (!how || how === '0') return null
+  if (how === '0') return null
   const port = isPackaged ? APP_PORTS.sharingPublic : DEV_PORTS.sharingPublic + devSlot(env) * 10
   if (!isPackaged && how !== 'funnel') return { port, funnel: createLoopbackFunnel(), status: createLoopbackTailscale().status, reach: reachable }
   return { port, funnel: createFunnel(execFileExec()), status: createTailscale(execFileExec()).status, reach: reachable }

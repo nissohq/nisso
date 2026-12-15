@@ -6,17 +6,40 @@ All notable changes to Nisso are listed here, newest first. Dates are release da
 
 Nothing yet.
 
+## [0.1.2] - 2026-12-15
+
+### New features
+
+- Share a bot with someone who has no Tailscale (experimental). Your guest needs only Nisso 0.1.1 or newer and your invite: they paste the code, you approve, and they can chat with the bot. Your own Mac still needs Tailscale, where you allow the public address (Funnel) once.
+- The public address is there only while it is needed. It opens when you have a guest or a working invite, and only people you approved get in. Nothing changes for guests who joined over Tailscale.
+
 ## [0.1.1] - 2026-12-15
 
-- The import now brings the tasks of your old assistant too: all boards, with their comments and attached files. Open tasks arrive paused.
-- When you invite a guest, you can now also share bots that run on your Claude subscription.
-- A shared bot can now have up to 2000 messages a day, or no daily limit.
-- You can choose a primary bot: new conversations start with it.
-- Projects: one place for the conversations, documents, tasks, scheduled jobs and apps of one piece of work, with a description. Conversation folders become projects. You can switch it off in Settings.
-- If you use Nisso on your Mac and on a server, keeping the settings in step no longer gets stuck when you delete something on one machine and later change it on the other.
-- A shared bot can now bring its Hindsight memory too: shared, read-only or separate, and you see what it learnt from the guest.
-- Bots can now see everything in a project: its conversations, documents, tasks, scheduled job runs and apps.
-- With Hindsight memory, new conversations now go ahead of imported old memories, and interrupted processing continues even after you change networks.
+### Added
+
+- Projects: one place for each piece of work. A project holds its conversations, documents, tasks, scheduled jobs and apps, with a description. Your conversation folders become projects.
+- Bots know the project they work in. They get its description, and can look up its conversations, documents, tasks, job runs and apps.
+- A bot can propose a project. It is created only when you approve it, and you see what would go in.
+- Filter by project. In conversations, tasks, scheduled jobs and published apps. Search finds projects too.
+- Projects on your phone. Start a conversation in a project, move one there, or approve a bot's proposal.
+- The same projects on your Mac and your server (experimental).
+- Not for you? Switch projects off in Settings. Nothing is deleted.
+- The import brings tasks too. All boards of your old assistant, with their comments and attached files. Open tasks arrive paused.
+- Choose a primary bot. New conversations start with it.
+- Share a bot with its Hindsight memory (experimental). Shared, read-only or separate, and you see what it learnt from the guest.
+
+### Changed
+
+- More messages for your guests. A shared bot can have up to 2000 messages a day, or no daily limit.
+- New conversations go first in Hindsight memory. They no longer wait behind imported old memories.
+- Hindsight updates itself with Nisso. The new version downloads in the background and takes over at the next start. Until now only the engine was updated.
+
+### Fixed
+
+- Bots on a Claude subscription can be shared. Until now Nisso refused to share them.
+- Settings stay in step between your Mac and your server. The sync got stuck when you deleted something on one machine and later changed it on the other. Both machines need 0.1.1 for the sync.
+- Interrupted memory work continues. Hindsight could leave it unfinished after the Mac changed networks.
+- Dialogs work with Reduce Motion. With this macOS setting on, the import dialog moved away when you clicked in it.
 
 ## [0.1.0] - 2026-12-14
 
@@ -50,5 +73,6 @@ First public release.
 - There is no Slack or Gmail integration.
 
 [Unreleased]: https://github.com/nissohq/nisso-releases/releases
+[0.1.2]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.2
 [0.1.1]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.1
 [0.1.0]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.0

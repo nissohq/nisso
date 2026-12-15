@@ -61,13 +61,20 @@ included, can therefore make the Mac run code as you.** Pair only a server you t
 it use the Mac's browser also gives it an SSH key that opens a tunnel to that browser and no command line. Shared API keys are encrypted on the way and in the sync store, but
 the engine on the VPS needs them in plain text.
 
-**A lent bot and its guest.** A guest needs an invitation, your approval, their own Tailscale login and a token. They
+**A lent bot and its guest.** A guest needs an invitation, your approval, and a key that their own Nisso makes
+and keeps; a guest invited over Tailscale needs their Tailscale login and a token instead. They
 reach only the bots you lent and their own conversations; not your chats, other guests, your bots or the phone
 interface. A lent bot works only in the folder you chose, and its commands run in a macOS sandbox without network; if
 the sandbox's self-test fails, the share stops. Approvals come to you, never to the guest. What this does not cover:
 MCP servers you give a share run outside the sandbox with your rights; with shared memory, a guest can learn anything
 the bot remembers and can teach it things your own bot will later act on; you can read a guest's conversations. If a
 guest lends you their tools, the calls run on the guest's machine after the guest allows them.
+
+**The public address for guests.** While you have a guest who joined without Tailscale, or an invitation that still works,
+your Mac has a public address through Tailscale Funnel. Anyone on the internet can reach it, but only the guests' own
+server answers there: not the phone interface, the engine or anything else on the Mac. Without an approved key it gives
+out no chat, name or bot. It closes when the last such guest or invitation is gone (ten minutes after you revoke the last
+guest), when you turn sharing off and when Nisso quits. The Mac's Tailscale name becomes publicly known and stays so.
 
 **An old install you import.** The import looks for Hermes and OpenClaw in their usual places (`~/.hermes`,
 `~/.openclaw` and its older names, or where `HERMES_HOME`, `OPENCLAW_HOME` or `OPENCLAW_STATE_DIR` point) or in the

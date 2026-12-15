@@ -1,5 +1,5 @@
 // What the release command checks before anything is public: does this commit need new engine or server packs, and which
-// lines of the waiting notes are released.
+// changes have no line in the waiting notes.
 import { execFileSync } from 'node:child_process'
 
 const LOCK = 'app/engine.lock.json'
@@ -99,8 +99,16 @@ export function packReport(git, ref) {
 /** Every pinned file as `{ url, size }`. */
 export const pinnedFiles = (lock) => [...Object.values(lock.packs).flatMap((p) => Object.values(p)), ...Object.values(lock.server ?? {})].map(({ url, size }) => ({ url, size }))
 
-/** The waiting notes without the released lines: lines that came to main after the release was prepared stay. */
-export function removeReleased(next, released) {
-  const rest = (k) => (next[k] ?? []).filter((l) => !released[k].includes(l.trim()))
-  return { hu: rest('hu'), en: rest('en') }
+/** What the app is made of, for withoutNote. */
+const APP_CODE = ['app/src', 'app/engine', 'app/scripts/engine', 'app/scripts/server']
+
+/** Features and fixes since `from` that brought no line to the waiting notes themselves, as `<hash> <subject>`. A line may
+ * cover several commits, so this is for a person to read, not a fault. */
+export function withoutNote(git, from, to, notes) {
+  const rows = git('log', '--no-merges', '--reverse', '--format=%h %s', `${from}..${to}`, '--', ...APP_CODE).split('\n')
+  return rows.filter((l) => {
+    if (!/^\S+ (feat|fix|perf)(\([^)]*\))?!?: /.test(l)) return false
+    const files = git('show', '--format=', '--name-only', l.split(' ')[0]).split('\n').filter(Boolean)
+    return !files.includes(notes) && files.some((f) => APP_CODE.some((d) => f.startsWith(`${d}/`)) && !isTest(f))
+  })
 }

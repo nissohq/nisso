@@ -52,13 +52,13 @@ export function keepNewer(git, author) {
 }
 
 /** CHANGELOG.md with this release under "Unreleased"; a version that is already there is left alone. */
-export function addPublicChangelog(src, { owner, releases, version, date, changes }) {
+export function addPublicChangelog(src, { owner, releases, version, date, body }) {
   if (src.includes(`## [${version}]`)) return src
   const head = /^## \[Unreleased\]\n+(?:Nothing yet\.\n+)?/m
   const link = /^\[Unreleased\]: .*\n/m
   if (!head.test(src) || !link.test(src)) throw new Error('CHANGELOG.md: no [Unreleased] part or link')
   return src
-    .replace(head, () => `## [Unreleased]\n\nNothing yet.\n\n## [${version}] - ${date}\n\n${changes.map((c) => `- ${c}\n`).join('')}\n`)
+    .replace(head, () => `## [Unreleased]\n\nNothing yet.\n\n## [${version}] - ${date}\n\n${body}\n`)
     .replace(link, (l) => `${l}[${version}]: https://github.com/${owner}/${releases}/releases/tag/v${version}\n`)
 }
 

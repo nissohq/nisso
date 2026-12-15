@@ -3,12 +3,12 @@
 const LIST = 'export const changelog: ChangelogRelease[] = [\n'
 
 /** Adds the release on top of src/data/changelog.ts; a version that is already there is left alone. */
-export function addChangelogEntry(src, { version, date, changes }) {
+export function addChangelogEntry(src, { version, date, sections }) {
   if (src.includes(`version: '${version}'`)) return src
   if (src.split(LIST).length !== 2) throw new Error('changelog.ts: the list of releases is not where it was')
-  const lines = changes.map((c) => `      ${JSON.stringify(c)},\n`).join('')
+  const text = JSON.stringify(sections, null, 2).replace(/\n/g, '\n    ')
   // A function: `$` in a note must not be read as a replacement pattern.
-  return src.replace(LIST, () => `${LIST}  {\n    version: '${version}',\n    date: '${date}',\n    changes: [\n${lines}    ],\n    sections: [],\n  },\n`)
+  return src.replace(LIST, () => `${LIST}  {\n    version: '${version}',\n    date: '${date}',\n    sections: ${text},\n  },\n`)
 }
 
 /** Sets VERSION in src/config/site.ts. */

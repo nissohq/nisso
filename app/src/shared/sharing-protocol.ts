@@ -37,9 +37,9 @@ export const UPLOAD_FOLDER = 'feltoltes'
 /** Why the host closes `/guest/events`; `stopped` is suspended or expired, `session`: sign in again. */
 export const GUEST_CLOSE = { refused: 4401, stopped: 4403, session: 4408, protocol: 4409 } as const
 
-/** By the door it is for. An older Nisso takes one of the public door for no invite. */
-/** The first version that can join with a `nisso2.` invite. To be checked at the release that brings the public door. */
+/** The first version that can join with a `nisso2.` invite (0.1.2 is the first that makes them). */
 export const PUBLIC_DOOR_SINCE = '0.1.1'
+/** By the door it is for. An older Nisso takes one of the public door for no invite. */
 const INVITES = { tailnet: 'nisso1.', public: 'nisso2.' } as const
 
 /** `nisso1.` or `nisso2.` + base64url of {"u": url, "c": code}. */

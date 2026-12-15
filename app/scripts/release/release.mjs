@@ -6,6 +6,7 @@
 //   pnpm release 0.1.1 --discard    throws a prepared release away.
 //
 //   --from <ref>          start from a pushed or local hotfix branch instead of origin/main (it is merged back to main)
+//   --notes-ok            every listed change without a line in docs/releases/next.json is covered or not for users
 //   --packs-ok "<why>"    pack files changed, but the pinned packs are still right (never lets a new sync protocol through)
 //
 // Run again after a failure: both phases continue where they stopped. The work happens in folders next to this repository
@@ -18,10 +19,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { exportPublic, GITLEAKS } from './export-public.mjs'
-import { compareVersions, FEED_ASSET, findDmg, ghArgs, signingKey, validateNotes } from './publish.mjs'
-import { gitAt, lockAt, packReport, pinnedFiles, removeReleased } from './release-checks.mjs'
+import { compareVersions, FEED_ASSET, findDmg, ghArgs, signingKey } from './publish.mjs'
+import { gitAt, lockAt, packReport, pinnedFiles, withoutNote } from './release-checks.mjs'
 import { addPublicChangelog, keepNewer, publicAuthor, publicOnly, setReadmeVersion, syncPublic } from './release-public.mjs'
 import { addChangelogEntry, setSiteVersion } from './release-site.mjs'
+import { checkNotes, feedNotes, formatNotes, KINDS, notesMarkdown, notesSections, parseNotes, removeReleased } from './waiting-notes.mjs'
 
 const NOTES = 'docs/releases/next.json'
 const SITE = 'https://nisso.app'
@@ -29,14 +31,15 @@ const SITE = 'https://nisso.app'
 const KEY = path.join(os.homedir(), '.config', 'nisso', 'engine-signing-key.pem')
 
 export function parseArgs(argv) {
-  const out = { version: null, mode: 'prepare', from: null, packsOk: null }
-  const usage = 'usage: pnpm release <x.y.z> [--from <ref>] [--packs-ok "<why>"] | --publish | --discard'
+  const out = { version: null, mode: 'prepare', from: null, packsOk: null, notesOk: false }
+  const usage = 'usage: pnpm release <x.y.z> [--from <ref>] [--notes-ok] [--packs-ok "<why>"] | --publish | --discard'
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--publish' || a === '--discard') {
       if (out.mode !== 'prepare') throw new Error(usage)
       out.mode = a.slice(2)
-    } else if (a === '--from' || a === '--packs-ok') {
+    } else if (a === '--notes-ok') out.notesOk = true
+    else if (a === '--from' || a === '--packs-ok') {
       const v = argv[++i]
       if (!v || v.startsWith('--')) throw new Error(`${a} needs a value`)
       out[a === '--from' ? 'from' : 'packsOk'] = v
@@ -44,7 +47,7 @@ export function parseArgs(argv) {
     else throw new Error(`unknown argument: ${a}\n${usage}`)
   }
   if (!out.version || compareVersions(out.version, out.version) !== 0) throw new Error(usage)
-  if (out.mode !== 'prepare' && (out.from || out.packsOk)) throw new Error(`--from and --packs-ok belong to the preparation\n${usage}`)
+  if (out.mode !== 'prepare' && (out.from || out.packsOk || out.notesOk)) throw new Error(`--from, --notes-ok and --packs-ok belong to the preparation\n${usage}`)
   return out
 }
 
@@ -100,7 +103,7 @@ export function finishMain(wt, dir, version, notes, commit) {
   wt('reset', '-q', '--hard', 'origin/main')
   const file = path.join(dir, NOTES)
   const now = fs.readFileSync(file, 'utf8')
-  const next = `${JSON.stringify(removeReleased(JSON.parse(now), notes), null, 2)}\n`
+  const next = formatNotes(removeReleased(parseNotes(now), notes))
   if (next !== now) {
     fs.writeFileSync(file, next)
     wt('commit', '-q', '-m', `release: ${version} is out, its notes leave the waiting list`, '--', NOTES)
@@ -199,8 +202,7 @@ async function main() {
     w('worktree', 'prune')
     w('worktree', 'add', '-q', '--detach', webDir, 'origin/main')
     const edit = (f, fn) => fs.writeFileSync(path.join(webDir, f), fn(fs.readFileSync(path.join(webDir, f), 'utf8')))
-    if (!fs.readFileSync(path.join(webDir, 'src/data/changelog.ts'), 'utf8').includes('changes?: string[]')) throw new Error('the live website cannot show a plain list of changes yet (changes in src/data/changelog.ts)')
-    edit('src/data/changelog.ts', (s) => addChangelogEntry(s, { version, date: today(), changes: notes.en }))
+    edit('src/data/changelog.ts', (s) => addChangelogEntry(s, { version, date: today(), sections: notesSections(notes) }))
     edit('src/config/site.ts', (s) => setSiteVersion(s, version))
     const env = siteEnv(webDir)
     sh('npm', ['ci', '--no-audit', '--no-fund'], { cwd: webDir, env })
@@ -241,8 +243,11 @@ async function main() {
       // In the checkout the command runs in: HEAD means that one.
       const base = here('rev-parse', '--verify', `${args.from ?? 'origin/main'}^{commit}`)
       // A hotfix branch that starts at a release's tag still has that release's lines.
-      const told = tagOf(live.version) ? JSON.parse(git('show', `v${live.version}:${NOTES}`)) : { hu: [], en: [] }
-      const notes = validateNotes(removeReleased(JSON.parse(git('show', `${base}:${NOTES}`)), { hu: told.hu.map((l) => l.trim()), en: told.en.map((l) => l.trim()) }))
+      const last = tagOf(live.version)
+      const told = last ? parseNotes(git('show', `${last}:${NOTES}`)) : []
+      const notes = checkNotes(removeReleased(parseNotes(git('show', `${base}:${NOTES}`)), told))
+      const silent = last ? withoutNote(git, last, base, NOTES) : []
+      if (silent.length && !args.notesOk) throw new Error(`changes since ${live.version} without a line of their own in ${NOTES}:\n- ${silent.join('\n- ')}\nAdd a line for each one that users can notice and no line tells yet, then run this again with --notes-ok`)
       const packs = packReport(git, base)
       const stop = args.packsOk ? packs.broken : [...packs.broken, ...packs.problems]
       if (stop.length) throw new Error(`this release needs new packs first:\n- ${stop.join('\n- ')}`)
@@ -251,11 +256,12 @@ async function main() {
         if (!r.ok || Number(r.headers.get('content-length')) !== f.size) throw new Error(`a pinned pack is not published as pinned (${r.status}): ${f.url}`)
       }
       const warnings = [...packs.warnings, ...packs.problems.map((p) => `accepted (${args.packsOk}): ${p}`)]
+      if (!last) warnings.push(`no tag v${live.version} here: changes without a line in ${NOTES} were not looked for`)
       if (today(new Date(live.date)) === today()) warnings.push(`${live.version} was published today: a second release on one day is for hotfixes`)
       git('worktree', 'add', '-q', '-b', branch, dir, base)
       state = { version, base, from: args.from, previous: live.version, notes, warnings, done: [] }
       save(state)
-    } else if (args.from || args.packsOk) throw new Error(`${version} is already being prepared; --discard it to start with other options`)
+    } else if (args.from || args.packsOk || args.notesOk) throw new Error(`${version} is already being prepared; --discard it to start with other options`)
 
     await runSteps(
       [
@@ -268,7 +274,7 @@ async function main() {
             const p = path.join(dir, name)
             if (fs.existsSync(p)) fs.writeFileSync(p, fn(fs.readFileSync(p, 'utf8')))
           }
-          edit('CHANGELOG.md', (s) => addPublicChangelog(s, { owner, releases, version, date: today(), changes: state.notes.en }))
+          edit('CHANGELOG.md', (s) => addPublicChangelog(s, { owner, releases, version, date: today(), body: notesMarkdown(state.notes) }))
           edit('README.md', (s) => setReadmeVersion(s, version))
           if (wt('status', '--porcelain', '--untracked-files=no')) wt('commit', '-q', '-a', '-m', `release: ${version}`)
           state.commit = wt('rev-parse', 'HEAD')
@@ -302,7 +308,7 @@ async function main() {
           if (wt('rev-parse', 'HEAD') !== state.commit) throw new Error(`release/${version} moved after it was tested; --discard it and prepare again`)
           process.env.ENGINE_SIGNING_KEY ??= KEY
           const notes = path.join(tmp('notes'), 'notes.json')
-          fs.writeFileSync(notes, JSON.stringify(state.notes))
+          fs.writeFileSync(notes, JSON.stringify(feedNotes(state.notes)))
           sh('node', ['scripts/release/publish.mjs', '--notes', notes, '--dry-run'])
           state.dmg = findDmg(path.join(app, 'release'), version)
           state.sha256 = sha256(state.dmg)
@@ -324,7 +330,7 @@ async function main() {
         `Kind: ${state.kind}; published now: ${state.previous}; from ${state.from ?? 'main'} ${state.base.slice(0, 7)} "${git('log', '-1', '--format=%s', state.base)}" (CI: ${ci})`,
         ...(newer !== '0' && !state.from ? [`Not in it: ${newer} newer commit(s) on main`] : []),
         'Changes (hu):',
-        ...state.notes.hu.map((l) => `  - ${l}`),
+        ...state.notes.map((l) => `  - ${KINDS[l.kind].title}: ${l.hu}`),
         ...(state.warnings.length ? ['Warnings:', ...state.warnings.map((w) => `  - ${w}`)] : []),
         `To try it: ${state.dmg}`,
         `After the owner's yes: pnpm release ${version} --publish`
@@ -361,7 +367,7 @@ async function main() {
           const feed = { ...JSON.parse(fs.readFileSync(feedFile, 'utf8')), date: new Date().toISOString() }
           if (feed.version !== version || feed.sha256 !== state.sha256) throw new Error('the prepared feed is not for this app')
           fs.writeFileSync(feedFile, `${JSON.stringify(feed, null, 2)}\n`)
-          sh('gh', ghArgs({ owner, repo: releases, version, dmg: state.dmg, feed: feedFile, notes: state.notes }))
+          sh('gh', ghArgs({ owner, repo: releases, version, dmg: state.dmg, feed: feedFile, body: notesMarkdown(state.notes) }))
           found = await retry(findRelease)
         }
         if (!found || !complete(found)) throw new Error(`the GitHub release v${version} is there but not complete. Look at https://github.com/${owner}/${releases}/releases; delete it there only if it is a draft, then run this again`)
