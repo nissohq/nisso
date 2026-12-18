@@ -2,6 +2,7 @@ import type { SessionListItem, SessionPatch, SessionsQuery } from '../shared/cha
 import type { PlatformUpdate } from '../shared/admin'
 import type { CronJobInput, CronJobUpdates } from '../shared/cron'
 import type { TaskPatch } from '../shared/home'
+import { isQuestion, questionId, type InboxItem } from '../shared/inbox'
 import { IPC } from '../shared/ipc'
 import type { DocNow, DocsNow, ItemRef, LeftItem, ProjectInput, ProjectPatch } from '../shared/projects'
 import { LocalizedError } from '../shared/i18n/errors'
@@ -110,6 +111,11 @@ export const MAC_ONLY_REMOTE: Record<string, string> = {
   engineInfo: 'the engine table uses app.relaunch and shell (follow-up: server engine control)'
 }
 
+/** The `'headless'` channels: the Mac's windows have them, and of the bridges only a headless server's. */
+export function headlessHandlers(s: CoreServices): Handlers {
+  return { [IPC.dictationSetOn]: async (on: unknown) => s.dictation.setOn(on === true) }
+}
+
 type Home = ReturnType<typeof createHome>
 type Admin = ReturnType<typeof createAdmin>
 
@@ -136,6 +142,19 @@ export function remoteHandlers(s: CoreServices, shared: { home?: Home; admin?: A
     if (!item) throw new LocalizedError('inbox.unknownItem')
     return item
   }
+  /**
+   * `seen`: the question that the owner answers or closes. It may be another one by now, or answered elsewhere: a screen
+   * that has not heard of that must not answer it again. Nothing may be awaited between this and the use of the item.
+   */
+  const checkSeen = (item: InboxItem, seen: unknown) => {
+    if (typeof seen === 'string' && (item.closed || seen !== questionId(item))) throw new LocalizedError('inbox.itemGone')
+  }
+  const question = (key: string) => {
+    const item = s.inbox.items().find((i) => i.key === key)
+    if (!item || item.closed) throw new LocalizedError('inbox.itemGone')
+    if (!isQuestion(item)) throw new LocalizedError('inbox.notQuestion')
+    return item
+  }
   return {
     // Spec 2026-12-12 §8: where each messaging bot polls (the Mac, its phone, the VPS's own web UI).
     ...gatewayHandlers(),
@@ -154,12 +173,17 @@ export function remoteHandlers(s: CoreServices, shared: { home?: Home; admin?: A
       if (until !== 'activity' && !(typeof until === 'number' && Number.isFinite(until))) throw new LocalizedError('inbox.invalidTime')
       return actions.snooze(find(key), until)
     },
-    [IPC.inboxCloseNoAnswer]: async (key: string) => actions.closeWithoutAnswer(find(key), 'no-answer'),
+    [IPC.inboxCloseNoAnswer]: async (key: string, seen?: string) => {
+      const item = find(key)
+      checkSeen(item, seen)
+      return actions.closeWithoutAnswer(item)
+    },
     [IPC.inboxAnswerBlocked]: async (key: string, text: string) => actions.answerBlocked(find(key), String(text ?? '')),
-    [IPC.inboxAnswerAsk]: async (key: string, text: string) => {
+    [IPC.inboxAnswerAsk]: async (key: string, text: string, seen?: string) => {
       const item = s.inbox.items().find((i) => i.key === key)
       if (!item) throw new LocalizedError('inbox.itemGone')
       if (item.kind !== 'ask') throw new LocalizedError('inbox.notQuestion')
+      checkSeen(item, seen)
       await s.asks.answer(key, String(text ?? ''))
     },
     [IPC.inboxRestartStuck]: async (key: string) => actions.restartStuck(find(key)),
@@ -167,6 +191,12 @@ export function remoteHandlers(s: CoreServices, shared: { home?: Home; admin?: A
     [IPC.inboxDiscussion]: async (key: string) => {
       if (!s.discussions) throw new LocalizedError('inbox.discussionUnavailable')
       return s.discussions.open(find(key))
+    },
+    [IPC.inboxTalk]: async (key: string) => s.talks.find(question(key)),
+    [IPC.inboxSay]: async (key: string, text: string, attachments?: string[], seen?: string) => {
+      const item = question(key)
+      checkSeen(item, seen)
+      return s.talks.say(item, String(text ?? ''), Array.isArray(attachments) ? attachments.map(String) : undefined)
     },
     [IPC.bots]: () => home.bots(),
     [IPC.botProfiles]: () => home.profiles(),
@@ -205,6 +235,11 @@ export function remoteHandlers(s: CoreServices, shared: { home?: Home; admin?: A
       if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) throw new LocalizedError('common.emptyFile')
       return stageFile(bytes, String(filename ?? ''))
     },
+    [IPC.dictationState]: async () => s.dictation.state(),
+    // `gone` comes from the bridge only: the phone stopped waiting.
+    [IPC.dictationTranscribe]: (pcm: unknown, gone?: AbortSignal) => s.dictation.transcribe(pcm, gone),
+    // For a window of this machine; its bridge answers for itself (mobile/server.ts).
+    [IPC.dictationMaySwitch]: async () => true,
     [IPC.chatSteer]: (storedId: string, text: string) => s.chat.steer(String(storedId), String(text ?? '')),
     [IPC.chatInterrupt]: (storedId: string) => s.chat.interrupt(String(storedId)),
     [IPC.chatRespond]: async (requestId: string, result: object) => s.chat.respond(String(requestId), result),

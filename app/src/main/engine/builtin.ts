@@ -15,6 +15,7 @@ import { ensureProviderPlugins } from './provider-plugins'
 import { pickPort as defaultPickPort, RESERVED_PORTS } from './ports'
 import { pickDbPort, stopEnginePostgres } from './pg0'
 import { reapOrphans, type ChildRecord, type ReapOptions } from './reap'
+import { stopStrayGateway } from './stray-gateway'
 import { readEngineState, writeEngineState } from './state'
 import { DEFAULT_GRACE_MS, Supervised, type ChildName, type KillFn, type SpawnFn } from './supervisor'
 import type { CliResult, Engine, EngineStatus, EngineVersion } from './types'
@@ -267,6 +268,12 @@ export function createBuiltinEngine(o: BuiltinEngineOptions): BuiltinEngine {
       console.error('Engine: could not stop the engine postgres:', e instanceof Error ? e.message : e)
       return 'none' as const
     })
+  /** A gateway of this home that is not our child (stray-gateway.ts): only called while ours is down. */
+  const stopStray = (waitMs?: number) =>
+    stopStrayGateway(layout, { commandOf: o.procs?.commandOf, alive: o.procs?.alive, sleep: o.procs?.sleep, killPid: o.killPid, waitMs }).catch((e) => {
+      console.error('Engine: could not stop a leftover gateway:', e instanceof Error ? e.message : e)
+      return false
+    })
   const baseUrl = async () => `http://127.0.0.1:${await port('serve')}`
 
   // ---- status ----
@@ -324,11 +331,11 @@ export function createBuiltinEngine(o: BuiltinEngineOptions): BuiltinEngine {
     return res.ok
   }
   const ensureDir = (d: string) => fs.mkdirSync(assertBuiltinPath(d, layout), { recursive: true })
-  const supervised = (name: ChildName, cmd: string, args: string[], env: NodeJS.ProcessEnv, cwd: string, h: (() => Promise<boolean>) | null) => {
+  const supervised = (name: ChildName, cmd: string, args: string[], env: NodeJS.ProcessEnv, cwd: string, h: (() => Promise<boolean>) | null, before?: () => Promise<unknown>) => {
     const c = new Supervised({
       name, cmd, args, env, cwd,
       logFile: assertBuiltinPath(join(layout.logs, `${name}.log`), layout),
-      health: h, spawn: o.spawn, kill: o.kill, now,
+      health: h, before, spawn: o.spawn, kill: o.kill, now,
       onSpawn: (pgid, argv) => editRecords((r) => [...r.filter((x) => x.pgid !== pgid), { name, pgid, startedAt: now(), cmd: argv.join(' ') }]),
       onExit: (pgid) => editRecords((r) => r.filter((x) => x.pgid !== pgid))
     })
@@ -366,6 +373,8 @@ export function createBuiltinEngine(o: BuiltinEngineOptions): BuiltinEngine {
     // A crashed run's postgres outlives every group: stopped here, before a Hindsight could reuse it on its old port.
     await stopPostgres()
     if (id !== runId) return
+    await stopStray()
+    if (id !== runId) return
     ensureDir(layout.home)
     ensureDir(layout.logs)
     ensureDir(layout.claudeConfigDir)
@@ -394,7 +403,8 @@ export function createBuiltinEngine(o: BuiltinEngineOptions): BuiltinEngine {
       gatewayGated = true
       update()
     } else if (a.core.m.audit.gatewayFleetIsolated === true) {
-      const gw = supervised('gateway', entry, ['gateway', 'run', '--external-supervisor'], engineEnv, layout.home, null)
+      // Before every start: a worker may have started one while ours was down, and the engine lets only one in.
+      const gw = supervised('gateway', entry, ['gateway', 'run', '--external-supervisor'], engineEnv, layout.home, null, () => stopStray())
       await startChild(gw, id)
     } else {
       gatewayGated = true
@@ -544,6 +554,8 @@ export function createBuiltinEngine(o: BuiltinEngineOptions): BuiltinEngine {
         if (c && name === 'serve') serveStops++
         if (c) await c.stop(Math.max(0, deadline - now()))
       }
+      // A worker that lost our gateway may have started one of its own: nothing may hold the home after a stop.
+      await stopStray(Math.max(2_000, deadline - now()))
       // pg0 daemonises postgres out of Hindsight's group (nisse kit R27): stopped explicitly once Hindsight is gone.
       await stopPostgres(Math.max(2_000, deadline - now()))
       for (const c of children) c.removeAllListeners('state')

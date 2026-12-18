@@ -33,6 +33,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   docs.stop()
+  vi.useRealTimers()
   vi.restoreAllMocks()
   rmSync(tmp, { recursive: true, force: true })
 })
@@ -59,6 +60,19 @@ function start(o: { move?: ProjectsDeps['docs']['move'] | null } = {}) {
   return { store, inbox, projects, proposals, actions, saved: () => file.read<{ projects: unknown[]; proposals: { status: string }[] }>(null as never) }
 }
 const input = (o: Partial<ProposalInput> = {}): ProposalInput => ({ profile: 'neo', session: 's1', name: 'Webshop', description: 'Sells bread.', items: [], docs: [], ...o })
+
+const fakeClock = (): void => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+/** Lets the fake clock run until it is done. The disk is a real one, and the clock stands while it is at work, however busy the machine is. */
+async function done<T>(p: Promise<T>): Promise<T> {
+  let open = true
+  const end = (): void => void (open = false)
+  p.then(end, end)
+  while (open) {
+    await new Promise((r) => setImmediate(r))
+    if (!process.getActiveResourcesInfo().some((r) => r.startsWith('FSReq'))) vi.advanceTimersByTime(20)
+  }
+  return p
+}
 
 describe('a proposal', () => {
   it('makes no project: a waiting proposal and one to-do that needs the owner', async () => {
@@ -294,20 +308,21 @@ describe('what stands at the paths of the documents', () => {
       }
       return real(path, o)
     })
+    fakeClock()
     const m = start()
     const { id } = m.proposals.propose(input({ docs: ['slow', 'offers'] }))
     const at = performance.now()
     const unread = { kind: 'folder', unread: true }
-    expect(await nowOf(m)).toEqual({ slow: unread, offers: { kind: 'folder', files: 1 } })
+    expect(await done(nowOf(m))).toEqual({ slow: unread, offers: { kind: 'folder', files: 1 } })
     expect(performance.now() - at).toBeLessThan(3000)
     const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000)
     const again = performance.now()
-    expect((await nowOf(m))!.slow).toEqual(unread)
+    expect((await done(nowOf(m)))!.slow).toEqual(unread)
     expect(performance.now() - again).toBeLessThan(900)
     expect(asked).toBe(1)
     // Whatever number the card showed before, it is not known now.
     const offers = { kind: 'folder' as const, files: 1 }
-    await expect(m.proposals.decide(id, { create: true, seen: { offers, slow: { kind: 'folder', files: 400 } } })).rejects.toThrow('projects.contentsChanged')
+    await expect(done(m.proposals.decide(id, { create: true, seen: { offers, slow: { kind: 'folder', files: 400 } } }))).rejects.toThrow('projects.contentsChanged')
     expect(asked).toBe(1)
     const told = new Promise<void>((r) => m.projects.once('changed', () => r()))
     answer()
@@ -315,8 +330,8 @@ describe('what stands at the paths of the documents', () => {
     clock.mockRestore()
     vi.mocked(opendir).mockImplementation(real)
     // It can be decided after that line was seen.
-    expect((await m.proposals.decide(id, { create: true, seen: { offers, slow: { kind: 'folder', unread: true } } })).left).toBeUndefined()
-  }, 15_000)
+    expect((await done(m.proposals.decide(id, { create: true, seen: { offers, slow: { kind: 'folder', unread: true } } }))).left).toBeUndefined()
+  })
 
   it('what cannot be read is not said to be empty', async () => {
     fill('offers/locked', ['a.md'])
@@ -421,7 +436,7 @@ describe('what stands at the paths of the documents', () => {
 
 describe('an approval with folders that are slow to read', () => {
   const real = vi.mocked(opendir).getMockImplementation()!
-  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }))
+  beforeEach(fakeClock)
   afterEach(() => {
     vi.useRealTimers()
     vi.mocked(opendir).mockImplementation(real)
@@ -432,17 +447,6 @@ describe('an approval with folders that are slow to read', () => {
       if (String(path).split('/').pop()!.startsWith('slow')) await new Promise((r) => setTimeout(r, ms))
       return real(path, o)
     })
-  }
-  /** Lets the clock run until it is done; the disk is a real one. */
-  const done = async <T>(p: Promise<T>): Promise<T> => {
-    let open = true
-    const end = (): void => void (open = false)
-    p.then(end, end)
-    while (open) {
-      await new Promise((r) => setImmediate(r))
-      vi.advanceTimersByTime(20)
-    }
-    return p
   }
   const pass = (ms: number) => done(new Promise((r) => setTimeout(r, ms)))
   const make = (dirs: string[], docs = dirs) => {

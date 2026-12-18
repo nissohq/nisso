@@ -10,7 +10,10 @@ import { BOT_NAME, PROJECT_DOC } from './docs'
  * The owner's projects on two machines (spec 2026-12-14 §5): documents of the main bot without a file of their own.
  *
  * - `projects/<id>.json`: the definition and the project's jobs under their shared uid (`cron-sync.ts`);
- * - `projects/settings.json`: the switch, once the owner has used it on one of the machines.
+ * - `projects/settings.json`: the switch, once the owner has used it on one of the machines;
+ * - `projects/questions.json`, `projects/kanban.json`: the same for the switch of bots answering each other's questions and
+ *   for the kanban's. They are no project's, but under such a name an older hub stores them and an older client skips them,
+ *   so the sync with them goes on.
  *
  * A job that is not on this machine (yet) is linked under its uid, so that the document stays the same; `linkJobs` puts
  * the link on the job when it is here. Conversations, cards, documents and apps stay on their machine.
@@ -18,9 +21,17 @@ import { BOT_NAME, PROJECT_DOC } from './docs'
 
 /** The bot whose documents these are. */
 export const PROJECTS_BOT = 'default'
-/** The switch's document stands where a project's id would. */
+/** The documents of the switches stand where a project's id would. */
 export const PROJECTS_SWITCH = 'settings'
+export const QUESTIONS_SWITCH = 'questions'
+export const KANBAN_SWITCH = 'kanban'
 const relOf = (id: string): string => `projects/${id}.json`
+
+/** A switch of the owner; `get` gives null until it was used. */
+interface Switch {
+  get(): boolean | null
+  set(on: boolean): void
+}
 
 interface JobRef {
   profile: string
@@ -76,9 +87,14 @@ export function settleClashes(all: Project[]): Project[] {
   return changed
 }
 
-export function projectSync(o: { store: ProjectStore; cron: Pick<CronSync, 'uidOf' | 'localOf'>; log?: (m: string) => void }) {
+export function projectSync(o: { store: ProjectStore; cron: Pick<CronSync, 'uidOf' | 'localOf'>; questions?: Switch; kanban?: Switch; log?: (m: string) => void }) {
   const { store, cron } = o
   const log = o.log ?? ((m: string) => console.info(`[sync] ${m}`))
+  const switches = new Map<string, Switch | undefined>([
+    [PROJECTS_SWITCH, { get: () => store.enabledSetting(), set: (on) => store.setEnabled(on) }],
+    [QUESTIONS_SWITCH, o.questions],
+    [KANBAN_SWITCH, o.kanban]
+  ])
   /** The documents as the last scan gave them, with what came from the other machine since; null: no scan yet. */
   let known: Map<string, string> | null = null
 
@@ -100,10 +116,12 @@ export function projectSync(o: { store: ProjectStore; cron: Pick<CronSync, 'uidO
 
   function docs(): Map<string, string> {
     const out = new Map<string, string>()
-    for (const p of all()) if (p.id !== PROJECTS_SWITCH && PROJECT_DOC.test(relOf(p.id))) out.set(relOf(p.id), textOf(p))
-    // A machine where nobody has touched the switch must not overrule the other one.
-    const enabled = store.enabledSetting()
-    if (enabled !== null) out.set(relOf(PROJECTS_SWITCH), JSON.stringify({ enabled }))
+    for (const p of all()) if (!switches.has(p.id) && PROJECT_DOC.test(relOf(p.id))) out.set(relOf(p.id), textOf(p))
+    // A machine where nobody has touched a switch must not overrule the other one.
+    for (const [id, s] of switches) {
+      const enabled = s?.get() ?? null
+      if (enabled !== null) out.set(relOf(id), JSON.stringify({ enabled }))
+    }
     return out
   }
 
@@ -169,13 +187,14 @@ export function projectSync(o: { store: ProjectStore; cron: Pick<CronSync, 'uidO
       if (known && own !== (known.get(rel) ?? null)) return 'changed'
       const text = content?.toString('utf8') ?? null
       if (text === own) return
-      if (id === PROJECTS_SWITCH) {
+      if (switches.has(id)) {
+        const s = switches.get(id)
         const enabled = text === null ? null : parseJson(text)?.enabled
-        if (typeof enabled !== 'boolean') {
+        if (!s || typeof enabled !== 'boolean') {
           log(`${rel} skipped: not a valid document`)
           return 'skipped'
         }
-        applying(() => store.setEnabled(enabled))
+        applying(() => s.set(enabled))
         return
       }
       if (text === null) {
@@ -190,7 +209,7 @@ export function projectSync(o: { store: ProjectStore; cron: Pick<CronSync, 'uidO
       applying(() => store.put(doc.project, doc.jobs.map((j) => `${j.profile}/${cron.localOf(j.profile, j.uid) ?? j.uid}`)))
     },
 
-    /** Whether the owner deleted the project here: its file may as well have been lost. The switch is never deleted. */
+    /** Whether the owner deleted the project here: its file may as well have been lost. A switch is never deleted. */
     wasDeleted: (rel: string): boolean => store.wasDeleted(PROJECT_DOC.exec(rel)?.[1] ?? ''),
 
     /** The other machine deleted this job (`rel`: its document); to be called while its id here is still known. */

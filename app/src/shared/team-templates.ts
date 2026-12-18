@@ -1,4 +1,5 @@
 import type { TeamTemplateId } from './onboarding'
+import { TEAM_AVATARS } from './team-avatars'
 
 /** A first-run team member (28). Labels are translation keys; the SOUL is bot-facing English with
  * `{name}` and `{owner}` filled in at creation. */
@@ -10,6 +11,8 @@ export interface TeamTemplate {
   /** English default name of the profile, e.g. 'Dev'. */
   displayName: string
   role: string
+  /** Default avatar (256px PNG data URL). */
+  avatar: string
   soul: string
   toolsets: Record<string, boolean>
 }
@@ -26,6 +29,7 @@ export const TEAM_TEMPLATES: readonly TeamTemplate[] = [
     toolsKey: 'onboarding.team.developer.tools',
     displayName: 'Dev',
     role: 'Developer',
+    avatar: TEAM_AVATARS.developer,
     soul: [
       '# {name}',
       '',
@@ -44,6 +48,7 @@ export const TEAM_TEMPLATES: readonly TeamTemplate[] = [
     toolsKey: 'onboarding.team.writer.tools',
     displayName: 'Writer',
     role: 'Writer',
+    avatar: TEAM_AVATARS.writer,
     soul: [
       '# {name}',
       '',
@@ -62,6 +67,7 @@ export const TEAM_TEMPLATES: readonly TeamTemplate[] = [
     toolsKey: 'onboarding.team.researcher.tools',
     displayName: 'Researcher',
     role: 'Researcher',
+    avatar: TEAM_AVATARS.researcher,
     soul: [
       '# {name}',
       '',

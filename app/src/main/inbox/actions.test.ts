@@ -13,7 +13,7 @@ const item = (kind: InboxItem['kind'] = 'approval'): InboxItem => ({
 function setup() {
   const calls: unknown[][] = []
   const http = { send: vi.fn(async (...a: unknown[]) => { calls.push(a); return {} }) }
-  const store = { resolve: vi.fn(), close: vi.fn(), snooze: vi.fn(), dismiss: vi.fn(), markSelfActed: vi.fn(), clearSelfActed: vi.fn(), markAnswered: vi.fn() }
+  const store = { items: vi.fn((): InboxItem[] => []), resolve: vi.fn(), close: vi.fn(), snooze: vi.fn(), dismiss: vi.fn(), markSelfActed: vi.fn(), clearSelfActed: vi.fn(), markAnswered: vi.fn() }
   return { http, store, calls, actions: new InboxActions(http as never, store as never) }
 }
 
@@ -226,10 +226,16 @@ describe('InboxActions', () => {
     expect(store.resolve).toHaveBeenCalledWith('kanban:main:t1')
   })
 
-  it('closeWithoutAnswer passes the expired reason through', async () => {
+  it('a question that came while the one before was being closed stays open', async () => {
     const { actions, store } = setup()
-    await actions.closeWithoutAnswer(item('blocked'), 'expired')
-    expect(store.close).toHaveBeenCalledWith('kanban:main:t1', 'expired')
+    const ask = (askId: string): InboxItem => ({ key: 'ask:p:p', kind: 'ask', title: 'T', who: 'p', at: 1, ask: { askId, profile: 'p', question: 'q', expectsAnswer: true } })
+    actions.onAskClose = vi.fn(async () => {})
+    store.items.mockReturnValue([ask('a2'), { ...item('blocked'), at: 2 }])
+    expect(await actions.closeWithoutAnswer(ask('a1'))).toBe(true)
+    expect(await actions.closeWithoutAnswer(item('blocked'))).toBe(true)
+    expect(store.close).not.toHaveBeenCalled()
+    await actions.closeWithoutAnswer(ask('a2'))
+    expect(store.close).toHaveBeenCalledExactlyOnceWith('ask:p:p', 'no-answer')
   })
 
   it('closeWithoutAnswer refuses an approval', async () => {
@@ -269,9 +275,9 @@ describe('InboxActions', () => {
     await expect(actions.closeWithoutAnswer(ask)).rejects.toThrow('⟦inbox.unsupported⟧{}')
     expect(store.close).not.toHaveBeenCalled()
     actions.onAskClose = vi.fn(async () => {})
-    await actions.closeWithoutAnswer(ask, 'expired')
-    expect(actions.onAskClose).toHaveBeenCalledWith(ask, 'expired')
-    expect(store.close).toHaveBeenCalledWith('ask:p:t', 'expired')
+    await actions.closeWithoutAnswer(ask)
+    expect(actions.onAskClose).toHaveBeenCalledWith(ask)
+    expect(store.close).toHaveBeenCalledWith('ask:p:t', 'no-answer')
   })
 
   it('snooze delegates to the store', () => {

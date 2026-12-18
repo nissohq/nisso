@@ -1,9 +1,10 @@
 // @vitest-environment node
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import fs from 'node:fs'
+import os from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DEFAULT_HEADER, deniedLibs, fromModels, fromPip, fromPnpm, gplSections, licenseGate, renderNotices } from './notices.mjs'
+import { DEFAULT_HEADER, deniedLibs, fromModels, fromPip, fromPnpm, gplSections, licenseGate, main, renderNotices } from './notices.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const pnpmJson = JSON.parse(fs.readFileSync(join(here, 'fixtures', 'pnpm-licenses.json'), 'utf8'))
@@ -58,6 +59,34 @@ describe('notices', () => {
     expect(py).toContainEqual({ name: 'fastapi', version: '0.115.0', license: 'MIT', text: 'MIT License\n\nCopyright (c) Sebastián Ramírez', source: 'python', bundledLibs: [] })
     // pip-licenses' "UNKNOWN" text is no text.
     expect(py.find((e) => e.name === 'unlabelled')).toMatchObject({ license: 'UNKNOWN', text: null })
+  })
+
+  it('the speech recogniser ships no licence file: its text, and that of the runtime in it, come from here', () => {
+    const row = (name) => ({ name, versions: ['2.0.4'], paths: ['/none'], license: 'Apache-2.0' })
+    for (const e of fromPnpm({ 'Apache-2.0': [row('sherpa-onnx-node'), row('sherpa-onnx-darwin-arm64')] }, () => null)) {
+      expect(e.text).toContain('Apache License')
+      expect(e.text).toContain('Copyright (c) Microsoft Corporation')
+    }
+    expect(fromPnpm({ 'Apache-2.0': [row('other')] }, () => null)[0].text).toBeNull()
+    // What sherpa-onnx links into its library (its cmake/ at v2.0.4).
+    const [lib] = fromPnpm({ 'Apache-2.0': [row('sherpa-onnx-darwin-arm64')] }, () => null)
+    for (const name of ['kaldi-native-fbank 1.23.3', 'kaldi-decoder 0.6.5', 'kaldi-hmm-gmm 1.4.0', 'kaldi_native_io 1.23.2', 'kaldifst 1.9.2', 'OpenFst 1.8.5', 'simple-sentencepiece 0.7', 'Darts-clone', 'KISS FFT', 'hclust-cpp', 'Eigen 5.0.1', 'JSON for Modern C++ 3.12.0', 'utf8proc 2.12.0', 'libc++', 'node-addon-api']) expect(lib.text).toContain(name)
+    for (const whose of ['Google LLC', 'Susumu Yata', 'Mark Borgerding', 'Christoph Dalitz', 'Mozilla Public License Version 2.0', 'Niels Lohmann', 'Public Software Group', 'Unicode, Inc.', 'Supertone Inc.', 'University of Illinois']) expect(lib.text).toContain(whose)
+    expect(licenseGate([lib], []).violations).toEqual([])
+  })
+
+  it("the app's and the server pack's notices name the dictation model, its licence and what was changed", () => {
+    const out = join(fs.mkdtempSync(join(os.tmpdir(), 'notices-')), 'out.txt')
+    const said = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    expect(main(['--npm', join(here, 'fixtures', 'pnpm-ok.json'), '--model', join(here, 'dictation-model.json'), '--out', out])).toBe(0)
+    said.mockRestore()
+    const text = fs.readFileSync(out, 'utf8')
+    fs.rmSync(dirname(out), { recursive: true })
+    expect(text).toContain('csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 47ae16ffe8296c615b38407145d645adf5f9e8c0 (model)\nLicense: CC-BY-4.0')
+    for (const part of ['https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3', 'https://creativecommons.org/licenses/by/4.0/', 'converted to ONNX and quantised to int8', 'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8', 'Creative Commons Attribution 4.0 International Public License']) expect(text).toContain(part)
+    const app = join(here, '..', '..')
+    expect(JSON.parse(fs.readFileSync(join(app, 'package.json'), 'utf8')).scripts.notices).toContain('--model scripts/engine/dictation-model.json')
+    expect(fs.readFileSync(join(app, 'scripts', 'server', 'build-server-pack.sh'), 'utf8')).toMatch(/notices\.mjs --npm - --model scripts\/engine\/dictation-model\.json --out/)
   })
 
   it('gate blocks GPL-3.0-only, AGPL-3.0 and UNKNOWN, allows LGPL-2.1 and MIT', () => {

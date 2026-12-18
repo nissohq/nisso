@@ -1,26 +1,26 @@
+import { FUNNEL_PORTS } from '../../shared/mobile'
 import { defaultBin, enableLink, EXEC_TIMEOUT_MS, guardedExec, inTurn, type Exec } from './tailscale'
 
 // Tailscale Funnel: one loopback port of this Mac on the internet, under its Tailscale name. Strict: nothing is changed
 // while it cannot be told what is served, and only what leads to our own port is ever taken back.
 
-/** The only ones Funnel knows. */
-export const FUNNEL_PORTS = [443, 8443, 10000] as const
 export type FunnelPort = (typeof FUNNEL_PORTS)[number]
 
 export type FunnelProblem =
   | 'noTailscale' | 'tailscaleOff'
   | 'notAllowed' // the tailnet does not let this Mac use Funnel; `link`: where that is changed
   | 'noCerts' // HTTPS certificates are off in the tailnet
-  | 'noFreePort' // `ports`: something is served on each
+  | 'noFreePort' // `ports`: none is free; `reserved`: those of them that only another door of ours keeps it from
   | 'portTaken' // `ports`: the one where something else is now
   | 'failed'
 
 export class FunnelError extends Error {
   readonly link?: string
   readonly ports?: number[]
+  readonly reserved?: number[]
   readonly reason?: string
 
-  constructor(readonly problem: FunnelProblem, more: { link?: string; ports?: number[]; reason?: string } = {}) {
+  constructor(readonly problem: FunnelProblem, more: { link?: string; ports?: number[]; reserved?: number[]; reason?: string } = {}) {
     super(`Funnel: ${problem}${more.reason ? ` (${more.reason})` : ''}`)
     Object.assign(this, more)
   }
@@ -37,6 +37,20 @@ interface Served {
   AllowFunnel?: Record<string, boolean> | null
   /** What runs in a terminal, by its session. */
   Foreground?: Record<string, Served> | null
+}
+
+/** `avoid`: ports that are kept for another door of ours, also while it is closed. */
+export interface PortChoice {
+  avoid?: readonly number[]
+}
+
+function pick(free: readonly FunnelPort[], o: PortChoice = {}): FunnelPort | undefined {
+  return free.find((p) => !o.avoid?.includes(p))
+}
+
+function noFreePort(ports: readonly FunnelPort[], o: PortChoice = {}): FunnelError {
+  const reserved = ports.filter((p) => o.avoid?.includes(p))
+  return new FunnelError('noFreePort', { ports: [...ports], ...(reserved.length ? { reserved } : {}) })
 }
 
 const PORTS_CAP = /^https:\/\/tailscale\.com\/cap\/funnel-ports\?ports=([\d,-]+)$/
@@ -98,14 +112,14 @@ export function createFunnel(execRaw: Exec, bin: string = defaultBin(), timeoutM
     return ours ? 'ours' : 'other'
   }
 
-  /** The first port on which nothing is served, on any path, by anyone. */
-  async function choose(): Promise<FunnelPort> {
+  /** The first port on which nothing is served, on any path, by anyone, and which is not to be avoided. */
+  async function choose(o?: PortChoice): Promise<FunnelPort> {
     const { s } = await status()
     // Not allowed yet: it would be one of these.
     const allowed = allowedPorts(s) ?? [...FUNNEL_PORTS]
     const all = await served()
-    const free = allowed.find((p) => !isServed(all, p))
-    if (free === undefined) throw new FunnelError('noFreePort', { ports: allowed })
+    const free = pick(allowed.filter((p) => !isServed(all, p)), o)
+    if (free === undefined) throw noFreePort(allowed, o)
     return free
   }
 
@@ -154,7 +168,7 @@ export function createFunnel(execRaw: Exec, bin: string = defaultBin(), timeoutM
   return {
     /** Whether the tailnet lets this Mac use Funnel. */
     allowed: async (): Promise<boolean> => allowedPorts((await status()).s) !== null,
-    choose: () => inTurn(choose),
+    choose: (o?: PortChoice) => inTurn(() => choose(o)),
     publish: (port: FunnelPort, loopback: number) => inTurn(() => publish(port, loopback)),
     serves: (port: FunnelPort, loopback: number) => inTurn(() => serves(port, loopback)),
     takeBack: (port: FunnelPort, loopback: number) => inTurn(() => takeBack(port, loopback))
@@ -164,8 +178,13 @@ export type Funnel = ReturnType<typeof createFunnel>
 
 /** For a run from the sources: the "internet" is this machine, so nothing is published. */
 export function createLoopbackFunnel(): Funnel {
+  async function choose(o?: PortChoice): Promise<FunnelPort> {
+    const port = pick(FUNNEL_PORTS, o)
+    if (port === undefined) throw noFreePort(FUNNEL_PORTS, o)
+    return port
+  }
   return {
-    allowed: async () => true, choose: async () => FUNNEL_PORTS[0], publish: async (_port, loopback) => `http://127.0.0.1:${loopback}`,
+    allowed: async () => true, choose, publish: async (_port, loopback) => `http://127.0.0.1:${loopback}`,
     serves: async () => true, takeBack: async () => 'gone'
   }
 }

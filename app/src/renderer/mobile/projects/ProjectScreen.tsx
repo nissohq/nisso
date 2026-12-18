@@ -20,6 +20,7 @@ import { BackBar } from '../BackBar'
 import { cronRoute } from '../CronScreen'
 import { useResumeKey } from '../resume'
 import { backTo, projectsRoute, pushRoute } from '../routes'
+import { useKanban } from '../../hooks/useKanban'
 
 const PARTS: readonly { id: ProjectSource; Icon: LucideIcon; labelKey: string }[] = [
   { id: 'sessions', Icon: MessageSquare, labelKey: 'projects.tab.sessions' },
@@ -53,6 +54,7 @@ function useNewSession(project: ProjectView): () => void {
 function Overview({ project, items, failed, reload }: TabProps) {
   const { t } = useT()
   const unread = useUnread()
+  const kanban = useKanban()
   const newSession = useNewSession(project)
   const latest = newestFirst(items?.sessions ?? []).slice(0, LATEST)
   const isShort = failed.includes('sessions')
@@ -76,7 +78,7 @@ function Overview({ project, items, failed, reload }: TabProps) {
           <button type="button" className="m-btn m-pj-new" onClick={newSession}>{t('projects.phone.newSession')}</button>
         )}
         <nav className="m-more" aria-label={t('projects.tab.label')}>
-          {PARTS.map(({ id, Icon, labelKey }) => (
+          {PARTS.filter((x) => kanban || x.id !== 'tasks').map(({ id, Icon, labelKey }) => (
             <button key={id} type="button" className="m-more-row" onClick={() => pushRoute(projectsRoute(project.id, id))}>
               <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
               <span className="m-more-label">

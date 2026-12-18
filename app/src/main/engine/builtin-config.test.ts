@@ -465,9 +465,9 @@ describe('pinMemoryAuxModels (carry-over: side tasks on the cheapest model)', ()
   })
 
   it('nisso_hindsight (the LLM bridge\'s task) is pinned only with hindsight: true, and dropped again without it', async () => {
-    const { pinMemoryAuxModels, NISSO_MEMORY_AUX_TASKS } = await import('./builtin-config')
+    const { pinMemoryAuxModels, NISSO_AUX_TASKS } = await import('./builtin-config')
     const { parse } = await import('yaml')
-    expect(NISSO_MEMORY_AUX_TASKS).toContain('nisso_hindsight')
+    expect(NISSO_AUX_TASKS).toContain('nisso_hindsight')
     const f = write('config.yaml', 'model:\n  provider: anthropic\n')
     pinMemoryAuxModels(layout)
     expect(parse(fs.readFileSync(f, 'utf8')).auxiliary.nisso_hindsight).toBeUndefined()
@@ -475,7 +475,7 @@ describe('pinMemoryAuxModels (carry-over: side tasks on the cheapest model)', ()
     let a = parse(fs.readFileSync(f, 'utf8')).auxiliary
     expect(a.nisso_hindsight).toEqual({ provider: 'anthropic', model: 'claude-haiku-5-5' })
     expect(a.nisso_memory_extract).toBeUndefined()
-    expect(JSON.parse(fs.readFileSync(join(layout.root, 'aux-pins.json'), 'utf8'))).toEqual({ 'config.yaml': { nisso_hindsight: { provider: 'anthropic', model: 'claude-haiku-5-5' } } })
+    expect(JSON.parse(fs.readFileSync(join(layout.root, 'aux-pins.json'), 'utf8'))).toEqual({ 'config.yaml': { nisso_hindsight: { provider: 'anthropic', model: 'claude-haiku-5-5' }, nisso_task_cards: { provider: 'anthropic', model: 'claude-haiku-5-5' } } })
     // Back to nisso: our Hindsight pin goes, the nisso pins come; a user's own nisso_hindsight pin would stay.
     pinMemoryAuxModels(layout, { enabled: true, hindsight: false })
     a = parse(fs.readFileSync(f, 'utf8')).auxiliary
@@ -485,6 +485,16 @@ describe('pinMemoryAuxModels (carry-over: side tasks on the cheapest model)', ()
     pinMemoryAuxModels(layout, { enabled: false, hindsight: true })
     pinMemoryAuxModels(layout, { enabled: false, hindsight: false })
     expect(parse(fs.readFileSync(g, 'utf8')).auxiliary.nisso_hindsight).toEqual({ provider: 'openrouter', model: 'google/gemini-flash' })
+  })
+
+  it('the task cards have their small model whatever the memory is', async () => {
+    const { pinMemoryAuxModels } = await import('./builtin-config')
+    const { parse } = await import('yaml')
+    const f = write('config.yaml', 'model:\n  provider: anthropic\n')
+    for (const o of [{}, { enabled: false }, { enabled: false, hindsight: true }]) {
+      pinMemoryAuxModels(layout, o)
+      expect(parse(fs.readFileSync(f, 'utf8')).auxiliary.nisso_task_cards).toEqual({ provider: 'anthropic', model: 'claude-haiku-5-5' })
+    }
   })
 
   it('no config yet: nothing written; a non-mapping auxiliary is refused', async () => {

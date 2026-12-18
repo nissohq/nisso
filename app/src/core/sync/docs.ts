@@ -28,7 +28,7 @@ export const OVERLAY_PATHS: readonly (readonly string[])[] = [['terminal', 'cwd'
 
 export const sha256 = (b: Buffer | string): string => createHash('sha256').update(b).digest('hex')
 
-/** An owner's project, or `projects/settings.json` (`project-sync.ts`). */
+/** An owner's project, or a switch: `projects/settings.json`, `projects/questions.json` (`project-sync.ts`). */
 export const PROJECT_DOC = /^projects\/([A-Za-z0-9_-]{1,64})\.json$/
 
 /** Docs without a file of their own: a cron job's definition and the handover's last-run note (phase 3), the projects. */

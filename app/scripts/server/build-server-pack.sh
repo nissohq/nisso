@@ -5,7 +5,8 @@
 #       --work <dir> --out <dir> [--app-id hermesapp]
 #
 # <out>/server-linux-<arch>.tar.zst: a GNU tar (zstd) of brain-app/ (the headless brain, `pnpm build:server`,
-# with the web UI for phones and the VPS view in renderer/, and the npm notices), node/
+# with the web UI for phones and the VPS view in renderer/, the speech recogniser for linux-<arch> in node_modules/, from
+# npm and checked against pnpm-lock.yaml, and the npm notices), node/
 # (the Node runtime the engine's own pm/lock.json pins for linux-<arch>, sha256-checked; bin/node and its licence only),
 # engine-pack/ (the Linux core pack from scripts/engine/build-pack-linux.sh, as is), edge/ (Caddy, spec https pairing
 # §7.3: the pinned official release for linux-<arch>, downloaded inside the container and checked against both the
@@ -53,11 +54,11 @@ IMAGE="node@sha256:1a5041bdc97d2da5db7888809f8170d52df3f3e3cd8e5fafa209e74b55f7d
 
 # 1. The headless brain and the units, from this checkout.
 (cd "$APP" && pnpm -s build:server >/dev/null)
-[ -f "$APP/out/server/index.mjs" ] || { echo "no out/server/index.mjs" >&2; exit 1; }
+[ -f "$APP/out/server/index.mjs" ] && [ -f "$APP/out/server/dictation-worker.mjs" ] || { echo "no out/server/index.mjs or dictation-worker.mjs" >&2; exit 1; }
 # The web UI the brain serves to phones and to the Mac's VPS view (out/renderer), and the notices of what it bundles.
 (cd "$APP" && npx electron-vite build >/dev/null)
 [ -f "$APP/out/renderer/mobile.html" ] || { echo "no out/renderer/mobile.html" >&2; exit 1; }
-(cd "$APP" && pnpm -s licenses list --prod --json | node scripts/engine/notices.mjs --npm - --out "$WORK/npm-notices.txt" >/dev/null)
+(cd "$APP" && pnpm -s licenses list --prod --json | node scripts/engine/notices.mjs --npm - --model scripts/engine/dictation-model.json --out "$WORK/npm-notices.txt" >/dev/null)
 (cd "$APP" && npx vite build --ssr scripts/server/units-json.ts --outDir out/units-json --emptyOutDir >/dev/null)
 node "$APP/out/units-json/units-json.js" "$APP_ID" > "$WORK/units.json"
 
@@ -68,14 +69,25 @@ NODE_TAR="$WORK/$(basename "$NODE_URL")"
 if [ ! -f "$NODE_TAR" ]; then curl -fL --retry 8 --retry-all-errors --retry-delay 5 -o "$NODE_TAR.part" "$NODE_URL"; mv "$NODE_TAR.part" "$NODE_TAR"; fi
 [ "$(shasum -a 256 "$NODE_TAR" | awk '{print $1}')" = "$NODE_SHA" ] || { echo "sha256 mismatch: $NODE_TAR" >&2; rm -f "$NODE_TAR"; exit 1; }
 
-# 3. Assemble (scripts/server/pack.mjs checks the engine pack's nisso_memory) and tar inside the container; zstd here.
+# 3. The speech recogniser and its library for this platform (pnpm installs only this Mac's), as pnpm-lock.yaml pins them.
+NPM_TARS="$WORK/npm-$ARCH"
+rm -rf "$NPM_TARS"; mkdir -p "$NPM_TARS"
+for PKG in sherpa-onnx-node "sherpa-onnx-$PLATFORM"; do
+  read -r PKG_VERSION PKG_INTEGRITY <<<"$(cd "$APP" && node -e '
+const lock=require("yaml").parse(require("fs").readFileSync("pnpm-lock.yaml","utf8")).packages;
+const [k]=Object.keys(lock).filter(k=>k.startsWith(process.argv[1]+"@"));console.log(k.slice(process.argv[1].length+1),lock[k].resolution.integrity)' "$PKG")"
+  curl -fsSL --retry 8 --retry-all-errors --retry-delay 5 -o "$NPM_TARS/$PKG.tgz" "https://registry.npmjs.org/$PKG/-/$PKG-$PKG_VERSION.tgz"
+  [ "sha512-$(openssl dgst -sha512 -binary "$NPM_TARS/$PKG.tgz" | openssl base64 -A)" = "$PKG_INTEGRITY" ] || { echo "sha512 mismatch: $PKG" >&2; exit 1; }
+done
+
+# 4. Assemble (scripts/server/pack.mjs checks the engine pack's nisso_memory) and tar inside the container; zstd here.
 FILE="server-$PLATFORM.tar.zst"
 ARCHIVE="$OUT/$FILE"
 rm -f "$ARCHIVE" "$ARCHIVE".*
 docker run --rm -i --platform "$IMAGE_PLATFORM" \
   -e CADDY_VERSION="$CADDY_VERSION" -e CADDY_ARCH="$CADDY_ARCH" -e CADDY_SHA512="$CADDY_SHA512" -e CADDY_BASE="$CADDY_BASE" \
   -v "$APP:/src/app:ro" -v "$ENGINE:/in/engine.tar.xz:ro" -v "$NODE_TAR:/in/node.tar.xz:ro" -v "$WORK/units.json:/in/units.json:ro" \
-  -v "$WORK/npm-notices.txt:/in/npm-notices.txt:ro" \
+  -v "$WORK/npm-notices.txt:/in/npm-notices.txt:ro" -v "$NPM_TARS:/in/npm:ro" \
   "$IMAGE" bash -euo pipefail -c '
     mkdir -p /tmp/in/engine /tmp/in/node-full /tmp/in/node/bin /tmp/in/edge /tmp/caddy
     # The edge: download, then the published checksum must equal the pin and the archive must match it.
@@ -93,10 +105,15 @@ docker run --rm -i --platform "$IMAGE_PLATFORM" \
     tar -xJf /in/node.tar.xz -C /tmp/in/node-full --strip-components 1
     cp -p /tmp/in/node-full/bin/node /tmp/in/node/bin/node
     cp -p /tmp/in/node-full/LICENSE /tmp/in/node/LICENSE
+    for t in /in/npm/*.tgz; do
+      d="/tmp/in/npm/$(basename "$t" .tgz)"
+      mkdir -p "$d"
+      tar -xzf "$t" -C "$d" --strip-components 1
+    done
     node /src/app/scripts/server/pack.mjs --server-build /src/app/out/server --node-dir /tmp/in/node \
-      --engine-pack /tmp/in/engine --edge-dir /tmp/in/edge --web-dir /src/app/out/renderer --units /in/units.json --out /tmp/pack >/dev/null
+      --engine-pack /tmp/in/engine --edge-dir /tmp/in/edge --web-dir /src/app/out/renderer --npm-dir /tmp/in/npm --units /in/units.json --out /tmp/pack >/dev/null
     install -m 0644 /in/npm-notices.txt /tmp/pack/brain-app/THIRD_PARTY_NOTICES.txt
-    test -x /tmp/pack/engine-pack/hermes/bin/hermes && test -f /tmp/pack/brain-app/index.mjs && test -f /tmp/pack/brain-app/renderer/mobile.html && test -x /tmp/pack/node/bin/node && test -x /tmp/pack/edge/caddy
+    test -x /tmp/pack/engine-pack/hermes/bin/hermes && test -f /tmp/pack/brain-app/index.mjs && test -f /tmp/pack/brain-app/dictation-worker.mjs && test -f /tmp/pack/brain-app/node_modules/sherpa-onnx-node/package.json && test -f /tmp/pack/brain-app/renderer/mobile.html && test -x /tmp/pack/node/bin/node && test -x /tmp/pack/edge/caddy
     tar -C /tmp/pack --sort=name --owner=0 --group=0 --numeric-owner -cf - brain-app node engine-pack edge units
   ' | zstd -q -19 -T0 -o "$ARCHIVE"
 

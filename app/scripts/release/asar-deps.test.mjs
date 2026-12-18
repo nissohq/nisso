@@ -36,14 +36,16 @@ describe('asar-deps', () => {
     expect([...bareImports(['prereq("zod"); request("ws")'])]).toEqual([])
   })
 
-  it('node-pty is always kept, even when no import of it is visible', () => {
-    expect(ALWAYS_KEEP).toContain('node-pty')
+  it('the native packages are always kept, even when no import of them is visible', () => {
+    expect(ALWAYS_KEEP).toEqual(['node-pty', 'sherpa-onnx-node'])
     const root = fs.mkdtempSync(join(os.tmpdir(), 'asar-deps-'))
     dirs.push(root)
-    fs.writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { zod: '1', 'node-pty': '1' } }))
+    fs.writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { zod: '1', 'node-pty': '1', 'sherpa-onnx-node': '1' } }))
     pkg(root, 'zod')
     pkg(root, 'node-pty', { 'node-addon-api': '1' })
     pkg(root, 'node-addon-api')
+    pkg(root, 'sherpa-onnx-node', {}, { optionalDependencies: { 'sherpa-onnx-darwin-arm64': '1', 'sherpa-onnx-linux-x64': '1' } })
+    pkg(root, 'sherpa-onnx-darwin-arm64')
     fs.mkdirSync(join(root, 'out', 'main'), { recursive: true })
     fs.writeFileSync(join(root, 'out', 'main', 'index.js'), 'import { z } from "zod"\n')
     expect(runtimeExcludes(root)).toEqual([])

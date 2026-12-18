@@ -59,6 +59,8 @@ export interface SupervisedOptions {
   kill?: KillFn
   now?: () => number
   startTimeoutMs?: number
+  /** Awaited before every spawn, also a restart's; a failure of it does not hold the spawn up. */
+  before?: () => Promise<unknown>
   /** After each spawn: the child's pid (= its process group) and argv; the built-in engine records it for reaping. */
   onSpawn?: (pid: number, argv: string[]) => void
   /** When that child has exited (or was given up as hung). */
@@ -163,6 +165,15 @@ export class Supervised extends EventEmitter {
   private spawnOnce(): void {
     const gen = ++this.gen
     this.setState('starting')
+    const before = this.o.before
+    if (!before) return this.spawnNow(gen)
+    const go = () => {
+      if (gen === this.gen) this.spawnNow(gen) // else stopped meanwhile
+    }
+    void before().then(go, go)
+  }
+
+  private spawnNow(gen: number): void {
     if (!this.log) {
       try {
         this.log = openLog(this.o.logFile)

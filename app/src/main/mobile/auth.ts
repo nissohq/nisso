@@ -10,7 +10,7 @@ import type { DeviceStore } from './devices'
  * rate limiter and the audit log, and the two authenticators of the gate chain.
  */
 export interface BridgeAuth {
-  /** This machine's id, answered by `GET /api/ping` (D33). */
+  /** What `GET /api/ping` answers to everyone (D33): the VPS's machine id, and on the Mac an id that is nothing but this (phone-access.ts). No key and no signature is bound to it. */
   id: string
   devices: DeviceStore
   sessions: SessionStore
@@ -33,7 +33,7 @@ export function createBridgeAuth(o: {
   id: string
   devices: DeviceStore
   origins: () => string[]
-  /** `<brainData>/auth-log.jsonl`; null = no audit log (the Mac's own bridge). */
+  /** `<brainData>/auth-log.jsonl`, on the Mac `<userData>/mobile-auth-log.jsonl`; null = no audit log. */
   logFile?: string | null
   log?: AuthLog | null
   now?: () => number

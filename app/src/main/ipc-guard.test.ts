@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const handlers = vi.hoisted(() => new Map<string, (...a: unknown[]) => unknown>())
 vi.mock('electron', () => ({ ipcMain: { handle: (ch: string, fn: (...a: unknown[]) => unknown) => handlers.set(ch, fn) } }))
 
+import type { BrowserWindow } from 'electron'
+import { markEdgeWindow } from './edge/edge-window'
 import { handleIpc, setIpcRenderer } from './ipc-guard'
 
 const PACKAGED = 'file:///Applications/Nisso.app/Contents/Resources/app.asar/out/renderer/index.html'
@@ -47,6 +49,19 @@ describe('handleIpc', () => {
     setIpcRenderer(pathToFileURL(dir).href)
     expect(await call(frame(`file://${encodeURI(dir)}`), 1)).toEqual([1])
     expect(await call(frame(`file://${encodeURI(dir).replace('~', '%7E').replace('[', '%5B')}`), 1)).toEqual([1])
+  })
+
+  it('a call from an edge window goes to its own handler, when there is one', async () => {
+    const sender = {}
+    markEdgeWindow({ webContents: sender } as unknown as BrowserWindow)
+    const edgeFn = vi.fn(() => 'edge')
+    handleIpc('two', () => 'app', edgeFn)
+    const two = async (e: object, ...a: unknown[]) => handlers.get('two')!(e, ...a)
+    expect(await two({ ...frame(PACKAGED), sender }, 1)).toBe('edge')
+    expect(edgeFn).toHaveBeenCalledWith(1)
+    expect(await two({ ...frame(PACKAGED), sender: {} })).toBe('app')
+    expect(await call({ ...frame(PACKAGED), sender }, 'a')).toEqual(['a'])
+    await expect(two({ ...frame('file:///tmp/evil.html'), sender })).rejects.toThrow('⟦common.noPermission⟧')
   })
 
   it('refuses everyone until our own page is known', async () => {

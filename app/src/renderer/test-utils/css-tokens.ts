@@ -30,13 +30,15 @@ export const CSS_FILES: string[] = [
   'shell/sidebar.css',
   'viewers/viewers.css',
   'docs/docs.css',
+  'dictation/dictation.css',
   'chat/panel/browser/browser.css',
   'onboarding/onboarding.css',
   'importer/importer.css',
   'homebase/guest-strip.css',
   'homebase/vps-setup.css',
   'machines/machines.css',
-  'projects/projects.css'
+  'projects/projects.css',
+  'edge/edge.css'
 ]
 
 const ROOT = join(__dirname, '..')

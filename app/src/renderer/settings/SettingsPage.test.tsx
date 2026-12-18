@@ -11,7 +11,7 @@ const prof = (name: string, extra: Partial<AdminProfile> = {}): AdminProfile => 
 })
 const PREFS: AppPrefs = {
   launchAtLogin: false, launchAtLoginAvailable: true, notificationsEnabled: true, briefTime: '08:00', hiddenBots: [], primaryBot: 'default',
-  language: 'auto', languageResolved: 'hu', ownerName: 'Anna', documentRoots: [], engineMode: 'external', onboardingStatus: 'done', theme: 'system'
+  language: 'auto', languageResolved: 'hu', ownerName: 'Anna', documentRoots: [], engineMode: 'external', onboardingStatus: 'done', theme: 'system', edgeTab: true, edgeGlass: 0
 }
 
 function mount(over: Record<string, unknown> = {}) {

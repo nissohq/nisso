@@ -1843,6 +1843,8 @@ button.bot-card:hover {
 
 /* ---- Bot avatar: uploaded image or coloured initials; optional status ring + corner dot ---- */
 .bot-avatar { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; border-radius: var(--r-full); background: hsl(var(--avatar-hue) 45% 42%); color: #fff; }
+/* Pack avatars are transparent PNGs drawn inside the circle: no hue ground behind them, so there is no coloured rim. */
+.bot-avatar:has(> img) { background: none; }
 .bot-avatar > img { width: 100%; height: 100%; border-radius: var(--r-full); object-fit: cover; }
 .bot-avatar-initials { font-weight: 600; letter-spacing: 0.02em; line-height: 1; }
 .bot-avatar-working { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--ok); }
@@ -2280,6 +2282,41 @@ button.bot-card:hover {
 .dt-discuss-chat .chat { height: 100%; }
 .dt-discuss-chat .chat-viewport { padding: 12px 16px 6px; }
 .dt-discuss-chat .chat-bottom { padding: 6px 16px 12px; }
+/* A bot's question: the question with its buttons, then the conversation, which takes the rest of the window but never
+   less than it needs; a long question scrolls in its own box, so that the buttons and the composer stay on the screen. */
+.rmv-detail:has(> .th-asked) { display: flex; flex: 1 0 auto; flex-direction: column; }
+.rmv-detail > .th-asked { flex: 1 0 auto; padding-bottom: 16px; }
+.th-asked > .th-msg { flex: 1 0 auto; gap: 8px; }
+.qc { display: flex; flex: 1 0 auto; flex-direction: column; gap: 12px; min-width: 0; padding-left: 44px; }
+.qc-q { max-height: max(120px, 22vh); overflow-y: auto; font-size: 15px; line-height: 24px; overflow-wrap: anywhere; }
+.qc-q:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 2px; border-radius: var(--r-md); }
+.qc-q > .md { color: var(--foreground); }
+.qc-q .md p + p { margin-top: 8px; }
+/* Fades out where there is more; the last line scrolls clear of it. */
+.qc-q-long { flex: none; box-sizing: border-box; padding-bottom: 20px; mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent); }
+.qc-facts { display: flex; flex-direction: column; gap: 2px; margin: 0; font-size: 13px; line-height: 20px; }
+.qc-facts > div { display: grid; grid-template-columns: max-content 1fr; gap: 8px; }
+.qc-facts dt { color: var(--muted-text); }
+.qc-facts dt::after { content: ':'; }
+.qc-facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.qo { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.qo .ia-actions > button { max-width: 100%; white-space: normal; text-align: left; }
+.qc .th-text, .qc .th-thread { padding-left: 0; }
+.qc > .dt-prev, .qc > .th-more { margin-left: 0; }
+.qc .th-more > .th-thread { margin-bottom: 12px; }
+.qc-first { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: .5px solid var(--line-2); }
+.qc-first .muted-line { margin: 0; }
+.qc-lost { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.qc-lost > p { margin: 0; }
+.qc-unsent { display: flex; flex-direction: column; gap: 4px; padding-top: 12px; }
+.qc-unsent > p { margin: 0; }
+.qc-unsent-text { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; max-height: 22vh; overflow-y: auto; }
+.qc-talk { display: flex; flex: 1 0 240px; flex-direction: column; min-width: 0; border-top: .5px solid var(--line-2); }
+.qc-with { margin: 0; padding: 10px 0 8px; color: var(--muted-text); font: var(--fw-medium) 12px var(--font); }
+.qc-chat { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
+.qc-chat .chat { flex: 1; height: auto; }
+.qc-chat .chat-viewport { padding: 4px 0 6px; }
+.qc-chat .chat-bottom { padding: 6px 0 0; }
 .dt-kv { display: grid; grid-template-columns: 130px 1fr; gap: 8px 14px; margin: 0; font-size: 12.5px; }
 .dt-kv dt { color: var(--muted-text); }
 .dt-kv dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
@@ -2301,6 +2338,8 @@ button.bot-card:hover {
 .mobile-pair { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 8px 0; }
 .mobile-pair img { border-radius: var(--r-lg); background: #fff; }
 .mobile-pair-code { font: 600 20px/1.2 var(--mono); letter-spacing: 0.08em; margin: 0; }
+/* The one place outside Settings with its card rows: the wizard. */
+.mobile-public { width: 100%; }
 .mobile-devices { list-style: none; margin: 8px 0 0; padding: 0; }
 
 /* ---- Today's summary ---- */

@@ -91,6 +91,16 @@ export const remoteSession = (connection: string, session: string): string => `r
 /** The wall's question. A whole word only: a message that begins "remote: ..." is not an id. */
 export const isRemote = (id: string): boolean => /^remote:\S+$/.test(id)
 
+/** A lent bot as a setting names it. Not its remote id: no call with one of those reaches a handler of this machine. */
+export interface LentBot {
+  connection: string
+  share: string
+}
+export const isLentBot = (v: unknown): v is LentBot => {
+  const { connection, share } = (v && typeof v === 'object' ? v : {}) as Partial<LentBot>
+  return typeof connection === 'string' && typeof share === 'string' && share.length <= 200 && parseRemote(remoteBot(connection, share))?.id === share
+}
+
 /** Null for a local id, and for a remote one of the wrong shape: ask `isRemote` whether it may go to a local handler. */
 export function parseRemote(id: string): { connection: string; id: string } | null {
   const m = /^remote:([0-9a-f]{16}):(\S+)$/.exec(id)

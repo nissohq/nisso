@@ -48,6 +48,8 @@ const ALLOWED: [file: RegExp, allowed: RegExp | 'all', reason: string][] = [
   [/^src\/renderer\/(?:i18n\/I18nProvider|mobile\/language|onboarding\/Onboarding|settings\/GeneralSection)\.test\.tsx$|^scripts\/release\/publish\.test\.mjs$/, /\bMagyar\b|\bAutomatikus\b/g, 'the language switch'],
   [/^src\/renderer\/guest\/StrangerFiles\.tsx$/, /„/g, 'Hungarian quotes around a file name in a chat'],
 
+  [/^src\/core\/dictation\/model\.test\.ts$/, /nézd át a tegnapi ajánlatot/g, 'a spoken Hungarian sentence that has to be recognised'],
+
   // Stored or sent by a version that is already out
   [/^src\/shared\/(?:docs|legacy-names)\.ts$|^src\/main\/prefs\.test\.ts$/, /'(?:\w+ d|D)okumentumok'/g, 'the label of the documents folder in prefs.json'],
   [/^src\/renderer\/lib\/storage-migration(?:\.test)?\.ts$/, /Általános|Beállítások|Skillek/g, 'tab names that were stored, mapped to ids'],
@@ -72,7 +74,8 @@ const ALLOWED: [file: RegExp, allowed: RegExp | 'all', reason: string][] = [
   [/\.test\.tsx?$|^src\/shared\/bots\.ts$/, /\^ű\+|\bCafé(?= )|\/\[[áéíóöőúüűÁÉÍÓÖŐÚÜŰ]+\]\//g, 'a check for accents'],
   [/^src\/main\/prompts-en\.test\.ts$/, /const said = .*/g, "the owner's words reach the bot as they were typed"],
   [/^src\/shared\/forbidden-text\.cases\.json$/, /árvíztűrő/g, 'text beyond ASCII'],
-  [/^scripts\/engine\/(?:fixtures\/pip-licenses\.json|notices\.test\.mjs)$/, /Sebastián Ramírez/g, 'an author']
+  [/^scripts\/engine\/(?:fixtures\/pip-licenses\.json|notices\.test\.mjs)$/, /Sebastián Ramírez/g, 'an author'],
+  [/^scripts\/engine\/npm-licenses\/sherpa-onnx\.Apache-2\.0\.txt$/, /Daniel Müllner|Björn Hoehrmann/g, 'authors in a licence']
 ]
 
 const VENDORED = /^engine\/(?:plugins\/claude-subscription-directsdk|importer\/vendor)\//

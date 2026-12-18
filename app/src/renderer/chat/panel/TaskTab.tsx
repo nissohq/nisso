@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { SessionTask } from '../../../shared/home'
+import { useBotNames } from '../../hooks/useBotNames'
 import { useNav } from '../../shell/Nav'
 import { botColor } from '../../ui/botColor'
 import { extraOf, metaOf, needOf, STATE_MARK, stateOf, TASK_STATES, type TaskExtra } from './taskRows'
@@ -33,6 +34,7 @@ export function TaskTab({ tasks, onOpen }: { tasks: SessionTask[]; onOpen: (t: S
   const { t: tr } = useT()
   const nav = useNav()
   const extras = useTaskExtras(tasks)
+  const nameOf = useBotNames()
   return (
     <div className="ip-pane">
       <div className="ip-scroll ip-groups">
@@ -57,12 +59,12 @@ export function TaskTab({ tasks, onOpen }: { tasks: SessionTask[]; onOpen: (t: S
                         </span>
                         <span className="ip-main">
                           <span className="ip-task-title">{t.title}</span>
-                          <span className="ip-meta">{metaOf(t, extra)}</span>
+                          <span className="ip-meta">{metaOf({ ...t, assignee: t.assignee && nameOf(t.assignee) }, extra)}</span>
                           {need && <span className={`ip-need ip-need-${need.tone}`}>{need.text}</span>}
                         </span>
                         {t.assignee && (
                           <span className="ip-avatar" style={{ background: botColor(t.assignee) }} aria-hidden>
-                            {t.assignee[0].toUpperCase()}
+                            {[...nameOf(t.assignee)][0]?.toUpperCase()}
                           </span>
                         )}
                       </button>

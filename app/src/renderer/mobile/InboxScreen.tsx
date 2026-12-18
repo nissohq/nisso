@@ -233,17 +233,15 @@ export function InboxScreen({ items, loaded = true, route, onRoute, onBack = () 
             {errors[i.key]}
           </p>
         )}
-        <div className="m-card-actions">
-          {/* Only a task's hand-off: a command or a guest's request has to be read before it is allowed. */}
-          {i.kind === 'approval' && !i.guest && (
+        {/* The card itself opens the item. Only a task's hand-off is approved from here: a command or a guest's
+            request has to be read before it is allowed. */}
+        {i.kind === 'approval' && !i.guest && (
+          <div className="m-card-actions">
             <button type="button" className="m-btn m-btn-primary" onClick={() => approve(i)}>
               {t('home.answer.approve')}
             </button>
-          )}
-          <button type="button" className="m-btn" onClick={() => open(i.key)}>
-            {t('home.today.review')}
-          </button>
-        </div>
+          </div>
+        )}
       </>
     )
   }

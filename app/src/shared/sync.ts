@@ -86,8 +86,8 @@ export interface ConflictView {
   profile: string
   /** The file within the bot ("SOUL.md", "skills/x/SKILL.md", "env › OPENAI_API_KEY"); a project's name ('': deleted here). */
   file: string
-  /** Not a bot's file, but a project, or the switch of the projects. */
-  about?: 'project' | 'projectsSwitch'
+  /** Not a bot's file, but a project, or a switch: of the projects, of bots answering each other, of the kanban. */
+  about?: 'project' | 'projectsSwitch' | 'questionsSwitch' | 'kanbanSwitch'
   kept: 'mac' | 'vps' | null
   lost: 'mac' | 'vps' | null
   /** Hub time of the save that lost. */

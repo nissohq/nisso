@@ -1,7 +1,8 @@
 // Which IPC channels the phone may call over the bridge, plus a JSON codec for Uint8Array args.
 // Imported by main and renderer: no Node imports.
 
-export type RemotePolicy = 'remote' | 'client' | 'denied'
+/** 'headless': only where the machine has no screen of its own (a VPS), for there its page is the only place for it. */
+export type RemotePolicy = 'remote' | 'client' | 'denied' | 'headless'
 
 /** Keyed by IPC key name (= NissoApi method name for request methods). Every key is explicit. */
 export const REMOTE_POLICY: Record<string, RemotePolicy> = {
@@ -23,6 +24,8 @@ export const REMOTE_POLICY: Record<string, RemotePolicy> = {
   inboxRestartStuck: 'remote',
   inboxReleaseStuck: 'remote',
   inboxDiscussion: 'remote',
+  inboxTalk: 'remote',
+  inboxSay: 'remote',
   bots: 'remote',
   botProfiles: 'remote',
   recentSessions: 'remote',
@@ -44,7 +47,16 @@ export const REMOTE_POLICY: Record<string, RemotePolicy> = {
   chatCreate: 'remote',
   chatSubmit: 'remote',
   chatUpload: 'remote',
+  // Not calls of the bridge: the phone sends its file to `/api/upload`. On the Mac they take a path of this machine.
+  chatUploadFile: 'client',
+  chatForgetFile: 'client',
   chatSteer: 'remote',
+  dictationState: 'remote',
+  dictationTranscribe: 'remote',
+  // Answered by the bridge itself: it alone knows whether it takes the switch.
+  dictationMaySwitch: 'remote',
+  // Each machine's own switch: the Mac's is pressed on the Mac, whatever is paired with it.
+  dictationSetOn: 'headless',
   chatInterrupt: 'remote',
   chatRespond: 'remote',
   chatClose: 'remote',
@@ -156,6 +168,10 @@ export const REMOTE_POLICY: Record<string, RemotePolicy> = {
   setAppPrefs: 'remote',
   mobileStatus: 'denied',
   mobileSetEnabled: 'denied',
+  // A phone must not open a public address of this machine, nor close the one it came in by.
+  mobileSetPublic: 'denied',
+  mobileDoorRetry: 'denied',
+  mobileAddressSeen: 'denied',
   mobilePairStart: 'denied',
   mobileDevices: 'denied',
   mobileRevoke: 'denied',
@@ -344,7 +360,13 @@ export const REMOTE_POLICY: Record<string, RemotePolicy> = {
   guestLendMcp: 'denied',
   guestForgetAlways: 'denied',
   guestAnswerTool: 'denied',
-  screenHoldChanged: 'denied'
+  screenHoldChanged: 'denied',
+  edgeState: 'denied',
+  edgeToggle: 'denied',
+  edgeClose: 'denied',
+  edgeTabHeight: 'denied',
+  edgeDrag: 'denied',
+  edgeOpenInApp: 'denied'
 }
 
 /** NissoApi subscribe method -> IPC key of the pushed channel. */
@@ -356,21 +378,40 @@ export const PUSH_CHANNELS: Record<string, string> = {
   onChatRequest: 'chatRequest',
   onChatStatus: 'chatStatusChanged',
   onLanguage: 'language',
-  onProjects: 'projectsChanged'
+  onProjects: 'projectsChanged',
+  onDictation: 'dictationChanged'
 }
 
 /** Window-only pushes: the mobile client implements these itself (no-ops or hash routes). */
-export const LOCAL_ONLY_PUSH = ['onOpenItem', 'onOpenHome', 'onPresence', 'onPaneCloseRequest', 'onMobileDevicesChanged', 'onAppsChanged']
+export const LOCAL_ONLY_PUSH = ['onOpenItem', 'onOpenHome', 'onPresence', 'onPaneCloseRequest', 'onMobileDevicesChanged', 'onMobileStatus', 'onAppsChanged']
 LOCAL_ONLY_PUSH.push('onDocChanged', 'onDocPresence', 'onBotCreateProgress', 'onBrowserChanged', 'onScreenHoldChanged')
 LOCAL_ONLY_PUSH.push('onEngineInfo', 'onEngineProgress')
 LOCAL_ONLY_PUSH.push('onOnboardingState')
 LOCAL_ONLY_PUSH.push('onImportState', 'onOpenImport')
-LOCAL_ONLY_PUSH.push('onUpdateState')
+LOCAL_ONLY_PUSH.push('onUpdateState', 'onAppPrefs', 'onEdgeState', 'onEdgeTarget')
 LOCAL_ONLY_PUSH.push('onHomebaseMoveProgress', 'onHomebaseVpsSetup')
 LOCAL_ONLY_PUSH.push('onSharingChanged', 'onGuestChanged', 'onGuestToolAsk', 'onGuestToolDone', 'onGuestMcpChanged')
 
-export function isRemoteChannel(key: string): boolean {
-  return Object.prototype.hasOwnProperty.call(REMOTE_POLICY, key) && REMOTE_POLICY[key] === 'remote'
+/** Calls that carry a lot or work long: up to 25 MB over a phone link, a conversation that the engine opens first. Dictation has a limit of its own (`transcribeLimitMs`). */
+export const SLOW_RPCS = new Set(['chatUpload', 'inboxTalk', 'inboxSay', 'inboxAnswerAsk'])
+export const SLOW_RPC_TIMEOUT_MS = 120_000
+/** How long the engine may take to copy one file of a message: 2 GB on a slow disk. */
+export const ATTACH_TIMEOUT_MS = 600_000
+/** The calls that take files along, as their third argument. */
+export const WITH_FILES = new Set(['chatSubmit', 'inboxSay'])
+/** More than anybody attaches; the number comes from outside, and a timer has its limit. */
+const MAX_WAIT_FILES = 50
+/** How long such a call may take; null when it is none, or has no files. Opening the conversation and the rest get three minutes. */
+export function filesLimitMs(name: string, args: unknown): number | null {
+  const files = WITH_FILES.has(name) && Array.isArray(args) ? args[2] : null
+  if (!Array.isArray(files) || !files.length) return null
+  return 180_000 + Math.min(files.length, MAX_WAIT_FILES) * (ATTACH_TIMEOUT_MS + 30_000)
+}
+
+/** `headless`: the machine that is asked has no screen of its own. */
+export function isRemoteChannel(key: string, headless = false): boolean {
+  if (!Object.prototype.hasOwnProperty.call(REMOTE_POLICY, key)) return false
+  return REMOTE_POLICY[key] === 'remote' || (headless && REMOTE_POLICY[key] === 'headless')
 }
 
 function toBase64(bytes: Uint8Array): string {

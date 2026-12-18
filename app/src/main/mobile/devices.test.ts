@@ -100,6 +100,17 @@ describe('DeviceStore', () => {
     expect(store.list()[0].name).toBe('iPhone')
   })
 
+  it('a name is one plain line: nothing in it that cannot be seen, or that turns the text around it', () => {
+    const { store } = setup()
+    const named = (name: string) => {
+      store.exchange(store.startPairing().code, name)
+      return store.list().at(-1)!.name
+    }
+    for (const c of ['\u0000', '\u001f', '\u007f', '\u0085', '\u009f', '\u200e', '\u200f', '\u202a', '\u202e', '\u2066', '\u2069', '\u2028', '\u2029', '\u061c', '\u200b', '\u2060', '\u2064', '\u206a', '\u206f', '\ufeff'])
+      expect(named(`My${c}phone${c}`), c.charCodeAt(0).toString(16)).toBe('My phone')
+    expect(named('Zoe\u2019s \u{1f468}\u200d\u{1f4bb}')).toBe('Zoe\u2019s \u{1f468}\u200d\u{1f4bb}')
+  })
+
   it('verify updates lastSeenAt at most once per minute', () => {
     const { store, clock } = setup()
     const { token, deviceId } = store.exchange(store.startPairing().code, 'x')!
@@ -170,6 +181,61 @@ describe('DeviceStore', () => {
       expect(changed).toHaveBeenCalledTimes(4)
     })
 
+    it('when it is told is kept for each device, beside its registration, and goes with the device', () => {
+      const { store, file, clock } = setup()
+      const [a, b] = [pair(store), pair(store)]
+      expect(store.pushWhen(a)).toBe('away')
+      expect(store.setPushWhen(a, 'never')).toBe(true)
+      store.setPush(a, sub)
+      store.setPush(a, null)
+      const again = new DeviceStore(file, () => clock.t)
+      expect([again.pushWhen(a), again.pushWhen(b)]).toEqual(['never', 'away'])
+      again.revoke(a)
+      expect(again.pushWhen(a)).toBe('away')
+      expect(file.json()).not.toContain('never')
+      expect(again.setPushWhen(a, 'always')).toBe(false)
+    })
+
+    it('the same choice again writes nothing, and a stored one that is none is dropped', () => {
+      const { store, file } = setup()
+      const id = pair(store)
+      store.setPushWhen(id, 'always')
+      const write = vi.spyOn(file, 'write')
+      store.setPushWhen(id, 'always')
+      expect(write).not.toHaveBeenCalled()
+      file.write({ devices: [{ id: 'd', name: 'n', tokenHash: 'ab', createdAt: 1, lastSeenAt: 1, pushWhen: 'sometimes' }] })
+      expect(new DeviceStore(file).pushWhen('d')).toBe('away')
+    })
+
+    it('what could not be written is not in effect, and is written by the next try', () => {
+      const { store, file, clock } = setup()
+      const [a, b] = [pair(store), pair(store)]
+      store.setPush(a, sub)
+      const write = vi.spyOn(file, 'write')
+      const fails = (f: () => unknown) => {
+        write.mockImplementationOnce(() => { throw new Error('disk full') })
+        expect(f).toThrow('disk full')
+      }
+      const stored = () => new DeviceStore(file, () => clock.t)
+
+      fails(() => store.setPushWhen(a, 'never'))
+      expect(store.pushWhen(a)).toBe('away')
+      store.setPushWhen(a, 'never')
+      expect(stored().pushWhen(a)).toBe('never')
+      fails(() => store.setPushWhen(a, 'always'))
+      expect(store.pushWhen(a)).toBe('never')
+
+      // It would move to b.
+      fails(() => store.setPush(b, sub))
+      expect(store.pushTargets()).toEqual([{ id: a, push: sub }])
+      store.setPush(b, sub)
+      expect(stored().pushTargets()).toEqual([{ id: b, push: sub }])
+      fails(() => store.setPush(b, null))
+      expect(store.pushTargets()).toEqual([{ id: b, push: sub }])
+      store.setPush(b, null)
+      expect(stored().pushTargets()).toEqual([])
+    })
+
     it('list never exposes the subscription', () => {
       const { store } = setup()
       store.setPush(pair(store), sub)
@@ -208,6 +274,57 @@ describe('DeviceStore', () => {
       const store = new DeviceStore(file)
       expect(store.setPush('nope', sub)).toBe(false)
       expect(write).not.toHaveBeenCalled()
+    })
+
+    describe('of the iPhone app', () => {
+      const expo = { kind: 'expo' as const, token: 'ExponentPushToken[abcdefghij]', key: Buffer.alloc(32, 1).toString('base64url') }
+
+      it('is kept over a restart, beside a web one, and goes with the device', () => {
+        const { store, file, clock } = setup()
+        const a = pair(store, 'a')
+        const b = pair(store, 'b')
+        store.setPush(a, sub)
+        store.setPush(b, expo)
+        const again = new DeviceStore(file, () => clock.t)
+        expect(again.pushTargets()).toEqual([{ id: a, push: sub }, { id: b, push: expo }])
+        expect(JSON.stringify(again.list())).not.toMatch(/PushToken|"key"/)
+        again.revoke(b)
+        expect(file.json()).not.toContain('PushToken')
+        expect(again.pushTargets()).toEqual([{ id: a, push: sub }])
+      })
+
+      it('one token belongs to one device', () => {
+        const { store } = setup()
+        const a = pair(store, 'a')
+        const b = pair(store, 'b')
+        store.setPush(a, expo)
+        store.setPush(b, { ...expo, key: Buffer.alloc(32, 2).toString('base64url') })
+        expect(store.pushTargets().map((t) => t.id)).toEqual([b])
+      })
+
+      it('a new key is a change, the same again is none, and either kind replaces the other', () => {
+        const { store } = setup()
+        const id = pair(store)
+        const changed = vi.fn()
+        store.setPush(id, expo)
+        store.on('changed', changed)
+        store.setPush(id, { ...expo })
+        expect(changed).not.toHaveBeenCalled()
+        const next = { ...expo, key: Buffer.alloc(32, 2).toString('base64url') }
+        store.setPush(id, next)
+        expect(store.pushTargets()).toEqual([{ id, push: next }])
+        store.setPush(id, sub)
+        expect(store.pushTargets()).toEqual([{ id, push: sub }])
+        store.setPush(id, expo)
+        expect(store.pushTargets()).toEqual([{ id, push: expo }])
+        expect(changed).toHaveBeenCalledTimes(3)
+      })
+
+      it('a stored one that is broken is dropped on load', () => {
+        const file = fakeFile()
+        file.write({ devices: [{ id: 'd', name: 'n', tokenHash: 'ab', createdAt: 1, lastSeenAt: 1, push: { ...expo, key: 'x' } }] })
+        expect(new DeviceStore(file).pushTargets()).toEqual([])
+      })
     })
   })
 })

@@ -22,6 +22,7 @@ HELPER = Path(__file__).resolve().parents[1] / "importer" / "nisso_import.py"
 def test_open_tasks_come_paused_and_go_on_when_the_user_says_so(tmp_path, monkeypatch):
     old, new = tmp_path / "old", tmp_path / "new"
     ids = {}
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "engine"))  # without the bots of other tests: a task is for one that exists
     monkeypatch.setenv("HERMES_KANBAN_HOME", str(old))
     kb.create_board("shop", name="The shop")
     for board in ("default", "shop"):

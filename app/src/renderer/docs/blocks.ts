@@ -25,6 +25,8 @@ export interface SplitBody {
   bom?: string
   /** The document's line ending: edited blocks and new separators use it too. */
   eol?: '\n' | '\r\n'
+  /** Links that the document writes without brackets: their address -> how they stand there (`www.a.b`). */
+  bare?: Map<string, string>
 }
 
 const BLOCK_OK = new Set(['heading', 'paragraph', 'list', 'blockquote', 'code', 'table', 'thematicBreak'])
@@ -37,21 +39,34 @@ interface MdNode {
   type: string
   children?: MdNode[]
   position?: { start: { offset?: number }; end: { offset?: number } }
+  value?: string
   url?: string
   meta?: string | null
 }
 
 const parser = unified().use(remarkParse).use(remarkGfm)
 
-function allSupported(n: MdNode, src: string): boolean {
+/** The editor's own mark for an empty line or an empty list item: it writes it, so it must read it back. */
+const EMPTY_LINE = /^<br\s*\/?\s*>$/i
+
+/** An empty line on its own: html right in a list item or a quote, or the only thing in a paragraph. */
+const isEmptyLine = (n: MdNode, parent: MdNode): boolean =>
+  n.type === 'html' && EMPTY_LINE.test(n.value ?? '') && (parent.type !== 'paragraph' || parent.children?.length === 1)
+
+/**
+ * Links without brackets (https://…, www.…, <https://…>) are supported: the editor writes a pasted one as <https://…>, and
+ * what it has written must not come back as raw text (`keepBareLinks` keeps the others as they are). Other html is not.
+ */
+function allSupported(n: MdNode, parent: MdNode): boolean {
+  if (isEmptyLine(n, parent)) return true
   if (!INNER_OK.has(n.type)) return false
-  // Autolink literals (bare https://…, www.…) and <https://…> are link nodes whose source is not `[text](url)`: the
-  // serializer would rewrite them, so they stay raw.
-  if (n.type === 'link' && n.position?.start.offset !== undefined && src[n.position.start.offset] !== '[') return false
   // A fence info string beyond the language (```js title="a.js" {1,3}) is not kept by the serializer.
   if (n.type === 'code' && n.meta) return false
-  return (n.children ?? []).every((c) => allSupported(c, src))
+  return (n.children ?? []).every((c) => allSupported(c, n))
 }
+
+/** Text that reads like an html tag; an empty line and a link in angle brackets do not. */
+const hasTag = (src: string): boolean => (src.match(/<\/?[a-z][^>]*>/gi) ?? []).some((t) => !EMPTY_LINE.test(t) && !/^<([a-z][a-z0-9+.-]{1,31}:[^\s<>]*|[^\s<>@/]+@[^\s<>]+)>$/i.test(t))
 
 /** CRLF when most line breaks of the text are CRLF. */
 export function eolOf(text: string): '\n' | '\r\n' {
@@ -78,13 +93,42 @@ export function splitBody(input: string): SplitBody {
     if (i === 0) lead = body.slice(0, s)
     else seps.push(body.slice(prevEnd, s))
     const src = body.slice(s, e)
-    // A table cell with an inline pipe escape, html, footnotes, definitions, math, [[wikilinks]] … stay raw.
+    // Html, footnotes, definitions, math, [[wikilinks]] … stay raw.
     const supported =
-      BLOCK_OK.has(k.type) && !(k.type === 'code' && k.meta) && (k.children ?? []).every((c) => allSupported(c, body)) && !/(^|[^\\])\[\^|<\/?[a-z][^>]*>|\[\[/i.test(src)
+      isEmptyLine(k, tree) || (BLOCK_OK.has(k.type) && !(k.type === 'code' && k.meta) && (k.children ?? []).every((c) => allSupported(c, k)) && !/(^|[^\\])\[\^|\[\[/.test(src) && !hasTag(src))
     blocks.push({ src, type: k.type, supported })
     prevEnd = e
   })
-  return { lead, blocks, seps, trail: body.slice(prevEnd), bom, eol }
+  const bare = new Map(linksIn(tree).filter((l) => !'[<'.includes(body[l.start])).map((l) => [l.url, body.slice(l.start, l.end)]))
+  return { lead, blocks, seps, trail: body.slice(prevEnd), bom, eol, bare }
+}
+
+interface LinkAt {
+  url: string
+  start: number
+  end: number
+}
+
+function linksIn(n: MdNode): LinkAt[] {
+  const at = n.position
+  const own = n.type === 'link' && n.url !== undefined && at?.start.offset !== undefined && at.end.offset !== undefined ? [{ url: n.url, start: at.start.offset, end: at.end.offset }] : []
+  return [...own, ...(n.children ?? []).flatMap(linksIn)]
+}
+
+/** The serializer writes every link with brackets: those that the document had without any get their own form back. */
+export function keepBareLinks(text: string, bare: Map<string, string> | undefined): string {
+  if (!bare?.size) return text
+  const links = linksIn(parser.parse(text) as MdNode)
+  let out = text
+  for (const l of [...links].reverse()) {
+    const form = bare.get(l.url)
+    const now = text.slice(l.start, l.end)
+    // A link with words of its own is another one.
+    if (form !== undefined && (now === `<${l.url.replace(/^mailto:/, '')}>` || now === `<${l.url}>` || now === `[${form}](${l.url})`)) out = out.slice(0, l.start) + form + out.slice(l.end)
+  }
+  // Text typed right behind a bare link would become a part of it.
+  const urls = (ls: LinkAt[]) => JSON.stringify(ls.map((l) => l.url))
+  return out === text || urls(linksIn(parser.parse(out) as MdNode)) === urls(links) ? out : text
 }
 
 /** One output block: either an original block reused verbatim (`orig` = its index) or new source text. */
@@ -110,7 +154,7 @@ export function assemble<T>(split: SplitBody, loaded: T[], current: T[], eq: (a:
   while (head < n && head < m && eq(current[head], loaded[head])) out.push({ orig: head++ })
   let tail = 0
   while (tail < n - head && tail < m - head && eq(current[n - 1 - tail], loaded[m - 1 - tail])) tail++
-  const ser = (x: T): OutBlock => ({ src: toEol(serialize(x).replace(/\n+$/, '')) })
+  const ser = (x: T): OutBlock => ({ src: toEol(keepBareLinks(serialize(x).replace(/\n+$/, ''), split.bare)) })
   const cn = n - head - tail
   const cm = m - head - tail
   if (cn * cm > ASSEMBLE_CELLS_MAX) {

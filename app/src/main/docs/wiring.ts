@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import { IPC } from '../../shared/ipc'
 import { broadcaster } from '../broadcast-electron'
+import { isEdgeWindow } from '../edge/edge-window'
 import { currentDocumentRoots } from '../prefs'
 import { createFsService } from '../files/fs-service'
 import { docsHandlers, type DocsIpcDeps } from './ipc'
@@ -33,7 +34,8 @@ async function exportPdf(path: string, html: string): Promise<boolean> {
   try {
     await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(printablePage(html))}`)
     const pdf = await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4' })
-    const owner = BrowserWindow.getFocusedWindow()
+    const focused = BrowserWindow.getFocusedWindow()
+    const owner = focused && !isEdgeWindow(focused) ? focused : null
     const opts = { defaultPath: path.replace(/\.(md|markdown)$/i, '.pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] }
     const r = owner ? await dialog.showSaveDialog(owner, opts) : await dialog.showSaveDialog(opts)
     if (r.canceled || !r.filePath) return false

@@ -57,6 +57,14 @@ const clean = (t) => {
   return s && s.toUpperCase() !== 'UNKNOWN' ? s : null
 }
 
+/** Licence texts kept here, for packages that name their licence but do not carry its text. */
+const KEPT_TEXTS = [[/^sherpa-onnx-/, 'sherpa-onnx.Apache-2.0.txt']]
+
+function keptText(name) {
+  const file = KEPT_TEXTS.find(([re]) => re.test(name))?.[1]
+  return file ? fs.readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'npm-licenses', file), 'utf8').trim() : null
+}
+
 /** `pnpm licenses list --prod --json`: `{ "<license>": [{ name, versions, license, homepage, path | paths }] }`.
  * One entry per version. */
 export function fromPnpm(json, readText = readLicenseText) {
@@ -68,7 +76,7 @@ export function fromPnpm(json, readText = readLicenseText) {
       const paths = Array.isArray(p.paths) ? p.paths : p.path ? [p.path] : []
       versions.forEach((version, i) => {
         const dir = paths[i] ?? paths[0]
-        out.push({ name: String(p.name), version: String(version), license: String(p.license ?? group ?? ''), text: dir ? clean(readText(dir)) : null, source: 'npm' })
+        out.push({ name: String(p.name), version: String(version), license: String(p.license ?? group ?? ''), text: (dir ? clean(readText(dir)) : null) ?? keptText(String(p.name)), source: 'npm' })
       })
     }
   }
@@ -89,7 +97,7 @@ export function fromPip(json) {
 }
 
 /** Bundled ML model files (build-pack.sh, from hindsight-models.json): `[{ Name, Version, License, LicenseText }]`,
- * Version = the pinned repo revision. */
+ * Version = the pinned repo revision. dictation-model.json has a `LicenseFile` beside it in place of the text. */
 export function fromModels(json) {
   /** @type {Entry[]} */
   return (Array.isArray(json) ? json : []).map((p) => ({
@@ -196,12 +204,14 @@ function parseArgs(argv) {
 
 const readJson = (file) => JSON.parse(file === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(file, 'utf8'))
 
+const readModels = (file) => readJson(file).map((m) => (m.LicenseFile ? { ...m, LicenseText: fs.readFileSync(join(dirname(resolve(file)), m.LicenseFile), 'utf8') } : m))
+
 export function main(argv = process.argv.slice(2)) {
   const o = parseArgs(argv)
   if (!o.npm.length && !o.pip.length) throw new Error('nothing to read: pass --npm <file|-> and/or --pip <file>')
   const here = dirname(fileURLToPath(import.meta.url))
   const exceptions = readJson(o.exceptions ?? join(here, 'license-exceptions.json'))
-  const entries = [...o.npm.flatMap((f) => fromPnpm(readJson(f))), ...o.pip.flatMap((f) => fromPip(readJson(f))), ...o.model.flatMap((f) => fromModels(readJson(f)))]
+  const entries = [...o.npm.flatMap((f) => fromPnpm(readJson(f))), ...o.pip.flatMap((f) => fromPip(readJson(f))), ...o.model.flatMap((f) => fromModels(readModels(f)))]
   const gate = licenseGate(entries, exceptions)
   if (!gate.ok) {
     console.error(`Licence gate: ${gate.violations.length} package(s) with a denied or unknown licence:`)

@@ -13,6 +13,7 @@ import { useProjectsPage } from './ProjectsPage'
 import { useProjectItems } from './useProjectItems'
 import { hasProject, refreshProjects } from './useProjects'
 import './projects.css'
+import { useKanban } from '../hooks/useKanban'
 
 const TAB_KEYS: Record<ProjectTab, string> = {
   overview: 'projects.tab.overview',
@@ -59,14 +60,17 @@ function Page({ project, tab }: { project: ProjectView; tab: ProjectTab }) {
   // A tab that makes something in its own place says here how.
   const make = useRef<(() => void) | null>(null)
   const tabs = useRef<HTMLDivElement>(null)
+  const kanban = useKanban()
+  // A link may still lead to the tasks with the kanban off.
+  const shown = PROJECT_TABS.filter((x) => kanban || x !== 'tasks' || x === tab)
   const open = (to: ProjectTab): void => nav.openProject?.(project.id, to)
   const onKeyDown = (e: KeyboardEvent): void => {
-    const at = PROJECT_TABS.indexOf(tab)
-    const n = PROJECT_TABS.length
+    const at = shown.indexOf(tab)
+    const n = shown.length
     const to = { ArrowRight: (at + 1) % n, ArrowLeft: (at + n - 1) % n, Home: 0, End: n - 1 }[e.key]
     if (to === undefined) return
     e.preventDefault()
-    open(PROJECT_TABS[to])
+    open(shown[to])
     tabs.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus()
   }
   const newSession = (): void => nav.openSession('', undefined, undefined, undefined, { project: project.id })
@@ -86,7 +90,7 @@ function Page({ project, tab }: { project: ProjectView; tab: ProjectTab }) {
           <ProjectMenu project={project} />
         </div>
         <div className="pj-tabs" role="tablist" aria-label={t('projects.tab.label')} ref={tabs} onKeyDown={onKeyDown}>
-          {PROJECT_TABS.map((x) => (
+          {shown.map((x) => (
             <button key={x} type="button" role="tab" id={`pj-tab-${x}`} aria-controls="pj-panel" aria-selected={x === tab} tabIndex={x === tab ? 0 : -1} onClick={() => open(x)}>
               {t(TAB_KEYS[x])}
               {x !== 'overview' && <span className="pj-tab-n">{project.counts[x]}</span>}

@@ -14,6 +14,7 @@ import { TaskDetail } from './panel/openTask'
 import { TaskTab } from './panel/TaskTab'
 import './panel/panel.css'
 import { useT } from '../i18n/I18nProvider'
+import { useKanban } from '../hooks/useKanban'
 
 const OPEN_KEY = 'nisso.infoOpen'
 const OPEN_MAX = 200
@@ -82,8 +83,10 @@ const STEP = 24
  * A task opens its sheet in place of the panel, an artifact its preview inside the tab. Render only while open.
  * The two live tabs are wider (the width comes from the `--info-w` ChatView sets) and resizable at the left edge.
  */
-export function InfoSidebar({ tasks, artifacts, meta, onClose, tab, onTab, liveWidth, onLiveWidth, profile, sessionKey, messages, pendingRequests, onRespond, dots }: InfoSidebarProps) {
+export function InfoSidebar({ tasks, artifacts, meta, onClose, tab: chosen, onTab, liveWidth, onLiveWidth, profile, sessionKey, messages, pendingRequests, onRespond, dots }: InfoSidebarProps) {
   const { t: tr } = useT()
+  const kanban = useKanban()
+  const tab = kanban || chosen !== 'tasks' ? chosen : 'artifacts'
   const [task, setTask] = useState<SessionTask | null>(null)
   const [artKey, setArtKey] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -93,7 +96,7 @@ export function InfoSidebar({ tasks, artifacts, meta, onClose, tab, onTab, liveW
     setArtKey(null)
   }
   const tabs: { key: InfoTab; label: string; count: number | null; dot: LiveDot }[] = [
-    { key: 'tasks', label: tr('chat.info.tasks'), count: tasks.length, dot: null },
+    ...(kanban ? [{ key: 'tasks' as const, label: tr('chat.info.tasks'), count: tasks.length, dot: null }] : []),
     { key: 'artifacts', label: tr('chat.info.artifacts'), count: artifacts.length, dot: null },
     { key: 'browser', label: tr('chat.info.browser'), count: null, dot: dots.browser },
     { key: 'screen', label: tr('chat.info.screen'), count: null, dot: dots.screen }

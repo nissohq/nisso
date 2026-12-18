@@ -71,6 +71,11 @@
       "successor": "next",
       "runs_one": "Runs ({{count}})",
       "runs_other": "Runs ({{count}})",
+      "ended": {
+        "stopped": "Stopped",
+        "failed": "Ended with an error",
+        "interrupted": "Interrupted"
+      },
       "eventLog_one": "Event log ({{count}})",
       "eventLog_other": "Event log ({{count}})",
       "commentsCount_one": "Comments ({{count}})",

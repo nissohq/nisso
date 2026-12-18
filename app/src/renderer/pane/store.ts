@@ -7,7 +7,8 @@ import { createContext, useContext, useSyncExternalStore } from 'react'
  * attachment) carry their content and are never persisted: they can be large and are reopened from their source.
  */
 export type PaneTab =
-  | { id: string; title: string; kind: 'file'; path: string }
+  /** `edit`: a document in the editor, not only shown. */
+  | { id: string; title: string; kind: 'file'; path: string; edit?: boolean }
   | { id: string; title: string; kind: 'url'; url: string }
   | { id: string; title: string; kind: 'item'; itemKey: string }
   | { id: string; title: string; kind: 'task'; board: string; taskId: string }
@@ -68,6 +69,8 @@ export interface PaneStore {
   retitle(tabId: string, title: string): void
   /** A new-conversation chat tab adopts its created session id in place (same tab id and position). */
   retarget(tabId: string, sessionId: string): void
+  /** An empty new conversation goes to another bot, with what was written so far. Its view is mounted anew. */
+  giveTo(tabId: string, profile: string, kept: { draft?: string; start?: ChatStart }): void
   /** Moves a tab into a new column right of its own (split). False when it cannot (alone in its column, or no room). */
   split(tabId: string): boolean
   /** Moves a tab to another column (drag between tab strips), at `index` or the end. */
@@ -88,7 +91,7 @@ const newId = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(3
 function identity(t: NewPaneTab | PaneTab): string {
   switch (t.kind) {
     case 'file':
-      return `file:${t.path}`
+      return `file:${t.path}${t.edit ? ':edit' : ''}`
     case 'url':
       return `url:${t.url}`
     case 'item':
@@ -297,6 +300,13 @@ export function createPaneStore(storage: Storage | null): PaneStore {
         return
       }
       set({ ...state, columns: state.columns.map((c) => (c === col ? { ...c, tabs: c.tabs.map((t) => (t.id === tabId ? next : t)) } : c)) })
+    },
+    giveTo(tabId, profile, kept) {
+      const col = find(tabId)
+      const tab = col?.tabs.find((t) => t.id === tabId)
+      if (!col || !tab || tab.kind !== 'chat' || tab.sessionId || tab.profile === profile) return
+      const next: PaneTab = { ...tab, ...kept, id: newId('t'), profile, send: undefined }
+      set({ ...state, columns: state.columns.map((c) => (c === col ? { ...c, active: c.active === tabId ? next.id : c.active, tabs: c.tabs.map((t) => (t.id === tabId ? next : t)) } : c)) })
     },
     retitle(tabId, title) {
       const col = find(tabId)

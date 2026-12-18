@@ -63,6 +63,14 @@ function fakeSsh() {
   return { t, runs }
 }
 
+/** An update puts the pack's brain unit in place, and systemd reads it before the brain starts again. */
+function expectNewBrainUnit(cmds: string[]): void {
+  const at = ['install -m 0644 /home/hermesapp/units/hermesapp-brain.service /etc/systemd/system/', 'systemctl daemon-reload', 'systemctl restart hermesapp-brain'].map((part) => cmds.findIndex((c) => c.includes(part)))
+  expect(at[0]).toBeGreaterThanOrEqual(0)
+  expect(at[1]).toBeGreaterThan(at[0])
+  expect(at[2]).toBeGreaterThan(at[1])
+}
+
 describe('addVps', () => {
   let ud: string
   beforeEach(() => {
@@ -337,6 +345,7 @@ describe('addVps', () => {
       const cmds = runs.map((r) => r.argv.join(' '))
       expect(cmds.some((c) => /etc\/default\/hermesapp-brain|ufw|caddyfile/.test(c))).toBe(false)
       expect(cmds.at(-1)).toContain('restart hermesapp-edge')
+      expectNewBrainUnit(cmds)
       await rebuildVps({ ssh: t, userData: ud, appId: 'hermesapp', selfId: self.id, shared: { box, seed: async (out) => (fs.mkdirSync(out, { recursive: true }), manifest) } })
       const after = (await pairOf())!
       expect(after.token).not.toBe(before.token)
@@ -380,6 +389,7 @@ describe('addVps', () => {
       expect(cmds.some((c) => c.includes('useradd') || c.includes('tailscale up') || c.includes('ufw'))).toBe(false)
       expect(cmds.at(-1)).toContain('systemctl restart hermesapp-brain')
       expect(cmds.at(-2)).toContain('systemctl restart hermesapp-engine hermesapp-gateway')
+      expectNewBrainUnit(cmds)
       // a pack with a bad signature never leaves this Mac
       const other = generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'pem' }).toString()
       await expect(updateVps({ ssh: t, userData: ud, appId: 'hermesapp', pack: () => ({ dir: packDir, file: 'hermesapp-server-x64.tar.zst' }), ownerLogin: () => 'anna@example.com', publicKey: other })).rejects.toThrow(/engine\.packSignature/)

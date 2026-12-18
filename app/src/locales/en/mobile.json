@@ -51,7 +51,13 @@
       "on": "On for this phone.",
       "testSent": "Test notification sent.",
       "test": "Test notification",
-      "disable": "Turn off"
+      "disable": "Turn off",
+      "when": {
+        "label": "When to notify me",
+        "away": "When I'm not at the computer",
+        "always": "Always",
+        "never": "Never"
+      }
     },
     "strip": {
       "stuck_one": "{{count}} stuck",
@@ -68,7 +74,7 @@
     },
     "unpair": {
       "title": "This phone",
-      "desc": "Removes this phone from the VPS. You can pair it again later.",
+      "desc": "{{product}} forgets this phone. You can pair it again later.",
       "sure": "You will need a new pairing code from the Mac to connect again. Unpair now?",
       "go": "Unpair this phone",
       "confirm": "Yes, unpair"
@@ -78,9 +84,6 @@
       "online": "Reachable",
       "offline": "Not reachable",
       "search": "Search conversations"
-    },
-    "conv": {
-      "with": "Who is it for?"
     },
     "all": {
       "noMatch": "No matches.",

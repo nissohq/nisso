@@ -110,7 +110,27 @@ test('close without answer needs confirmation and calls inboxCloseNoAnswer', asy
   await userEvent.click(screen.getByRole('button', { name: 'Close without answering' }))
   expect(api.inboxCloseNoAnswer).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole('button', { name: 'Yes, close it' }))
-  expect(api.inboxCloseNoAnswer).toHaveBeenCalledWith('k1')
+  expect(api.inboxCloseNoAnswer).toHaveBeenCalledWith('k1', `at:${NOW}`)
+})
+
+test('what is no question is closed by its key alone', async () => {
+  const api = setup()
+  render(<InlineAnswer item={item({ kind: 'chat-approval', requestId: 'r1', request: { method: 'approval' } })} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Close without answering' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Yes, close it' }))
+  expect(api.inboxCloseNoAnswer).toHaveBeenCalledWith('k1', undefined)
+})
+
+test('when another question comes, closing is asked about again', async () => {
+  const api = setup()
+  const ask = (askId: string) => item({ kind: 'ask', ask: { askId, question: `${askId}?`, expectsAnswer: true, profile: 'alfa' } })
+  const { rerender } = render(<InlineAnswer item={ask('a1')} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Close without answering' }))
+  rerender(<InlineAnswer item={ask('a2')} />)
+  expect(screen.queryByRole('button', { name: 'Yes, close it' })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Close without answering' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Yes, close it' }))
+  expect(api.inboxCloseNoAnswer).toHaveBeenCalledExactlyOnceWith('k1', 'a2')
 })
 
 test('a failed chatRespond shows the error and keeps the card', async () => {
@@ -130,14 +150,14 @@ test('review has no close button', () => {
 
 test('blocked answer goes to inboxAnswerBlocked on Enter', async () => {
   const api = setup()
-  render(<InlineAnswer compact item={item({ kind: 'blocked', taskId: 't', board: 'main' })} />)
+  render(<InlineAnswer compact item={item({ kind: 'blocked', blockKind: 'capability', taskId: 't', board: 'main' })} />)
   await userEvent.type(screen.getByRole('textbox', { name: 'Reply and continue' }), 'yes{Enter}')
   await waitFor(() => expect(api.inboxAnswerBlocked).toHaveBeenCalledWith('k1', 'yes'))
 })
 
 test('blocked answer in the detail is a multi-line box sent with Send and continue', async () => {
   const api = setup()
-  render(<InlineAnswer item={item({ kind: 'blocked', taskId: 't', board: 'main' })} />)
+  render(<InlineAnswer item={item({ kind: 'blocked', blockKind: 'capability', taskId: 't', board: 'main' })} />)
   await userEvent.type(screen.getByRole('textbox', { name: 'Reply and continue' }), 'a{Shift>}{Enter}{/Shift}b')
   await userEvent.click(screen.getByRole('button', { name: 'Send and continue' }))
   await waitFor(() => expect(api.inboxAnswerBlocked).toHaveBeenCalledWith('k1', 'a\nb'))
@@ -145,7 +165,7 @@ test('blocked answer in the detail is a multi-line box sent with Send and contin
 
 test('blocked answer: Enter sends, the round send button has no text and Deny stays separate', async () => {
   const api = setup()
-  render(<InlineAnswer item={item({ kind: 'blocked', taskId: 't', board: 'main' })} />)
+  render(<InlineAnswer item={item({ kind: 'blocked', blockKind: 'capability', taskId: 't', board: 'main' })} />)
   const send = screen.getByRole('button', { name: 'Send and continue' })
   expect(send).toHaveClass('ia-send')
   expect(send).toHaveTextContent('')
@@ -162,46 +182,54 @@ test('a failed cron job without a task offers Done', async () => {
   await waitFor(() => expect(api.markRead).toHaveBeenCalledWith('k1'))
 })
 
-test('ask answer sends the picked option through inboxAnswerAsk', async () => {
-  const ask = { askId: 'a', question: 'Q?', expectsAnswer: true, profile: 'p', options: [{ label: 'X' }] }
-  const answer = vi.fn(async () => {})
-  setup({ inboxAnswerAsk: answer })
-  render(<InlineAnswer item={item({ kind: 'ask', ask })} />)
-  await userEvent.click(screen.getByRole('button', { name: 'X' }))
-  await userEvent.click(screen.getByRole('button', { name: 'Send' }))
-  expect(answer).toHaveBeenCalledWith('k1', 'X')
-})
-
 const askItem = (options: { label: string; recommended?: boolean }[]) =>
   item({ kind: 'ask', ask: { askId: 'a', question: 'Q?', expectsAnswer: true, profile: 'p', options } })
+const clarifyItem = (options: { label: string; recommended?: boolean }[]) =>
+  item({ kind: 'chat-approval', requestId: 'r', request: { method: 'clarify', questions: [{ id: 'q', question: 'Q?', options }] } } as Partial<InboxItem>)
 
 test('option card: Recommended chip, digit hints, digit keys pick outside text fields only', async () => {
-  const answer = vi.fn(async () => {})
-  setup({ inboxAnswerAsk: answer })
-  render(<InlineAnswer item={askItem([{ label: 'X', recommended: true }, { label: 'Y' }])} />)
+  setup()
+  render(<InlineAnswer item={clarifyItem([{ label: 'X', recommended: true }, { label: 'Y' }])} />)
   expect(screen.getByText('Recommended')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /^X/ })).toHaveAttribute('aria-pressed', 'false')
   await userEvent.keyboard('2')
   expect(screen.getByRole('button', { name: /^Y/ })).toHaveAttribute('aria-pressed', 'true')
-  await userEvent.click(screen.getByRole('textbox', { name: 'Your own answer' }))
+  await userEvent.click(screen.getByRole('textbox', { name: /^Your own answer/ }))
   await userEvent.keyboard('1')
   expect(screen.getByRole('button', { name: /^X/ })).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('digit keys do nothing once the card is unmounted or with a modifier', async () => {
-  setup({ inboxAnswerAsk: vi.fn(async () => {}) })
-  const { unmount } = render(<InlineAnswer item={askItem([{ label: 'X' }])} />)
+  setup()
+  const { unmount } = render(<InlineAnswer item={clarifyItem([{ label: 'X' }])} />)
   await userEvent.keyboard('{Control>}1{/Control}')
   expect(screen.getByRole('button', { name: /^X/ })).toHaveAttribute('aria-pressed', 'false')
   unmount()
   await userEvent.keyboard('1')
 })
 
-test('ask: round send button; Enter in the field sends', async () => {
-  const answer = vi.fn(async () => {})
-  setup({ inboxAnswerAsk: answer })
+test('a question in the detail: only closing it, the rest is on its card', () => {
+  setup()
   render(<InlineAnswer item={askItem([{ label: 'X' }])} />)
-  expect(screen.getByRole('button', { name: 'Send' })).toHaveClass('ia-send')
-  await userEvent.type(screen.getByRole('textbox', { name: 'Your own answer' }), 'Yes{Enter}')
-  expect(answer).toHaveBeenCalledWith('k1', 'Yes')
+  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Close without answering'])
+  expect(screen.queryByRole('textbox')).toBeNull()
+})
+
+test('a question in the small window: the options decide, Open leads to the conversation', async () => {
+  const answer = vi.fn(async () => {})
+  const onOpen = vi.fn()
+  setup({ inboxAnswerAsk: answer })
+  render(<InlineAnswer compact item={askItem([{ label: 'X' }, { label: 'Y', recommended: true }])} onOpen={onOpen} />)
+  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Y (recommended)', 'X', 'Open', 'Close without answering'])
+  expect(screen.queryByRole('textbox')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+  expect(onOpen).toHaveBeenCalledTimes(1)
+  await userEvent.click(screen.getByRole('button', { name: 'X' }))
+  expect(answer).toHaveBeenCalledWith('k1', 'X', 'a')
+})
+
+test('a blocked question in the small window has only Open', () => {
+  setup()
+  render(<InlineAnswer compact item={item({ kind: 'blocked', taskId: 't', board: 'main' })} />)
+  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Open', 'Close without answering'])
 })

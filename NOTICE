@@ -47,8 +47,15 @@ LICENSES.chromium.html). Among the packages:
 
 - web-push (https://github.com/web-push-libs/web-push), Mozilla Public License 2.0, used
   unmodified. Its source code is available at that address and in the npm registry.
+- sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx), Apache License 2.0, recognises speech
+  for dictation. Its library
+  contains Eigen (https://gitlab.com/libeigen/eigen), Mozilla Public License 2.0, used unmodified.
 - Geist and Geist Mono (https://github.com/vercel/geist-font), Copyright The Geist Project
   Authors, SIL Open Font License 1.1.
+
+Dictation downloads the model Parakeet TDT 0.6B v3 (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA,
+licensed under CC BY 4.0, converted to ONNX and quantised to int8 by the sherpa-onnx project. The attribution and the
+licence text are in app/scripts/engine/model-licenses/parakeet-tdt-0.6b-v3.CC-BY-4.0.txt.
 
 
 Trademarks

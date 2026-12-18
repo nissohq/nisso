@@ -1,5 +1,6 @@
 import { join } from 'node:path'
-import { discussionSubject, STRANDED_KEY, type InboxItem } from '../../shared/inbox'
+import { discussionSubject, isQuestion, STRANDED_KEY, type InboxItem } from '../../shared/inbox'
+import { questionOf, questionRule, quotedQuestion, withoutQuestionTags, withQuestionSeed, type QuestionRef } from '../../shared/question-note'
 import type { TaskDetail } from '../../shared/home'
 import { NOT_FOUND, type ChatService } from '../chat/service'
 import { StateFile } from '../state-file'
@@ -28,6 +29,14 @@ export interface DiscussionRef {
 
 interface Entry extends DiscussionRef {
   createdAt: number
+  /** Conversations about the same question that could not be written into, so this one took their place. */
+  instead?: string[]
+}
+
+/** What the owner writes first, in a conversation that starts with it. */
+export interface FirstWords {
+  text: string
+  attachments: string[]
 }
 
 type Store = Record<string, Entry>
@@ -47,6 +56,8 @@ function trim(s: string | null | undefined, max: number): string {
   const t = (s ?? '').trim()
   return t.length > max ? `${t.slice(0, max)}…` : t
 }
+
+const summaryLine = (owner: string): string => `In your first reply, briefly sum up where things stand, and ask ${owner} what they would like.`
 
 function day(s: number): string {
   return new Date(s * 1000).toISOString().slice(0, 10)
@@ -73,7 +84,11 @@ function latestRunSummary(d: TaskDetail): string | null {
   return d.task.latest_summary ?? null
 }
 
-export function taskSeed(detail: TaskDetail, board: string): string {
+/**
+ * `question`: the open question that it is about, if any; then only the owner's recorded decision moves the task.
+ * `hasWords`: the owner's first message goes with it, and is what to answer.
+ */
+export function taskSeed(detail: TaskDetail, board: string, question?: QuestionRef, hasWords = false): string {
   const t = detail.task
   const reason = blockReason(detail)
   const run = latestRunSummary(detail)
@@ -97,6 +112,18 @@ export function taskSeed(detail: TaskDetail, board: string): string {
     lines.push('', `Last ${comments.length} comments:`)
     for (const c of comments) lines.push(`- ${c.author}: ${trim(c.body, COMMENT_LIMIT)}`)
   }
+  if (question) {
+    lines.push(
+      '',
+      `The open question: ${quotedQuestion(question)}`,
+      `Before you answer, read the task: hermes kanban --board ${board} show ${t.id}, and the log of its last run: hermes kanban --board ${board} log ${t.id} --tail 20000`,
+      '',
+      questionRule(question)
+    )
+    if (!hasWords) lines.push('', summaryLine(owner))
+    lines.push('', currentReplyLanguageLine())
+    return lines.join('\n')
+  }
   lines.push(
     '',
     'Once we have agreed, record the decision on the task:',
@@ -105,7 +132,7 @@ export function taskSeed(detail: TaskDetail, board: string): string {
     'If the task is blocked, unblock it afterwards:',
     `hermes kanban --board ${board} unblock ${t.id}`,
     '',
-    `In your first reply, briefly sum up where things stand, and ask ${owner} what they would like.`,
+    summaryLine(owner),
     '',
     currentReplyLanguageLine()
   )
@@ -113,8 +140,9 @@ export function taskSeed(detail: TaskDetail, board: string): string {
 }
 
 /** Seed of a discussion about a question asked without a task. */
-export function askSeed(question: string): string {
-  return `${currentOwnerName()} would like to talk with you about your question.\n\nYour question: ${question}\n\n${currentReplyLanguageLine()}`
+export function askSeed(q: QuestionRef): string {
+  const why = q.why ? `\n\nWhy you asked it: ${q.why}` : ''
+  return `${currentOwnerName()} would like to talk with you about your question.\n\nYour question: ${q.question}${why}\n\n${questionRule(q)}\n\n${currentReplyLanguageLine()}`
 }
 
 /** The folded dispatcher item: the engine (the orchestrator, owner of the queue) finds out why the tasks never start. */
@@ -174,15 +202,56 @@ export class DiscussionService {
     }
     const subject = discussionSubject(item)
     if (!subject) return Promise.reject(new LocalizedError('inbox.noDiscussion'))
-    let p = this.inflight.get(subject)
-    if (!p) {
-      const created = this.doOpen(subject, item).finally(() => {
-        if (this.inflight.get(subject) === created) this.inflight.delete(subject)
-      })
-      this.inflight.set(subject, created)
-      p = created
+    return this.inflight.get(subject) ?? this.only(subject, this.doOpen(subject, item))
+  }
+
+  /** One at a time about the same thing: `open` and `start` both go through here. */
+  private only(subject: string, job: Promise<DiscussionRef>): Promise<DiscussionRef> {
+    const mine = job.finally(() => {
+      if (this.inflight.get(subject) === mine) this.inflight.delete(subject)
+    })
+    this.inflight.set(subject, mine)
+    return mine
+  }
+
+  /** The conversation already started about this, whether or not it still opens. */
+  saved(item: InboxItem): Readonly<Entry> | null {
+    const subject = discussionSubject(item)
+    const known = subject ? this.file.read<Store>({})[subject] : undefined
+    return known?.storedId && known.profile ? known : null
+  }
+
+  /**
+   * A new conversation with the owner's words, from now on the one about this. `seen`: the saved one that the caller knew
+   * of and could not use; `unwritable`: those that could not take the words. Null: another one was opened meanwhile, so
+   * nothing was sent; look again, the words may go there.
+   */
+  async start(item: InboxItem, first: FirstWords, seen?: string, unwritable: string[] = []): Promise<DiscussionRef | null> {
+    const subject = discussionSubject(item)
+    if (!subject) throw new LocalizedError('inbox.noDiscussion')
+    const other = this.inflight.get(subject)
+    if (other) {
+      await other.catch(() => undefined) // its own caller gets the error
+      return null
     }
-    return p
+    if (this.saved(item)?.storedId !== seen) return null
+    return this.only(subject, this.begin(subject, item, first, this.insteadOf(item, unwritable)))
+  }
+
+  /** From now on this conversation is the one about it, as `unwritable` could not take the owner's words. */
+  keep(item: InboxItem, ref: DiscussionRef, unwritable: string[]): void {
+    const subject = discussionSubject(item)
+    if (subject) this.save(subject, ref, this.insteadOf(item, unwritable))
+  }
+
+  private insteadOf(item: InboxItem, unwritable: string[]): string[] {
+    return [...new Set([...(this.saved(item)?.instead ?? []), ...unwritable])]
+  }
+
+  private save(subject: string, { storedId, profile }: DiscussionRef, instead: string[]): void {
+    const store = this.file.read<Store>({})
+    store[subject] = { storedId, profile, createdAt: (this.deps.now ?? Date.now)(), ...(instead.length ? { instead } : {}) }
+    this.file.write(store)
   }
 
   private async doOpen(subject: string, item: InboxItem): Promise<DiscussionRef> {
@@ -199,25 +268,32 @@ export class DiscussionService {
         if (!(e instanceof Error && e.message === NOT_FOUND)) throw e
       }
     }
-    const { profile, title, seed } = await this.seedFor(item)
+    return this.begin(subject, item)
+  }
+
+  private async begin(subject: string, item: InboxItem, first?: FirstWords, instead: string[] = []): Promise<DiscussionRef> {
+    const { chat } = this.deps
+    const { profile, title, seed: plain } = await this.seedFor(item, !!first)
+    // With the owner's words only those show (`start` is for questions). Alone it stays visible, and what looks like a note
+    // in it was quoted: it must not be hidden with the real ones.
+    const seed = first ? withQuestionSeed(first.text, plain, currentOwnerName()) : withoutQuestionTags(plain)
     const opened = await chat.create(profile, tMain('home.discuss.tabTitle', { title }))
     const storedId = opened.storedId
     try {
-      await chat.submit(storedId, seed)
+      const { status } = await (first?.attachments.length ? chat.submit(storedId, seed, first.attachments) : chat.submit(storedId, seed))
+      if (status === 'readonly') throw new LocalizedError('chat.sessionNotOwned')
     } catch (e) {
       chat.close(storedId)
       throw e
     }
-    const store = this.file.read<Store>({})
-    store[subject] = { storedId, profile, createdAt: (this.deps.now ?? Date.now)() }
-    this.file.write(store)
+    this.save(subject, { storedId, profile }, instead)
     // Hand-off, not an immediate close: see HANDOFF_MS.
     const timer = setTimeout(() => chat.close(storedId), this.deps.handoffMs ?? HANDOFF_MS)
     timer.unref?.()
     return { storedId, profile }
   }
 
-  private async seedFor(item: InboxItem): Promise<{ profile: string; title: string; seed: string }> {
+  private async seedFor(item: InboxItem, hasWords: boolean): Promise<{ profile: string; title: string; seed: string }> {
     if (item.key === STRANDED_KEY) return { profile: 'default', title: item.title, seed: strandedSeed(item) }
     if (item.kind === 'failed' && item.jobId && !item.taskId) return { profile: item.cronProfile || 'default', title: item.title, seed: cronSeed(item) }
     if (item.kind === 'ask') {
@@ -225,7 +301,7 @@ export class DiscussionService {
       if (!ask) throw new LocalizedError('inbox.noDiscussion')
       if (ask.profile === 'unknown') throw new LocalizedError('inbox.unknownBot')
       if (!ask.taskId || !ask.board) {
-        return { profile: ask.profile, title: item.title, seed: askSeed(ask.question) }
+        return { profile: ask.profile, title: item.title, seed: askSeed(questionOf(item)) }
       }
     }
     const board = (item.kind === 'ask' ? item.ask?.board : item.board) as string
@@ -234,7 +310,7 @@ export class DiscussionService {
     return {
       profile: detail.task.assignee || item.who,
       title: detail.task.title || item.title,
-      seed: taskSeed(detail, board)
+      seed: taskSeed(detail, board, isQuestion(item) ? questionOf(item) : undefined, hasWords)
     }
   }
 }

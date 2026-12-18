@@ -17,7 +17,6 @@
       "project": "Egy bot projektet javasol"
     },
     "reminder": "Még mindig a válaszodra vár",
-    "expired": "Lezártam, mert 3 napig nem jött válasz",
     "morning": {
       "title": "Mai összefoglaló",
       "todo": "{{count}} vár rád",
@@ -25,10 +24,13 @@
     },
     "summary": {
       "reminders": "{{count}} tétel még mindig a válaszodra vár",
-      "expired": "{{count}} tételt lezártam, mert 3 napig nem jött válasz",
       "snoozed": "{{count}} halasztott tétel visszajött",
       "todo": "{{count}} tétel vár rád",
       "burst": "{{count}} új tétel vár rád"
+    },
+    "general": {
+      "title": "{{product}}",
+      "body": "Valami rád vár"
     },
     "test": {
       "title": "Próba értesítés",
@@ -37,6 +39,10 @@
     "importDone": {
       "title": "Kész az áthozatal",
       "body": "Nézd meg, mi jött át, és mi maradt ki."
+    },
+    "phonePaired": {
+      "title": "Új telefon párosítva: {{name}}",
+      "body": "Ha nem te voltál, vond vissza a Beállítások › Telefon alatt."
     }
   }
 }

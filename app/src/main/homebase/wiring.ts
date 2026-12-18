@@ -9,6 +9,7 @@ import { nodeExec } from '../../core/exec'
 import { tunnelInstallerPath } from '../../core/hands/tunnel'
 import { machineId } from '../../core/homebase/machine-id'
 import { pushMovedNotice } from '../../core/homebase/moved-push'
+import { expoSender } from '../mobile/expo-push'
 import { reconcileWithPeer } from '../../core/homebase/start-plan'
 import type { Exec } from '../../core/exec'
 import { countAll, fileCounterSources } from '../../core/move/counters'
@@ -410,7 +411,7 @@ export function homebaseDeps(s: Services, o: HomebaseWiringOptions): HomebaseIpc
     async notifyMoved(to) {
       if (to.id === machineId(o.userData)) {
         const vapid = loadOrCreateVapid(new StateFile(join(o.userData, 'mobile-vapid.json')))
-        if (vapid) await pushMovedNotice({ devices: new DeviceStore(new StateFile(join(o.userData, 'mobile-devices.json'))), vapid, send: sendPush })
+        if (vapid) await pushMovedNotice({ devices: new DeviceStore(new StateFile(join(o.userData, 'mobile-devices.json'))), vapid, send: sendPush, expo: expoSender() })
         return
       }
       await remoteRun([BRAIN_CLI, 'homebase', 'moved-push'])

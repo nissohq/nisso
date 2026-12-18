@@ -83,6 +83,8 @@ export interface TaskInfo {
   last_failure_error?: string | null
   consecutive_failures?: number
   block_kind?: string | null
+  /** The attempt that runs now; absent on an older engine */
+  current_run_id?: number | null
 }
 
 /** Editable fields of `PATCH /tasks/{id}`. `assignee: null` or `''` unassigns. */

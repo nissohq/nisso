@@ -1,4 +1,4 @@
-import { translateLive } from './i18n/errors'
+import { translateLive, type ErrorT } from './i18n/errors'
 import { STUCK_KIND_KEY, itemSummary, itemTitle, type InboxItem } from './inbox'
 
 /** The diagnosis of a stuck item in the live UI language; '' for a kind we have no words for (never the generic fallback). */
@@ -7,38 +7,38 @@ const stuckLabel = (i: InboxItem): string => (i.kind === 'stuck' && i.stuck ? (S
 const isCron = (i: InboxItem): boolean => i.kind === 'cron' || !!i.jobId || i.who === 'cron'
 
 /** The reason verb of a row: why the item is in front of the user. */
-export function reasonOf(i: InboxItem): string {
+export function reasonOf(i: InboxItem, t: ErrorT = translateLive): string {
   switch (i.kind) {
     case 'ask':
-      return translateLive(i.ask?.expectsAnswer ? 'inbox.reason.askQuestion' : 'inbox.reason.askInfo')
+      return t(i.ask?.expectsAnswer ? 'inbox.reason.askQuestion' : 'inbox.reason.askInfo')
     case 'blocked':
-      return translateLive('inbox.reason.askQuestion')
+      return t('inbox.reason.askQuestion')
     case 'chat-approval':
-      return translateLive(i.request?.method === 'clarify' ? 'inbox.reason.askQuestion' : 'inbox.reason.approval')
+      return t(i.request?.method === 'clarify' ? 'inbox.reason.askQuestion' : 'inbox.reason.approval')
     case 'approval':
-      return translateLive('inbox.reason.approval')
+      return t('inbox.reason.approval')
     case 'stuck':
-      return translateLive('inbox.reason.stuck')
+      return t('inbox.reason.stuck')
     case 'failed':
-      return translateLive('inbox.reason.failed')
+      return t('inbox.reason.failed')
     case 'done':
-      return translateLive('inbox.reason.done')
+      return t('inbox.reason.done')
     case 'cron':
-      return translateLive('inbox.reason.cron')
+      return t('inbox.reason.cron')
     case 'skill':
-      return translateLive('inbox.reason.skill')
+      return t('inbox.reason.skill')
     case 'app':
-      return translateLive('inbox.reason.app')
+      return t('inbox.reason.app')
     case 'takeover':
-      return translateLive('inbox.reason.takeover')
+      return t('inbox.reason.takeover')
     case 'engine':
-      return translateLive('inbox.reason.engine')
+      return t('inbox.reason.engine')
     case 'homebase':
-      return translateLive('homebase.reason')
+      return t('homebase.reason')
     case 'guest-join':
-      return translateLive('inbox.reason.guestJoin')
+      return t('inbox.reason.guestJoin')
     case 'project':
-      return translateLive('inbox.reason.project')
+      return t('inbox.reason.project')
   }
 }
 
@@ -102,10 +102,10 @@ export function choicesOf(i: InboxItem): string | null {
 }
 
 /** Display name of the sender; scheduled jobs have no bot profile. */
-export function senderOf(i: InboxItem, nameOf: (n: string) => string): string {
-  if (i.kind === 'engine') return translateLive('inbox.sender.engine')
+export function senderOf(i: InboxItem, nameOf: (n: string) => string, t: ErrorT = translateLive): string {
+  if (i.kind === 'engine') return t('inbox.sender.engine')
   if (i.kind === 'guest-join') return i.who
   if (i.guest) return `${i.guest.name} · ${i.guest.bot}`
-  return isCron(i) ? translateLive('inbox.sender.cron') : nameOf(i.who)
+  return isCron(i) ? t('inbox.sender.cron') : nameOf(i.who)
 }
 

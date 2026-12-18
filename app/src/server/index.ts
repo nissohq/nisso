@@ -3,9 +3,12 @@ import fs from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import webpush from 'web-push'
+import { botInfo } from '../main/bots/bot-info'
 import { createBroadcaster } from '../main/broadcast'
 import { wireBackground } from '../main/background-wiring'
 import { ChatSocket } from '../main/chat/socket'
+import { SERVER_STAGING_DIR, setStagingDir } from '../main/chat/staging'
+import { keepUploads } from '../main/chat/uploads'
 import { setCurrentEngine } from '../main/engine/current'
 import { createBuiltinEngine } from '../main/engine/builtin'
 import { serveTokenStore } from '../main/engine/create'
@@ -17,6 +20,7 @@ import { createHome, fetchStuckTasks } from '../main/home'
 import { CronPoller } from '../main/inbox/cron-poller'
 import { KanbanFeed } from '../main/inbox/kanban-feed'
 import { StuckPoller } from '../main/inbox/stuck-poller'
+import { ReportWaker } from '../main/inbox/report-waker'
 import { InboxTimers } from '../main/inbox/timers'
 import { DEFAULT_MCP_PORT, loadMcpConfig, saveMcpConfig } from '../main/mcp/config'
 import { startAppMcp } from '../main/mcp/server'
@@ -24,6 +28,7 @@ import { DeviceStore } from '../main/mobile/devices'
 import { createBridgeAuth } from '../main/mobile/auth'
 import { AUTH_LOG_FILE } from '../core/auth/audit'
 import { machineId } from '../core/homebase/machine-id'
+import { expoSender } from '../main/mobile/expo-push'
 import { createPusher, loadOrCreateVapid } from '../main/mobile/push'
 import { startBridge, type BridgeOpts } from '../main/mobile/server'
 import { DEFAULT_MOBILE_PORT } from '../main/mobile/tailscale'
@@ -44,7 +49,7 @@ import { clearHomebaseItem, raiseHomebaseItem, syncConflictItem } from '../core/
 import { startCertWatch } from './edge'
 import { findResting, restingDue } from '../core/move/local-side'
 import { computeStartPlan, type StartPlan } from '../core/homebase/start-plan'
-import { remoteHandlers } from '../core/remote-handlers'
+import { headlessHandlers, remoteHandlers } from '../core/remote-handlers'
 import { createCoreServices } from '../core/services'
 import { homeKanban, startHandsWatch } from './hands'
 import { bridgeHomebase } from '../main/mobile/home-route'
@@ -176,6 +181,9 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const publicPort = origins.length ? portFrom(o.env, SERVER_ENV.PUBLIC_PORT, DEFAULT_PUBLIC_PORT) : null
   const auth = createBridgeAuth({ id: machineId(dataDir), devices, origins: () => origins, logFile: join(dataDir, AUTH_LOG_FILE) })
   stops.push(() => auth.dispose())
+  setStagingDir(SERVER_STAGING_DIR)
+  const uploads = keepUploads(devices)
+  stops.push(() => uploads.stop())
 
   // Web Push is optional, as on the Mac: a failure leaves push off and the rest running.
   let push: BridgeOpts['push']
@@ -186,18 +194,23 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     const pusher = createPusher({
       devices,
       vapid,
+      // No desk here: the owner is always "away" from the server, so that is no choice.
+      choices: ['always', 'never'],
+      expo: expoSender(),
       send: (sub, payload, opts) => webpush.sendNotification(sub, payload, opts),
       items: () => core.inbox.items(),
       isEnabled: () => true,
-      // No desk here: the owner is always "away" from the server.
       isAway: () => true,
       visibleDeviceIds: visibleDevices
     })
+    stops.push(() => pusher.dispose())
     push = {
       publicKey: pusher.publicKey,
       subscribe: (id, sub) => void devices.setPush(id, sub),
       unsubscribe: (id) => void devices.setPush(id, null),
-      test: pusher.test
+      test: pusher.test,
+      when: pusher.when,
+      setWhen: (id, when) => void devices.setPushWhen(id, when)
     }
     // Only the home pushes.
     if (plan.push) notifyPhone = (plans) => pusher.notify(plans)
@@ -222,12 +235,17 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     const onProjects = () => broadcaster.send(IPC.projectsChanged)
     core.projects.on('changed', onProjects)
     stops.push(() => void core.projects.off('changed', onProjects))
+    core.dictation.on('changed', (st) => broadcaster.send(IPC.dictationChanged, st))
+    stops.push(() => core.dictation.stop())
+    void core.dictation.start()
     bridge = await startBridge({
-      handlers: remoteHandlers(core),
+      handlers: { ...remoteHandlers(core), ...headlessHandlers(core) },
+      headless: true,
       devices,
       broadcaster,
       chat: core.chat,
       snapshot: () => ({ conn: core.connection.getState(), inbox: core.inbox.items() }),
+      botName: (id) => botInfo(engine.home(), id).name,
       staticDir: staticDirOf(o.env, import.meta.dirname),
       // The Tailscale identity allowed in (tailscale serve sets the same owner header as on the Mac).
       ownerLogin: () => o.env[SERVER_ENV.OWNER_LOGIN] || null,
@@ -235,6 +253,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       port: bridgePort,
       legacyTokens: o.env[SERVER_ENV.LEGACY_TOKENS] !== 'off',
       push,
+      uploads,
       // 30: /api/home; a guest server forwards the phone to the home (a home never proxies).
       ...bridgeHomebase(dataDir, guest),
       sync: shared ? (req, res, pathname, principal) => shared.hub.handle(req, res, pathname, principal) : null,
@@ -246,6 +265,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
 
     const mcp = await startAppMcp({
       asks: core.asks,
+      talks: core.talks,
       projects: core.botProjects,
       profiles: () => listProfiles(),
       config: loadMcpConfig(dataDir, undefined, mcpPort || DEFAULT_MCP_PORT),
@@ -269,12 +289,14 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
         createPoller: () => new CronPoller(core.http, core.inbox).on('polled', () => void core.projects.syncEngine()),
         createStuckPoller: () => new StuckPoller(() => fetchStuckTasks(core.http, { strict: true }), core.inbox),
         createSkillWatcher: () => new LedgerWatcher({ root: engine.home(), store: core.inbox, isChatSession: () => false }),
-        createTimers: () => new InboxTimers(core.inbox, core.inboxActions, notify),
+        createTimers: (release) => new InboxTimers(core.inbox, notify, undefined, release),
+        createReportWaker: () => new ReportWaker(core.http, (id, profile) => core.chat.wake(id, profile)),
         notify,
         createChatSocket: (onAuthRejected) => new ChatSocket(core.baseUrl, core.http, { onAuthRejected }),
         chat: core.chat,
         onFeedHealth: (h) => core.connection.setFeed(h)
       })
+      core.projects.on('board', wiring.boardMade)
       stops.push(() => wiring.stop())
       const onAskItems = (items: InboxItem[]) => notify(planNotifications(items))
       core.asks.on('items', onAskItems)

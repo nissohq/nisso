@@ -8,4 +8,6 @@ export interface ChatStart {
   command?: boolean
   /** The project that the conversation is linked to when it is first stored. */
   project?: string
+  /** Where what was dictated for it before it was started belongs (dictation/takes.ts); absent = nothing was. */
+  dictation?: string
 }

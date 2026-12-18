@@ -23,7 +23,8 @@ import { setSettingsSection } from '../settings/sectionStore'
 import type { SessionListItem } from '../../shared/chat'
 import './sidebar.css'
 import { MAIN_BOT } from '../../shared/main-bot'
-import { usePrimaryBot } from '../hooks/usePrimaryBot'
+import { useNewChatBot } from '../hooks/usePrimaryBot'
+import { useKanban } from '../hooks/useKanban'
 
 const RECENT_KEY = 'nisso.sidebar.recent'
 const TOOLS_KEY = 'nisso.sidebar.tools'
@@ -146,9 +147,10 @@ const NO_ITEMS: InboxItem[] = []
 export function SessionSidebar({ route, onNavigate, badge = 0, items = NO_ITEMS }: Props = {}) {
   const { t } = useT()
   const host = usePaneHost()
-  const primaryBot = usePrimaryBot()
+  const newChatBot = useNewChatBot()
   const pane = usePane()
   const team = useSidebarBots(items)
+  const kanban = useKanban()
   const user = useUserName()
   const failing = useFailingCron()
   const [update] = useUpdateState()
@@ -202,7 +204,7 @@ export function SessionSidebar({ route, onNavigate, badge = 0, items = NO_ITEMS 
             className="sb-quick-btn"
             aria-label={t('shell.newChat')}
             title={t('shell.newChat')}
-            onClick={() => host.open({ kind: 'chat', sessionId: '', profile: primaryBot, title: t('shell.newChat') }, { inPlace: true })}
+            onClick={() => host.open({ kind: 'chat', sessionId: '', profile: newChatBot, title: t('shell.newChat') }, { inPlace: true })}
           >
             <Plus size={16} strokeWidth={2} aria-hidden="true" />
           </button>
@@ -232,7 +234,7 @@ export function SessionSidebar({ route, onNavigate, badge = 0, items = NO_ITEMS 
           {t('shell.sidebar.tools')}
         </button>
         {toolsOpen &&
-          toolRoutes().map(({ route: r, Icon }) => (
+          toolRoutes().filter((x) => kanban || x.route !== 'tasks').map(({ route: r, Icon }) => (
             <button key={r} type="button" className="sb-row sb-tool" aria-label={t(ROUTE_LABEL_KEYS[r])} aria-current={current(r)} onClick={() => go(r)}>
               <span className="sb-tool-ico">
                 <Icon size={17} strokeWidth={1.8} aria-hidden="true" />

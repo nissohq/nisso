@@ -93,7 +93,7 @@ test('folders and files open in place; a file that is not a document shows its p
   expect(open).not.toHaveBeenCalled()
 })
 
-test('cmd-click selects; a new tab is only in the right-click menu', async () => {
+test('cmd-click selects; a new tab is only in the right-click menu, and opens beside the other tabs, not in a new column', async () => {
   const { open } = setup()
   await screen.findByText('Q1 plan')
   fireEvent.click(screen.getByText('Q1 plan'), { metaKey: true })
@@ -101,7 +101,7 @@ test('cmd-click selects; a new tab is only in the right-click menu', async () =>
   expect(open).not.toHaveBeenCalled()
   fireEvent.contextMenu(row('Q1 plan'))
   await userEvent.click(within(screen.getByRole('menu')).getByText('Open in a new tab'))
-  expect(open).toHaveBeenCalledWith({ kind: 'file', path: `${R}/q1.md`, title: 'q1.md' }, expect.anything())
+  expect(open).toHaveBeenCalledWith({ kind: 'file', path: `${R}/q1.md`, title: 'q1.md', edit: true })
 })
 
 test('keyboard: arrows move, Enter opens, Space checks, Escape clears', async () => {

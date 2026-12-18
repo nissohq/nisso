@@ -11,8 +11,8 @@ import { createFunnel } from '../mobile/funnel'
 import { createTailscale } from '../mobile/tailscale'
 import type { GuestServer } from './guest-server'
 import { GuestBook, GuestStore, type GuestShares } from './guests'
-import { PublicDoor } from './public-door'
-import { PublishedStore } from './published'
+import { PublicDoor, type DoorServer } from './public-door'
+import { PublishedStore, storedFunnelPorts } from './published'
 import { reachable } from './reach'
 
 const PORT = 23538
@@ -366,6 +366,231 @@ describe('what can be wrong', () => {
     expect(door.left()).toBeNull()
     expect(record()).toHaveLength(2)
     void [web, tcp, funnel]
+  })
+})
+
+describe('beside another door', () => {
+  const PHONE = 23533
+  const phones = () => new PublishedStore(dir, 'mobile-public-door.json')
+  const guests = () => new PublishedStore(dir, 'sharing-public-door.json')
+  const made: PublicDoor[] = []
+  const at = (port: number, funnelPort: number, down = true) => ({ dnsName: 'mac.tail.ts.net', loginName: 'g@x', port, funnelPort, ...(down ? { down } : {}) })
+  const leadsTo = (funnelPort: number) => cli.web[`mac.tail.ts.net:${funnelPort}`]?.Handlers['/'].Proxy
+  function one(which: 'sharing' | 'phone'): PublicDoor {
+    const isPhone = which === 'phone'
+    const d = new PublicDoor({
+      port: isPhone ? PHONE : PORT, funnel: createFunnel(cli.exec, 'ts', 50), status: createTailscale(cli.exec, 'ts', 50).status,
+      reach: async () => true, published: isPhone ? phones() : guests(), changed: () => undefined,
+      book: { publicUntil: () => Infinity, hasPublic: () => true },
+      choice: isPhone ? () => ({ avoid: storedFunnelPorts(guests()) }) : () => ({ avoid: storedFunnelPorts(phones()) })
+    })
+    made.push(d)
+    return d
+  }
+  const listener: DoorServer = { openPublic: async (p) => p, closePublic: async () => undefined }
+  afterEach(async () => {
+    const all = made.splice(0).map((d) => d.down())
+    await pass(1000)
+    await Promise.all(all)
+  })
+
+  it('a closed door keeps its port from the other one', () => {
+    guests().save([{ dnsName: 'a', loginName: 'b', port: 1, funnelPort: 443, down: true }])
+    expect(storedFunnelPorts(guests())).toEqual([443])
+  })
+
+  it('stored ports: none without a file, without a port in it, or when it cannot be read', () => {
+    expect(storedFunnelPorts(guests())).toEqual([])
+    guests().save([{ dnsName: 'a', loginName: 'b', port: 1 }])
+    expect(storedFunnelPorts(guests())).toEqual([])
+    fs.writeFileSync(file(), '{')
+    expect(storedFunnelPorts(guests())).toEqual([])
+  })
+
+  it.each([
+    ['phone', 443, 8443],
+    ['sharing', 443, 8443]
+  ] as const)('%s does not take the port of the other door, which is closed', async (which, stored, gets) => {
+    const other = which === 'phone' ? guests() : phones()
+    other.save([at(1, stored)])
+    one(which).up(listener)
+    await soon()
+    expect(served()).toEqual([`mac.tail.ts.net:${gets}`])
+    expect(other.load()).toEqual([at(1, stored)])
+  })
+
+  it('both at the same time, with one free port: one has it, the other says that there is none', async () => {
+    cli.serve(443, 'http://127.0.0.1:3000')
+    cli.serve(8443, 'http://127.0.0.1:3001')
+    const [sharing, phone] = [one('sharing'), one('phone')]
+    sharing.up(listener)
+    phone.up(listener)
+    await soon()
+    expect(sharing.view()).toMatchObject({ state: 'open', address: 'https://mac.tail.ts.net:10000' })
+    expect(phone.view()).toMatchObject({ state: 'failed', problem: { code: 'noFreePort', ports: [443, 8443, 10000], reserved: [10000] } })
+    expect(phones().load()).toEqual([])
+    expect([leadsTo(443), leadsTo(8443), leadsTo(10000)]).toEqual(['http://127.0.0.1:3000', 'http://127.0.0.1:3001', `http://127.0.0.1:${PORT}`])
+  })
+
+  it("sharing keeps its stored port, also when the phone's file names the same one", async () => {
+    guests().save([at(PORT, 8443)])
+    phones().save([at(PHONE, 8443)])
+    const sharing = one('sharing')
+    sharing.up(listener)
+    await soon()
+    expect(sharing.view()).toMatchObject({ state: 'open', address: 'https://mac.tail.ts.net:8443' })
+    const phone = one('phone')
+    phone.up(listener)
+    await soon()
+    expect(phone.view()).toMatchObject({ state: 'failed', problem: { code: 'portTaken' } })
+    void phone.down()
+    await soon()
+    expect(leadsTo(8443)).toBe(`http://127.0.0.1:${PORT}`)
+  })
+
+  it('whichever is switched on first has 443, and keeps it', async () => {
+    for (const [first, second] of [['phone', 'sharing'], ['sharing', 'phone']] as const) {
+      const [a, b] = [one(first), one(second)]
+      a.up(listener)
+      await soon()
+      b.up(listener)
+      await soon()
+      expect([a.view().address, b.view().address]).toEqual(['https://mac.tail.ts.net', 'https://mac.tail.ts.net:8443'])
+      void a.down()
+      void b.down()
+      await soon()
+      const again = one(second)
+      again.up(listener)
+      await soon()
+      expect(again.view().address).toBe('https://mac.tail.ts.net:8443')
+      void again.down()
+      await soon()
+      fs.rmSync(file())
+      phones().save([])
+    }
+  })
+
+  it('a rhythm of its own only while all is well: each minute when something is wrong, at once on a wake', async () => {
+    let asked = 0
+    const status = createTailscale(cli.exec, 'ts', 50).status
+    const d = new PublicDoor({
+      port: PHONE, funnel: createFunnel(cli.exec, 'ts', 50), status: () => (asked++, status()), reach: async () => true, published: phones(), changed: () => undefined,
+      book: { publicUntil: () => Infinity, hasPublic: () => true }, lookMs: 5 * MIN
+    })
+    made.push(d)
+    d.up(listener)
+    await soon()
+    const from = (n: number) => asked - n
+    let n = asked
+    await pass(4 * MIN)
+    expect([d.view().state, from(n)]).toEqual(['open', 0])
+    await pass(MIN + 1000)
+    expect(from(n)).toBe(1)
+    cli.running = false
+    d.wake()
+    await soon()
+    expect([d.view().problem?.code, from(n)]).toEqual(['tailscaleOff', 2])
+    n = asked
+    await pass(3 * MIN + 1000)
+    expect(from(n)).toBe(3)
+    cli.running = true
+    await pass(MIN)
+    expect(d.view().state).toBe('open')
+    n = asked
+    await pass(4 * MIN)
+    expect(from(n)).toBe(0)
+    // Not taken back: that is wrong too.
+    cli.unreadable = true
+    void d.down()
+    await soon()
+    n = asked
+    await pass(2 * MIN + 1000)
+    expect(from(n)).toBe(2)
+    cli.unreadable = false
+  })
+
+  describe('one that yields', () => {
+    const yielding = (over: Partial<ConstructorParameters<typeof PublicDoor>[0]> = {}) => {
+      const d = new PublicDoor({
+        port: PHONE, funnel: createFunnel(cli.exec, 'ts', 50), status: createTailscale(cli.exec, 'ts', 50).status, reach: async () => true, published: phones(),
+        changed: () => undefined, book: { publicUntil: () => Infinity, hasPublic: () => true }, choice: () => ({ avoid: storedFunnelPorts(guests()) }), yields: true, ...over
+      })
+      made.push(d)
+      return d
+    }
+
+    it("leaves a stored port that is also the other door's, before anything is published", async () => {
+      guests().save([at(PORT, 8443)])
+      phones().save([at(PHONE, 8443)])
+      const phone = yielding()
+      phone.up(listener)
+      await soon()
+      expect(phone.view()).toMatchObject({ state: 'open', address: 'https://mac.tail.ts.net' })
+      expect(cli.changes.every((c) => !c.includes('--https=8443'))).toBe(true)
+      expect(phones().load()).toMatchObject([{ funnelPort: 443 }])
+      expect(guests().load()).toEqual([at(PORT, 8443)])
+    })
+
+    it('takes its own back there first, when a crash left it', async () => {
+      cli.serve(8443, `http://127.0.0.1:${PHONE}`)
+      cli.funnel['mac.tail.ts.net:8443'] = true
+      guests().save([at(PORT, 8443)])
+      phones().save([at(PHONE, 8443, false)])
+      yielding().up(listener)
+      await soon()
+      expect(served()).toEqual(['mac.tail.ts.net:443'])
+    })
+
+    it("does not touch the other door's when that is open there", async () => {
+      guests().save([at(PORT, 8443)])
+      phones().save([at(PHONE, 8443)])
+      one('sharing').up(listener)
+      await soon()
+      yielding().up(listener)
+      await soon()
+      expect([leadsTo(8443), leadsTo(443)]).toEqual([`http://127.0.0.1:${PORT}`, `http://127.0.0.1:${PHONE}`])
+    })
+
+    it('also while it is open, once the two are the same', async () => {
+      const phone = yielding()
+      phone.up(listener)
+      await soon()
+      expect(phone.view().address).toBe('https://mac.tail.ts.net')
+      guests().save([at(PORT, 443)])
+      await pass(MIN + 1000)
+      expect(phone.view()).toMatchObject({ state: 'open', address: 'https://mac.tail.ts.net:8443' })
+      expect(served()).toEqual(['mac.tail.ts.net:8443'])
+    })
+
+    it('goes by its own name in the log, and has words of its own', async () => {
+      const phone = yielding({ name: 'phone', says: { unpublish: () => 'U', otherAccount: (name) => `O ${name}` } })
+      phone.up(listener)
+      await soon()
+      cli.unreadable = true
+      void phone.down()
+      await soon()
+      expect(phone.left()).toEqual({ code: 'unpublish', text: 'U' })
+      expect(vi.mocked(console.error).mock.calls.length).toBeGreaterThan(0)
+      for (const [first] of vi.mocked(console.error).mock.calls) expect(first).toBe('The public door (phone):')
+      cli.unreadable = false
+      phones().save([{ ...at(PHONE, 10000, false), dnsName: 'mac.other.ts.net', loginName: 'h@y' }])
+      await pass(MIN + 1000)
+      expect(phone.left()).toEqual({ code: 'otherAccount', text: 'O h@y' })
+    })
+  })
+
+  it("the other door's file cannot be read: what is served there stays", async () => {
+    cli.serve(443, `http://127.0.0.1:${PORT}`)
+    fs.writeFileSync(file(), '{')
+    const phone = one('phone')
+    phone.up(listener)
+    await soon()
+    expect(phone.view().address).toBe('https://mac.tail.ts.net:8443')
+    void phone.down()
+    await soon()
+    expect(leadsTo(443)).toBe(`http://127.0.0.1:${PORT}`)
+    expect(served()).toEqual([])
+    expect(fs.readFileSync(file(), 'utf8')).toBe('{')
   })
 })
 

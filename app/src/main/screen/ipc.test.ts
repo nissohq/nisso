@@ -18,16 +18,18 @@ describe('screen IPC', () => {
   it('registers exactly the six screen channels', () => {
     expect(Object.keys(mk().h).sort()).toEqual([IPC.screenGetPlace, IPC.screenHold, IPC.screenHoldState, IPC.screenOpenSettings, IPC.screenSetPlace, IPC.screenStatus].sort())
   })
-  it('opens only the two System Settings privacy panes', async () => {
+  it('opens only the three System Settings privacy panes', async () => {
     const { deps, h } = mk()
     await h[IPC.screenOpenSettings]('screen')
     await h[IPC.screenOpenSettings]('accessibility')
+    await h[IPC.screenOpenSettings]('microphone')
     expect(deps.openSettings.mock.calls).toEqual([
       ['x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'],
-      ['x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility']
+      ['x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'],
+      ['x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone']
     ])
     await expect(h[IPC.screenOpenSettings]('file:///etc/passwd')).rejects.toThrow()
-    expect(deps.openSettings).toHaveBeenCalledTimes(2)
+    expect(deps.openSettings).toHaveBeenCalledTimes(3)
   })
   it('reads and writes the place for the named profile only', async () => {
     const { deps, h } = mk()

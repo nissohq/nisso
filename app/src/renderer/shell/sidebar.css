@@ -102,10 +102,9 @@
 .sb-manage-btn:hover, .sb-manage-btn.is-on { color: var(--foreground); }
 .sb-manage-dot { position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; }
 
-/* Mock fidelity: Home hint, "Manage bots" as a text link, bot rows with the disclosure on the left and a status dot (no ring). */
+/* Mock fidelity: Home hint, "Manage bots" as a text link, bot rows with the disclosure on the right and a status dot (no ring). */
 .sb-hint { margin-left: auto; color: var(--muted-foreground); font-size: 12px; font-weight: var(--fw-regular); }
 .sb-manage-btn.sb-manage-text { width: auto; padding: 0 6px; font-size: 12px; }
-.sb-chev-slot { order: -1; width: 10px; }
 .sb-botbtn .bot-avatar-working, .sb-botbtn .bot-avatar-stuck { box-shadow: none; }
 
 .sb-botbtn[data-life='paused'] .bot-avatar-dot { background: var(--warn); }
@@ -114,7 +113,7 @@
 /* The disclosure is its own button laid over the row's chevron slot (a button cannot sit inside the row button). */
 .sb-bot-row { position: relative; display: flex; }
 .sb-bot-row > .sb-botbtn { flex: 1; min-width: 0; }
-.sb-chev-btn { position: absolute; top: 0; bottom: 0; left: 1px; z-index: 1; display: flex; width: 24px; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--muted-foreground); cursor: pointer; }
+.sb-chev-btn { position: absolute; top: 0; right: 3px; bottom: 0; z-index: 1; display: flex; width: 24px; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--muted-foreground); cursor: pointer; }
 .sb-chev-btn:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: -2px; }
 .sb-chev-btn[aria-expanded='true'] .sb-chev { transform: rotate(90deg); }
 

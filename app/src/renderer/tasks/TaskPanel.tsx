@@ -59,10 +59,13 @@ function Section({ label, action, children }: { label: string; action?: React.Re
   )
 }
 
+/** How a conversation's work on the card ended, when it has nothing of its own to say (nisso_board.py, close_turn_cards). */
+const ENDED_KEYS: Record<string, string> = { stopped: 'tasks.panel.ended.stopped', failed: 'tasks.panel.ended.failed', interrupted: 'tasks.panel.ended.interrupted' }
+
 /** Run outcome to a glyph + tone for the Runs rows. */
 function runMark(r: { outcome?: string | null; status?: string; error?: string | null }): { glyph: string; tone: 'ok' | 'bad' | 'run' } {
   const v = `${r.outcome ?? ''} ${r.status ?? ''}`
-  if (r.error || /fail|error|block|crash|timeout|hiba|elakad/i.test(v)) return { glyph: '✗', tone: 'bad' }
+  if (r.error || /fail|error|block|crash|timeout|stopped|interrupted|hiba|elakad/i.test(v)) return { glyph: '✗', tone: 'bad' }
   if (/run|fut|progress/i.test(v)) return { glyph: '…', tone: 'run' }
   return { glyph: '✓', tone: 'ok' }
 }
@@ -439,7 +442,7 @@ export function TaskPanel({ board, taskId, onClose, onChanged, refreshKey }: Tas
                       <li key={r.id}>
                         <span className={`tp-run-g tp-run-${m.tone}`} aria-hidden="true">{m.glyph}</span>
                         <span className="tp-run-t">
-                          <span>{r.summary || r.outcome || r.status || ''}</span>
+                          <span>{r.summary || (r.outcome && ENDED_KEYS[r.outcome] ? t(ENDED_KEYS[r.outcome]) : r.outcome) || r.status || ''}</span>
                           {r.profile ? <span className="tp-note"> · {nameOf(r.profile)}</span> : null}
                           {r.error ? <span className="tp-error-text">{r.error}</span> : null}
                         </span>

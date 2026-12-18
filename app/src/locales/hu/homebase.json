@@ -152,6 +152,7 @@
       "conflictProject": "Projekt",
       "conflictProjectGone": "törölt projekt",
       "conflictProjectsSwitch": "Projektek be- vagy kikapcsolása",
+      "conflictSetting": "Beállítás",
       "restore": "Visszaállítás",
       "ok": "Rendben",
       "syncOn": "A botok változásai mindkét gépre átmennek.",

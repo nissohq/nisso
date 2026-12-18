@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { assertBuiltinPath, builtinLayout, protectedEngineHomes, type BuiltinLayout } from '../../main/engine/paths'
 import { readPackManifest } from '../../main/engine/pack-manifest'
 import { readEngineState } from '../../main/engine/state'
-import type { Engine } from '../../main/engine/types'
+import { BACKUP_TIMEOUT_MS, type Engine } from '../../main/engine/types'
 import { LocalizedError } from '../../shared/i18n/errors'
 import type { Exec } from '../exec'
 import { machineId } from '../homebase/machine-id'
@@ -107,7 +107,7 @@ export function localSide(o: LocalSideOptions): LocalMoveSide {
   const inRoot = (p: string) => assertBuiltinPath(p, layout)
 
   const cli = async (step: string, args: string[]) => {
-    const r = await engine.cli(args, { cwd: layout.root })
+    const r = await engine.cli(args, { cwd: layout.root, timeoutMs: BACKUP_TIMEOUT_MS })
     if (r.code !== 0) throw new LocalizedError('homebase.engineCli', { step, code: r.code })
   }
   const stampOk = (stamp: string) => {

@@ -1,0 +1,46 @@
+/* The microphone button beside a text field, what it shows while it works, and its card. */
+.mic, .mic-of-field { display: inline-flex; flex: none; align-items: center; gap: 8px; }
+.mic-of-field:empty { display: none; }
+.mic-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--r-full); background: transparent; color: var(--muted-foreground); cursor: pointer; }
+.mic-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 6%, transparent); color: var(--foreground); }
+.mic-btn:focus-visible, .mic-x:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 1px; }
+.mic-btn:disabled, .mic-btn[aria-disabled='true'] { opacity: .4; cursor: default; }
+/* Recording and failed are told by shape and text too, not by the colour alone. */
+.mic [aria-pressed='true'], .mic [aria-pressed='true']:hover:not(:disabled) { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+.mic[data-state='failed'] > button, .mic[data-state='failed'] > button:hover:not(:disabled) { color: var(--bad); }
+
+.mic-live { display: inline-flex; align-items: center; gap: 8px; color: var(--foreground); font-size: 12.5px; white-space: nowrap; }
+/* In a narrow composer (a column, the window at the side of the screen) it goes to a line of its own. */
+.composer-bar:has(.mic-live) { flex-wrap: wrap; }
+.composer-bar:has(.mic-live) .composer-tools { flex: 1 1 200px; justify-content: flex-end; }
+.mic-working { color: var(--muted-text); }
+.mic-time { min-width: 4ch; font-variant-numeric: tabular-nums; text-align: right; }
+.mic-level { flex: none; width: 56px; height: 4px; border-radius: var(--r-full); background: color-mix(in srgb, var(--foreground) 12%, transparent); overflow: hidden; }
+.mic-level > span { display: block; height: 100%; border-radius: inherit; background: var(--bad); transform-origin: left; }
+/* In place of the bar under Reduce Motion: one that stands still would read as a level. */
+.mic-still { display: none; align-items: center; gap: 6px; }
+.mic-still::before { width: 8px; height: 8px; border-radius: var(--r-full); background: var(--bad); content: ''; }
+@media (prefers-reduced-motion: reduce) {
+  .mic-level { display: none; }
+  .mic-still { display: inline-flex; }
+}
+.mic-x { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--r-full); background: transparent; color: var(--muted-foreground); cursor: pointer; }
+.mic-x:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); color: var(--foreground); }
+
+.mic-row { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
+.mic-row > :is(input, textarea) { flex: 1; min-width: 0; }
+.mic-row:has(textarea) { align-items: flex-end; }
+
+.mic-card { display: flex; width: min(320px, calc(100vw - 24px)); flex-direction: column; gap: 10px; padding: 14px 16px; border: 0; border-radius: var(--r-xl); background: var(--popover); box-shadow: var(--shadow-pop); font-size: 13px; line-height: 18px; }
+.mic-card p, .mic-kept p { margin: 0; overflow-wrap: anywhere; }
+.mic-why { color: var(--muted-text); }
+.mic-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.mic-download { display: flex; flex-direction: column; gap: 6px; font-variant-numeric: tabular-nums; }
+.mic-progress { display: block; height: 4px; border-radius: var(--r-full); background: color-mix(in srgb, var(--foreground) 12%, transparent); overflow: hidden; }
+.mic-progress > span { display: block; height: 100%; background: var(--accent-blue); }
+
+/* Away from the composer, and not modal, like the VPS set-up card. */
+.mic-kept { position: fixed; top: 56px; right: 16px; z-index: 60; display: flex; width: min(360px, calc(100vw - 32px)); max-height: calc(100vh - 180px); flex-direction: column; gap: 14px; padding: 14px 16px; overflow-y: auto; border-radius: var(--r-xl); background: var(--card); box-shadow: var(--shadow-pop); color: var(--foreground); font-size: 13px; line-height: 18px; }
+.mic-kept-one { display: flex; flex-direction: column; gap: 8px; }
+.mic-kept-one b { font-weight: var(--fw-semibold); }
+.mic-kept-text { max-height: 160px; overflow-y: auto; white-space: pre-wrap; user-select: text; }

@@ -8,6 +8,7 @@ import {
   commitPending,
   discardPending,
   discardStalePending,
+  onHomeState,
   peerAddress,
   readHomeState,
   readHomeStateDetailed,
@@ -166,5 +167,21 @@ describe('home.json v2: mode', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('who wants to know', () => {
+  it('hears of every state that comes in force, also of a switch; one that fails keeps nothing from the others', () => {
+    const dir = tmp()
+    const homes: (string | undefined)[] = []
+    const off = [onHomeState(() => { throw new Error('x') }), onHomeState(() => void homes.push(readHomeState(dir)?.home))]
+    writeHomeState(dir, state())
+    writePending(dir, state({ generation: 2, home: VPS }))
+    expect(homes).toEqual([MAC])
+    commitPending(dir)
+    expect(homes).toEqual([MAC, VPS])
+    for (const f of off) f()
+    writeHomeState(dir, state())
+    expect(homes).toHaveLength(2)
   })
 })

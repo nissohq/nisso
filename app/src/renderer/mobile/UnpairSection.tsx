@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useT } from '../i18n/I18nProvider'
 import { errorText } from '../ui/errorText'
 
-/** Spec https pairing §6.5: the phone removes itself from the VPS (its key and its push go too). Shown only with a key. */
+/** Spec https pairing §6.5: the phone removes itself from the machine it is paired with (its key and its push go too). Shown only with a key. */
 export function UnpairSection({ client = (window as unknown as { __nissoBridge?: { unpair?: () => Promise<void> } }).__nissoBridge }: { client?: { unpair?: () => Promise<void> } }) {
   const { t } = useT()
   const [sure, setSure] = useState(false)

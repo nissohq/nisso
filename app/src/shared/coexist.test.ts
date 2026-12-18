@@ -23,8 +23,8 @@ describe('coexistence names and ports', () => {
       envPrefix: 'NISSO_',
       mobileEnvPrefix: 'NISSO_MOBILE_'
     })
-    expect(devPorts(publicIdentity)).toEqual({ mcp: 19536, relay: 19537, apps: 19539, sharing: 21538, sharingPublic: 25538 })
-    expect(appPorts(publicIdentity)).toEqual({ mcp: 19531, relay: 19532, mobile: 19533, apps: 19534, tailscaleHttps: 19535, sharing: 19538, sharingHttps: 19530, sharingPublic: 23538 })
+    expect(devPorts(publicIdentity)).toEqual({ mcp: 19536, relay: 19537, apps: 19539, sharing: 21538, sharingPublic: 25538, mobilePublic: 25533 })
+    expect(appPorts(publicIdentity)).toEqual({ mcp: 19531, relay: 19532, mobile: 19533, apps: 19534, tailscaleHttps: 19535, sharing: 19538, sharingHttps: 19530, sharingPublic: 23538, mobilePublic: 23533 })
   })
 
   it('a renamed identity (name differs from the legacy one) is namespaced too', () => {
@@ -49,8 +49,9 @@ describe('coexistence names and ports', () => {
         expect(v).toBeGreaterThanOrEqual(19100)
         expect(v).toBeLessThan(25100)
       }
+      expect(new Set(Object.values(p)).size).toBe(Object.keys(p).length)
       const dev = Object.values(devPorts(id))
-      expect(new Set([...Object.values(p), ...dev]).size).toBe(13)
+      expect(new Set([...Object.values(p), ...dev]).size).toBe(15)
     }
   })
 })

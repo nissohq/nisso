@@ -54,6 +54,10 @@
 .st-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .st-row-label { font-size: 14px; line-height: 20px; color: var(--foreground); }
 .st-row-desc { margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--muted-text); overflow-wrap: anywhere; }
+/* What is going on at the moment; there also while it is empty, so that it is read out when it is not. */
+.st-row-state { display: block; margin-top: 6px; color: var(--foreground); }
+.st-row-state:empty { margin: 0; }
+.st-row-fresh { display: block; color: var(--muted-text); }
 .st-meta { font-size: 12px; color: var(--muted-text); white-space: nowrap; }
 .st-meta-ok { color: var(--ok); }
 .st-meta-warn { color: var(--warn); }
@@ -71,11 +75,11 @@
 .st-switch[aria-checked='true'] { background: var(--accent-blue); }
 .st-switch-knob { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: var(--r-full); background: #fff; transition: left var(--dur-fast) var(--ease-out); }
 .st-switch[aria-checked='true'] .st-switch-knob { left: 23px; }
-.st-switch:disabled { opacity: .45; cursor: default; }
+.st-switch:disabled, .st-switch[aria-disabled='true'] { opacity: .45; cursor: default; }
 .st-switch:focus-visible, .st-btn:focus-visible, .st-seg-opt:focus-visible, .st-select select:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 1px; }
 .st-btn { min-height: 32px; flex: none; padding: 0 12px; border: 0; border-radius: var(--r-lg); background: var(--muted); box-shadow: inset 0 0 0 1px var(--edge); font-weight: var(--fw-medium); white-space: nowrap; }
-.st-btn:hover:not(:disabled) { background: var(--hover); }
-.st-btn:disabled { opacity: .5; cursor: default; }
+.st-btn:hover:not(:disabled, [aria-disabled='true']) { background: var(--hover); }
+.st-btn:disabled, .st-btn[aria-disabled='true'] { opacity: .5; cursor: default; }
 .st-btn-danger { color: var(--bad); }
 .st-seg { display: flex; flex: none; padding: 2px; border-radius: var(--r-lg); background: var(--rail); box-shadow: 0 0 0 .5px var(--border); }
 .st-seg-opt { height: 26px; padding: 0 10px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--muted-text); white-space: nowrap; }
@@ -97,9 +101,11 @@
 .st-folder-x:disabled { opacity: .5; }
 
 /* ---- phone pairing / font preview ---- */
-.st-pair { display: flex; align-items: center; gap: 16px; padding: 12px 16px; box-shadow: inset 0 .5px 0 var(--edge); }
+.st-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 12px 16px; box-shadow: inset 0 .5px 0 var(--edge); }
 .st-pair img { border-radius: var(--r-lg); background: #fff; }
-.st-pair-code { margin: 0; font: var(--fw-semibold) 22px var(--mono); letter-spacing: .08em; }
+.st-pair > div { flex: 1 1 180px; min-width: 0; }
+.st-pair-code { margin: 0; white-space: nowrap; font: var(--fw-semibold) 22px var(--mono); letter-spacing: .08em; }
+.st-pair-owner { margin-top: 8px; color: var(--foreground); }
 .st-preview { font-size: var(--chat-font-size, 13px); }
 
 /* ---- usage table ---- */
@@ -168,3 +174,7 @@
 /* ---- Updates (29) ---- */
 .st-notes { margin: 0; padding: 12px 16px 12px 34px; font-size: 13px; line-height: 20px; color: var(--foreground); }
 .st-notes li + li { margin-top: 4px; }
+
+.st-range { display: flex; align-items: center; gap: 10px; }
+.st-range input { width: 160px; accent-color: var(--accent-blue); }
+.st-range span { min-width: 36px; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }

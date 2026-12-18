@@ -7,6 +7,7 @@ import { LocalizedError } from '../../shared/i18n/errors'
 import { IPC } from '../../shared/ipc'
 import type { EngineAdmin } from '../admin/admin'
 import type { CronAdmin } from '../admin/cron'
+import { dialogParent } from '../edge/edge-window'
 import { currentEngine } from '../engine/current'
 import { broadcaster } from '../broadcast-electron'
 import { registerAppMcp } from '../mcp/register'
@@ -92,7 +93,7 @@ export function botHandlers(w: Wiring): Record<string, (...args: any[]) => unkno
     },
     [IPC.botExport]: async (n: string) =>
       exportBot(deps(), name(n), async (suggested) => {
-        const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+        const win = dialogParent(BrowserWindow.getFocusedWindow(), BrowserWindow.getAllWindows())
         const opts = { defaultPath: join(app.getPath?.('downloads') ?? join(homedir(), 'Downloads'), suggested), filters: [{ name: 'tar.gz', extensions: ['gz'] }] }
         const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
         return r.canceled || !r.filePath ? null : r.filePath

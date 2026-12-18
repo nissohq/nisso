@@ -1,3 +1,4 @@
+import { isLentBot, type LentBot } from '../shared/sharing-guest'
 import { DOCS_PLACE_LABEL } from '../shared/docs'
 import { OLD_DOCS_PLACE_LABEL } from '../shared/legacy-names'
 import fs from 'node:fs'
@@ -5,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { isThemeSetting, type AppPrefs, type AppPrefsPatch, type DocumentRoot, type ThemeSetting } from '../shared/admin'
 import { isEngineMode, isMemoryBackend, type EngineMode, type MemoryBackend } from '../shared/engine'
+import { EDGE_GLASS_DEFAULT } from '../shared/edge'
 import { isOnboardingStatus, type OnboardingStatus } from '../shared/onboarding'
 import { isLanguageSetting, resolveLanguage, type Lang, type LanguageSetting } from '../shared/i18n/lang'
 import { MAIN_BOT } from '../shared/main-bot'
@@ -23,15 +25,27 @@ export interface PrefsData {
   loginItemConfigured: boolean
   /** The phone bridge (Phone access) was on at last quit; restored on start. */
   mobileEnabled: boolean
+  /** The phone may also reach the Mac through the public door, without Tailscale on the phone (Settings › Phone). Off until the owner turns it on. */
+  mobilePublic: boolean
   /** 'HH:MM' of the morning summary notification, '' = off. */
   briefTime: string
   /** Bot profile names hidden from the sidebar. */
   hiddenBots: string[]
   /** The bot a new conversation starts with (its profile); the main bot until the owner chooses. */
   primaryBot: string
+  /** A lent bot the new-conversation button starts with instead; absent: the primary bot. */
+  newChatBot?: LentBot
+  /** Bots answer the questions that other bots ask. Absent: never chosen, counts as off, and stays absent so that a later default can apply. */
+  botsAnswerQuestions?: boolean
+  /** The kanban. Absent: never chosen, counts as on. */
+  kanban?: boolean
   language: LanguageSetting
   /** Light, dark or the Mac's own setting (Settings › Appearance). */
   theme: ThemeSetting
+  /** The tab at the side of the screen (Settings › Appearance). */
+  edgeTab: boolean
+  /** How see-through it is, 0 to 100. */
+  edgeGlass: number
   /** 29: download a found app update in the background (Settings › Updates); default on. */
   autoDownloadUpdates: boolean
   /** Your name: how the app and the bots address the owner. */
@@ -61,6 +75,8 @@ function pinnedAliasSlug(): string | null {
   const pin = OWNER_OVERLAY.toolAliasSlug
   return typeof pin === 'string' && TOOL_ALIAS_SLUG.test(pin) ? pin : null
 }
+
+const percent = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(100, Math.max(0, v))) : null)
 
 export interface OnboardingPrefs {
   status: OnboardingStatus
@@ -197,11 +213,12 @@ const freshRoots = (home: string): DocumentRoot[] => [{ label: APP_NAMES.documen
 const names = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x !== ''))] : [])
 
 /** A profile's name that may be one of the owner's bots: not a share's, nor a bot of somebody else's. */
+const lentBot = (b: LentBot): LentBot => ({ connection: b.connection, share: b.share })
 const isOwnBot = (v: unknown): v is string => typeof v === 'string' && isMemoryProfile(v) && !SHARE_PROFILE.test(v)
 
 export const BRIEF_TIME = /^([01]\d|2[0-3]):[0-5]\d$|^$/
 
-const DEFAULTS: Omit<PrefsData, 'language' | 'ownerName' | 'documentRoots' | 'prefsVersion' | 'engine' | 'onboarding'> = { notificationsEnabled: true, loginItemConfigured: false, mobileEnabled: false, briefTime: '08:00', hiddenBots: [], primaryBot: MAIN_BOT, pausedBots: {}, theme: 'system', autoDownloadUpdates: true }
+const DEFAULTS: Omit<PrefsData, 'language' | 'ownerName' | 'documentRoots' | 'prefsVersion' | 'engine' | 'onboarding'> = { notificationsEnabled: true, loginItemConfigured: false, mobileEnabled: false, mobilePublic: false, briefTime: '08:00', hiddenBots: [], primaryBot: MAIN_BOT, pausedBots: {}, theme: 'system', edgeTab: true, edgeGlass: EDGE_GLASS_DEFAULT, autoDownloadUpdates: true }
 
 export class Prefs {
   private data: PrefsData
@@ -233,12 +250,18 @@ export class Prefs {
       notificationsEnabled: typeof o.notificationsEnabled === 'boolean' ? o.notificationsEnabled : DEFAULTS.notificationsEnabled,
       loginItemConfigured: typeof o.loginItemConfigured === 'boolean' ? o.loginItemConfigured : DEFAULTS.loginItemConfigured,
       mobileEnabled: typeof o.mobileEnabled === 'boolean' ? o.mobileEnabled : DEFAULTS.mobileEnabled,
+      mobilePublic: typeof o.mobilePublic === 'boolean' ? o.mobilePublic : DEFAULTS.mobilePublic,
       briefTime: typeof o.briefTime === 'string' && BRIEF_TIME.test(o.briefTime) ? o.briefTime : DEFAULTS.briefTime,
       hiddenBots: names(o.hiddenBots),
       primaryBot: isOwnBot(o.primaryBot) ? o.primaryBot : DEFAULTS.primaryBot,
+      ...(isLentBot(o.newChatBot) ? { newChatBot: lentBot(o.newChatBot) } : {}),
+      ...(typeof o.botsAnswerQuestions === 'boolean' ? { botsAnswerQuestions: o.botsAnswerQuestions } : {}),
+      ...(typeof o.kanban === 'boolean' ? { kanban: o.kanban } : {}),
       // A new install starts in English (the setup does not ask); an older one without a choice keeps following the Mac.
       language: isLanguage(o.language) ? o.language : fresh ? 'en' : 'auto',
       theme: isThemeSetting(o.theme) ? o.theme : DEFAULTS.theme,
+      edgeTab: typeof o.edgeTab === 'boolean' ? o.edgeTab : DEFAULTS.edgeTab,
+      edgeGlass: percent(o.edgeGlass) ?? DEFAULTS.edgeGlass,
       autoDownloadUpdates: typeof o.autoDownloadUpdates === 'boolean' ? o.autoDownloadUpdates : DEFAULTS.autoDownloadUpdates,
       ownerName: validOwnerName(o.ownerName) ?? defaultOwnerName(this.env.fullName(), this.env.osLocale()),
       documentRoots: (versioned ? validDocumentRoots(o.documentRoots, home) : null) ?? freshRoots(home),
@@ -301,6 +324,11 @@ export class Prefs {
     if (this.data.primaryBot === name) this.set({ primaryBot: MAIN_BOT })
   }
 
+  /** Whether a move keeps the file from changing now: what is set would be lost with the next start. */
+  isHeldBack(): boolean {
+    return this.file.isHeldBack()
+  }
+
   set(patch: Partial<PrefsData>): void {
     this.data = { ...this.data, ...patch }
     this.file.write(this.data)
@@ -338,8 +366,53 @@ export function onOwnerNameChanged(fn: () => void): () => void {
   return () => void ownerNameListeners.delete(fn)
 }
 
+/** The owner's switches that the engine and the other machine follow too, with what counts while nobody has chosen. */
+const SWITCHES = { botsAnswerQuestions: false, kanban: true } as const
+type SwitchName = keyof typeof SWITCHES
+
+const isOn = (prefs: Prefs, name: SwitchName): boolean => prefs.get()[name] ?? SWITCHES[name]
+
+const switchListeners: Record<SwitchName, Set<() => void>> = { botsAnswerQuestions: new Set(), kanban: new Set() }
+const onSwitch = (name: SwitchName) => (fn: () => void): (() => void) => {
+  switchListeners[name].add(fn)
+  return () => void switchListeners[name].delete(fn)
+}
+
+/** The switch of bots answering each other's questions changed: the skill and the engine's file are written again. */
+export const onBotsAnswerChanged = onSwitch('botsAnswerQuestions')
+/** The kanban was turned on or off: the engine's file is written again, and the projects get their boards. */
+export const onKanbanChanged = onSwitch('kanban')
+
+/** Saves the switch; the listeners hear only a real change. */
+function setSwitch(prefs: Prefs, name: SwitchName, on: boolean): void {
+  const before = isOn(prefs, name)
+  prefs.set({ [name]: on })
+  if (on !== before) for (const fn of switchListeners[name]) fn()
+}
+
+export interface SyncedSwitch {
+  get(): boolean | null
+  set(on: boolean): void
+}
+
+/**
+ * A switch for the sync between two machines; null: never used here. With `app` (the Mac) it is set as Settings does it, so
+ * that an open window follows; the server has no settings of its own.
+ */
+const syncedSwitch = (name: SwitchName) => (prefs: Prefs, app?: Pick<AppPrefsController, 'set'>): SyncedSwitch => ({
+  get: () => prefs.get()[name] ?? null,
+  set(on) {
+    // The file would keep the old value, and that would later count as the owner's change. The next pass tries again.
+    if (prefs.isHeldBack()) throw new Error('the settings cannot be saved during a move')
+    if (app) app.set({ [name]: on })
+    else setSwitch(prefs, name, on)
+  }
+})
+export const questionsSwitch = syncedSwitch('botsAnswerQuestions')
+export const kanbanSwitch = syncedSwitch('kanban')
+
 /** The Settings tab's app prefs: notifications live in prefs.json, the login item in the system. */
-export function createAppPrefs(prefs: Prefs, login: LoginItemPort, onLanguage?: (lang: Lang) => void, migratedFrom: () => { from: string; at: number } | null = () => null, onTheme?: (theme: ThemeSetting) => void) {
+export function createAppPrefs(prefs: Prefs, login: LoginItemPort, onLanguage?: (lang: Lang) => void, migratedFrom: () => { from: string; at: number } | null = () => null, onTheme?: (theme: ThemeSetting) => void, onChanged?: (p: AppPrefs) => void) {
   const get = (): AppPrefs => {
     const d = prefs.get()
     return {
@@ -349,6 +422,9 @@ export function createAppPrefs(prefs: Prefs, login: LoginItemPort, onLanguage?: 
       briefTime: d.briefTime,
       hiddenBots: d.hiddenBots,
       primaryBot: d.primaryBot,
+      ...(d.newChatBot ? { newChatBot: d.newChatBot } : {}),
+      ...(d.botsAnswerQuestions === undefined ? {} : { botsAnswerQuestions: d.botsAnswerQuestions }),
+      kanban: isOn(prefs, 'kanban'),
       language: d.language,
       languageResolved: prefs.languageResolved(),
       ownerName: d.ownerName,
@@ -356,7 +432,9 @@ export function createAppPrefs(prefs: Prefs, login: LoginItemPort, onLanguage?: 
       engineMode: d.engine.mode,
       onboardingStatus: d.onboarding.status,
       migratedFrom: migratedFrom(),
-      theme: d.theme
+      theme: d.theme,
+      edgeTab: d.edgeTab,
+      edgeGlass: d.edgeGlass
     }
   }
   const set = (patch: AppPrefsPatch): AppPrefs => {
@@ -371,11 +449,20 @@ export function createAppPrefs(prefs: Prefs, login: LoginItemPort, onLanguage?: 
     if (typeof p.notificationsEnabled === 'boolean') prefs.set({ notificationsEnabled: p.notificationsEnabled })
     if (typeof p.briefTime === 'string' && BRIEF_TIME.test(p.briefTime)) prefs.set({ briefTime: p.briefTime })
     if (Array.isArray(p.hiddenBots)) prefs.set({ hiddenBots: names(p.hiddenBots) })
-    if (isOwnBot(p.primaryBot)) prefs.set({ primaryBot: p.primaryBot })
+    // The last choice counts: an own bot takes the place of a lent one.
+    if (isOwnBot(p.primaryBot)) prefs.set({ primaryBot: p.primaryBot, newChatBot: undefined })
+    if (isLentBot(p.newChatBot)) prefs.set({ newChatBot: lentBot(p.newChatBot) })
+    for (const name of Object.keys(SWITCHES) as SwitchName[]) {
+      const on = p[name]
+      if (typeof on === 'boolean') setSwitch(prefs, name, on)
+    }
     if (isThemeSetting(p.theme) && p.theme !== prefs.get().theme) {
       prefs.set({ theme: p.theme })
       onTheme?.(p.theme)
     }
+    if (typeof p.edgeTab === 'boolean') prefs.set({ edgeTab: p.edgeTab })
+    const glass = percent(p.edgeGlass)
+    if (glass !== null) prefs.set({ edgeGlass: glass })
     if (typeof p.launchAtLogin === 'boolean' && login.available) {
       login.set(p.launchAtLogin)
       prefs.set({ loginItemConfigured: true })
@@ -383,7 +470,9 @@ export function createAppPrefs(prefs: Prefs, login: LoginItemPort, onLanguage?: 
     const langAfter = prefs.languageResolved()
     if (langAfter !== langBefore) onLanguage?.(langAfter)
     if (prefs.get().ownerName !== ownerBefore) for (const fn of ownerNameListeners) fn()
-    return get()
+    const now = get()
+    onChanged?.(now)
+    return now
   }
   return { get, set }
 }
@@ -414,6 +503,16 @@ export function currentToolAliasSlug(): string {
 /** The document roots (Files / Documents places, publish roots, project names), for main modules. */
 export function currentDocumentRoots(): DocumentRoot[] {
   return current ? current.get().documentRoots : []
+}
+
+/** Whether bots answer each other's questions: off until the owner turns it on. */
+export function currentBotsAnswerQuestions(): boolean {
+  return current ? isOn(current, 'botsAnswerQuestions') : SWITCHES.botsAnswerQuestions
+}
+
+/** Whether there is a kanban: on until the owner turns it off. */
+export function currentKanban(): boolean {
+  return current ? isOn(current, 'kanban') : SWITCHES.kanban
 }
 
 /** The UI language in use, for main-side copy (notifications, tray, prompts). */

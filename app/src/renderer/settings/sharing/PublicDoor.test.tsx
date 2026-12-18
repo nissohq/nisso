@@ -148,6 +148,8 @@ describe('in the settings', () => {
     ['opening', OPENING, /Being set up/],
     ['open', OPEN, /Live: https:\/\/anna-mac\.example\.ts\.net\./],
     ['no free port', failed({ code: 'noFreePort', ports: [443, 8443, 10000] }), /all are taken: 443, 8443, 10000\./],
+    ['no free port, one is the phone’s', failed({ code: 'noFreePort', ports: [443, 8443, 10000], reserved: [443] }), /all are taken: 8443, 10000\./],
+    ['no free port, all are the phone’s', failed({ code: 'noFreePort', ports: [443], reserved: [443] }), /kept for your phone’s public address\. Allow another one/],
     ['taken', failed({ code: 'portTaken', ports: [443] }), /on this port: 443\./]
   ])('its state: %s', async (_n, door, says) => {
     mount({ door })

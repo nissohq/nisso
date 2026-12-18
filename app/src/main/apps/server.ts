@@ -5,6 +5,7 @@ import path from 'node:path'
 import { LocalizedError } from '../../shared/i18n/errors'
 import { tMain } from '../i18n'
 import { APP_PORTS, DEV_PORTS } from '../../shared/coexist'
+import { LIVE_PATH } from '../../shared/apps'
 
 const HOST = '127.0.0.1'
 export const DEFAULT_APPS_PORT = APP_PORTS.apps
@@ -53,6 +54,8 @@ const TYPES: Record<string, string> = {
 export interface AppsServerOptions {
   /** The directory of a version; null when the app (or that version) does not exist. `version` undefined = the current one. */
   resolve(slug: string, version?: number): string | null
+  /** The loopback port of the service behind that version's live data; null when it has none. */
+  service?(slug: string, version?: number): number | null
   port?: number
   /** Tests: ephemeral port. */
   port0?: boolean
@@ -139,6 +142,45 @@ async function fileUnder(root: string, rest: string[]): Promise<string | null> {
   }
 }
 
+const LIVE_BODY_MAX = 1024 * 1024
+/** A refresh may collect for a while; a service that says nothing for this long is taken for dead. */
+const LIVE_TIMEOUT_MS = 120_000
+
+/**
+ * Passes a request of the page on to its bot's service on this computer. Only what the request is made of goes there (no
+ * cookie, no login, no address of the page), and only the answer's type and body come back, under the app's own policy.
+ */
+function passOn(req: http.IncomingMessage, res: http.ServerResponse, port: number, target: string): void {
+  const down = (): void => {
+    if (res.headersSent) res.destroy()
+    else text(res, 502, tMain('errors.apps.serviceDown'))
+  }
+  const length = req.headers['content-length']
+  if (Number(length) > LIVE_BODY_MAX) return text(res, 413, 'Too large')
+  const headers: http.OutgoingHttpHeaders = { host: `${HOST}:${port}` }
+  for (const name of ['accept', 'content-type', 'content-length'] as const) if (req.headers[name]) headers[name] = req.headers[name]
+  const out = http.request({ host: HOST, port, path: target, method: req.method, headers, timeout: LIVE_TIMEOUT_MS }, (r) => {
+    res.writeHead(r.statusCode ?? 502, {
+      'content-type': r.headers['content-type'] ?? 'application/octet-stream',
+      'content-security-policy': APP_CSP,
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'no-referrer',
+      'cross-origin-resource-policy': 'same-origin',
+      'cache-control': 'no-store'
+    })
+    r.on('error', () => res.destroy()).pipe(res)
+  })
+  out.on('timeout', () => out.destroy(new Error('timeout'))).on('error', down)
+  res.on('close', () => out.destroy())
+  let size = 0
+  req.on('data', (c: Buffer) => {
+    if ((size += c.length) <= LIVE_BODY_MAX) return
+    out.destroy()
+    req.destroy()
+  })
+  req.pipe(out)
+}
+
 /** Static host for published apps: 127.0.0.1 only, its own port (so app code never shares an origin with the phone bridge). */
 export async function startAppsServer(opts: AppsServerOptions): Promise<AppsServer> {
   let port = 0
@@ -146,14 +188,24 @@ export async function startAppsServer(opts: AppsServerOptions): Promise<AppsServ
 
   const handle = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
     if (!hostOk(req.headers.host)) return text(res, 403, 'Forbidden')
-    if (req.method !== 'GET' && req.method !== 'HEAD') return text(res, 405, 'Method not allowed', { allow: 'GET, HEAD' })
     let pathname: string
+    let search: string
     try {
-      pathname = new URL(req.url ?? '', 'http://x').pathname
+      ;({ pathname, search } = new URL(req.url ?? '', 'http://x'))
     } catch {
       return text(res, 400, 'Bad request')
     }
     const p = parseAppPath(pathname)
+    if (p?.rest[0] === LIVE_PATH) {
+      if (req.method !== 'GET' && req.method !== 'POST') return text(res, 405, 'Method not allowed', { allow: 'GET, POST' })
+      // Only the page itself may ask, not another web page that happens to know the address.
+      const { origin, 'sec-fetch-site': site } = req.headers
+      if ((origin !== undefined && origin !== `http://${req.headers.host}`) || (site !== undefined && site !== 'same-origin')) return text(res, 403, 'Forbidden')
+      const service = opts.resolve(p.slug, p.version) ? (opts.service?.(p.slug, p.version) ?? null) : null
+      if (service === null) return text(res, 404, 'Not found')
+      return passOn(req, res, service, pathname.slice(pathname.indexOf(`/${LIVE_PATH}`) + LIVE_PATH.length + 1).replace(/^\/*/, '/') + search)
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') return text(res, 405, 'Method not allowed', { allow: 'GET, HEAD' })
     if (!p) return text(res, 404, 'Not found')
     const root = opts.resolve(p.slug, p.version)
     if (!root) return text(res, 404, tMain('errors.apps.gone'))

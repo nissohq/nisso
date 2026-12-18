@@ -45,3 +45,37 @@ test('an open view follows the pick at once, and the plain background draws noth
   expect(view.container.querySelector('.bgp')).toBeNull()
   expect(loadBackground()).toBe('plain')
 })
+
+test('the edge tab is switched off and on', async () => {
+  const api = mount({ getAppPrefs: vi.fn(async () => ({ theme: 'light', edgeTab: true })) })
+  const sw = await screen.findByRole('switch', { name: 'Nisso at the side of the screen' })
+  await waitFor(() => expect(sw).toBeChecked())
+  fireEvent.click(sw)
+  expect(api.setAppPrefs).toHaveBeenCalledWith({ edgeTab: false })
+  expect(sw).not.toBeChecked()
+})
+
+test('an edge tab switch that could not be saved goes back and says so', async () => {
+  mount({ getAppPrefs: vi.fn(async () => ({ theme: 'light', edgeTab: true })), setAppPrefs: vi.fn(async () => Promise.reject(new Error('x'))) })
+  const sw = await screen.findByRole('switch', { name: 'Nisso at the side of the screen' })
+  await waitFor(() => expect(sw).toBeChecked())
+  fireEvent.click(sw)
+  expect(await screen.findByRole('alert')).toHaveTextContent('This could not be saved.')
+  expect(sw).toBeChecked()
+})
+
+test('how see-through the edge tab is: told while it is pulled, gone when the tab is off', async () => {
+  const api = mount({ getAppPrefs: vi.fn(async () => ({ theme: 'light', edgeTab: true, edgeGlass: 20 })) })
+  const slider = await screen.findByRole('slider', { name: 'Transparency' })
+  expect(slider).toHaveValue('20')
+  fireEvent.change(slider, { target: { value: '60' } })
+  expect(api.setAppPrefs).toHaveBeenCalledWith({ edgeGlass: 60 })
+  expect(screen.getByText('60%')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('switch', { name: 'Nisso at the side of the screen' }))
+  expect(screen.queryByRole('slider')).toBeNull()
+})
+
+test('where the edge tab cannot be shown (a guest Mac) there is no switch for it', async () => {
+  mount({ edgeState: vi.fn(async () => Promise.reject(new Error('No handler registered'))) })
+  await waitFor(() => expect(screen.queryByRole('switch', { name: 'Nisso at the side of the screen' })).toBeNull())
+})

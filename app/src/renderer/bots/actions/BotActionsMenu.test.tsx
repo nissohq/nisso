@@ -4,9 +4,9 @@ import { NavProvider, type Nav } from '../../shell/Nav'
 import { BotActionsMenu } from './BotActionsMenu'
 import { clearBotToast } from './toast'
 
-function mount(name: string, paused = false) {
+function mount(name: string, paused = false, prefs: object = {}) {
   const api = {
-    getAppPrefs: vi.fn(async () => ({ hiddenBots: [] })),
+    getAppPrefs: vi.fn(async () => ({ hiddenBots: [], ...prefs })),
     setAppPrefs: vi.fn(async (p: object) => p),
     botPause: vi.fn(async () => ({ ok: true, life: {} })),
     botResume: vi.fn(async () => ({ ok: true, life: {} })),
@@ -28,6 +28,7 @@ function mount(name: string, paused = false) {
 }
 
 afterEach(() => {
+  localStorage.clear()
   clearBotToast()
   delete (window as unknown as { __NISSO_MOBILE__?: boolean }).__NISSO_MOBILE__
 })
@@ -86,4 +87,10 @@ test('Delete bot… opens the delete dialog', async () => {
   mount('sage')
   fireEvent.click(screen.getByRole('menuitem', { name: /Delete bot/ }))
   expect(await screen.findByRole('alertdialog', { name: 'Delete Sage' })).toBeInTheDocument()
+})
+
+test('with the kanban off the menu does not lead there', async () => {
+  mount('sage', false, { kanban: false })
+  await waitFor(() => expect(screen.queryByRole('menuitem', { name: /on the Kanban/ })).toBeNull())
+  expect(screen.getByRole('menuitem', { name: /Hide from the sidebar/ })).toBeInTheDocument()
 })

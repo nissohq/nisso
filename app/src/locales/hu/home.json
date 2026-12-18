@@ -19,7 +19,6 @@
       "writeOwn": "Írj saját választ",
       "send": "Küldés",
       "sendLabel": "Küldés",
-      "ownAnswer": "Saját válasz",
       "replyContinue": "Válasz és folytatás",
       "sendContinue": "Küldés és folytatás",
       "addToVault": "Felvétel a Vaultba",
@@ -157,6 +156,15 @@
     },
     "option": {
       "recommended": "Javasolt"
+    },
+    "question": {
+      "why": "Miért kérdezi",
+      "until": "Ha nem döntesz",
+      "waits": "A feladat vár.",
+      "options": "Döntésed",
+      "write": "Írj, vagy kérdezz vissza…",
+      "sending": "Küldés…",
+      "unsent": "Nem lett elküldve:"
     },
     "row": {
       "newReply": "Új válasz",

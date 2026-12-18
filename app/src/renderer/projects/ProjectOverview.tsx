@@ -19,6 +19,7 @@ import { pathParts, useDocsRoot } from './docsRoot'
 import { openProjectDialog } from './ProjectDialog'
 import { FailedLine, newestFirst, type TabProps } from './ProjectTabs'
 import { useProjects } from './useProjects'
+import { useKanban } from '../hooks/useKanban'
 
 const SHOWN = 2
 
@@ -62,6 +63,7 @@ export function ProjectOverview({ project, items, failed, reload }: TabProps) {
       {items && rows.length === 0 && !failed.includes(source) && <p className="pj-card-empty">{empty}</p>}
     </>
   )
+  const kanban = useKanban()
   const sessions = newestFirst(items?.sessions ?? [])
   const tasks = (items?.tasks ?? []).filter((x) => x.status !== 'done').sort((a, b) => rank(a) - rank(b))
   // The newest documents; folders where there are too few of them.
@@ -102,7 +104,7 @@ export function ProjectOverview({ project, items, failed, reload }: TabProps) {
           )))}
         </Card>
         <div className="pj-over-pair">
-          <Card title={t('projects.tab.tasks')} icon={CheckSquare} side={items && items.tasks.length > 0 && count('tasks', items.tasks.length)}>
+          {kanban && <Card title={t('projects.tab.tasks')} icon={CheckSquare} side={items && items.tasks.length > 0 && count('tasks', items.tasks.length)}>
             {body('tasks', items?.tasks.length ? t('projects.overview.noneOpen') : t('projects.empty.tasks'), tasks.slice(0, SHOWN).map((x) => (
               <button key={`${x.board}:${x.id}`} type="button" className="pj-row" onClick={() => host.openTask(x.board, x.id)}>
                 <span className={`kanban-col-dot kanban-col-dot-${x.status}`} aria-hidden="true" />
@@ -112,7 +114,7 @@ export function ProjectOverview({ project, items, failed, reload }: TabProps) {
                 </span>
               </button>
             )))}
-          </Card>
+          </Card>}
           <Card title={t('projects.tab.docs')} icon={FileText} side={items && items.docs.length > 0 && count('docs', items.docs.length)}>
             {body('docs', t('projects.empty.docs'), docs.slice(0, SHOWN).map((d) => {
               const DocIcon = d.isDir ? Folder : FileText

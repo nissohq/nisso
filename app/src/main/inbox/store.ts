@@ -1,10 +1,11 @@
 import { OLD_UNASSIGNED_WHO } from '../../shared/legacy-names'
 import { EventEmitter } from 'node:events'
-import { isTodo, type InboxItem } from '../../shared/inbox'
+import { isTodo, taskOfQuestion, type InboxItem } from '../../shared/inbox'
 import type { StateFile } from '../state-file'
 import { HUMAN_BLOCK_KINDS, isHumanCreator } from '../../shared/inbox'
 import type { KanbanEvent } from './kanban-feed'
-import { deriveFromKanban } from './derive'
+import { deriveFromKanban, isMarkedQuestion } from './derive'
+import type { QuestionCount } from '../questions/stats'
 import { normalizeSignal } from '../../shared/signals'
 
 interface State {
@@ -18,8 +19,13 @@ interface State {
   selfActed: Record<string, number>
   /** Our own answers per task key (`kanban:<board>:<id>`): what we sent and when (unix s). */
   answered: Record<string, { text: string; at: number }>
-  /** First time a stuck task was seen (kept for a while after it vanishes, so flapping keeps its age). */
-  firstSeen: Record<string, { at: number; lastSeen: number }>
+  /** First time a stuck task was seen (kept for a while after it vanishes, so flapping keeps its age). `asked`: when the owner's question about it ended. */
+  firstSeen: Record<string, { at: number; lastSeen: number; asked?: true }>
+  /**
+   * Questions that the bot which gave the task can still answer: item key -> the item and when the owner gets it (unix s).
+   * `out`: it is among the items already, but the engine and the notification are not done (see `settleReleased`).
+   */
+  held: Record<string, { item: InboxItem; until: number; out?: true }>
   /** Byte offset read so far in each profile's skills/.curator_ledger.jsonl (skill watcher). */
   ledger: Record<string, number>
   /** Keys we already sent a notification for (max MAX_NOTIFIED). */
@@ -32,6 +38,8 @@ export type TaskLookup = (board: string, taskId: string) => Promise<{ title: str
 /** The task's `created_by`; rejects when it cannot be read. */
 export type CreatorLookup = (board: string, taskId: string) => Promise<string | null>
 
+/** How long a question waits for the bot that gave the task before it reaches the owner. */
+export const HOLD_S = 900
 const MAX_SEEN = 2000
 const MAX_CACHE = 500
 const MAX_ITEMS = 300
@@ -101,6 +109,14 @@ function load(file: StateFile): State {
             )
           )
         : {},
+    held:
+      ok && raw.held && typeof raw.held === 'object'
+        ? Object.fromEntries(
+            Object.entries(raw.held).filter(
+              ([k, v]) => !!v && typeof v === 'object' && (v as { item?: { key?: unknown } }).item?.key === k && typeof (v as { until?: unknown }).until === 'number'
+            )
+          )
+        : {},
     ledger:
       ok && raw.ledger && typeof raw.ledger === 'object'
         ? Object.fromEntries(Object.entries(raw.ledger).filter(([, v]) => typeof v === 'number' && v >= 0))
@@ -113,13 +129,23 @@ function load(file: StateFile): State {
 export class InboxStore extends EventEmitter {
   private state: State
   private readonly seen: Set<string>
+  /** Released in this run and not settled yet. */
+  private readonly releasing = new Set<string>()
+  /** `stuck:` keys of the tasks that the owner has an open question about. */
+  private asked = new Set<string>()
   private readonly lookupCache = new Map<string, Promise<{ title: string; assignee: string | null }>>()
 
-  constructor(private readonly file: StateFile, private readonly now: () => number = () => Math.floor(Date.now() / 1000)) {
+  /** `now` returns unix seconds. `onQuestion`: what became of a bot's question, for the counters. */
+  constructor(
+    private readonly file: StateFile,
+    private readonly now: () => number = () => Math.floor(Date.now() / 1000),
+    private readonly onQuestion?: (what: QuestionCount) => void
+  ) {
     super()
     this.state = load(file)
     this.pruneAnswered()
     this.seen = new Set(this.state.seenEventIds)
+    this.trackQuestions()
   }
 
   items(): InboxItem[] {
@@ -174,7 +200,7 @@ export class InboxStore extends EventEmitter {
   unsnooze(key: string): void {
     this.patchItem(key, (i) => {
       const { snoozedUntil: _s, ...rest } = i
-      // The "it is back" notification counts as the reminder: no second one, and auto-close is >= 48 h away.
+      // The "it is back" notification counts as the reminder: no second one.
       return { ...rest, remindedAt: this.now() }
     })
   }
@@ -260,6 +286,12 @@ export class InboxStore extends EventEmitter {
     return out
   }
 
+  /** When the last question to the owner about a stuck item's task ended; undefined when there was none, or long ago. */
+  lastAskedAt(key: string): number | undefined {
+    const e = Object.hasOwn(this.state.firstSeen, key) ? this.state.firstSeen[key] : undefined
+    return e?.asked ? e.at : undefined
+  }
+
   /** Drops first-seen entries not seen for `maxIdleS` seconds. */
   forgetFirstSeen(maxIdleS: number): void {
     const cutoff = this.now() - maxIdleS
@@ -336,37 +368,129 @@ export class InboxStore extends EventEmitter {
     this.persist()
   }
 
-  /** Kanban boards that have any item. */
+  /** The task's question waits for the bot that gave the task; the owner does not see it yet. */
+  isHeld(key: string): boolean {
+    return Object.hasOwn(this.state.held, key) && !this.state.held[key].out
+  }
+
+  /**
+   * What the task has been blocked with since `at` (unix s): a question that is still held, or an open card of it. Null when
+   * it is blocked with nothing newer. One asked about before `at`, also when its event came later, has the time of its event.
+   */
+  blockedSince(board: string, taskId: string, at: number): InboxItem | null {
+    const key = `kanban:${board}:${taskId}`
+    const item = this.isHeld(key) ? this.state.held[key].item : this.items().find((i) => i.key === key && i.kind === 'blocked' && !i.closed)
+    // Without an event it was made from a snapshot of the board, which does not say when the task was blocked.
+    return item && item.sourceEventId !== undefined && item.at > at ? item : null
+  }
+
+  /**
+   * Forgets a question that is held, or whose release is not settled yet: then its item goes as well. Returns false when
+   * there was neither; a question that the owner has stays.
+   */
+  dropHeld(key: string): boolean {
+    const releasing = this.state.held[key]?.out
+    if (!this.unhold(key)) return false
+    this.releasing.delete(key)
+    const gone = !!releasing && this.removeKey(key, true)
+    this.persist()
+    if (gone) this.emit('changed')
+    return true
+  }
+
+  /**
+   * Puts the questions that nobody answered in time among the items, and returns them. Each one needs a `settleReleased`:
+   * without it (the app stopped in between) the next start returns the question again, as after a `postponeReleased`.
+   */
+  releaseHeld(): InboxItem[] {
+    const now = this.now()
+    const due = Object.values(this.state.held).filter((h) => h.until <= now && !this.releasing.has(h.item.key))
+    if (!due.length) return []
+    const released: InboxItem[] = []
+    for (const h of due) {
+      const { key } = h.item
+      if (h.out && !this.shows(h.item)) {
+        // The owner dealt with it before the app stopped.
+        this.unhold(key)
+        continue
+      }
+      if (!h.out) this.putItem(h.item)
+      // The reminder counts from when the owner gets it: it may have been asked long ago, while the app was closed.
+      this.state.items = this.state.items.map((i) => (i.key === key ? { ...i, firstAt: now } : i))
+      this.state.held[key] = { ...h, out: true }
+      this.releasing.add(key)
+      released.push(h.item)
+    }
+    this.persist()
+    this.emit('changed')
+    return released
+  }
+
+  /**
+   * The engine was asked about a released question. `answered`: it has no open question there any more, so the item goes
+   * again; the event of the answer has not arrived yet. Returns the item when the owner is to be notified of it.
+   */
+  settleReleased(item: InboxItem, answered: boolean): InboxItem | null {
+    // One that `dropHeld` ended meanwhile is counted by whoever dropped it.
+    if (this.releasing.delete(item.key)) this.report(answered ? 'answeredByBot' : 'timedOut')
+    // The task may have moved on meanwhile: then the item is gone, or another one that its own event handled.
+    const shows = this.shows(item)
+    const h = this.state.held[item.key]
+    if (h?.out && h.item.sourceEventId === item.sourceEventId) this.unhold(item.key)
+    if (answered && shows) this.removeKey(item.key)
+    this.persist()
+    if (answered && shows) this.emit('changed')
+    return shows && !answered ? item : null
+  }
+
+  /** The release could not be finished in this run: the next `releaseHeld` returns the question again. */
+  postponeReleased(item: InboxItem): void {
+    this.releasing.delete(item.key)
+  }
+
+  /** This very item is open in front of the owner. */
+  private shows(item: InboxItem): boolean {
+    return this.items().some((i) => i.key === item.key && i.sourceEventId === item.sourceEventId && !i.closed)
+  }
+
+  /** Kanban boards that have any item, or a held question. */
   kanbanBoards(): string[] {
     const out = new Set<string>()
     for (const i of this.state.items) if (i.board && i.key.startsWith('kanban:')) out.add(i.board)
+    for (const { item } of Object.values(this.state.held)) if (item.board) out.add(item.board)
     return [...out]
   }
 
-  /** Kanban boards that have open approval/blocked items. */
+  /** Kanban boards that have open approval/blocked items, or a held question. */
   openKanbanBoards(): string[] {
     const out = new Set<string>()
     for (const i of this.state.items) if (BOARD_KINDS.has(i.kind) && i.board) out.add(i.board)
+    for (const { item } of Object.values(this.state.held)) if (item.board) out.add(item.board)
     return [...out]
   }
 
   /**
    * Resolves open approval/blocked items of `board` whose task is no longer in review/blocked
    * according to a board snapshot (`statuses`: task id -> column). Items from events newer than
-   * the snapshot (`latestEventId`) are left alone.
+   * the snapshot (`latestEventId`) are left alone. Held questions go the same way.
    */
   reconcileBoard(board: string, statuses: Record<string, string>, latestEventId: number, blockKinds?: Record<string, string | null>): void {
     const before = this.state.items.length
-    this.state.items = this.state.items.filter((i) => {
+    const stays = (i: InboxItem): boolean => {
       if (i.board !== board || !BOARD_KINDS.has(i.kind) || !i.taskId) return true
       if (i.sourceEventId !== undefined && i.sourceEventId > latestEventId) return true
       // Closed items stay until the 24 h prune ("Done today"); our own answer is what moved the task out of the column.
       if (i.closed) return true
-      if (!Object.hasOwn(statuses, i.taskId) || !OPEN_STATUSES.has(statuses[i.taskId])) return false
-      // A blocked task that does not wait for a human (gate, dependency) is not a to-do.
-      if (i.kind === 'blocked' && blockKinds && Object.hasOwn(blockKinds, i.taskId)) return HUMAN_BLOCK_KINDS.has(blockKinds[i.taskId] ?? '')
+      const status = Object.hasOwn(statuses, i.taskId) ? statuses[i.taskId] : ''
+      // The question over the limit waits for the owner in triage.
+      if (!OPEN_STATUSES.has(status) && !(i.question && status === 'triage')) return false
+      // A blocked task that does not wait for a human (gate, dependency) is not a to-do. A question may have no kind.
+      if (i.kind === 'blocked' && !i.question && blockKinds && Object.hasOwn(blockKinds, i.taskId)) return HUMAN_BLOCK_KINDS.has(blockKinds[i.taskId] ?? '')
       return true
-    })
+    }
+    this.state.items = this.state.items.filter(stays)
+    let dropped = false
+    for (const { item } of Object.values(this.state.held)) if (!stays(item)) dropped = this.unhold(item.key) || dropped
     // Legacy blocked items (persisted before blockKind existed) learn their kind from the snapshot.
     let backfilled = false
     if (blockKinds) {
@@ -377,7 +501,7 @@ export class InboxStore extends EventEmitter {
         return { ...i, blockKind: k }
       })
     }
-    if (backfilled || this.state.items.length !== before) {
+    if (backfilled || dropped || this.state.items.length !== before) {
       this.persist()
       this.emit('changed')
     }
@@ -387,7 +511,9 @@ export class InboxStore extends EventEmitter {
   resolveBoard(board: string): void {
     const before = this.state.items.length
     this.state.items = this.state.items.filter((i) => !(i.key.startsWith('kanban:') && i.board === board))
-    if (this.state.items.length !== before) {
+    let dropped = false
+    for (const { item } of Object.values(this.state.held)) if (item.board === board) dropped = this.unhold(item.key) || dropped
+    if (dropped || this.state.items.length !== before) {
       this.persist()
       this.emit('changed')
     }
@@ -402,7 +528,7 @@ export class InboxStore extends EventEmitter {
       if (!kind) continue
       if (kind === 'blocked' && t.blockKind !== undefined && !HUMAN_BLOCK_KINDS.has(t.blockKind ?? '')) continue
       const key = `kanban:${board}:${t.id}`
-      if (this.state.items.some((i) => i.key === key) || this.state.dismissed.includes(key)) continue
+      if (this.state.items.some((i) => i.key === key) || this.state.dismissed.includes(key) || this.isHeld(key)) continue
       this.state.items.push({ key, kind, title: t.title, who: t.assignee ?? 'default', board, taskId: t.id, at: now, firstAt: now, ...(kind === 'blocked' && t.blockKind ? { blockKind: t.blockKind } : {}) })
       changed = true
     }
@@ -437,8 +563,19 @@ export class InboxStore extends EventEmitter {
         }
       }
       if (d.resolveKey) {
+        // One that is being released is counted by `settleReleased`.
+        if (e.kind === 'unblocked' && Object.hasOwn(this.state.held, d.resolveKey) && !this.releasing.has(d.resolveKey)) this.report('answeredByBot')
         changed = this.removeKey(d.resolveKey, true) || changed
+      } else if (d.upsert && isMarkedQuestion(e) && this.absorb(e, !!d.hold)) {
+        this.removeKey(d.upsert.key)
+        changed = true
+      } else if (d.upsert && d.hold) {
+        // An older item of the task is out of date now; a new question starts its own wait.
+        changed = this.removeKey(d.upsert.key) || changed
+        this.state.held[d.upsert.key] = { item: d.upsert, until: this.now() + HOLD_S }
+        this.report('asked')
       } else if (d.upsert) {
+        if (isMarkedQuestion(e)) this.report('triaged')
         if (d.upsert.kind === 'blocked' && d.upsert.signal?.type === 'ask') {
           const askId = d.upsert.signal.askId
           const absorbed = this.state.items.some((i) => i.kind === 'ask' && !i.closed && i.ask?.askId === askId && i.ask.taskId === e.task_id && (!i.ask.board || i.ask.board === board))
@@ -453,7 +590,25 @@ export class InboxStore extends EventEmitter {
     if (prev === undefined || cursor > prev) this.state.cursors[board] = cursor
     this.persist()
     if (changed) this.emit('changed')
-    return added
+    // The same batch may have held a question of a task that it had an item of before.
+    return added.filter((i) => !this.isHeld(i.key))
+  }
+
+  /**
+   * A bot passed the question on before its event came (the feed was behind): the owner has it already. A block newer than
+   * what the owner was asked is another question.
+   */
+  private absorb(e: KanbanEvent, hold: boolean): boolean {
+    const i = this.state.items.findIndex(
+      ({ ask, at, closed }) => !!ask?.expectsAnswer && !closed && ask.taskId === e.task_id && ask.board === e.board && at >= e.created_at
+    )
+    if (i < 0) return false
+    this.report(hold ? 'asked' : 'triaged')
+    // Without the mark it was not known yet that a question was passed on.
+    if (hold && !this.state.items[i].question) this.report('passedOn')
+    const item = this.state.items[i]
+    this.state.items[i] = { ...item, question: true, ...(!hold && item.ask ? { ask: { ...item.ask, triage: true } } : {}) }
+    return true
   }
 
   /**
@@ -519,6 +674,7 @@ export class InboxStore extends EventEmitter {
    * on an update of the same kind.
    */
   private putItem(input: InboxItem): boolean {
+    this.unhold(input.key)
     const item = this.withReply(input)
     const idx = this.state.items.findIndex((i) => i.key === item.key)
     const wasDismissed = this.state.dismissed.includes(item.key)
@@ -558,7 +714,24 @@ export class InboxStore extends EventEmitter {
     return { ...item, reply: { previous: a.text, at: a.at } }
   }
 
+  /** Returns whether a question was held there, or its release not settled. */
+  private unhold(key: string): boolean {
+    if (!Object.hasOwn(this.state.held, key)) return false
+    delete this.state.held[key]
+    return true
+  }
+
+  /** A counter never costs an event. */
+  private report(what: QuestionCount): void {
+    try {
+      this.onQuestion?.(what)
+    } catch (e) {
+      console.error('[inbox] counting a question failed', e)
+    }
+  }
+
   private removeKey(key: string, keepClosed = false): boolean {
+    this.unhold(key)
     if (keepClosed && this.state.items.some((i) => i.key === key && i.closed)) return false
     const before = this.state.items.length
     this.state.items = this.state.items.filter((i) => i.key !== key)
@@ -582,10 +755,10 @@ export class InboxStore extends EventEmitter {
     if (items.length > MAX_ITEMS) {
       const drop = new Set<InboxItem>()
       const byAge = (a: InboxItem, b: InboxItem) => a.at - b.at
-      const order = [
-        ...items.filter((i) => i.closed || !KEEP_KINDS.has(i.kind)).sort(byAge),
-        ...items.filter((i) => !i.closed && KEEP_KINDS.has(i.kind)).sort(byAge)
-      ]
+      // Never what waits for the owner: dropping it would close it without a word to the bot.
+      const spare = items.filter((i) => !isTodo(i))
+      const keeps = (i: InboxItem) => !i.closed && KEEP_KINDS.has(i.kind)
+      const order = [...spare.filter((i) => !keeps(i)).sort(byAge), ...spare.filter(keeps).sort(byAge)]
       for (const i of order.slice(0, items.length - MAX_ITEMS)) drop.add(i)
       items = items.filter((i) => !drop.has(i))
     }
@@ -594,8 +767,31 @@ export class InboxStore extends EventEmitter {
     this.state.dismissed = this.state.dismissed.filter((k) => present.has(k))
   }
 
+  /**
+   * A task that waits for the owner is not stuck, and the wait does not make it so: its stuck card and what is known of it go
+   * when the question opens, and its clock starts when the question ends. Here, as a question ends in many ways.
+   */
+  private trackQuestions(): void {
+    const asked = new Set<string>()
+    for (const i of this.state.items) {
+      const q = taskOfQuestion(i)
+      if (q) asked.add(`stuck:${q.board}:${q.taskId}`)
+    }
+    const now = this.now()
+    for (const key of this.asked) if (!asked.has(key)) this.state.firstSeen[key] = { at: now, lastSeen: now, asked: true }
+    for (const key of asked) {
+      if (this.asked.has(key)) continue
+      delete this.state.firstSeen[key]
+      // Stuck again after the question is news.
+      this.state.notified = this.state.notified.filter((k) => k !== key)
+      this.removeKey(key, true)
+    }
+    this.asked = asked
+  }
+
   private persist(): void {
     this.prune()
+    this.trackQuestions()
     this.file.write(this.state)
   }
 }

@@ -1,9 +1,11 @@
-import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { OpenedSession } from '../../shared/chat'
 import { PaneHostProvider } from '../shell/PaneHost'
 import { ChatView } from './ChatView'
 import { mockChatApi, opened } from './testApi'
+import { SAID } from '../../shared/chat'
+import { questionText } from '../../shared/question-note.fixture'
 import { useChatSession } from './useChatSession'
 import { IDENTITY } from '../../shared/identity'
 
@@ -768,4 +770,50 @@ test('a command started elsewhere runs as a command, and its files wait in the c
   await waitFor(() => expect(chatSlash).toHaveBeenCalledWith(expect.any(String), '/status'))
   expect(m.api.chatSubmit).not.toHaveBeenCalled()
   expect(screen.getByText('a.txt')).toBeInTheDocument()
+})
+
+test('in the small window the message field has a short hint', async () => {
+  mockChatApi()
+  render(<ChatView storedId={null} profile="nim" displayName="Nim" small />)
+  expect((await screen.findByRole('textbox')).getAttribute('placeholder')).not.toMatch(/⌘/)
+})
+
+test('Esc in the small window is not for the running answer: the window closes', async () => {
+  const m = mockChatApi()
+  render(<ChatView storedId="s1" profile="default" small />)
+  await screen.findByText('Dolgozz', { exact: false }).catch(() => null)
+  m.emit('message.start')
+  await screen.findByRole('button', { name: 'Stop' })
+  const escaped = vi.fn()
+  window.addEventListener('keydown', escaped)
+  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' })
+  window.removeEventListener('keydown', escaped)
+  expect(escaped.mock.calls[0][0].defaultPrevented).toBe(false)
+  expect(m.api.chatInterrupt).not.toHaveBeenCalled()
+})
+
+test('what was said in the other window shows up here once, above its answer', async () => {
+  const m = mockChatApi()
+  render(<ChatView storedId="s1" profile="default" />)
+  await waitFor(() => expect(m.api.chatOpen).toHaveBeenCalled())
+  await act(async () => {})
+  m.emit('message.start')
+  m.emit(SAID, { from: 'edge', text: 'Asked at the side' })
+  m.emit('message.delta', { text: 'The answer' })
+  const asked = await screen.findByText('Asked at the side')
+  expect(asked.compareDocumentPosition(await screen.findByText('The answer')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  m.emit(SAID, { from: 'desktop', text: 'Said here' })
+  expect(screen.queryByText('Said here')).toBeNull()
+})
+
+test("a bot's question about a task is a quiet line, not the owner's bubble, loaded and live", async () => {
+  const line = '@kutato asks about the task “Copy”: In English too?'
+  const text = questionText('kutato', 'Copy', 'In English too?')
+  const m = mockChatApi({ rows: [{ id: 1, role: 'user', content: text, tool_calls: null, tool_name: null, tool_call_id: null, timestamp: 1 }, { id: 2, role: 'assistant', content: 'Yes.', tool_calls: null, tool_name: null, tool_call_id: null, timestamp: 2 }] })
+  const { container } = render(<ChatView storedId="s1" profile="default" />)
+  expect((await screen.findByText(line)).closest('.msg')).toHaveClass('msg-system')
+  m.emit('status.update', { kind: 'process', text })
+  await waitFor(() => expect(screen.getAllByText(line)).toHaveLength(2))
+  expect(container.querySelector('.msg-user')).toBeNull()
+  expect(container).not.toHaveTextContent(/hermes/i)
 })

@@ -9,6 +9,8 @@ export interface AppVersion {
   /** total bytes of the copied files */
   size: number
   files: number
+  /** The loopback port of the bot's own service, which the page reaches under `LIVE_PATH`; absent: a page without live data. */
+  service?: number
 }
 
 export interface PublishedApp {
@@ -30,6 +32,9 @@ export interface PublishedAppView extends PublishedApp {
   thumbnail: string | null
   installed: boolean
 }
+
+/** `<app>/_live/<path>` is passed on to the app's service: the page itself may connect to nothing but its own address. */
+export const LIVE_PATH = '_live'
 
 export const APP_LIMITS = { maxBytes: 25 * 1024 * 1024, maxFiles: 500, keepVersions: 10 } as const
 

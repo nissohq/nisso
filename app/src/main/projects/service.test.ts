@@ -31,7 +31,7 @@ const card = (id: string, status = 'todo') => ({ id, title: id, assignee: null, 
 const job = (id: string, profile = 'neo', last_run_at: number | string | null = null) => ({ id, profile, name: id, last_run_at })
 const app = (slug: string) => ({ slug, title: slug, profile: 'neo', createdAt: 1, updatedAt: 5, currentVersion: 1, versions: [] })
 
-function make(o: { apps?: boolean; root?: string | null; get?: (path: string, q?: { profile?: string }) => Promise<unknown> } = {}) {
+function make(o: { kanban?: () => boolean; apps?: boolean; root?: string | null; get?: (path: string, q?: { profile?: string }) => Promise<unknown> } = {}) {
   const boards: Record<string, ReturnType<typeof card>[]> = { main: [card('m1'), card('m2')] }
   const sessions: Record<string, ReturnType<typeof session>[]> = { neo: [session('s1'), session('s2', 'neo', 20)], default: [session('d1', 'default')] }
   const inbox: InboxItem[] = []
@@ -64,7 +64,8 @@ function make(o: { apps?: boolean; root?: string | null; get?: (path: string, q?
     inbox: { items: () => inbox },
     apps: () => (o.apps === false ? null : published),
     docs: { root: () => (o.root === undefined ? docs : o.root), list, names: list, home: tmp },
-    engineHome: () => engineHome
+    engineHome: () => engineHome,
+    kanban: o.kanban
   } as unknown as ProjectsDeps)
   return { svc, store, home, cron, chat, published, list, boards, sessions, inbox }
 }
@@ -77,6 +78,8 @@ const names = async (svc: ProjectsService, id: string | null) => {
 describe('ProjectsService folder and board', () => {
   it('makes neither before it is needed, and the board once', async () => {
     const { svc, home } = make()
+    const made = vi.fn()
+    svc.on('board', made)
     const { id } = await svc.create({ name: 'Webshop' })
     expect(home.createBoard).not.toHaveBeenCalled()
     expect(existsSync(join(docs, 'webshop'))).toBe(false)
@@ -84,8 +87,35 @@ describe('ProjectsService folder and board', () => {
     expect(await svc.ensureBoard(id)).toBe('webshop')
     expect(home.createBoard).toHaveBeenCalledTimes(1)
     expect(home.createBoard).toHaveBeenCalledWith('webshop', 'Webshop')
+    expect(made).toHaveBeenCalledTimes(1)
     expect(await svc.ensureFolder(id)).toBe(join(docs, 'webshop'))
     expect(existsSync(join(docs, 'webshop'))).toBe(true)
+  })
+
+  it('with the kanban on every active project gets its board by itself, and one that failed gets it later', async () => {
+    let on = false
+    const { svc, home, store } = make({ kanban: () => on })
+    const a = await svc.create({ name: 'Webshop' })
+    const old = await svc.create({ name: 'Old' })
+    await svc.update(old.id, { archived: true })
+    await svc.syncEngine()
+    expect(home.createBoard).not.toHaveBeenCalled()
+    on = true
+    home.createBoard.mockRejectedValueOnce(new Error('down'))
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    await svc.syncEngine()
+    await vi.waitFor(() => expect(said).toHaveBeenCalled())
+    said.mockRestore()
+    expect(store.get(a.id)?.board).toBeFalsy()
+    await svc.syncEngine()
+    await vi.waitFor(() => expect(store.get(a.id)?.board).toBe('webshop'))
+    const b = await svc.create({ name: 'Office' })
+    await vi.waitFor(() => expect(store.get(b.id)?.board).toBe('office'))
+    expect(store.get(old.id)?.board).toBeFalsy()
+    home.boardSlugs.mockClear()
+    await svc.syncEngine()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(home.boardSlugs).not.toHaveBeenCalled()
   })
 
   it('never takes a board that is already there for a new one', async () => {

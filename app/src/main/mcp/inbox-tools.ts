@@ -1,13 +1,17 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import * as z from 'zod'
 import type { AskService } from '../inbox/asks'
+import type { TalkService } from '../inbox/talks'
 import { currentOwnerName, currentToolAliasSlug } from '../prefs'
 import { uiNames } from '../reply-language'
-import { advertise, safe, type Args } from './tool-kit'
+import { advertise, callOrigin, safe, type Args } from './tool-kit'
 import { IDENTITY } from '../../shared/identity'
 import { APP_NAMES } from '../../shared/coexist'
 
 export type AskToolsService = Pick<AskService, 'message' | 'ask' | 'getAnswer' | 'pendingAnswers'>
+
+/** Writes down what the owner decided in a conversation. */
+export type AnswerRecorder = Pick<TalkService, 'record'>
 
 export const INBOX_TOOL_NAMES = ['message_owner', 'ask_owner', 'get_owner_answer'] as const
 export type InboxToolName = (typeof INBOX_TOOL_NAMES)[number]
@@ -29,6 +33,7 @@ const SECRET_REFUSAL =
   `You cannot ask for a password, key or token this way. Use the vault signal: block the task as the ${APP_NAMES.signalSkill} skill says (vault-key, access or 2fa).`
 
 const MAX_TEXT = 2000
+const MAX_WHY = 500
 const MAX_LABEL = 120
 const MAX_DESCRIPTION = 300
 
@@ -114,6 +119,7 @@ const MESSAGE_SCHEMA = advertise({
 })
 const ASK_SCHEMA = advertise({
   question: z.string().describe('The question (non-empty, at most 2000 characters).'),
+  why: z.string().describe('What is missing and why the answer matters, in one or two sentences the owner understands without opening the task. At most 500 characters.'),
   options: z.array(z.object({
     label: z.string().describe('Option label (non-empty, at most 120 characters).'),
     description: z.string().optional().describe('Short explanation (at most 300 characters).')
@@ -127,7 +133,15 @@ const ANSWER_SCHEMA = advertise({
   ask_id: z.string().optional().describe('Id of the question; without it, every new answer not fetched yet comes back.')
 })
 
-export function registerInboxTools(server: McpServer, asks: AskToolsService, profile: string, limiter: RateLimiter): void {
+const RECORD_SCHEMA = advertise({
+  decision: z.string().describe('What the owner decided, complete and in their sense (non-empty, at most 2000 characters).'),
+  task_id: z.string().optional().describe('The task that the question is about. Give either this or ask_id.'),
+  board: z.string().optional().describe('The task\'s board; only needed when the task_id exists on more than one board.'),
+  ask_id: z.string().optional().describe('Id of the question. Give either this or task_id.')
+})
+
+/** `recorder`: only for a bot of the owner's own; without it there is no record_owner_answer. */
+export function registerInboxTools(server: McpServer, asks: AskToolsService, profile: string, limiter: RateLimiter, recorder?: AnswerRecorder): void {
   const guarded = async <T>(call: () => Promise<T>): Promise<T> => {
     if (limiter.full(profile)) return bad(rateLimitText())
     // Reserve the slot before the awaited call (parallel calls must not slip past the limit); a failed call gives it back.
@@ -164,20 +178,26 @@ export function registerInboxTools(server: McpServer, asks: AskToolsService, pro
 
   const askDescription =
     `Asks ${owner} a question: it shows up as a card on the ${needsYou} list, and they answer on the card. Use it when you need a decision or missing information and cannot go on at your own discretion. ` +
-    'With options (2–6) the answer comes faster. If you give a task_id, block the task, and you get the answer as a comment; without a task, get_owner_answer returns it. ' +
+    'With options (2–6) the answer comes faster. If you give a task_id, block the task with the signal that the reply names, and you get the answer as a comment; without a task, it comes as a message into this conversation, and get_owner_answer returns one that could not. ' +
+    'If a question about your own task is refused, for whatever reason, block the task with the question itself, unless you really need a secret. ' +
+    'If a bot asked you about a task that you gave it, give that task_id to pass the question on; the answer goes to the task by itself. ' +
     'A newer question on the same task (without a task: from the same bot) replaces the old one. At most 10 calls per hour (message_owner + ask_owner together). ' +
     `You NEVER ask for a password, key, token or code this way: use a vault signal (${APP_NAMES.signalSkill} skill: vault-key, access, 2fa).`
-  const askHandler = safe(async (a: Args) => {
+  const askHandler = safe(async (a: Args, extra) => {
     const question = text(a.question, 'The question cannot be empty.', 'The question can be at most 2000 characters.')
     const options = parseOptions(a)
     const taskId = optString(a.task_id, 'task_id')
     const board = optString(a.board, 'board')
-    if (SECRET_REQUEST.test(question) || options?.some((o) => SECRET_REQUEST.test(o.label) || SECRET_REQUEST.test(o.description ?? ''))) return bad(SECRET_REFUSAL)
-    const r = await guarded(() => asks.ask(profile, { question, options, multiSelect: a.multi_select === true ? true : undefined, taskId, board }))
+    const why = optString(a.why, 'why')
+    if (SECRET_REQUEST.test(question) || SECRET_REQUEST.test(why ?? '') || options?.some((o) => SECRET_REQUEST.test(o.label) || SECRET_REQUEST.test(o.description ?? ''))) return bad(SECRET_REFUSAL)
+    if (!why) return bad('Say in `why` what is missing and why the answer matters, then ask again.')
+    if (why.length > MAX_WHY) return bad('`why` can be at most 500 characters.')
+    const r = await guarded(() => asks.ask(profile, { question, why, origin: callOrigin(extra, profile), options, multiSelect: a.multi_select === true ? true : undefined, taskId, board }))
     const out: Record<string, unknown> = { ask_id: r.askId, status: 'waiting' }
     if (r.supersededAskId) out.superseded_ask_id = r.supersededAskId
-    out.note =
-      'If there is a task_id: block the task with needs_input, with the {"type":"ask","ask_id":"<id>"} signal in the block reason. You get the answer as a comment. Without a task, get_owner_answer returns it.'
+    out.note = r.passedOn
+      ? 'The question is passed on. Do not block or unblock the task: the answer goes to it by itself. Go on with other work.'
+      : 'If there is a task_id: block the task with needs_input, with the {"type":"ask","ask_id":"<id>"} signal in the block reason. You get the answer as a comment. Without a task, it comes as a message into this conversation; get_owner_answer returns one that could not.'
     return out
   })
   register('ask_owner', askDescription, ASK_SCHEMA, askHandler)
@@ -189,4 +209,17 @@ export function registerInboxTools(server: McpServer, asks: AskToolsService, pro
     return id ? asks.getAnswer(profile, id) : { answers: asks.pendingAnswers(profile) }
   })
   register('get_owner_answer', answerDescription, ANSWER_SCHEMA, answerHandler)
+
+  if (!recorder) return
+  const recordDescription = `Writes down ${owner}'s decision on an open question after they told it to you in this conversation. Never use it for your own decision or a guess.`
+  const recordHandler = safe(async (a: Args) => {
+    const decision = text(a.decision, 'The decision cannot be empty.', 'The decision can be at most 2000 characters.')
+    const taskId = optString(a.task_id, 'task_id')
+    const askId = optString(a.ask_id, 'ask_id')
+    const board = optString(a.board, 'board')
+    if (!taskId === !askId) return bad('Give either task_id or ask_id.')
+    await recorder.record(profile, { decision, taskId, board, askId })
+    return { ok: true, note: 'The decision is written down and the question is closed. If it was about a task, the task goes on with it: do not comment on it or unblock it.' }
+  })
+  server.registerTool('record_owner_answer', { description: recordDescription, inputSchema: RECORD_SCHEMA }, recordHandler)
 }

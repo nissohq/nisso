@@ -1,0 +1,8 @@
+[
+  {
+    "Name": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+    "Version": "47ae16ffe8296c615b38407145d645adf5f9e8c0",
+    "License": "CC-BY-4.0",
+    "LicenseFile": "model-licenses/parakeet-tdt-0.6b-v3.CC-BY-4.0.txt"
+  }
+]

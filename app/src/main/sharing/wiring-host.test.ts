@@ -9,14 +9,19 @@ import { APP_PORTS, DEV_PORTS } from '../../shared/coexist'
 import { GUEST_PROTOCOL, parseInvite } from '../../shared/sharing-protocol'
 import { isolateHome, tempUserData } from '../engine/fixtures'
 import type { Engine } from '../engine/types'
+import { FakeTailscaleCli } from '../mobile/fake-funnel'
+import { createFunnel } from '../mobile/funnel'
+import { createTailscale } from '../mobile/tailscale'
 import type { SharingHost } from './host'
-import { createSharingHost, publicWayIn, shareSources } from './wiring'
+import { PublishedStore } from './published'
+import { createSharingHost, publicWayIn, shareSources, type HostDeps } from './wiring'
 
 vi.mock('./engine-ops', async (original) => ({ ...(await original<object>()), packKnowsSharing: () => true }))
 
 let userData: string
 let home: string
 let host: SharingHost
+let make: (o?: Partial<HostDeps>) => SharingHost
 let port: number | null
 let rows: Share[]
 let fails: string[]
@@ -37,7 +42,7 @@ beforeEach(() => {
   rows = []
   fails = []
   vi.spyOn(console, 'error').mockImplementation((...a) => void fails.push(a.join(' ')))
-  host = createSharingHost({
+  make = (o) => createSharingHost({
     publicWay: null,
     userData, engine, http: {} as never, memoryBackend: () => 'nisso', systemVersion: () => '27.0', port: 0, isPackaged: true,
     chat: Object.assign(new EventEmitter(), { avatar: async () => 'data:x', clientGone: () => undefined }) as never,
@@ -54,8 +59,10 @@ beforeEach(() => {
         rows.push({ ...rules, id, guestId: g.id, guestName: g.name, sourceProfile, profile: `share-${id}`, revision: 1, promptRevision: 1, state: 'ready', reason: null } as Share)
         return rows[0]
       }
-    } as never
+    } as never,
+    ...o
   })
+  host = make()
 })
 afterEach(async () => {
   await host.stop()
@@ -143,4 +150,16 @@ it('the door from the internet is there unless it is switched off', () => {
   for (const packaged of [true, false]) expect(publicWayIn(packaged, { NISSO_PUBLIC_DOOR: '0' })).toBeNull()
   expect(publicWayIn(true, {})?.port).toBe(APP_PORTS.sharingPublic)
   expect(publicWayIn(false, {})?.port).toBe(DEV_PORTS.sharingPublic)
+})
+
+it.runIf(process.platform === 'darwin')("the guests' door leaves the port that the phone's has stored", async () => {
+  profile('kira', { 'profile.yaml': '' })
+  new PublishedStore(userData, 'mobile-public-door.json').save([{ dnsName: 'mac.tail.ts.net', loginName: 'g@x', port: 1, funnelPort: 443, down: true }])
+  const cli = new FakeTailscaleCli()
+  host = make({ publicWay: { port: 0, funnel: createFunnel(cli.exec, 'ts', 50), status: createTailscale(cli.exec, 'ts', 50).status, reach: async () => true } })
+  await host.start()
+  await host.sharingSetOn(true)
+  const rules = { memory: 'own', guestMcp: false, folder: null, terminal: false, webSearch: false, mcp: [], dailyLimit: 5 } as const
+  await host.sharingInvitePublic({ guestName: 'Anna', accessUntil: null, shares: [{ sourceProfile: 'kira', rules: { ...rules, mcp: [] } }] })
+  expect(Object.keys(cli.funnel)).toEqual(['mac.tail.ts.net:8443'])
 })

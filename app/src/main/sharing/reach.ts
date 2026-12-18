@@ -14,6 +14,19 @@ const LIMIT = 4096
 
 type Lookup = (name: string) => Promise<string[]>
 
+/** What is asked at the address, and whether the answer, from a 200, is the one of our door. */
+export interface Probe {
+  path: string
+  headers: Record<string, string>
+  ok(body: unknown): boolean
+}
+
+/** The guests' door gives back the random value that it was sent. */
+function echo(): Probe {
+  const ping = randomBytes(16).toString('hex')
+  return { path: '/guest/ping', headers: { [PING_HEADER]: ping }, ok: (b) => (b as { ping?: unknown } | null)?.ping === ping }
+}
+
 /** The addresses of a name under ts.net, from the name servers of ts.net. */
 export const publicAddresses: Lookup = async (name) => {
   const servers = (await Promise.all((await dns.resolveNs('ts.net')).map((ns) => dns.resolve4(ns).catch(() => [])))).flat()
@@ -25,16 +38,16 @@ export const publicAddresses: Lookup = async (name) => {
   return [...(await ask('resolve4')), ...(await ask('resolve6'))]
 }
 
-/** Asks the door at this address for an echo; true only when that came back. Never throws. */
-export async function reachable(origin: string, o: { signal?: AbortSignal; lookup?: Lookup } = {}): Promise<boolean> {
+/** Asks the door at this address, for the guests' echo unless `probe` says what; true only when the right answer came back. Never throws. */
+export async function reachable(origin: string, o: { signal?: AbortSignal; lookup?: Lookup; probe?: Probe } = {}): Promise<boolean> {
   try {
-    const u = new URL('/guest/ping', origin)
+    const u = new URL(origin)
     // A run from the sources has its door on this machine.
     const all = isIP(u.hostname) ? [u.hostname] : await (o.lookup ?? publicAddresses)(u.hostname)
     // One is enough: the guest's Mac chooses among them too.
     for (const address of all.slice(0, 4)) {
       if (o.signal?.aborted) return false
-      if (await echoes(u, address, o.signal)) return true
+      if (await answers(u, address, o.probe ?? echo(), o.signal)) return true
     }
   } catch {
     // not yet
@@ -42,13 +55,12 @@ export async function reachable(origin: string, o: { signal?: AbortSignal; looku
   return false
 }
 
-function echoes(u: URL, address: string, signal?: AbortSignal): Promise<boolean> {
-  const ping = randomBytes(16).toString('hex')
+function answers(u: URL, address: string, probe: Probe, signal?: AbortSignal): Promise<boolean> {
   return new Promise((resolve) => {
     const secure = u.protocol === 'https:'
     const req = (secure ? https : http).request({
-      host: address, port: u.port || (secure ? 443 : 80), path: u.pathname, agent: false, signal: AbortSignal.any([AbortSignal.timeout(ASK_MS), ...(signal ? [signal] : [])]),
-      headers: { Host: u.host, [PING_HEADER]: ping }, ...(secure ? { servername: u.hostname, rejectUnauthorized: true } : {})
+      host: address, port: u.port || (secure ? 443 : 80), path: probe.path, agent: false, signal: AbortSignal.any([AbortSignal.timeout(ASK_MS), ...(signal ? [signal] : [])]),
+      headers: { ...probe.headers, Host: u.host }, ...(secure ? { servername: u.hostname, rejectUnauthorized: true } : {})
     })
     const no = (): void => {
       resolve(false)
@@ -64,7 +76,7 @@ function echoes(u: URL, address: string, signal?: AbortSignal): Promise<boolean>
       })
       res.on('end', () => {
         try {
-          resolve(res.statusCode === 200 && (JSON.parse(text) as { ping?: unknown } | null)?.ping === ping)
+          resolve(res.statusCode === 200 && text.length <= LIMIT && probe.ok(JSON.parse(text)))
         } catch {
           resolve(false)
         }

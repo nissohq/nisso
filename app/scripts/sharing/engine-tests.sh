@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs app/engine/engine-tests against the pinned engine, with the nisso_jail, nisso_projects and nisso_memory plugins bundled into it.
+# Runs app/engine/engine-tests against the pinned engine, with the nisso_jail, nisso_projects and nisso_memory plugins bundled into it and the boards patched.
 # ENGINE_SRC: a local engine clone to fetch the commit from; it is only read.
 # Arguments go to pytest. Nothing here can see the real ~/.hermes: HOME and HERMES_HOME are temp folders.
 set -euo pipefail
@@ -21,6 +21,7 @@ git -C "$work/hermes" checkout --quiet --detach "$commit"
 cp -R "$app/engine/plugins/nisso_jail" "$work/hermes/plugins/nisso_jail"
 cp -R "$app/engine/plugins/nisso_projects" "$work/hermes/plugins/nisso_projects"
 cp -R "$app/engine/plugins/nisso_memory" "$work/hermes/plugins/memory/nisso_memory"
+python3 -I "$app/scripts/engine/pack_helpers.py" patch-board "$work/hermes"
 mkdir -p "$work/home/.hermes" "$work/tmp"
 
 # The pinned pyproject.toml needs a newer uv than the one that may be installed.

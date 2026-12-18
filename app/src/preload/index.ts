@@ -1,6 +1,9 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { uploadFile } from './upload-file'
 import type { UpdateState } from '../shared/updates'
 import type { ChatEvent, ChatStatus, ServerRequest } from '../shared/chat'
+import type { DictationState } from '../shared/dictation'
+import type { MobileStatus } from '../shared/mobile'
 import type { InboxItem } from '../shared/inbox'
 import type { DocChange, DocPresence } from '../shared/docs'
 import type { CreateProgress } from '../shared/bots'
@@ -14,6 +17,8 @@ import type { ImportState } from '../shared/importer'
 import type { OnboardingState } from '../shared/onboarding'
 import type { SharingOverview } from '../shared/sharing-host'
 import type { ConnectionView, ToolQuestion } from '../shared/sharing-guest'
+import { isEdgeTarget, type EdgeState } from '../shared/edge'
+import type { AppPrefs } from '../shared/admin'
 import { mediaUrlOf } from '../shared/media'
 import { IPC, type ConnState, type NissoApi, type PresenceInfo } from '../shared/ipc'
 
@@ -41,6 +46,7 @@ function buffered<T>(channel: string, accept: (v: unknown) => v is T) {
 const onOpenItem = buffered(IPC.openItem, (v): v is string => typeof v === 'string')
 const onOpenHome = buffered(IPC.openHome, (_v): _v is undefined => true)
 const onOpenImport = buffered(IPC.openImport, (_v): _v is undefined => true)
+const onEdgeTarget = buffered(IPC.edgeTarget, isEdgeTarget)
 const onPresence = buffered(IPC.presence, (v): v is PresenceInfo => !!v && typeof v === 'object')
 
 /** Push channel -> on<Name>(cb) returning unsubscribe. */
@@ -77,12 +83,14 @@ const nisso: NissoApi = {
   requestChanges: (key, text) => ipcRenderer.invoke(IPC.requestChanges, key, text),
   markRead: (key) => ipcRenderer.invoke(IPC.markRead, key),
   inboxSnooze: (key, until) => ipcRenderer.invoke(IPC.inboxSnooze, key, until),
-  inboxCloseNoAnswer: (key) => ipcRenderer.invoke(IPC.inboxCloseNoAnswer, key),
+  inboxCloseNoAnswer: (key, seen) => ipcRenderer.invoke(IPC.inboxCloseNoAnswer, key, seen),
   inboxAnswerBlocked: (key, text) => ipcRenderer.invoke(IPC.inboxAnswerBlocked, key, text),
-  inboxAnswerAsk: (key, text) => ipcRenderer.invoke(IPC.inboxAnswerAsk, key, text),
+  inboxAnswerAsk: (key, text, seen) => ipcRenderer.invoke(IPC.inboxAnswerAsk, key, text, seen),
   inboxRestartStuck: (key) => ipcRenderer.invoke(IPC.inboxRestartStuck, key),
   inboxReleaseStuck: (key) => ipcRenderer.invoke(IPC.inboxReleaseStuck, key),
   inboxDiscussion: (key) => ipcRenderer.invoke(IPC.inboxDiscussion, key),
+  inboxTalk: (key) => ipcRenderer.invoke(IPC.inboxTalk, key),
+  inboxSay: (key, text, attachments, seen) => ipcRenderer.invoke(IPC.inboxSay, key, text, attachments, seen),
   bots: () => ipcRenderer.invoke(IPC.bots),
   botProfiles: () => ipcRenderer.invoke(IPC.botProfiles),
   recentSessions: (limit) => ipcRenderer.invoke(IPC.recentSessions, limit),
@@ -128,6 +136,13 @@ const nisso: NissoApi = {
   chatCreate: (profile, title, model, cwd, projectId) => ipcRenderer.invoke(IPC.chatCreate, profile, title, model, cwd, projectId),
   chatSubmit: (storedId, text, attachments) => ipcRenderer.invoke(IPC.chatSubmit, storedId, text, attachments),
   chatUpload: (bytes, filename, profile) => ipcRenderer.invoke(IPC.chatUpload, bytes, filename, profile),
+  chatUploadFile: uploadFile({
+    pathOf: (file) => webUtils.getPathForFile(file),
+    copy: (path) => ipcRenderer.invoke(IPC.chatUploadFile, path),
+    forget: (path) => ipcRenderer.invoke(IPC.chatForgetFile, path),
+    sendBytes: (bytes, name, profile) => ipcRenderer.invoke(IPC.chatUpload, bytes, name, profile)
+  }),
+  chatForgetFile: (path) => ipcRenderer.invoke(IPC.chatForgetFile, path),
   chatSteer: (storedId, text) => ipcRenderer.invoke(IPC.chatSteer, storedId, text),
   chatInterrupt: (storedId) => ipcRenderer.invoke(IPC.chatInterrupt, storedId),
   chatRespond: (requestId, result) => ipcRenderer.invoke(IPC.chatRespond, requestId, result),
@@ -233,16 +248,25 @@ const nisso: NissoApi = {
   projectsSetEnabled: (on) => ipcRenderer.invoke(IPC.projectsSetEnabled, on),
   projectsImportFolders: (s) => ipcRenderer.invoke(IPC.projectsImportFolders, s),
   onProjects: (cb) => subscribe<[]>(IPC.projectsChanged, () => cb()),
+  dictationState: () => ipcRenderer.invoke(IPC.dictationState),
+  dictationTranscribe: (pcm) => ipcRenderer.invoke(IPC.dictationTranscribe, pcm),
+  dictationSetOn: (on) => ipcRenderer.invoke(IPC.dictationSetOn, on),
+  dictationMaySwitch: () => ipcRenderer.invoke(IPC.dictationMaySwitch),
+  onDictation: (cb) => subscribe<[DictationState]>(IPC.dictationChanged, cb),
   signOut: () => ipcRenderer.invoke(IPC.signOut),
   userName: () => ipcRenderer.invoke(IPC.userName),
   getAppPrefs: () => ipcRenderer.invoke(IPC.getAppPrefs),
   setAppPrefs: (patch) => ipcRenderer.invoke(IPC.setAppPrefs, patch),
   mobileStatus: () => ipcRenderer.invoke(IPC.mobileStatus),
   mobileSetEnabled: (on) => ipcRenderer.invoke(IPC.mobileSetEnabled, on),
+  mobileSetPublic: (on) => ipcRenderer.invoke(IPC.mobileSetPublic, on),
+  mobileDoorRetry: () => ipcRenderer.invoke(IPC.mobileDoorRetry),
+  mobileAddressSeen: () => ipcRenderer.invoke(IPC.mobileAddressSeen),
   mobilePairStart: () => ipcRenderer.invoke(IPC.mobilePairStart),
   mobileDevices: () => ipcRenderer.invoke(IPC.mobileDevices),
   mobileRevoke: (id) => ipcRenderer.invoke(IPC.mobileRevoke, id),
   onMobileDevicesChanged: (cb) => subscribe<[]>(IPC.mobileDevicesChanged, () => cb()),
+  onMobileStatus: (cb) => subscribe<[MobileStatus]>(IPC.mobileStatusChanged, cb),
   onAppsChanged: (cb) => subscribe<[]>(IPC.appsChanged, () => cb()),
   appsOpen: (slug, version) => ipcRenderer.invoke(IPC.appsOpen, slug, version),
   appsSetVersion: (slug, version) => ipcRenderer.invoke(IPC.appsSetVersion, slug, version),
@@ -263,6 +287,15 @@ const nisso: NissoApi = {
   updateSetAutoDownload: (on) => ipcRenderer.invoke(IPC.updateSetAutoDownload, on),
   onUpdateState: (cb) => subscribe<[UpdateState]>(IPC.updateStateChanged, (st) => cb(st)),
   pickFolder: () => ipcRenderer.invoke(IPC.pickFolder),
+  edgeState: () => ipcRenderer.invoke(IPC.edgeState),
+  onEdgeState: (cb) => subscribe<[EdgeState]>(IPC.edgeStateChanged, (s) => cb(s)),
+  edgeToggle: (view) => ipcRenderer.invoke(IPC.edgeToggle, view),
+  edgeClose: () => ipcRenderer.invoke(IPC.edgeClose),
+  edgeTabHeight: (px) => ipcRenderer.invoke(IPC.edgeTabHeight, px),
+  edgeDrag: (phase) => ipcRenderer.invoke(IPC.edgeDrag, phase),
+  edgeOpenInApp: (target) => ipcRenderer.invoke(IPC.edgeOpenInApp, target),
+  onEdgeTarget: (cb) => onEdgeTarget(cb),
+  onAppPrefs: (cb) => subscribe<[AppPrefs]>(IPC.appPrefsChanged, (p) => cb(p)),
   onLanguage: (cb) => subscribe<[Lang]>(IPC.language, (lang) => cb(lang)),
   docsPlaces: () => ipcRenderer.invoke(IPC.docsPlaces),
   docsList: (path, showHidden) => ipcRenderer.invoke(IPC.docsList, path, showHidden),

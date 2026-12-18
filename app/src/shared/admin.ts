@@ -1,3 +1,4 @@
+import type { LentBot } from './sharing-guest'
 import type { SessionListItem, StoredRow } from './chat'
 import { errorMessage, translateLive, type ErrorT } from './i18n/errors'
 import { ENGINE_HTTP_ERROR } from './legacy-names'
@@ -198,6 +199,12 @@ export interface AppPrefs {
   hiddenBots: string[]
   /** The bot a new conversation starts with. */
   primaryBot: string
+  /** A bot of somebody else's Nisso that the new-conversation button starts with instead; absent: the primary bot. */
+  newChatBot?: LentBot
+  /** Bots answer the questions that other bots ask; absent: never chosen, off. */
+  botsAnswerQuestions?: boolean
+  /** The kanban: its places in the app, and a card for what the bots work on. Absent (an older Mac): on. */
+  kanban?: boolean
   /** The UI language setting; 'auto' follows the Mac's locale. */
   language: LanguageSetting
   /** The language actually in use (the setting resolved against the Mac's locale). */
@@ -214,6 +221,10 @@ export interface AppPrefs {
   migratedFrom?: { from: string; at: number } | null
   /** Light, dark or the Mac's own setting. */
   theme: ThemeSetting
+  /** The tab at the side of the screen, above other apps. */
+  edgeTab: boolean
+  /** How see-through that tab is: 0 (solid) to 100 (glass). */
+  edgeGlass: number
 }
 
 /** The app's appearance; 'system' follows macOS. */
@@ -226,7 +237,7 @@ export interface DocumentRoot {
   path: string
 }
 
-export type AppPrefsPatch = Partial<Pick<AppPrefs, 'launchAtLogin' | 'notificationsEnabled' | 'briefTime' | 'hiddenBots' | 'primaryBot' | 'language' | 'ownerName' | 'documentRoots' | 'theme'>>
+export type AppPrefsPatch = Partial<Pick<AppPrefs, 'launchAtLogin' | 'notificationsEnabled' | 'briefTime' | 'hiddenBots' | 'primaryBot' | 'newChatBot' | 'botsAnswerQuestions' | 'kanban' | 'language' | 'ownerName' | 'documentRoots' | 'theme' | 'edgeTab' | 'edgeGlass'>>
 
 export type AdminErrorCode = 'plugin' | 'confirm' | 'notfound' | 'conflict' | 'refused' | 'http'
 

@@ -152,6 +152,7 @@
       "conflictProject": "Project",
       "conflictProjectGone": "deleted project",
       "conflictProjectsSwitch": "Projects on or off",
+      "conflictSetting": "Setting",
       "restore": "Restore",
       "ok": "OK",
       "syncOn": "Changes to the bots reach both machines.",

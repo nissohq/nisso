@@ -96,6 +96,19 @@
       "engineStatus": "Engine error ({{status}})",
       "engineHttp": "The engine returned an error ({{status}}).",
       "tooLargeFile": "The file is too large ({{mb}} MB at most).",
+      "fileOver": "The file is too large ({{gb}} GB at most).",
+      "noRoomFile": "There is not enough room on the machine: {{gb}} GB has to stay free.",
+      "noRoomSmallFile": "There is not enough room on the machine: {{mb}} MB has to stay free.",
+      "tooManyFiles": "Too many files are being uploaded at once. Wait until one is done.",
+      "tooMuchWaiting": "Too many files are waiting to be sent. Send or remove one of them.",
+      "fileGone": "The attached file is no longer there. Attach it again.",
+      "attachedGone": "No longer on the machine: {{name}}. Attach it again.",
+      "fileChanged": "The file changed while it was copied. Attach it again.",
+      "fileNoAccess": "Nisso may not read this file. See in System Settings, under Privacy & Security › Files & Folders, whether it has access to the folder.",
+      "fileUnreadable": "The file can no longer be read. If it is in iCloud, wait until it is downloaded, then attach it again.",
+      "notPlainFile": "This cannot be attached, only a file can.",
+      "fileSending": "This file is being sent right now and cannot be removed.",
+      "fileNotThere": "This bot runs on another machine, which takes files of {{mb}} MB at most.",
       "engineStarting": "The engine is still starting, so this conversation can't be loaded yet. Try again in a few seconds."
     },
     "admin": {
@@ -172,7 +185,12 @@
       "serveFailed": "Tailscale serve did not start: {{reason}}",
       "httpError": "Error ({{status}})",
       "genericError": "Error",
-      "tooManyRequests": "Too many attempts. Try again in a few minutes."
+      "tooManyRequests": "Too many attempts. Try again in a few minutes.",
+      "publicNotHere": "Phone access without Tailscale can't be turned on from this Mac right now.",
+      "doorUnpublish": "The phone's public address could not be taken down. We'll try again.",
+      "doorOtherAccount": "The phone's public address is still there under another Tailscale account ({{name}}). Sign in to it, and the app will take it down.",
+      "doorRecordBroken": "The app's note of the phone's public address is damaged, so it doesn't know whether the address is still open. Try again, and the app will check it with Tailscale.",
+      "doorRecordUnchecked": "The app couldn't check with Tailscale whether the phone's public address is still open. Make sure Tailscale is running, then try again."
     },
     "files": {
       "unreadable": "Not readable.",
@@ -241,7 +259,9 @@
       "fileChanged": "The file changed in the meantime: {{path}}",
       "secretContent": "Secret-looking content in the file: {{path}}. I will not publish that.",
       "portBusy": "The published apps server did not start: port {{port}} is busy.",
-      "serverFailed": "The published apps server did not start."
+      "serverFailed": "The published apps server did not start.",
+      "badPort": "The port of the service must be a number from 1024 to 65535, and not one of the app itself.",
+      "serviceDown": "The service of this app does not answer, so its data cannot be refreshed now."
     },
     "vault": {
       "listFailed": "The vault list cannot be read.",
@@ -516,6 +536,16 @@
       "gatewayElsewhere": "This messaging bot runs on {{machine}} now. Move it here first in Settings › Home.",
       "notPaired": "This needs the Mac and the VPS to be paired.",
       "conflictGone": "This conflict is gone. Look again."
+    },
+    "dictation": {
+      "notReady": "Dictation is not ready yet. Turn it on, or wait for the download to finish.",
+      "memory": "There is too little free memory for dictation right now. Try again later.",
+      "tooLong": "You can dictate at most 5 minutes at once.",
+      "failed": "This could not be written down. Try again.",
+      "tooSlow": "Writing it down took too long, but the recording is kept. Try again.",
+      "downloadFailed": "The download was interrupted. Try again; it will resume where it stopped.",
+      "badDownload": "The downloaded file was damaged, so it was deleted. Try again.",
+      "switchFailed": "Dictation could not be switched. Try again."
     },
     "projects": {
       "notFound": "This project no longer exists.",

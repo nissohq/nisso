@@ -2,13 +2,18 @@ import { AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExtern
 import { Square } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ChatViewProps } from '../chat/ChatView'
-import { AttachButton, AttachChips, useAttachments, type Attachment } from '../chat/ComposerAttach'
+import { AttachButton, AttachChips } from '../chat/ComposerAttach'
 import { ChatContext, type ChatContextValue } from '../chat/context'
 import { attachmentName, toThreadMessageLike } from '../chat/model'
 import { StrangerTexts, StrangerTextsContext } from '../chat/parts/strangerGate'
 import { ClarifyCard } from '../chat/requests/ClarifyCard'
+import { useAttachments, type Attachment } from '../chat/shelf'
+import { ChatBotPicker } from '../chat/StartComposer'
 import { ComposerSend, Messages, SteerSend, textOf } from '../chat/thread'
 import { useChatSession } from '../chat/useChatSession'
+import { FieldMic } from '../dictation/MicButton'
+import { pendingPlace } from '../dictation/takes'
+import { useChatPlace } from '../dictation/useChatPlace'
 import { useT } from '../i18n/I18nProvider'
 import { useNav } from '../shell/Nav'
 import { ViewHead } from '../shell/ViewHead'
@@ -35,25 +40,29 @@ export function RemoteChat(props: ChatViewProps) {
   return <RemoteThread {...props} remote={remote} />
 }
 
-function RemoteThread({ storedId, profile, embedded, headless, onCreated, onTitle, draft, remote }: ChatViewProps & { remote: RemoteBot }) {
+function RemoteThread({ storedId, profile, embedded, headless, onCreated, onTitle, draft, start, dictation, onPickBot, remote }: ChatViewProps & { remote: RemoteBot }) {
   const { t } = useT()
   const nav = useNav()
   const { bot, host, name, reach } = remote
-  const s = useChatSession(storedId, profile, { onCreated })
+  const dictated = useChatPlace(profile, storedId, dictation ?? start?.dictation)
+  const s = useChatSession(storedId, profile, {
+    onCreated: (id) => {
+      dictated.created(id)
+      onCreated?.(id)
+    }
+  })
   useEffect(() => {
     if (s.title) onTitle?.(s.title)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.title])
-  const att = useAttachments(profile)
+  const att = useAttachments(profile, storedId)
   const attRef = useRef(att)
   attRef.current = att
-  useEffect(() => attRef.current.reset(), [profile, storedId])
   const open = reach === 'live'
   /** It can be asked, if not be written to. */
   const there = open || reach === 'quota'
   const mayUpload = !!bot?.rules.folder?.write
-  const uploading = att.items.some((a) => !a.path)
-  const ready = att.items.filter((a) => a.path).length
+  const { isPending: uploading, ready } = att
 
   const key = storedId || profile
   const keyNow = useRef<string | null>(null)
@@ -112,6 +121,10 @@ function RemoteThread({ storedId, profile, embedded, headless, onCreated, onTitl
     composer.setText('')
     const since = sinceNow(s.messages, text)
     void s.steer(text).then((ok) => (ok ? sentBeside(key, text) : putBack(text, since)))
+  }
+  const pickBot = (to: string) => {
+    const spoken = pendingPlace(dictated.place)
+    onPickBot?.(to, { draft: runtime.thread.composer.getState().text || undefined, ...(spoken ? { start: { dictation: spoken } } : {}) })
   }
   const draftRef = useRef(draft)
   useEffect(() => {
@@ -201,7 +214,7 @@ function RemoteThread({ storedId, profile, embedded, headless, onCreated, onTitl
                       )}
                     </div>
                   ) : (
-                    <ComposerPrimitive.Root className={open ? 'composer' : 'composer gs-composer-off'}>
+                    <ComposerPrimitive.Root className={open ? 'composer' : 'composer gs-composer-off'} data-dictate="">
                       <AttachChips items={att.items} error={att.error} onRemove={att.remove} />
                       <ComposerPrimitive.Input
                         className="composer-input"
@@ -225,8 +238,13 @@ function RemoteThread({ storedId, profile, embedded, headless, onCreated, onTitl
                         autoFocus
                       />
                       <div className="composer-bar">
+                        {onPickBot && !storedId && s.messages.length === 0 && !s.isRunning && (
+                          // Its own files stay: they are on the host's machine.
+                          <ChatBotPicker value={profile} disabled={uploading} onPick={pickBot} />
+                        )}
                         {mayUpload && open && <AttachButton onFiles={(f) => void att.add(f)} />}
                         <span className="gs-spacer" />
+                        {open && <FieldMic place={dictated.place} />}
                         {open && s.isRunning && <SteerSend disabled={att.items.length > 0} onSteer={steer} />}
                         {s.isRunning ? (
                           <ComposerPrimitive.Cancel className="composer-send" aria-label={t('screen.stop')} title={t('screen.stop')} disabled={!there}>

@@ -8,6 +8,7 @@ import { machineId } from '../../core/homebase/machine-id'
 import { writeHomeState } from '../../core/homebase/state'
 import type { SecretBox } from '../../core/host'
 import { openDocStore } from '../../core/sync/doc-store'
+import { sha256 } from '../../core/sync/docs'
 import { writeClientPair } from '../../core/sync/pair'
 import type { Engine } from '../engine/types'
 import type { EngineHttp } from '../engine-api/http'
@@ -70,7 +71,9 @@ it('holds up the files and the memories while an import runs, says so, and tells
   const map = { rename: vi.fn(), remove: vi.fn() }
   const prefs = { botRenamed: vi.fn(), botDeleted: vi.fn() }
   const run = { betweenRuns: async (fn: () => Promise<unknown>) => (isImporting ? null : fn()) }
-  const m = macSync({ prefs, userData, box, http, engine, fetch, certNotAfter: async () => null, inbox: { items: () => [], upsertExternal: () => true, resolve: () => undefined }, projects, importer: { run, map } as unknown as Pick<Importer, 'run' | 'map'> })!
+  let answers: boolean | null = true
+  const questions = { get: () => answers, set: (on: boolean) => void (answers = on) }
+  const m = macSync({ prefs, questions, kanban: { get: () => null, set: () => undefined }, userData, box, http, engine, fetch, certNotAfter: async () => null, inbox: { items: () => [], upsertExternal: () => true, resolve: () => undefined }, projects, importer: { run, map } as unknown as Pick<Importer, 'run' | 'map'> })!
 
   await m.poke()
   expect(asked).toContain('/api/sync/hello')
@@ -84,9 +87,13 @@ it('holds up the files and the memories while an import runs, says so, and tells
   expect(m.status()).toMatchObject({ configSync: true, importing: false })
 
   expect(store.doc(`bot/default/projects/${project.id}.json`)?.content.toString()).toContain('Webshop')
+  const switched = 'bot/default/projects/questions.json'
+  expect(store.doc(switched)?.content.toString()).toBe('{"enabled":true}')
+  store.push(VPS, Date.now(), [{ path: switched, baseRev: 1, sha256: sha256('{"enabled":false}'), content: Buffer.from('{"enabled":false}').toString('base64') }])
   store.push(VPS, Date.now(), [], [{ kind: 'rename', profile: 'kuto', to: 'kutato' }, { kind: 'delbot', profile: 'regi' }])
   await m.poke()
   store.close()
+  expect(answers).toBe(false)
   expect(fs.readdirSync(join(home, 'profiles')).filter((n) => !n.startsWith('.'))).toEqual(['kutato'])
   expect(map.rename.mock.calls).toEqual([['kuto', 'kutato']])
   expect(map.remove.mock.calls).toEqual([['regi']])

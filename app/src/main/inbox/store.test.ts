@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { InboxStore } from './store'
+import { HOLD_S, InboxStore } from './store'
 import { StateFile } from '../state-file'
 import type { KanbanEvent } from './kanban-feed'
 import { InboxActions } from './actions'
@@ -271,6 +271,26 @@ describe('InboxStore', () => {
     for (let i = 10; i < 410; i++) store.upsertCron(mkc(i, now - i))
     expect(JSON.parse(fs.readFileSync(file, 'utf8')).items.length).toBe(300)
     expect(store.items().some((i) => i.key === 'cron:j:2')).toBe(true)
+  })
+
+  it('a full list drops messages before what waits for the owner, and never that', () => {
+    const { store } = mk()
+    const ask = (key: string, at: number, expectsAnswer: boolean): InboxItem => ({ key, kind: 'ask', title: 'T', who: 'seo', at, ask: { askId: key, question: 'Q', expectsAnswer, profile: 'seo' } })
+    store.upsertExternal(ask('ask:seo:seo', 1, true))
+    store.upsertExternal({ key: 'kanban:main:t1', kind: 'blocked', title: 'T', who: 'seo', board: 'main', taskId: 't1', at: 1 })
+    for (let i = 0; i < 310; i++) store.upsertExternal(ask(`ask-msg:seo:${i}`, 10 + i, false))
+    const keys = store.items().map((i) => i.key)
+    expect(keys).toHaveLength(300)
+    expect(keys).toEqual(expect.arrayContaining(['ask:seo:seo', 'kanban:main:t1', 'ask-msg:seo:309']))
+    const todos = (['failed', 'takeover', 'guest-join', 'engine', 'homebase'] as const).map((kind) => ({ key: `x:${kind}`, kind, title: 'T', who: 'seo', at: 1 }))
+    for (const i of todos) store.upsertExternal(i)
+    store.upsertExternal(ask('ask-msg:seo:last', 900, false))
+    expect(store.items()).toHaveLength(300)
+    expect(store.items().map((i) => i.key)).toEqual(expect.arrayContaining(todos.map((i) => i.key)))
+    for (const i of todos) store.resolve(i.key)
+    for (let i = 0; i < 310; i++) store.upsertExternal(ask(`ask:seo:t${i}`, 1000 + i, true))
+    expect(store.items()).toHaveLength(312)
+    expect(store.items().every((i) => i.kind === 'blocked' || i.ask?.expectsAnswer)).toBe(true)
   })
 
   describe('selfActed (own approve / requestChanges)', () => {
@@ -722,5 +742,297 @@ describe('InboxStore: only the user\'s own tasks report back', () => {
     await store.apply('main', [ev(1, 'completed', { summary: 'a' })], 1, lookup)
     expect(await store.purgeBotTasks(async () => { throw new Error('down') })).toBe(0)
     expect(store.items()).toHaveLength(1)
+  })
+})
+
+describe('held questions', () => {
+  const KEY = 'kanban:main:t1'
+  const asked = (id: number, kind = 'blocked', task = 't1') => ev(id, kind, { reason: `question ${id}`, kind: null, nisso_question: true }, task)
+  const setup = (file = tmpFile(), clock = { t: 5000 }) => {
+    const counted: string[] = []
+    const open = () => new InboxStore(new StateFile(file), () => clock.t, (w) => counted.push(w))
+    return { file, clock, counted, open, store: open() }
+  }
+
+  it('waits 15 minutes, then shows once', async () => {
+    const { clock, counted, store } = setup()
+    expect(await store.apply('main', [asked(1)], 1, lookup)).toEqual([])
+    expect(store.items()).toEqual([])
+    expect(store.isHeld(KEY)).toBe(true)
+    // From when the app saw it (5000), not from when it was asked (1001).
+    clock.t = 5000 + HOLD_S - 1
+    expect(store.releaseHeld()).toEqual([])
+    expect(store.items()).toEqual([])
+    clock.t = 5000 + HOLD_S
+    expect(store.releaseHeld().map((i) => i.key)).toEqual([KEY])
+    expect(store.releaseHeld()).toEqual([])
+    expect(store.items()).toMatchObject([{ key: KEY, kind: 'blocked', summary: 'question 1' }])
+    expect(store.isHeld(KEY)).toBe(false)
+    expect(counted).toEqual(['asked'])
+    expect(store.settleReleased(store.items()[0], false)?.key).toBe(KEY)
+    expect(store.items()).toHaveLength(1)
+    expect(counted).toEqual(['asked', 'timedOut'])
+  })
+
+  it('answered before the release, as the engine says: taken back and counted once', async () => {
+    const { clock, counted, store } = setup()
+    await store.apply('main', [asked(1)], 1, lookup)
+    clock.t += HOLD_S
+    const [item] = store.releaseHeld()
+    expect(store.settleReleased(item, true)).toBeNull()
+    expect(store.items()).toEqual([])
+    await store.apply('main', [ev(2, 'unblocked')], 2, lookup)
+    expect(counted).toEqual(['asked', 'answeredByBot'])
+  })
+
+  it('a release that the app did not finish is finished after the next start, once', async () => {
+    const { clock, counted, open, store } = setup()
+    await store.apply('main', [asked(1)], 1, lookup)
+    clock.t += HOLD_S
+    store.releaseHeld()
+    // The app stopped here. The owner keeps seeing the item meanwhile.
+    const again = open()
+    expect(again.items()).toHaveLength(1)
+    expect(again.isHeld(KEY)).toBe(false)
+    const [item] = again.releaseHeld()
+    expect(item.key).toBe(KEY)
+    expect(again.releaseHeld()).toEqual([])
+    expect(again.settleReleased(item, false)?.key).toBe(KEY)
+    expect(open().releaseHeld()).toEqual([])
+    expect(again.items()).toHaveLength(1)
+    expect(counted).toEqual(['asked', 'timedOut'])
+  })
+
+  it('an unfinished release is left alone once the owner or the bot dealt with it', async () => {
+    const left = async (then: (s: InboxStore) => unknown) => {
+      const { clock, counted, open, store } = setup()
+      await store.apply('main', [asked(1)], 1, lookup)
+      clock.t += HOLD_S
+      store.releaseHeld()
+      const again = open()
+      await then(again)
+      expect(again.releaseHeld()).toEqual([])
+      return counted
+    }
+    await left((s) => s.close(KEY, 'answered'))
+    await left((s) => s.dismiss(KEY))
+    expect(await left((s) => s.apply('main', [ev(2, 'unblocked')], 2, lookup))).toEqual(['asked', 'answeredByBot'])
+  })
+
+  it('a release finished days later counts its age from then', async () => {
+    const { clock, open, store } = setup()
+    await store.apply('main', [asked(1)], 1, lookup)
+    clock.t += HOLD_S
+    store.releaseHeld()
+    const again = open()
+    clock.t += 3 * 24 * 3600
+    again.settleReleased(again.releaseHeld()[0], false)
+    expect(again.items()[0].firstAt).toBe(clock.t)
+  })
+
+  it('dropHeld also ends a release: the question does not come back, not even after a restart', async () => {
+    const { clock, counted, open, store } = setup()
+    await store.apply('main', [asked(1)], 1, lookup)
+    clock.t += HOLD_S
+    const [item] = store.releaseHeld()
+    expect(store.dropHeld(KEY)).toBe(true)
+    expect(store.dropHeld(KEY)).toBe(false)
+    expect(store.items()).toEqual([])
+    const again = open()
+    expect(again.items()).toEqual([])
+    expect(again.releaseHeld()).toEqual([])
+    expect(store.settleReleased(item, false)).toBeNull()
+    expect(store.items()).toEqual([])
+    // Neither the time ran out nor did a bot answer: whoever dropped it counts it.
+    expect(counted).toEqual(['asked'])
+  })
+
+  it('dropHeld leaves a question that the owner has', async () => {
+    const { clock, store } = setup()
+    await store.apply('main', [asked(1)], 1, lookup)
+    clock.t += HOLD_S
+    store.settleReleased(store.releaseHeld()[0], false)
+    expect(store.dropHeld(KEY)).toBe(false)
+    expect(store.items()).toHaveLength(1)
+  })
+
+  it('the question over the limit stays while its task is in triage; an unmarked one does not', async () => {
+    const { store } = setup()
+    await store.apply('main', [asked(1, 'block_loop_detected'), ev(2, 'block_loop_detected', { reason: 'x' }, 't2')], 2, lookup)
+    expect(store.items()).toHaveLength(2)
+    store.reconcileBoard('main', { t1: 'triage', t2: 'triage' }, 9, {})
+    expect(store.items().map((i) => i.taskId)).toEqual(['t1'])
+    store.reconcileBoard('main', { t1: 'todo', t2: 'triage' }, 9, {})
+    expect(store.items()).toEqual([])
+  })
+
+  it('it leaves with a done or archived task', async () => {
+    for (const statuses of [{ t1: 'done' }, {}] as Record<string, string>[]) {
+      const { store } = setup()
+      await store.apply('main', [asked(1, 'block_loop_detected')], 1, lookup)
+      store.reconcileBoard('main', statuses, 9, {})
+      expect(store.items()).toEqual([])
+    }
+  })
+
+  it('answering it on the card sends the comment, then moves the task to ready', async () => {
+    const { store } = setup()
+    await store.apply('main', [asked(1, 'block_loop_detected')], 1, lookup)
+    store.reconcileBoard('main', { t1: 'triage' }, 9, {})
+    const send = vi.fn(async () => ({}))
+    await new InboxActions({ send } as never, store).answerBlocked(store.items()[0], 'The blue one')
+    expect(send.mock.calls).toMatchObject([
+      ['POST', '/api/plugins/kanban/tasks/t1/comments', { body: expect.stringContaining('The blue one') }, { board: 'main' }],
+      ['PATCH', '/api/plugins/kanban/tasks/t1', { status: 'ready' }, { board: 'main' }]
+    ])
+    // What the engine writes for a move out of triage.
+    await store.apply('main', [ev(2, 'status', { status: 'ready', requested_status: 'ready' })], 2, lookup)
+    expect(store.items()).toMatchObject([{ key: KEY, closed: { reason: 'answered' } }])
+  })
+
+  it('answered in time: never an item', async () => {
+    const { clock, counted, store } = setup()
+    await store.apply('main', [asked(1)], 1, lookup)
+    await store.apply('main', [ev(2, 'unblocked')], 2, lookup)
+    clock.t += HOLD_S
+    expect(store.releaseHeld()).toEqual([])
+    expect(store.items()).toEqual([])
+    expect(counted).toEqual(['asked', 'answeredByBot'])
+  })
+
+  it('a restart keeps it and its time; a replay neither starts it again nor counts it', async () => {
+    const { clock, counted, open, store } = setup()
+    await store.apply('main', [asked(1)], 1, lookup)
+    clock.t += 600
+    const again = open()
+    expect(again.isHeld(KEY)).toBe(true)
+    expect(await again.apply('main', [asked(1)], 1, lookup)).toEqual([])
+    clock.t += HOLD_S - 600
+    const due = again.releaseHeld()
+    expect(due).toHaveLength(1)
+    again.settleReleased(due[0], false)
+    const third = open()
+    expect(await third.apply('main', [asked(1)], 1, lookup)).toEqual([])
+    expect(third.releaseHeld()).toEqual([])
+    expect(third.items()).toHaveLength(1)
+    expect(counted).toEqual(['asked', 'timedOut'])
+  })
+
+  it('a broken entry in the file is left out', () => {
+    const { file, open } = setup()
+    fs.writeFileSync(file, JSON.stringify({ v: 2, held: { a: null, b: { until: 1 }, c: { item: { key: 'c' }, until: 'x' }, d: { item: {}, until: 1 } } }))
+    expect(open().releaseHeld()).toEqual([])
+  })
+
+  it('the next question of the task has its own 15 minutes', async () => {
+    const { clock, counted, store } = setup()
+    await store.apply('main', [asked(1)], 1, lookup)
+    clock.t += 800
+    await store.apply('main', [ev(2, 'unblocked'), ev(3, 'claimed'), asked(4)], 4, lookup)
+    clock.t += HOLD_S - 1
+    expect(store.releaseHeld()).toEqual([])
+    clock.t += 1
+    expect(store.releaseHeld()).toMatchObject([{ summary: 'question 4' }])
+    expect(counted).toEqual(['asked', 'answeredByBot', 'asked'])
+  })
+
+  it('an item of the task goes away while its question is held, also from what the batch returns', async () => {
+    const { store } = setup()
+    await store.apply('main', [ev(1, 'crashed', { error: 'boom' })], 1, async () => ({ title: 'T', assignee: 'bot', createdBy: 'owner' }))
+    expect(await store.apply('main', [ev(2, 'review_requested'), asked(3)], 3, lookup)).toEqual([])
+    expect(store.items()).toEqual([])
+  })
+
+  it('triage and an unmarked block show at once, also over a held question', async () => {
+    const { clock, counted, store } = setup()
+    await store.apply('main', [asked(1), asked(2, 'blocked', 't2')], 2, lookup)
+    const added = await store.apply('main', [asked(3, 'block_loop_detected'), ev(4, 'blocked', { reason: 'x' }, 't2')], 4, lookup)
+    expect(added.map((i) => i.taskId)).toEqual(['t1', 't2'])
+    clock.t += HOLD_S
+    expect(store.releaseHeld()).toEqual([])
+    expect(store.items()).toHaveLength(2)
+    expect(counted).toEqual(['asked', 'asked', 'triaged'])
+  })
+
+  it("a sub-task's result ends its held question", async () => {
+    const { store } = setup()
+    const byBot = async () => ({ title: 'T', assignee: 'bot', createdBy: 'nim' })
+    await store.apply('main', [asked(1)], 1, byBot)
+    await store.apply('main', [ev(2, 'completed')], 2, byBot)
+    expect(store.isHeld(KEY)).toBe(false)
+    expect(store.items()).toEqual([])
+  })
+
+  it('a snapshot drops it when the task is no longer blocked, unless the question is newer', async () => {
+    const { counted, store } = setup()
+    await store.apply('main', [asked(5)], 5, lookup)
+    expect(store.openKanbanBoards()).toEqual(['main'])
+    expect(store.kanbanBoards()).toEqual(['main'])
+    store.reconcileBoard('main', { t1: 'running' }, 4, {})
+    store.reconcileBoard('other', {}, 9, {})
+    store.reconcileBoard('main', { t1: 'blocked' }, 9, { t1: null })
+    expect(store.isHeld(KEY)).toBe(true)
+    store.reconcileBoard('main', { t1: 'done' }, 9, {})
+    expect(store.isHeld(KEY)).toBe(false)
+    expect(counted).toEqual(['asked'])
+  })
+
+  it('a question without a kind stays after its release while the task is blocked', async () => {
+    const { clock, store } = setup()
+    await store.apply('main', [asked(1)], 1, lookup)
+    clock.t += HOLD_S
+    store.releaseHeld()
+    store.reconcileBoard('main', { t1: 'blocked' }, 9, { t1: null })
+    expect(store.items()).toHaveLength(1)
+    store.reconcileBoard('main', { t1: 'running' }, 9, {})
+    expect(store.items()).toEqual([])
+  })
+
+  it('resolveBoard and dropHeld drop it, and seeding skips it', async () => {
+    const { store, open } = setup()
+    await store.apply('main', [asked(1), asked(2, 'blocked', 't2')], 2, lookup)
+    store.seedOpen('main', [{ id: 't1', title: 'T', assignee: null, status: 'blocked' }])
+    expect(store.items()).toEqual([])
+    expect(store.dropHeld(KEY)).toBe(true)
+    expect(store.dropHeld(KEY)).toBe(false)
+    expect(open().isHeld(KEY)).toBe(false)
+    store.resolveBoard('main')
+    expect(open().isHeld('kanban:main:t2')).toBe(false)
+  })
+
+  it('only an open question to the owner about this very task takes its place', async () => {
+    const ask = { key: 'ask:nim:t1', kind: 'ask' as const, title: 'Q', who: 'nim', at: 5000, ask: { askId: 'a', question: 'Q', expectsAnswer: true, profile: 'nim', taskId: 't1', board: 'main' } }
+    const held = async (item: InboxItem, then?: (s: InboxStore) => void) => {
+      const { store } = setup()
+      store.upsertExternal(item)
+      then?.(store)
+      await store.apply('main', [asked(1)], 1, lookup)
+      return store.isHeld(KEY)
+    }
+    expect(await held(ask)).toBe(false)
+    expect(await held({ ...ask, ask: { ...ask.ask, board: 'other' } })).toBe(true)
+    expect(await held({ ...ask, ask: { ...ask.ask, taskId: 't2' } })).toBe(true)
+    expect(await held({ ...ask, ask: { ...ask.ask, expectsAnswer: false } })).toBe(true)
+    expect(await held(ask, (s) => s.close(ask.key, 'answered'))).toBe(true)
+  })
+
+  it('the question to the owner notes whether it took the place of one in triage, also in the file', async () => {
+    for (const kind of ['blocked', 'block_loop_detected']) {
+      const { open, store } = setup()
+      store.upsertExternal({ key: 'ask:nim:t1', kind: 'ask', title: 'Q', who: 'nim', at: 5000, ask: { askId: 'a', question: 'Q', expectsAnswer: true, profile: 'nim', taskId: 't1', board: 'main' } })
+      await store.apply('main', [asked(1, kind)], 1, lookup)
+      const [item] = open().items()
+      expect(item).toMatchObject({ key: 'ask:nim:t1', question: true })
+      expect(item.ask?.triage).toBe(kind === 'blocked' ? undefined : true)
+    }
+  })
+
+  it('a counter that fails does not lose the question', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const store = new InboxStore(new StateFile(tmpFile()), () => 5000, () => { throw new Error('disk full') })
+    await store.apply('main', [asked(1)], 1, lookup)
+    expect(store.isHeld(KEY)).toBe(true)
+    expect(err).toHaveBeenCalledTimes(1)
+    err.mockRestore()
   })
 })

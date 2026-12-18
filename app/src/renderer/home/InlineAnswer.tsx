@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { SECRET_METHODS } from '../../shared/chat'
-import { actionsForItem, canCloseWithoutAnswer, isTodo, type InboxItem } from '../../shared/inbox'
+import { actionsForItem, canCloseWithoutAnswer, isQuestion, isTodo, seenQuestion, type InboxItem } from '../../shared/inbox'
 import { normalizeSignal } from '../../shared/signals'
 import { VaultKeyDialog } from '../manage/VaultKeyDialog'
 import { addRequestedKey } from '../manage/vaultRequest'
+import { FieldMic, WithMic } from '../dictation/MicButton'
 import { useBots } from '../hooks/useBotNames'
 import { useT } from '../i18n/I18nProvider'
 import { isMobile } from '../mobile/platform'
 import { errorText } from '../ui/errorText'
 import { useArmed } from '../ui/useArmed'
 import { OptionRows } from './OptionRows'
+import { QuestionOptions } from './QuestionOptions'
 import { AskedParts, useSeen } from '../chat/requests/AskedParts'
 import { TakeoverActions } from '../chat/panel/browser/TakeoverActions'
 
@@ -51,6 +53,8 @@ export function InlineAnswer({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [mode, setMode] = useState<Mode>(null)
+  /** The question that the owner is asked about closing: a later one under the same key is asked about again. */
+  const [closing, setClosing] = useState<string>()
   const [text, setText] = useState('')
   // Optional note to the bot on Approve / Deny (detail view only).
   const [note, setNote] = useState('')
@@ -77,6 +81,8 @@ export function InlineAnswer({
   const actions = actionsForItem(item)
   const btn = (primary = false) => (mobile ? (primary ? 'm-btn m-btn-primary' : 'm-btn') : primary ? 'btn' : 'btn-outline')
   const ghost = mobile ? 'm-btn' : 'btn-ghost'
+  /** What is dictated belongs to this question, not to the next one under the same key. */
+  const field = (name: string) => `answer:${item.key}:${item.requestId ?? item.ask?.askId ?? item.at}:${name}`
 
   const run = async (fn: () => Promise<void>, sent: string) => {
     if (busy) return
@@ -160,14 +166,16 @@ export function InlineAnswer({
                 }}
               />
             )}
-            <input
-              className="ia-input"
-              aria-label={q.options?.length ? t('home.answer.ownAnswerTo', { question: q.question }) : q.question}
-              placeholder={t('home.answer.writeOwn')}
-              value={free[q.id] ?? ''}
-              disabled={busy}
-              onChange={(e) => setFree((f) => ({ ...f, [q.id]: e.target.value }))}
-            />
+            <WithMic place={field(q.id)}>
+              <input
+                className="ia-input"
+                aria-label={q.options?.length ? t('home.answer.ownAnswerTo', { question: q.question }) : q.question}
+                placeholder={t('home.answer.writeOwn')}
+                value={free[q.id] ?? ''}
+                disabled={busy}
+                onChange={(e) => setFree((f) => ({ ...f, [q.id]: e.target.value }))}
+              />
+            </WithMic>
           </div>
         ))}
         <div className="ia-actions ia-actions-end">
@@ -187,28 +195,14 @@ export function InlineAnswer({
         </div>
       </div>
     )
-  } else if (item.kind === 'ask' && item.ask?.expectsAnswer) {
-    const ask = item.ask
-    const value = text.trim() || (picked.ask ?? []).join(', ')
-    body = (
+  } else if (isQuestion(item)) {
+    // In the detail the question's card has the options and the conversation (QuestionCard).
+    body = compact && (
       <div className="ia-form">
-        {ask.options && ask.options.length > 0 && (
-          <OptionRows hotkeys={!compact} options={ask.options} multi={ask.multiSelect} value={picked.ask ?? []} disabled={busy} onChange={(v) => (setPicked({ ask: v }), setText(''))} />
-        )}
-        <div className="ia-send-row">
-          <input
-            className="ia-input"
-            aria-label={t('home.answer.ownAnswer')}
-            placeholder={t('home.answer.writeOwn')}
-            value={text}
-            disabled={busy}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && value && !busy) void run(() => api.inboxAnswerAsk(item.key, value), t('home.answer.sent'))
-            }}
-          />
-          <button type="button" className="ia-send" aria-label={t('home.answer.send')} disabled={busy || !value} onClick={() => void run(() => api.inboxAnswerAsk(item.key, value), t('home.answer.sent'))}>
-            <ArrowUp size={16} strokeWidth={2} aria-hidden="true" />
+        <QuestionOptions key={item.ask?.askId ?? item.at} item={item} compact onDone={onDone} />
+        <div className="ia-actions">
+          <button type="button" className={btn()} onClick={() => onOpen?.()}>
+            {t('home.detail.open')}
           </button>
         </div>
       </div>
@@ -219,17 +213,19 @@ export function InlineAnswer({
       <div className="ia-form">
         <div className={compact ? 'ia-line' : 'ia-form'}>
           {compact ? (
-            <input
-              className="ia-input"
-              aria-label={t('home.answer.replyContinue')}
-              placeholder={t('home.answer.replyContinue')}
-              value={text}
-              disabled={busy}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && text.trim() && void run(() => api.inboxAnswerBlocked(item.key, text.trim()), t('home.answer.sent'))}
-            />
+            <WithMic place={field('reply')}>
+              <input
+                className="ia-input"
+                aria-label={t('home.answer.replyContinue')}
+                placeholder={t('home.answer.replyContinue')}
+                value={text}
+                disabled={busy}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && text.trim() && void run(() => api.inboxAnswerBlocked(item.key, text.trim()), t('home.answer.sent'))}
+              />
+            </WithMic>
           ) : (
-            <div className="ia-send-row">
+            <div className="ia-send-row" data-dictate="">
               <textarea
                 className="ia-input ia-textarea"
                 aria-label={t('home.answer.replyContinue')}
@@ -245,6 +241,7 @@ export function InlineAnswer({
                   }
                 }}
               />
+              <FieldMic place={field('reply')} />
               <button type="button" className="ia-send" aria-label={t('home.answer.sendContinue')} disabled={busy || !text.trim()} onClick={() => void run(() => api.inboxAnswerBlocked(item.key, text.trim()), t('home.answer.sent'))}>
                 <ArrowUp size={16} strokeWidth={2} aria-hidden="true" />
               </button>
@@ -290,7 +287,9 @@ export function InlineAnswer({
     body = (
       <div className="ia-form">
         {!compact && item.kind === 'approval' && (
-          <textarea className="ia-input ia-textarea" aria-label={t('home.answer.noteToBot')} placeholder={t('home.answer.noteToBotOptional')} rows={2} value={note} disabled={busy} onChange={(e) => setNote(e.target.value)} />
+          <WithMic place={field('note')}>
+            <textarea className="ia-input ia-textarea" aria-label={t('home.answer.noteToBot')} placeholder={t('home.answer.noteToBotOptional')} rows={2} value={note} disabled={busy} onChange={(e) => setNote(e.target.value)} />
+          </WithMic>
         )}
         <div className="ia-actions">
           {item.kind === 'stuck' && item.taskId && (
@@ -320,29 +319,33 @@ export function InlineAnswer({
           )}
         </div>
         {mode === 'changes' && compact && (
-          <input
-            className="ia-input"
-            aria-label={t('home.answer.changesText')}
-            placeholder={item.kind === 'failed' ? t('home.answer.tryDifferently') : t('home.answer.whatToFix')}
-            value={text}
-            disabled={busy}
-            autoFocus
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && text.trim() && void send()}
-          />
-        )}
-        {mode === 'changes' && !compact && (
-          <>
-            <textarea
-              className="ia-input ia-textarea"
+          <WithMic place={field('changes')}>
+            <input
+              className="ia-input"
               aria-label={t('home.answer.changesText')}
               placeholder={item.kind === 'failed' ? t('home.answer.tryDifferently') : t('home.answer.whatToFix')}
-              rows={3}
               value={text}
               disabled={busy}
               autoFocus
               onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && text.trim() && void send()}
             />
+          </WithMic>
+        )}
+        {mode === 'changes' && !compact && (
+          <>
+            <WithMic place={field('changes')}>
+              <textarea
+                className="ia-input ia-textarea"
+                aria-label={t('home.answer.changesText')}
+                placeholder={item.kind === 'failed' ? t('home.answer.tryDifferently') : t('home.answer.whatToFix')}
+                rows={3}
+                value={text}
+                disabled={busy}
+                autoFocus
+                onChange={(e) => setText(e.target.value)}
+              />
+            </WithMic>
             <div className="ia-actions">
               <button type="button" className={btn(true)} disabled={busy || !text.trim()} onClick={() => void send()}>
                 {t('home.answer.sendLabel')}
@@ -365,17 +368,19 @@ export function InlineAnswer({
     )
   }
 
+  const question = seenQuestion(item)
+  const isClosing = mode === 'close' && closing === question
   const closable = !hideClose && !item.guest && canCloseWithoutAnswer(item) && actions.includes('close')
   return (
     <div className={compact ? 'ia ia-compact' : 'ia'} onClick={(e) => e.stopPropagation()}>
       {body}
-      {closable && mode !== 'close' && (
-        <button type="button" className="ia-link" disabled={busy} onClick={() => setMode('close')}>
+      {closable && !isClosing && (
+        <button type="button" className="ia-link" disabled={busy} onClick={() => (setMode('close'), setClosing(question))}>
           {t('home.answer.closeNoAnswer')}
         </button>
       )}
-      {closable && mode === 'close' && (
-        <Confirm text={t('home.answer.confirmClose')} yes={t('home.answer.confirmCloseYes')} busy={busy} onYes={() => void run(() => api.inboxCloseNoAnswer(item.key), t('home.answer.closed'))} onNo={() => setMode(null)} />
+      {closable && isClosing && (
+        <Confirm text={t('home.answer.confirmClose')} yes={t('home.answer.confirmCloseYes')} busy={busy} onYes={() => void run(() => api.inboxCloseNoAnswer(item.key, question), t('home.answer.closed'))} onNo={() => setMode(null)} />
       )}
       {error && (
         <p className="login-error ia-error" role="alert">

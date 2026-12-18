@@ -4,7 +4,7 @@ import type { NissoApi } from '../../shared/ipc'
 import type { InboxItem } from '../../shared/inbox'
 import { useNav } from '../shell/Nav'
 import { usePaneHost } from '../shell/PaneHost'
-import { createBridgeClient } from './bridge-client'
+import { createBridgeClient } from '../../shared/bridge/client'
 import { peekFirstMessage } from './firstMessage'
 import { MobileApp, type Bridge } from './MobileApp'
 
@@ -235,6 +235,7 @@ describe('MobileApp', () => {
         storage: { getItem: (k: string) => store.get(k) ?? null, setItem: () => {}, removeItem: () => {} } as unknown as Storage,
         fetch: vi.fn() as unknown as typeof fetch,
         WebSocket: FakeSocket as unknown as typeof WebSocket,
+        client: { openExternal: async () => {}, copyText: async () => {} },
         onUnauthorized: () => {}
       })
       client.setVisible(true)

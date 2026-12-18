@@ -65,7 +65,7 @@ function seed(home) {
   const now = Math.floor(Date.now() / 1000)
   fs.writeFileSync(path.join(data, 'prefs.json'), JSON.stringify({
     prefsVersion: 2, engine: { mode: 'builtin', memory: 'nisso' }, onboarding: { status: 'done' }, language: 'en', theme: 'dark', ownerName: 'Alex',
-    documentRoots: [], hiddenBots: [], notificationsEnabled: false, loginItemConfigured: true, autoDownloadUpdates: false, mobileEnabled: true
+    documentRoots: [], hiddenBots: [], edgeTab: false, notificationsEnabled: false, loginItemConfigured: true, autoDownloadUpdates: false, mobileEnabled: true
   }))
   const db = new DatabaseSync(path.join(data, 'engine', 'home', 'nisso_memory', 'memory.db'))
   db.exec(`CREATE TABLE memories (id INTEGER PRIMARY KEY, agent_id TEXT, content TEXT, tier TEXT, keywords TEXT, source TEXT, created_at INTEGER, updated_at INTEGER, accessed_at INTEGER, retracted_at INTEGER, supersedes TEXT, embedding BLOB, embedding_model TEXT, author TEXT);

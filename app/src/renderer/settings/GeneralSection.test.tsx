@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { AppPrefs } from '../../shared/admin'
 import type { NissoApi } from '../../shared/ipc'
 import { ImportHost } from '../importer/ImportHost'
@@ -17,7 +17,7 @@ const PREFS: AppPrefs = {
   languageResolved: 'hu',
   ownerName: 'Anna',
   documentRoots: [{ label: 'Nisso documents', path: '/Users/u/Documents/Nisso' }],
-  engineMode: 'external', onboardingStatus: 'done', theme: 'system'
+  engineMode: 'external', onboardingStatus: 'done', theme: 'system', edgeTab: true, edgeGlass: 0
 }
 
 function mount<O extends Record<string, unknown>>(over: O = {} as O) {
@@ -55,6 +55,45 @@ test('the language select offers Automatic / Magyar / English and saves the choi
   expect(select.value).toBe('auto')
   fireEvent.change(select, { target: { value: 'en' } })
   expect(api.setAppPrefs).toHaveBeenCalledWith({ language: 'en' })
+})
+
+test('the default bot of new conversations: an own one, or one that was lent', async () => {
+  const id = 'remote:0123456789abcdef:aaaa000000000001'
+  const api = mount({
+    bots: vi.fn(async () => [{ name: 'default', displayName: 'Nisso' }, { name: 'sage', displayName: 'Sage' }]),
+    guestConnections: vi.fn(async () => [{ id: '0123456789abcdef', state: 'live', hostName: 'Oscar', bots: [{ share: 'aaaa000000000001', name: 'Researcher', avatar: null }] }])
+  })
+  const select = (await screen.findByRole('combobox', { name: 'Default bot' })) as HTMLSelectElement
+  await waitFor(() => expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Nisso', 'Sage', 'Researcher']))
+  expect(select.value).toBe('default')
+  fireEvent.change(select, { target: { value: id } })
+  expect(api.setAppPrefs).toHaveBeenCalledWith({ newChatBot: { connection: '0123456789abcdef', share: 'aaaa000000000001' } })
+  await waitFor(() => expect(select).toBeEnabled())
+  expect(select.value).toBe(id)
+  fireEvent.change(select, { target: { value: 'sage' } })
+  expect(api.setAppPrefs).toHaveBeenCalledWith({ primaryBot: 'sage' })
+})
+
+test('bots answering each other: off until chosen, then saved and shown', async () => {
+  const api = mount()
+  const sw = await screen.findByRole('switch', { name: "Bots answer each other's questions" })
+  await waitFor(() => expect(sw).toBeEnabled())
+  expect(sw).toHaveAttribute('aria-checked', 'false')
+  fireEvent.click(sw)
+  expect(api.setAppPrefs).toHaveBeenCalledWith({ botsAnswerQuestions: true })
+  await waitFor(() => expect(sw).toHaveAttribute('aria-checked', 'true'))
+  await waitFor(() => expect(sw).toBeEnabled())
+  fireEvent.click(sw)
+  expect(api.setAppPrefs).toHaveBeenLastCalledWith({ botsAnswerQuestions: false })
+})
+
+test('the switch follows when the other machine changes it while the page is open', async () => {
+  let push: (p: AppPrefs) => void = () => {}
+  mount({ onAppPrefs: vi.fn((cb: (p: AppPrefs) => void) => ((push = cb), () => {})) })
+  const sw = await screen.findByRole('switch', { name: "Bots answer each other's questions" })
+  await waitFor(() => expect(sw).toBeEnabled())
+  act(() => push({ ...PREFS, botsAnswerQuestions: true }))
+  expect(sw).toHaveAttribute('aria-checked', 'true')
 })
 
 test('the owner name saves on blur, trimmed, and only when changed', async () => {
@@ -222,4 +261,14 @@ describe('bringing things over from another assistant', () => {
     await screen.findByRole('textbox', { name: 'How to address you' })
     expect(screen.queryByRole('region', { name: 'Bring over from another assistant' })).toBeNull()
   })
+})
+
+test('the kanban: on until the owner turns it off', async () => {
+  const api = mount()
+  const sw = await screen.findByRole('switch', { name: 'Kanban' })
+  await waitFor(() => expect(sw).toBeEnabled())
+  expect(sw).toHaveAttribute('aria-checked', 'true')
+  fireEvent.click(sw)
+  expect(api.setAppPrefs).toHaveBeenCalledWith({ kanban: false })
+  await waitFor(() => expect(sw).toHaveAttribute('aria-checked', 'false'))
 })

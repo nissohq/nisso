@@ -1,13 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Bridge } from './MobileApp'
 import { disablePush, enablePush, pushSupport, type PushClient } from './push-client'
+import type { PushWhen, PushWhenState } from '../../shared/mobile'
 import { useT } from '../i18n/I18nProvider'
 import { errorText } from '../ui/errorText'
 
+export type PushSectionClient = PushClient & Pick<Bridge, 'pushWhen' | 'setPushWhen' | 'onLink'>
+
+const WHEN_KEYS = {
+  away: 'mobile.push.when.away',
+  always: 'mobile.push.when.always',
+  never: 'mobile.push.when.never'
+} as const satisfies Record<PushWhen, string>
+
 export function PushSection({
-  client = (window as unknown as { __nissoBridge: PushClient }).__nissoBridge,
+  client = (window as unknown as { __nissoBridge: PushSectionClient }).__nissoBridge,
   registration = navigator.serviceWorker?.ready
 }: {
-  client?: PushClient
+  client?: PushSectionClient
   registration?: Promise<ServiceWorkerRegistration>
 }) {
   const { t } = useT()
@@ -28,6 +38,29 @@ export function PushSection({
       live = false
     }
   }, [support, registration])
+
+  const [choice, setChoice] = useState<PushWhenState | null>(null)
+  const changes = useRef(0)
+  /** Only the newest answer counts. No choice, and no word of it, without one. */
+  const readChoice = useCallback(
+    async (then?: (c: PushWhenState | null) => void): Promise<void> => {
+      const n = ++changes.current
+      const c = await client.pushWhen().catch(() => undefined)
+      if (c === undefined || n !== changes.current) return
+      setChoice(c)
+      then?.(c)
+    },
+    [client]
+  )
+  // Asked again whenever the machine is back: it may have been out of reach, or updated.
+  useEffect(() => {
+    if (!subscribed) return
+    const off = client.onLink((s) => void (s === 'up' && readChoice()))
+    return () => {
+      changes.current++
+      off()
+    }
+  }, [client, subscribed, readChoice])
 
   async function run(fn: () => Promise<void>): Promise<void> {
     setBusy(true)
@@ -50,6 +83,22 @@ export function PushSection({
     })
   }
 
+  const onWhen = (when: PushWhen): void => {
+    // Not `disabled` meanwhile: that would take the focus away.
+    if (busy) return
+    let stored = false
+    void run(async () => {
+      const c = await client.setPushWhen(when)
+      // An answer that was asked for before this is out of date.
+      changes.current++
+      setChoice(c)
+      stored = true
+    }).then(() => {
+      // It may have been stored all the same, with only the answer lost: then there is no error.
+      if (!stored) void readChoice((now) => now?.when === when && setNote(null))
+    })
+  }
+
   let body
   if (support === 'unsupported') body = <p className="m-push-note">{t('mobile.push.unsupported')}</p>
   else if (support === 'not-standalone') body = <p className="m-push-note">{t('mobile.push.notStandalone')}</p>
@@ -64,6 +113,19 @@ export function PushSection({
     body = (
       <>
         <p className="m-push-note">{t('mobile.push.on')}</p>
+        {choice && (
+          <div role="radiogroup" aria-labelledby="m-push-when">
+            <p className="m-push-note" id="m-push-when">
+              {t('mobile.push.when.label')}
+            </p>
+            {choice.choices.map((w) => (
+              <label key={w} className="m-push-when">
+                <input type="radio" name="push-when" checked={w === choice.when} aria-disabled={busy} onChange={() => onWhen(w)} />
+                {t(WHEN_KEYS[w])}
+              </label>
+            ))}
+          </div>
+        )}
         <div className="m-push-row">
           <button
             type="button"

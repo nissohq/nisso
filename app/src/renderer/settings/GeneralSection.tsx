@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { adminErrorText, type AppPrefs, type AppPrefsPatch } from '../../shared/admin'
 import { LANGUAGE_META, SUPPORTED_LANGS, type LanguageSetting } from '../../shared/i18n/lang'
 import { formatDate } from '../../shared/i18n/format'
+import { MAIN_BOT } from '../../shared/main-bot'
+import { remoteBot } from '../../shared/sharing-guest'
+import { hostOf, useGuestConnections } from '../guest/useGuest'
+import { useBotNames, useBots } from '../hooks/useBotNames'
+import { lendingHosts, setNewChatBot, useNewChatBot, usePrimaryBot } from '../hooks/usePrimaryBot'
 import { ConfirmRow } from '../manage/ConfirmRow'
 import { useManagedProfile } from '../manage/ManagedProfile'
 import { ProfileSelect } from '../manage/ProfileSelect'
@@ -11,6 +16,7 @@ import { isActive, openImport, useImport } from '../importer/importStore'
 import { projectsSwitched, useProjects } from '../projects/useProjects'
 import { errorText } from '../ui/errorText'
 import { isMobile } from '../mobile/platform'
+import { DictationGroup } from './DictationGroup'
 import { Btn, Group, Note, Row, Select, Switch } from './ui'
 
 const LANGUAGE_OPTIONS: LanguageSetting[] = ['auto', ...SUPPORTED_LANGS]
@@ -306,6 +312,55 @@ function BasicsGroup({ prefs, busy, setPref }: { prefs: AppPrefs | null; busy: b
   )
 }
 
+/** Who the new-conversation button starts with: an own bot, or one that somebody lent. */
+function NewChatGroup() {
+  const { t } = useT()
+  const bots = useBots()
+  const nameOf = useBotNames()
+  const current = useNewChatBot()
+  const primary = usePrimaryBot()
+  const { list } = useGuestConnections()
+  const [wanted, setWanted] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  const choose = (id: string) => {
+    setWanted(id)
+    setFailed(false)
+    setNewChatBot(id)
+      .catch(() => setFailed(true))
+      .finally(() => setWanted(null))
+  }
+  const own = [...new Set([MAIN_BOT, primary, ...bots.map((b) => b.name)])]
+  const hosts = lendingHosts(list)
+  const ownOptions = own.map((p) => (
+    <option key={p} value={p}>
+      {nameOf(p)}
+    </option>
+  ))
+  return (
+    <Group title={t('settings.general.newChatTitle')}>
+      <Row label={t('settings.general.newChatBot')} desc={t('settings.general.newChatBotDesc')}>
+        <Select aria-label={t('settings.general.newChatBot')} value={wanted ?? current} disabled={wanted !== null} onChange={(e) => choose(e.target.value)}>
+          {hosts.length === 0 ? ownOptions : <optgroup label={t('settings.general.ownBots')}>{ownOptions}</optgroup>}
+          {hosts.map((c) => (
+            <optgroup key={c.id} label={t('guest.hostGroup', { host: hostOf(c) })}>
+              {c.bots.map((b) => (
+                <option key={b.share} value={remoteBot(c.id, b.share)}>
+                  {b.name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </Select>
+      </Row>
+      {failed && (
+        <Note tone="bad" role="alert">
+          {t('settings.general.failed')}
+        </Note>
+      )}
+    </Group>
+  )
+}
+
 /** General: the active profile, the app's own switches and sign-out. */
 export function GeneralSection() {
   const { t } = useT()
@@ -330,12 +385,19 @@ export function GeneralSection() {
 
   useEffect(() => {
     let live = true
+    let pushed = false
+    // The other machine can change a setting while this is open.
+    const off = window.nisso.onAppPrefs?.((p) => {
+      pushed = true
+      setPrefs(p)
+    })
     Promise.resolve()
       .then(() => window.nisso.getAppPrefs())
-      .then((p) => live && setPrefs(p))
+      .then((p) => live && !pushed && setPrefs(p))
       .catch(() => {})
     return () => {
       live = false
+      off?.()
     }
   }, [])
 
@@ -370,6 +432,7 @@ export function GeneralSection() {
   return (
     <>
       <BasicsGroup prefs={prefs} busy={prefBusy} setPref={setPref} />
+      {!isMobile() && <NewChatGroup />}
 
       {!isMobile() && (
         <Group title={t('settings.general.profileTitle')} desc={t('settings.general.profileDesc')}>
@@ -390,6 +453,12 @@ export function GeneralSection() {
         </Row>
         <Row label={t('settings.general.notifications')}>
           <Switch label={t('settings.general.notifications')} checked={prefs?.notificationsEnabled ?? false} disabled={!prefs || prefBusy} onChange={() => prefs && setPref({ notificationsEnabled: !prefs.notificationsEnabled })} />
+        </Row>
+        <Row label={t('settings.general.kanban')} desc={t('settings.general.kanbanDesc')}>
+          <Switch label={t('settings.general.kanban')} checked={prefs ? prefs.kanban !== false : false} disabled={!prefs || prefBusy} onChange={() => prefs && setPref({ kanban: prefs.kanban === false })} />
+        </Row>
+        <Row label={t('settings.general.botsAnswer')} desc={t('settings.general.botsAnswerDesc')}>
+          <Switch label={t('settings.general.botsAnswer')} checked={prefs?.botsAnswerQuestions === true} disabled={!prefs || prefBusy} onChange={() => prefs && setPref({ botsAnswerQuestions: prefs.botsAnswerQuestions !== true })} />
         </Row>
         <Row label={t('settings.general.brief')} desc={t('settings.general.briefDesc')}>
           <input
@@ -420,6 +489,7 @@ export function GeneralSection() {
         {!isMobile() && <MigratedNote prefs={prefs} />}
       </Group>
 
+      <DictationGroup />
       <ProjectsGroup />
       {!isMobile() && <ImportGroup />}
       {!isMobile() && <RerunWizard />}

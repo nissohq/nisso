@@ -12,6 +12,7 @@ import { usePauseFlow } from './PauseFlow'
 import { showBotToast } from './toast'
 import './bot-actions.css'
 import { useT } from '../../i18n/I18nProvider'
+import { useKanban } from '../../hooks/useKanban'
 
 export interface BotActionsMenuProps {
   bot: { name: string; displayName: string }
@@ -45,6 +46,7 @@ export function BotActionsMenu({ bot, paused, placement }: BotActionsMenuProps) 
   const isDefault = bot.name === 'default'
   const phone = isMobile()
   const primary = usePrimaryBot()
+  const kanban = useKanban()
 
   useEffect(() => {
     if (!at) return
@@ -95,7 +97,7 @@ export function BotActionsMenu({ bot, paused, placement }: BotActionsMenuProps) 
   if (primary !== bot.name)
     items.push({ key: 'primary', label: t('bots.actions.makePrimary'), desc: t('bots.actions.makePrimaryDesc'), icon: '★', run: () => void setPrimaryBot(bot.name).catch(() => showBotToast({ tone: 'bad', text: t('bots.actions.makePrimaryFailed') })) })
   items.push({ key: 'hide', label: hidden ? t('bots.actions.showInSidebar') : t('bots.actions.hideFromSidebar'), icon: '⊘', run: () => void toggleHidden().catch(() => undefined) })
-  items.push({ key: 'kanban', label: t('bots.actions.openKanban'), icon: '▦', run: () => {
+  if (kanban) items.push({ key: 'kanban', label: t('bots.actions.openKanban'), icon: '▦', run: () => {
         try {
           localStorage.setItem('nisso.tasks.botOnce', bot.name)
         } catch {

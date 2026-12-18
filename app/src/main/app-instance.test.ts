@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { configureAppInstance, devSlot, DEV_USER_DATA_DIR } from './app-instance'
+import { setStagingDir, STAGING_DIR, stagingDir } from './chat/staging'
 import { IDENTITY } from '../shared/identity'
 import { APP_NAMES } from '../shared/coexist'
 
@@ -34,6 +35,20 @@ describe('configureAppInstance', () => {
     expect(app.setPath).toHaveBeenCalledWith('userData', join('/AS', IDENTITY.name))
     expect(app.setPath).toHaveBeenCalledWith('userData', join('/AS', APP_NAMES.commentAuthor))
     expect(order).toEqual(['setPath', 'lock'])
+  })
+
+  it('a development run keeps its attached files apart from those of the installed app', () => {
+    setStagingDir(STAGING_DIR)
+    configureAppInstance(fakeApp(true).app, vi.fn())
+    expect(stagingDir()).toBe(STAGING_DIR)
+    configureAppInstance(fakeApp(false).app, vi.fn())
+    const dev = stagingDir()
+    vi.stubEnv(`${APP_NAMES.envPrefix}DEV_SLOT`, '3')
+    configureAppInstance(fakeApp(false).app, vi.fn())
+    vi.unstubAllEnvs()
+    expect(new Set([STAGING_DIR, dev, stagingDir()]).size).toBe(3)
+    expect(dirname(dev)).toBe(dirname(STAGING_DIR))
+    setStagingDir(STAGING_DIR)
   })
 
   it('second instance: quits when the lock is taken', () => {

@@ -92,6 +92,7 @@
   color: var(--muted-foreground);
   font-size: 11.5px;
   text-align: center;
+  overflow-wrap: anywhere;
 }
 .msg-failed {
   margin: 0;
@@ -664,6 +665,31 @@ button.composer-place:focus-visible { outline: 1.5px solid var(--accent-blue); o
 .composer-chip.busy {
   opacity: 0.6;
 }
+/* on its way: how far it is, along its lower edge */
+.composer-chip.going {
+  position: relative;
+  overflow: hidden;
+}
+.composer-chip.going::after {
+  content: '';
+  position: absolute;
+  inset: auto auto 0 0;
+  width: calc(var(--share) * 100%);
+  height: 2px;
+  background: var(--accent-blue);
+}
+.composer-chip-share {
+  flex: none;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.composer-chip.gone {
+  border-style: dashed;
+}
+.composer-chip-again {
+  flex: none;
+  color: var(--bad);
+}
 .composer-chip-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -681,6 +707,7 @@ button.composer-place:focus-visible { outline: 1.5px solid var(--accent-blue); o
 .composer-chip-x:hover {
   color: var(--foreground);
 }
+.composer-attach-note,
 .composer-attach-error {
   color: var(--muted-foreground);
   font-size: 11.5px;

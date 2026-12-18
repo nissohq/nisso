@@ -57,6 +57,40 @@ def test_launcher_patch_needs_its_anchor_once(tmp_path):
     assert r.returncode != 0 and "patch anchor found 0 times" in r.stderr
 
 
+def test_board_patch_writes_nothing_when_one_place_changed(tmp_path):
+    sys.path.insert(0, str(HELPERS.parent))
+    try:
+        from pack_helpers import BOARD_PATCHES
+    finally:
+        sys.path.pop(0)
+    files: dict[str, str] = {}
+    for name, old, _new, times in BOARD_PATCHES:
+        files[name] = files.get(name, "") + old * times
+    *_, (last, _o, _n, _t) = BOARD_PATCHES
+    files[last] = "pass\n"
+    for name, text in files.items():
+        f = tmp_path / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+    r = run("patch-board", tmp_path)
+    assert r.returncode != 0 and "patch anchor found 0 times" in r.stderr
+    assert {n: (tmp_path / n).read_text() for n in files} == files
+    assert not (tmp_path / "hermes_cli" / "nisso_board.py").exists()
+
+
+def test_the_board_knows_the_apps_names():
+    app = HELPERS.parents[2]
+    name = json.loads((app / "src" / "shared" / "identity.json").read_text())["name"]
+    sys.path.insert(0, str(app / "engine" / "board"))
+    try:
+        from nisso_board import APP_SERVER, SIGNAL
+    finally:
+        sys.path.pop(0)
+    assert APP_SERVER == f"{name}-goals"  # src/shared/coexist.ts, appMcp
+    assert SIGNAL.search(f"Key needed.\n```{name}-signal\n{{}}\n```")  # src/shared/coexist.ts, signalFence
+    assert not SIGNAL.search("Is this right?\n```json\n{}\n```")
+
+
 def test_licences_cover_npm_and_what_it_bundles(tmp_path):
     lock, s = store(tmp_path)
     assert run("tool-facts", s, lock, "darwin-arm64").returncode == 0

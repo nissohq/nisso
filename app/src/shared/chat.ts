@@ -17,6 +17,9 @@ export interface StoredRow {
   timestamp: number
 }
 
+/** The largest file of a message: the same cap as the gateway's inline attachments. A shared bot has its own (UPLOAD_LIMIT). */
+export const MAX_ATTACHED_BYTES = 16 * 1024 * 1024
+
 /** Server requests that carry a password, secret, login or one-time code: answered only on the Mac, in an open session. */
 export const SECRET_METHODS: ReadonlySet<string> = new Set(['sudo', 'secret', 'vault.unlock_prompt', 'vault.save_login', 'vault.code'])
 
@@ -72,6 +75,14 @@ export interface GuestWaiting {
 
 /** A ChatEvent of a lent bot's conversation only, no payload: the guest's own tools are on offer in it from now on. */
 export const GUEST_TOOLS = 'guest.tools'
+
+/** A ChatEvent between this Mac's windows: the owner's message sent in one of them, for the others that show the conversation. */
+export const SAID = 'user.said'
+export interface Said {
+  from: 'desktop' | 'edge'
+  text: string
+  files?: string[]
+}
 
 /** Chat connection state; 'off' while signed out. */
 export type ChatStatus = 'connecting' | 'live' | 'reconnecting' | 'unsupported' | 'off'

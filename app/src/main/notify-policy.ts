@@ -42,10 +42,6 @@ export function reminderNotification(item: InboxItem): PlannedNotification {
   return { title: tMain('notify.reminder'), body: bodyOf(item), key: item.key }
 }
 
-export function expiredNotification(item: InboxItem): PlannedNotification {
-  return { title: tMain('notify.expired'), body: bodyOf(item), key: item.key }
-}
-
 /** A snoozed item is back: same title as when it first arrived. */
 export function snoozeEndNotification(item: InboxItem): PlannedNotification {
   const key = TITLE_KEYS[item.kind]
@@ -64,23 +60,26 @@ export interface PlannedNotification {
   title: string
   body: string
   key: string | null
+  /**
+   * A bot's request in a conversation, when it comes. 'seen': the conversation is open in front of somebody, at the Mac or
+   * on a phone, so only a phone that is always told hears of it. Each phone is told of a request once.
+   */
+  request?: 'seen' | 'unseen'
 }
 
 const BURST_LIMIT = 3
 
-/** Plans of one tick (reminders, snooze-ends, auto-closes): more than 3 collapse into one summary, same rule as planNotifications. */
-export function mergeBurst(groups: { reminders?: PlannedNotification[]; snoozeEnds?: PlannedNotification[]; expired?: PlannedNotification[] }): PlannedNotification[] {
-  const { reminders = [], snoozeEnds = [], expired = [] } = groups
-  const all = [...snoozeEnds, ...reminders, ...expired]
+/** Plans of one tick (reminders, snooze-ends): more than 3 collapse into one summary, same rule as planNotifications. */
+export function mergeBurst(groups: { reminders?: PlannedNotification[]; snoozeEnds?: PlannedNotification[] }): PlannedNotification[] {
+  const { reminders = [], snoozeEnds = [] } = groups
+  const all = [...snoozeEnds, ...reminders]
   if (all.length <= BURST_LIMIT) return all
   const only = (g: PlannedNotification[]) => g.length === all.length
   const body = only(reminders)
     ? tMain('notify.summary.reminders', { count: all.length })
-    : only(expired)
-      ? tMain('notify.summary.expired', { count: all.length })
-      : only(snoozeEnds)
-        ? tMain('notify.summary.snoozed', { count: all.length })
-        : tMain('notify.summary.todo', { count: all.length })
+    : only(snoozeEnds)
+      ? tMain('notify.summary.snoozed', { count: all.length })
+      : tMain('notify.summary.todo', { count: all.length })
   return [{ title: tMain('notify.title.default'), body, key: null }]
 }
 

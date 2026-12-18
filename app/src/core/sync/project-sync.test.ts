@@ -5,6 +5,7 @@ import os from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EngineHttpError } from '../../main/engine-api/http'
+import { kanbanSwitch, onBotsAnswerChanged, Prefs, questionsSwitch } from '../../main/prefs'
 import { ProjectStore } from '../../main/projects/store'
 import { freezeStateFiles, StateFile } from '../../main/state-file'
 import type { InboxItem } from '../../shared/inbox'
@@ -35,8 +36,11 @@ const tmp = () => {
 
 type Job = Record<string, unknown> & { id: string }
 
-/** Two machines with their real stores, job lists and config sync, and the hub's doc store in process. */
-function rig() {
+/**
+ * Two machines with their real stores, job lists and config sync, and the hub's doc store in process. `older`: the one
+ * whose Nisso does not know the switch of the questions.
+ */
+function rig(older?: string) {
   const hub = openDocStore(tmp())
   stores.push(hub)
   const key = randomBytes(32)
@@ -83,7 +87,10 @@ function rig() {
     let ids = 0
     const openStore = () => new ProjectStore(file, { now: tick, newId: () => `p_${prefix}${++ids}` })
     let store = openStore()
-    let projects = projectSync({ store, cron, log: (m) => log.push(m) })
+    const prefsFile = new StateFile(join(tmp(), 'prefs.json'))
+    let prefs = new Prefs(prefsFile)
+    const openProjects = () => projectSync({ store, cron, log: (m) => log.push(m), ...(self === older ? {} : { questions: questionsSwitch(prefs), kanban: kanbanSwitch(prefs) }) })
+    let projects = openProjects()
     const items: InboxItem[] = []
     const net = { down: false, duringPush: null as (() => void) | null, duringPull: null as (() => void) | null }
     const call = async <T>(f: () => T): Promise<T> => {
@@ -122,7 +129,8 @@ function rig() {
     const restart = (meanwhile?: () => void) => {
       meanwhile?.()
       store = openStore()
-      projects = projectSync({ store, cron, log: (m) => log.push(m) })
+      prefs = new Prefs(prefsFile)
+      projects = openProjects()
       sync = openSync()
     }
     const pass = async () => {
@@ -130,7 +138,7 @@ function rig() {
       return sync.pass()
     }
     const all = () => [...store.list(), ...store.list({ archived: true })]
-    return { self, home, get store() { return store }, file, get projects() { return projects }, cron, jobs, missing, log, items, net, pass, restart, get sync() { return sync }, all, jobLinks: (id: string) => store.links(id).filter((r) => r.kind === 'job').map((r) => r.key) }
+    return { self, home, get store() { return store }, file, prefsFile, get prefs() { return prefs }, get projects() { return projects }, cron, jobs, missing, log, items, net, pass, restart, get sync() { return sync }, all, jobLinks: (id: string) => store.links(id).filter((r) => r.kind === 'job').map((r) => r.key) }
   }
   const a = machine(MAC, 'j')
   const b = machine(VPS, 'k')
@@ -369,6 +377,126 @@ describe('a project list that is gone or broken', () => {
   })
 })
 
+describe('the switch of the kanban', () => {
+  it('reaches the other machine once the owner has used it, apart from the other switch', async () => {
+    const { a, b, hub, settle, conflicts } = rig()
+    const DOC = 'bot/default/projects/kanban.json'
+    await settle()
+    expect(hub.doc(DOC)).toBeNull()
+    a.prefs.set({ kanban: false })
+    b.prefs.set({ botsAnswerQuestions: true })
+    await settle()
+    expect(hub.doc(DOC)?.content.toString()).toBe('{"enabled":false}')
+    for (const m of [a, b]) expect(m.prefs.get()).toMatchObject({ kanban: false, botsAnswerQuestions: true })
+    b.prefs.set({ kanban: true })
+    await settle()
+    expect(a.prefs.get().kanban).toBe(true)
+    expect(conflicts()).toEqual([])
+  })
+})
+
+describe('the switch of the questions', () => {
+  const DOC = 'bot/default/projects/questions.json'
+  const on = (m: { prefs: Prefs }) => m.prefs.get().botsAnswerQuestions
+  const owner = (m: { prefs: Prefs }, v: boolean) => m.prefs.set({ botsAnswerQuestions: v })
+
+  it('has no document until the owner uses it; then the other machine follows, both ways, and sends nothing back', async () => {
+    const { a, b, hub, settle, conflicts } = rig()
+    const heard = vi.fn()
+    const off = onBotsAnswerChanged(heard)
+    await settle()
+    expect(hub.doc(DOC)).toBeNull()
+    owner(a, true)
+    await a.pass()
+    expect(hub.doc(DOC)?.content.toString()).toBe('{"enabled":true}')
+    await b.pass()
+    expect(new Prefs(b.prefsFile).get().botsAnswerQuestions).toBe(true)
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect([(await b.pass()).pushed, (await a.pass()).pushed]).toEqual([0, 0])
+    owner(b, false)
+    await settle()
+    expect([on(a), on(b)]).toEqual([false, false])
+    expect(heard).toHaveBeenCalledTimes(2)
+    expect(conflicts()).toEqual([])
+    off()
+  })
+
+  it('what the owner chose here since the scan stays, and the hub decides', async () => {
+    const { a, b, settle, conflicts } = rig()
+    owner(a, true)
+    await settle()
+    owner(b, false)
+    await b.pass()
+    const answers: unknown[] = []
+    // Switched off and on again while the change of the other machine comes in.
+    a.net.duringPull = () => {
+      a.net.duringPull = null
+      owner(a, false)
+      const put = a.projects.writeVirtual
+      vi.spyOn(a.projects, 'writeVirtual').mockImplementationOnce(async (...x) => {
+        const r = await put(...x)
+        answers.push(r)
+        owner(a, true)
+        return r
+      })
+    }
+    await a.pass()
+    expect([answers, on(a)]).toEqual([['changed'], true])
+    await settle()
+    expect([on(a), on(b)]).toEqual([true, true])
+    expect(conflicts()).toMatchObject([{ about: 'questionsSwitch', file: '', kept: 'mac', lost: 'vps' }])
+  })
+
+  it('lost with the settings, it comes back from the hub', async () => {
+    const { a, b, settle } = rig()
+    owner(a, true)
+    await settle()
+    a.restart(() => fs.rmSync(a.prefsFile.path))
+    expect(on(a)).toBeUndefined()
+    await settle()
+    expect([on(a), on(b)]).toEqual([true, true])
+  })
+
+  it('during a move it is not taken half: it arrives after it', async () => {
+    const { a, b } = rig()
+    owner(a, true)
+    await a.pass()
+    const thaw = freezeStateFiles([b.prefsFile.path])
+    await expect(b.pass()).rejects.toThrow('move')
+    expect(on(b)).toBeUndefined()
+    thaw()
+    await b.pass()
+    expect(new Prefs(b.prefsFile).get().botsAnswerQuestions).toBe(true)
+  })
+
+  it('a project with its name is never taken for it, on either side', async () => {
+    const { a, hub } = rig()
+    const good = a.store.create({ name: 'One' }, null)
+    a.store.put({ ...good, id: 'questions', slug: 'q', folder: 'q' })
+    expect(a.projects.virtualDocs('default').map((d) => d.rel)).toEqual([`projects/${good.id}.json`])
+    a.store.remove('questions')
+    putDoc(hub, 'projects/questions.json', JSON.stringify({ ...good, id: 'questions', jobs: [] }))
+    await a.pass()
+    expect(a.all()).toEqual([good])
+    expect(on(a)).toBeUndefined()
+    expect(a.log).toEqual(['projects/questions.json skipped: not a valid document'])
+  })
+
+  it('an older Nisso skips it once: it neither sends nor deletes anything, and the rest goes on', async () => {
+    const { a, b, hub } = rig(VPS)
+    owner(a, true)
+    const p = a.store.create({ name: 'One' }, null)
+    for (let i = 0; i < 3; i++) {
+      await a.pass()
+      expect((await b.pass()).pushed).toBe(0)
+    }
+    expect(b.log).toEqual(['projects/questions.json skipped: not a valid document'])
+    expect(b.store.get(p.id)).toEqual(p)
+    expect(hub.doc(DOC)?.content.toString()).toBe('{"enabled":true}')
+    expect(on(a)).toBe(true)
+  })
+})
+
 describe('the same name on both machines', () => {
   it('both projects live; the younger one gets another slug and folder, the same on both', async () => {
     const { a, b, settle, conflicts } = rig()
@@ -494,13 +622,15 @@ describe('the documents', () => {
       'p_x3.json': JSON.stringify({ ...good, id: 'p_x3' }),
       'p_x4.json': JSON.stringify({ ...good, id: 'p_x4', folder: '../out', jobs: [] }),
       'p_x5.json': JSON.stringify({ ...good, id: 'p_x5', jobs: [{ profile: '../x', uid: 'j' }] }),
-      'settings.json': '{"enabled":"no"}'
+      'settings.json': '{"enabled":"no"}',
+      'questions.json': '{"enabled":1}'
     }
     for (const [name, text] of Object.entries(bad)) putDoc(hub, `projects/${name}`, text)
     await a.pass()
     await a.pass()
     expect(a.all()).toEqual([good])
     expect(a.store.enabled()).toBe(true)
+    expect(a.prefs.get().botsAnswerQuestions).toBeUndefined()
     expect(a.log).toEqual(Object.keys(bad).map((name) => `projects/${name} skipped: not a valid document`))
     for (const name of Object.keys(bad)) expect(hub.doc(`bot/default/projects/${name}`), name).not.toBeNull()
     expect(conflicts()).toEqual([])

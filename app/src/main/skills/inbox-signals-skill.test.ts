@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -13,6 +14,50 @@ beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'nisso-skill-'))
   for (const p of ['nim', 'rowan', '.deleted']) fs.mkdirSync(path.join(home, 'profiles', p), { recursive: true })
   fs.writeFileSync(path.join(home, 'profiles', 'file.txt'), 'x')
+})
+
+describe('the question switch in the skill text', () => {
+  const sha = (s: string) => createHash('sha256').update(s).digest('hex')
+  const WHY = ' Say in `why` what is missing and why the answer matters, in one or two sentences.'
+  const NO_TASK = /The answer comes as a message into the conversation that you asked from\. .*\n/
+  const NO_TASK_BEFORE = 'On your next run, call `get_owner_answer` without an id: you get every answer meant for you.\n'
+  // Taken from the text as it was before the switch existed. Only `why`, and how the answer without a task arrives, came since.
+  it('off is the text from before the switch, and why', () => {
+    const off = (owner: string, lang: 'en' | 'hu') => {
+      const text = inboxSignalsSkillMd(owner, lang, false)
+      expect(text.split(WHY)).toHaveLength(2)
+      expect(text).toMatch(NO_TASK)
+      return sha(text.replace(WHY, '').replace(NO_TASK, NO_TASK_BEFORE))
+    }
+    expect(off('Anna', 'en')).toBe('f26290690577541f8756d63bd8f96313721e2add521b72e0ebb9accb3d286de9')
+    expect(off('Geza', 'hu')).toBe('51441ae4fdbb0ebeb4378013b00cd94f2b3ddb6b480400b0e4bda510772172a6')
+    expect(inboxSignalsSkillMd('Anna', 'en')).toBe(inboxSignalsSkillMd('Anna', 'en', false))
+  })
+  it('on changes only the question section and what ask_owner is for', () => {
+    const off = inboxSignalsSkillMd('Anna', 'en', false)
+    const on = inboxSignalsSkillMd('Anna', 'en', true)
+    const part = (s: string) => s.split('## Question during a task')
+    const [offHead, offRest] = part(off)
+    const [onHead, onRest] = part(on)
+    const other = (s: string) => s.split('\n').filter((l) => !l.startsWith('- `ask_owner`'))
+    expect(other(onHead)).toEqual(other(offHead))
+    const bullet = onHead.split('\n').find((l) => l.startsWith('- `ask_owner`'))
+    expect(bullet).toContain(WHY)
+    expect(bullet).toContain('For a question during a task, see "Question during a task".')
+    expect(offRest.split('## Question without a task')[1]).toBe(onRest.split('## Question without a task')[1])
+    const section = onRest.split('## Question without a task')[0]
+    expect(section).toContain('--kind needs_input')
+    // First the call, which alone knows whether a bot can answer: a task given from a messaging channel, by a scheduled
+    // run or on an older engine has nobody else to ask.
+    const order = ['Always call `ask_owner` with the `task_id` first', 'If it is refused, for whatever reason', 'without a signal', 'The bot that gave you the task reads it first', 'Only if you really need a password, key, token or code', 'If you get an ask_id', 'the signal is this one']
+    const at = order.map((s) => section.indexOf(s))
+    expect(at).not.toContain(-1)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+    expect(section).not.toContain('Do not call')
+    expect(section).toContain('To pass on the question of a task that you gave to another bot, call it with the `task_id` of that task')
+    expect(on).toContain('"type": "vault-key"')
+    expect(on).toContain('"type": "2fa"')
+  })
 })
 
 describe('installInboxSignalsSkill', () => {

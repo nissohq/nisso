@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { writeFile } from 'node:fs/promises'
-import { app, BrowserWindow, dialog, Menu, nativeTheme, net, powerMonitor, protocol, session, shell, WebContentsView } from 'electron'
+import { app, BrowserWindow, dialog, Menu, nativeTheme, net, powerMonitor, protocol, session, shell, systemPreferences, WebContentsView, type Session } from 'electron'
 import { MEDIA_SCHEME } from '../shared/media'
 import { createMediaHandler, MEDIA_SCHEME_PRIVILEGES } from './media/protocol'
 import { IPC } from '../shared/ipc'
@@ -12,39 +12,47 @@ import { createPaneCloseBroker, menuTemplate } from './app-menu'
 import { onLanguageChanged, tMain } from './i18n'
 import { runNativeLogin } from './engine-api/login'
 import { configureAppInstance } from './app-instance'
-import { setPhoneNotify, startBackground } from './background'
+import { setPhoneNotify, showPhonePaired, startBackground } from './background'
 import { setBackgroundStop } from './homebase/brain-control'
 import { homebaseStartCheck } from './homebase/wiring'
 import { computeStartPlan, TODAY, type StartPlan } from '../core/homebase/start-plan'
-import { readHomeState } from '../core/homebase/state'
+import { onHomeState, readHomeState } from '../core/homebase/state'
 import { homeMode, type Peer } from '../shared/homebase'
 import { bootMacSync } from './sync/boot'
 import { guestView, pinVerifyProc, setGuestView, setGuestViewFactory } from './homebase/guest-window'
 import { vpsApi } from './homebase/vps-api'
 import { electronHost } from './host-electron'
-import { bridgeHomebase } from './mobile/home-route'
+import { botInfo } from './bots/bot-info'
+import { bridgeHomebase, guestOfAnother } from './mobile/home-route'
 import { clearHomebaseItem, raiseHomebaseItem, syncConflictItem } from '../core/homebase/items'
 import { findResting, restingDue } from '../core/move/local-side'
-import { onOwnerNameChanged, startHidden } from './prefs'
-import { allowNavigation, refuseFrameNavigation } from './navigation'
-import { allowPermission } from './permissions'
+import { onBotsAnswerChanged, onOwnerNameChanged, startHidden } from './prefs'
+import { startEdge } from './edge/start'
+import { lockOwnWindow } from './own-window'
+import { allowPermission, allowViewPermission, permissionHandlers, type PermissionFrame } from './permissions'
 import { bootstrap } from './bootstrap'
+import { isEdgeWindow } from './edge/edge-window'
 import { handleIpc, setIpcRenderer } from './ipc-guard'
 import { openExternalChecked, registerFallbackIpc, registerIpc, type Handlers } from './ipc'
 import { isHealthy } from '../shared/engine'
 import { setSensitiveDirs } from './files/fs-service'
-import { startSharing } from './sharing/wiring'
+import { publicWayIn, startSharing } from './sharing/wiring'
+import { holdQuit } from './quit-hold'
+import { hardwareIdReader } from './hardware-id'
 import { createServices, initEngine, setMobileVisible, startDesktopMcp, type Services } from './services'
 import { broadcaster } from './broadcast-electron'
 import type { Presence } from './presence'
 import { createPresenceWiring } from './presence-wiring'
 import { StateFile } from './state-file'
 import { DeviceStore } from './mobile/devices'
+import { keepUploads } from './chat/uploads'
 import { createLoopbackTailscale, createTailscale, DEFAULT_MOBILE_PORT, execFileExec, mobileDevPort } from './mobile/tailscale'
-import { startBridge, type BridgeOpts } from './mobile/server'
-import { createMobileController } from './mobile/controller'
+import type { BridgeOpts } from './mobile/server'
+import { createPhoneAccess } from './mobile/phone-access'
+import { expoSender } from './mobile/expo-push'
 import { createAwayDetector, createPusher, loadOrCreateVapid } from './mobile/push'
 import webpush from 'web-push'
+import { PUSH_WHEN } from '../shared/mobile'
 import { registerAppMcp } from './mcp/register'
 import { setAppMcpUrlFor } from './bots/app-mcp'
 import { listProfiles } from './vault/service'
@@ -132,13 +140,16 @@ if (isSmoke(process.argv)) {
   const ownRendererUrl = devRendererUrl() ?? pathToFileURL(rendererFile()).href
   setIpcRenderer(ownRendererUrl)
 
-  /** Web permissions: denied by default; only clipboard-sanitized-write, only for our renderer's top frame. */
+  function setPermissions(ses: Session, allow: (permission: string, frame: PermissionFrame) => boolean): void {
+    const h = permissionHandlers(allow, () => systemPreferences.askForMediaAccess('microphone'))
+    ses.setPermissionRequestHandler(h.request)
+    ses.setPermissionCheckHandler(h.check)
+  }
+
+  /** Web permissions: denied by default; only clipboard-sanitized-write and the microphone, only for our renderer's top frame. */
   function installPermissionHandlers(): void {
     const own = { rendererUrl: ownRendererUrl }
-    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
-      callback(allowPermission(permission, details, own))
-    })
-    session.defaultSession.setPermissionCheckHandler((_wc, permission, _origin, details) => allowPermission(permission, details, own))
+    setPermissions(session.defaultSession, (permission, frame) => allowPermission(permission, frame, own))
   }
 
   let presence: Presence | null = null
@@ -213,6 +224,7 @@ if (isSmoke(process.argv)) {
             const view = new WebContentsView({ webPreferences })
             // Spec https pairing D17: a self-signed VPS is trusted by its pinned key only, and only in this partition.
             view.webContents.session.setCertificateVerifyProc(peer.address?.pin ? pinVerifyProc(peer.address.host, peer.address.pin) : null)
+            setPermissions(view.webContents.session, (permission, frame) => allowViewPermission(permission, frame, peer.url))
             return view
           },
           openExternal: (url) => openExternalChecked(url),
@@ -253,7 +265,7 @@ if (isSmoke(process.argv)) {
     })
     win.on('closed', () => {
       if (mainWindow === win) mainWindow = null
-      if (BrowserWindow.getAllWindows().every((w) => w === win || w.isDestroyed())) rendererGone()
+      rendererGone()
     })
     // Crash or reload/navigation of the main frame: the renderer's open chat sessions are gone.
     win.webContents.on('render-process-gone', () => rendererGone())
@@ -261,21 +273,7 @@ if (isSmoke(process.argv)) {
       if (details.isMainFrame && !details.isSameDocument) rendererGone()
     })
 
-    win.webContents.setWindowOpenHandler(({ url }) => {
-      void openExternalChecked(url).catch(() => {})
-      return { action: 'deny' }
-    })
-    // The window only ever shows our own renderer: no navigation away, no <webview>.
-    win.webContents.on('will-navigate', (e, url) => {
-      if (!allowNavigation(url, win.webContents.getURL(), devUrl)) e.preventDefault()
-    })
-    win.webContents.on('will-attach-webview', (e) => e.preventDefault())
-    if (devUrl) {
-      // Dev only: the renderer is served from localhost, which the pane's url frames may load; never its own origin.
-      win.webContents.on('will-frame-navigate', (e) => {
-        if (refuseFrameNavigation(e.url, e.isMainFrame, devUrl)) e.preventDefault()
-      })
-    }
+    lockOwnWindow(win, devUrl)
 
     if (process.env.ELECTRON_RENDERER_URL || appEnv('DIAG')) {
       // Diagnostics (dev, or NISSO_DIAG=1 on a packaged build): surface renderer problems on stdout.
@@ -445,7 +443,8 @@ if (isSmoke(process.argv)) {
   }
 
   const MOBILE_PORT = DEFAULT_MOBILE_PORT
-  const MOBILE_QUIT_CAP_MS = 3000
+  /** As sharing's: what is not taken back by then stays on the internet until the next start. */
+  const MOBILE_QUIT_CAP_MS = 8000
 
   /** Phone bridge: controller over the registered handler table, IPC for the Settings section, restore on start. */
   function startMobile(s: Services, pushHome: boolean): void {
@@ -457,6 +456,7 @@ if (isSmoke(process.argv)) {
     // Web Push is optional: a failure here leaves push off and the rest of the phone access running.
     let push: BridgeOpts['push']
     let away: { dispose(): void } | null = null
+    let pushing: { dispose(): void } | null = null
     try {
       const vapid = loadOrCreateVapid(new StateFile(join(userData, 'mobile-vapid.json')))
       if (!vapid) throw new Error('no VAPID keys')
@@ -465,17 +465,22 @@ if (isSmoke(process.argv)) {
       const pusher = createPusher({
         devices,
         vapid,
+        choices: PUSH_WHEN,
+        expo: expoSender(),
         send: (sub, payload, opts) => webpush.sendNotification(sub, payload, opts),
         items: () => s.inbox.items(),
         isEnabled: () => controller.isEnabled(),
         isAway: detector.isAway,
         visibleDeviceIds: () => controller.visibleDeviceIds()
       })
+      pushing = pusher
       push = {
         publicKey: pusher.publicKey,
         subscribe: (id, sub) => void devices.setPush(id, sub),
         unsubscribe: (id) => void devices.setPush(id, null),
-        test: pusher.test
+        test: pusher.test,
+        when: pusher.when,
+        setWhen: (id, when) => void devices.setPushWhen(id, when)
       }
       // 30: only the home pushes (a guest's bridge still pairs and serves).
       if (pushHome) setPhoneNotify(pusher.notify)
@@ -483,42 +488,52 @@ if (isSmoke(process.argv)) {
       console.error('Mobile push setup failed:', e instanceof Error ? e.message : e)
     }
     devices.on('changed', () => broadcaster.send(IPC.mobileDevicesChanged))
-    const controller = createMobileController({
+    const controller = createPhoneAccess({
+      userData,
       prefs: s.prefs,
       tailscale: devPort !== null ? createLoopbackTailscale() : createTailscale(execFileExec()),
       devices,
+      way: publicWayIn(app.isPackaged, process.env, 'mobilePublic'),
+      hardwareId: hardwareIdReader(),
+      paired: (name) => showPhonePaired(s.prefs, { showWindow }, name),
+      // As the start plan: with an engine that is not ours no home is read.
+      isGuest: () => s.engine.mode === 'builtin' && guestOfAnother(userData),
+      changed: (st) => broadcaster.send(IPC.mobileStatusChanged, st),
       bridge: {
         handlers: handlerTable,
-        devices,
         broadcaster,
         chat: s.chat,
         snapshot: () => ({ conn: s.connection.getState(), inbox: s.inbox.items() }),
+        botName: (id) => botInfo(s.engine.home(), id).name,
         staticDir: join(import.meta.dirname, '../renderer'),
         devMode: !app.isPackaged && mobileEnv('DEV') === '1',
         port: devPort ?? MOBILE_PORT,
         push,
+        uploads: keepUploads(devices),
         // 30: /api/home, and a guest Mac forwards the phone to the home.
-        ...bridgeHomebase(app.getPath('userData'), guestHome !== null)
-      },
-      startBridge
+        ...bridgeHomebase(userData, guestHome !== null)
+      }
     })
+    onHomeState(() => controller.homeChanged())
+    powerMonitor.on('resume', () => controller.wake())
     setMobileVisible(() => controller.anyVisible())
     handleIpc(IPC.mobileStatus, () => controller.status())
     handleIpc(IPC.mobileSetEnabled, (on: unknown) => controller.setEnabled(on === true))
+    handleIpc(IPC.mobileSetPublic, (on: unknown) => controller.setPublic(on === true))
+    handleIpc(IPC.mobileDoorRetry, () => controller.doorRetry())
+    handleIpc(IPC.mobileAddressSeen, () => controller.addressSeen())
     handleIpc(IPC.mobilePairStart, () => controller.pairStart())
     handleIpc(IPC.mobileDevices, () => controller.devices())
     handleIpc(IPC.mobileRevoke, (id: unknown) => controller.revoke(String(id ?? '')))
-    // Quit is held once (a flag) while the bridge stops and its Tailscale publish is turned off (capped at 3 s), then
-    // app.quit() re-enters before-quit: the other before-quit handlers (terms.killAll, mcp.stop) are idempotent.
-    let mobileStopped = false
-    app.on('before-quit', (e) => {
-      if (mobileStopped) return
-      mobileStopped = true
-      setPhoneNotify(null)
-      away?.dispose()
-      e.preventDefault()
-      const cap = new Promise<void>((resolve) => setTimeout(resolve, MOBILE_QUIT_CAP_MS).unref?.())
-      void Promise.race([controller.stop({ unpublish: true }).catch(() => undefined), cap]).finally(() => setImmediate(() => app.quit())) // not in the same tick: a nested quit() inside the first one is overwritten by its preventDefault and the app never reaches will-quit
+    // Quit is held while the bridge stops and its addresses are taken back, the public one first.
+    holdQuit(app, {
+      stop: () => {
+        setPhoneNotify(null)
+        away?.dispose()
+        pushing?.dispose()
+        return controller.stop({ unpublish: true })
+      },
+      capMs: MOBILE_QUIT_CAP_MS
     })
     void controller.start().catch((e) => console.error('Mobile bridge start failed:', e instanceof Error ? e.message : e))
   }
@@ -589,6 +604,7 @@ if (isSmoke(process.argv)) {
     const onClose = () => {
       const win = BrowserWindow.getFocusedWindow() ?? (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() ? mainWindow : null)
       if (!win) return
+      if (isEdgeWindow(win)) return win.close() // it has no tabs to close first
       broker.request({
         send: (id) => win.webContents.send(IPC.paneCloseRequest, id),
         hide: () => {
@@ -722,6 +738,7 @@ if (isSmoke(process.argv)) {
         installSkill()
         onLanguageChanged(installSkill)
         onOwnerNameChanged(installSkill)
+        onBotsAnswerChanged(installSkill)
         inviteGone = () => void s.sharingHost?.sharingCancelPrepare()
         rendererGone = () => {
           s.chat.rendererGone()
@@ -773,6 +790,14 @@ if (isSmoke(process.argv)) {
         } catch (e) {
           console.error('the engine background start failed:', e)
         }
+        // Not on a Mac that only shows another machine's Nisso: it has no bots of its own.
+        if (plan.background && !guestHome) {
+          try {
+            startEdge(s, { showWindow }, { file: rendererFile(), devUrl: devRendererUrl() })
+          } catch (e) {
+            console.error('Edge tab start failed:', e instanceof Error ? e.message : e)
+          }
+        }
         // The bots' embedded browsers and their CDP relay; a failure only disables the Browser tab. Never log the relay url.
         startBrowser(s, () => mainWindow).catch((e) => console.error('Browser start failed:', e instanceof Error ? e.message : e))
         // App tools for the engine; a failure only disables the MCP. Never log its URL (it carries the secret).
@@ -795,6 +820,8 @@ if (isSmoke(process.argv)) {
         void startUpdates(s).catch((e) => console.error('Update check setup failed:', e instanceof Error ? e.message : e))
         // Not on a machine that is not the home.
         if (plan.background && s.sharingHost) startSharing(app, s.sharingHost, powerMonitor)
+        void s.dictation.start()
+        app.on('before-quit', () => void s.dictation.stop())
         // Last, and isolated: a phone-bridge failure must never affect the rest of startup.
         try {
           startMobile(s, plan.push)

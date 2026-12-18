@@ -65,3 +65,13 @@ describe('in-chat "Take over" card', () => {
     expect(screen.queryByText(/Take over/)).toBeNull()
   })
 })
+
+it('where there is no Browser tab, it opens the conversation where there is one, and holds nothing yet', async () => {
+  const api = { browserState: vi.fn(async () => base), browserHold: vi.fn() }
+  ;(window as any).nisso = api
+  const onElsewhere = vi.fn()
+  render(<TakeoverCard profile="sage" sessionId="s1" infoKey="nisso:s1" bot="Nisso" onElsewhere={onElsewhere} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Open in Nisso' }))
+  expect(onElsewhere).toHaveBeenCalledTimes(1)
+  expect(api.browserHold).not.toHaveBeenCalled()
+})

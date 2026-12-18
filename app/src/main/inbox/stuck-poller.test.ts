@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
 import type { StuckTask } from '../../shared/home'
+import type { InboxItem } from '../../shared/inbox'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -119,6 +120,167 @@ describe('StuckPoller', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     await poller.pollOnce()
     expect(store.items().map((i) => i.key)).toEqual(['stuck:a:t1'])
+  })
+})
+
+describe('StuckPoller: a task that waits for the owner', () => {
+  const H = 3600
+  const KEY = 'ask:nim:t1'
+  const ask = (board = 'main', expectsAnswer = true): InboxItem => ({ key: KEY, kind: 'ask', title: 'Q?', who: 'nim', at: 10_000, ask: { askId: 'a1', question: 'Q?', expectsAnswer, profile: 'nim', taskId: 't1', board } })
+  const waiting = (o: Partial<StuckTask> = {}) => task({ status: 'blocked', kind: 'stuck_in_blocked', severity: 'warning', ...o })
+  const stuckKeys = (s: ReturnType<typeof setup>) => s.store.items().filter((i) => i.kind === 'stuck').map((i) => i.key)
+  /** Polls every 5 minutes, as the app does. */
+  const pass = async (s: ReturnType<typeof setup>, seconds: number) => {
+    for (let t = 0; t < seconds; t += 300) {
+      s.tick(300)
+      await s.poller.pollOnce()
+    }
+  }
+
+  it('is not stuck as well, however long the question is open', async () => {
+    const s = setup()
+    s.store.upsertExternal(ask())
+    s.set([waiting()])
+    await pass(s, 30 * H)
+    s.set([task({ severity: 'critical' })])
+    await pass(s, H)
+    s.set([task({ kind: 'stranded_in_ready', status: 'ready', severity: 'critical' }), task({ id: 't2', kind: 'stranded_in_ready', status: 'ready', severity: 'critical' })])
+    await pass(s, H)
+    expect(stuckKeys(s)).toEqual(['stuck:system:stranded'])
+    expect(s.store.items().find((i) => i.kind === 'stuck')?.stuck?.tasks?.map((t) => t.id)).toEqual(['t2'])
+  })
+
+  it('a stuck card leaves at once when the question opens', async () => {
+    const s = setup()
+    s.set([task(), task({ board: 'other' }), task({ id: 't2' })])
+    await s.poller.pollOnce()
+    s.store.upsertExternal(ask())
+    expect(stuckKeys(s).sort()).toEqual(['stuck:main:t2', 'stuck:other:t1'])
+    s.store.upsertExternal({ key: 'kanban:main:t2', kind: 'blocked', title: 'T', who: 'ada', board: 'main', taskId: 't2', question: true, at: 10_000 })
+    expect(stuckKeys(s)).toEqual(['stuck:other:t1'])
+    await s.poller.pollOnce()
+    expect(stuckKeys(s)).toEqual(['stuck:other:t1'])
+  })
+
+  it('a question that opens while the poll is under way counts', async () => {
+    const s = setup()
+    const poller = new StuckPoller(async () => [task()], s.store, () => 10_000, async () => {
+      s.store.upsertExternal(ask())
+      return 'user'
+    })
+    expect(await poller.pollOnce()).toEqual([])
+    expect(stuckKeys(s)).toEqual([])
+  })
+
+  it('a message, a question closed two hours ago and the same id on another board change nothing', async () => {
+    for (const i of [ask('main', false), { ...ask(), closed: { at: 9_999, reason: 'answered' as const } }, ask('other')]) {
+      const s = setup()
+      s.store.upsertExternal(i)
+      if (i.closed) s.store.close(i.key, 'answered')
+      s.tick(2 * H)
+      s.set([task()])
+      await s.poller.pollOnce()
+      expect(stuckKeys(s)).toEqual(['stuck:main:t1'])
+    }
+  })
+
+  it.each([
+    ['a warning', waiting()],
+    ['an old claim that ran out', task({ severity: 'critical' })],
+    ['a task that does not start', task({ kind: 'stranded_in_ready', status: 'ready', severity: 'critical' })]
+  ])('%s starts its two hours when the question ends', async (_name, t) => {
+    const s = setup()
+    s.set([t])
+    // Seen before the question too: that time does not count either.
+    if (t.severity === 'warning') await pass(s, H)
+    s.store.upsertExternal(ask())
+    await pass(s, 5 * H)
+    s.store.close(KEY, 'no-answer')
+    await pass(s, 2 * H - 300)
+    expect(stuckKeys(s)).toEqual([])
+    await pass(s, 300)
+    expect(stuckKeys(s)).toHaveLength(1)
+  })
+
+  it('a task that was stuck and notified before the question is notified of again after it, then flaps in silence', async () => {
+    const s = setup()
+    s.set([task()])
+    expect(await s.poller.pollOnce()).toHaveLength(1)
+    s.store.upsertExternal(ask())
+    s.set([])
+    await pass(s, 48 * H)
+    s.store.close(KEY, 'answered')
+    s.tick(300)
+    await s.poller.pollOnce()
+    s.tick(300)
+    const failures = task({ kind: 'repeated_failures', at: 10_000 + 48 * H + 600 })
+    s.set([failures])
+    expect((await s.poller.pollOnce()).map((i) => i.key)).toEqual(['stuck:main:t1'])
+    s.set([])
+    await pass(s, 300)
+    expect(stuckKeys(s)).toEqual([])
+    s.set([failures])
+    s.tick(300)
+    expect(await s.poller.pollOnce()).toEqual([])
+    expect(stuckKeys(s)).toEqual(['stuck:main:t1'])
+  })
+
+  it('one that is still stuck two hours after its question is notified of again', async () => {
+    const s = setup()
+    s.set([task()])
+    expect(await s.poller.pollOnce()).toHaveLength(1)
+    s.store.upsertExternal(ask())
+    await pass(s, 5 * H)
+    s.store.close(KEY, 'no-answer')
+    await pass(s, 2 * H - 300)
+    s.tick(300)
+    expect((await s.poller.pollOnce()).map((i) => i.key)).toEqual(['stuck:main:t1'])
+  })
+
+  it.each<[string, (s: ReturnType<typeof setup>) => void]>([
+    ['closed', (s) => s.store.close(KEY, 'answered')],
+    ['gone', (s) => s.store.resolve(KEY)]
+  ])('a question that ends after a long sleep, before the next poll: the wait counts from then (%s)', async (_name, end) => {
+    const s = setup()
+    s.store.upsertExternal(ask())
+    s.set([task()])
+    await s.poller.pollOnce()
+    s.tick(9 * H)
+    end(s)
+    s.tick(60)
+    expect(await s.poller.pollOnce()).toEqual([])
+    await pass(s, 2 * H - 300)
+    expect(stuckKeys(s)).toEqual([])
+    await pass(s, 300)
+    expect(stuckKeys(s)).toEqual(['stuck:main:t1'])
+  })
+
+  it('the end of a question is known after a restart too, also when it was open before', async () => {
+    const s = setup()
+    const at = { now: 10_000 }
+    const file = new StateFile(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'stuck-')), 'state.json'))
+    const start = () => {
+      const store = new InboxStore(file, () => at.now)
+      return { ...s, store, poller: new StuckPoller(async () => [task()], store, () => at.now) }
+    }
+    start().store.upsertExternal(ask())
+    at.now += 9 * H
+    start().store.close(KEY, 'answered')
+    at.now += 60
+    const later = start()
+    expect(await later.poller.pollOnce()).toEqual([])
+    at.now += 2 * H
+    expect(await later.poller.pollOnce()).toHaveLength(1)
+  })
+
+  it('what goes wrong after the question ended shows at once', async () => {
+    const s = setup()
+    s.store.upsertExternal(ask())
+    await pass(s, H)
+    s.store.close(KEY, 'answered')
+    s.tick(600)
+    s.set([task({ kind: 'repeated_failures', at: 10_000 + H + 600 })])
+    expect(await s.poller.pollOnce()).toHaveLength(1)
   })
 })
 

@@ -8,6 +8,9 @@ import { writeHomeState } from '../core/homebase/state'
 import { machineId } from '../core/homebase/machine-id'
 import type { Engine } from '../main/engine/types'
 import { listDir, readFile, setSensitiveDirs } from '../main/files/fs-service'
+import { DeviceStore } from '../main/mobile/devices'
+import { StateFile } from '../main/state-file'
+import WebSocket from 'ws'
 import { startServer, staticDirOf } from './index'
 
 const cleanup: (() => void | Promise<void>)[] = []
@@ -97,6 +100,37 @@ describe('startServer', () => {
     expect(start).toHaveBeenCalledTimes(1)
   })
 
+  it("has no desk: a phone chooses between 'always' and 'never'", async () => {
+    const d = data()
+    const devices = new DeviceStore(new StateFile(join(d, 'mobile-devices.json')))
+    const { token, deviceId } = devices.exchange(devices.startPairing().code, 'iPhone')!
+    const srv = await startServer({ dataDir: d, env: { ...PORTS, HERMESAPP_OWNER_LOGIN: 'me@example.com' }, engine: fakeEngine(join(d, 'engine', 'home')).engine })
+    cleanup.push(() => srv.stop())
+    const call = async (init: RequestInit = {}) => {
+      const r = await fetch(`http://127.0.0.1:${srv.ports.bridge}/api/push/when`, { ...init, headers: { 'Tailscale-User-Login': 'me@example.com', Authorization: `Bearer ${token}` } })
+      return [r.status, ((await r.json()) as { when?: string }).when]
+    }
+    expect(await call()).toEqual([200, 'always'])
+    expect(await call({ method: 'PUT', body: '{"when":"away"}' })).toEqual([400, undefined])
+    expect(await call({ method: 'PUT', body: '{"when":"never"}' })).toEqual([200, 'never'])
+    expect(devices.pushWhen(deviceId)).toBe('never')
+  })
+
+  it("the widget's list has the names the bots were given", async () => {
+    const d = data()
+    const home = join(d, 'engine', 'home')
+    fs.mkdirSync(join(home, 'profiles', 'kira'), { recursive: true })
+    fs.writeFileSync(join(home, 'profiles', 'kira', 'profile.yaml'), 'display_name: Kira B.\n')
+    const at = Math.floor(Date.now() / 1000)
+    fs.writeFileSync(join(d, 'state.json'), JSON.stringify({ v: 2, items: [{ key: 'kanban:a:1', kind: 'approval', title: 'Fix', who: 'kira', board: 'a', taskId: '1', at }] }))
+    const devices = new DeviceStore(new StateFile(join(d, 'mobile-devices.json')))
+    const { token } = devices.exchange(devices.startPairing().code, 'iPhone')!
+    const srv = await startServer({ dataDir: d, env: { ...PORTS, HERMESAPP_OWNER_LOGIN: 'me@example.com' }, engine: fakeEngine(home).engine })
+    cleanup.push(() => srv.stop())
+    const r = await fetch(`http://127.0.0.1:${srv.ports.bridge}/api/widget`, { headers: { 'Tailscale-User-Login': 'me@example.com', Authorization: `Bearer ${token}` } })
+    expect(await r.json()).toMatchObject({ v: 1, count: 1, items: [{ key: 'kanban:a:1', who: 'Kira B.', at }] })
+  })
+
   it('a guest server does not start the engine', async () => {
     const d = data()
     machineId(d)
@@ -182,6 +216,32 @@ describe('startServer', () => {
     // A brain restart leaves the engine units running (go-guest stops them).
     await srv.stop()
     expect(calls.some((c) => c.includes('stop'))).toBe(false)
+  })
+
+  it("the VPS's own page turns dictation on and off there and hears of it", async () => {
+    const d = data()
+    const env = { ...PORTS, HERMESAPP_OWNER_LOGIN: 'owner@example.com' }
+    const { code } = new DeviceStore(new StateFile(join(d, 'mobile-devices.json'))).startPairing()
+    const srv = await startServer({ dataDir: d, env, engine: fakeEngine(join(d, 'engine', 'home')).engine })
+    cleanup.push(() => srv.stop())
+    const base = `127.0.0.1:${srv.ports.bridge}`
+    const owner = { 'Tailscale-User-Login': 'owner@example.com' }
+    const { token } = (await (await fetch(`http://${base}/api/pair`, { method: 'POST', headers: owner, body: JSON.stringify({ code, name: 'View' }) })).json()) as { token: string }
+    const call = async (key: string, ...args: unknown[]) => (await fetch(`http://${base}/api/rpc/${key}`, { method: 'POST', headers: { ...owner, Authorization: `Bearer ${token}` }, body: JSON.stringify({ args }) })).json()
+    const ws = new WebSocket(`ws://${base}/api/events`, { headers: owner })
+    const pushed: { channel?: string; args?: unknown[] }[] = []
+    ws.on('message', (m) => pushed.push(JSON.parse(String(m))))
+    await new Promise((done) => ws.once('open', done))
+    ws.send(JSON.stringify({ type: 'hello', token, visible: true }))
+    await vi.waitFor(() => expect(pushed.length).toBeGreaterThan(0))
+    // Turning it on would download the model; turning it off goes the same way.
+    const off = { state: 'off', bytes: 671_607_391 }
+    expect(await call('dictationState')).toEqual({ ok: true, value: off })
+    expect(await call('dictationMaySwitch')).toEqual({ ok: true, value: true })
+    expect(await call('dictationSetOn', false)).toEqual({ ok: true, value: off })
+    await vi.waitFor(() => expect(pushed).toContainEqual({ channel: 'dictationChanged', args: [off] }))
+    expect(await call('dictationTranscribe', { $bytes: 'AAA=' })).toEqual({ ok: false, error: '⟦dictation.notReady⟧{}' })
+    ws.terminate()
   })
 
   it('a guest server forwards the phone to the home; the home answers itself', async () => {

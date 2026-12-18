@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import type { ChatEvent, StoredRow } from '../../shared/chat'
-import { MAX_RESULT_CHARS, addSteerMessage, addUserMessage, attachmentName, splitUserText, applyEvent, joinPages, resumeTurn, rowsToMessages, toThreadMessageLike, type ChatMessage } from './model'
+import { MAX_RESULT_CHARS, addQueuedMessage, addSteerMessage, addUserMessage, attachmentName, splitUserText, applyEvent, joinPages, resumeTurn, rowsToMessages, toThreadMessageLike, type ChatMessage } from './model'
+import { withAnswerNote, withQuestionSeed } from '../../shared/question-note'
+import { questionText } from '../../shared/question-note.fixture'
 import { MEDIA_NOTE, stripMediaNote } from '../../shared/media'
 
 let rid = 0
@@ -365,6 +367,30 @@ describe('steer (message sent while the turn runs)', () => {
   })
 })
 
+describe('addQueuedMessage (a message that gets its own turn)', () => {
+  it('stays below the running reply, also after a tool batch; the next turn answers it', () => {
+    let m = run(fresh(), ev('message.start'), ev('message.delta', { text: 'one' }))
+    m = addQueuedMessage(m, 'later', ['/h/a.txt'])
+    m = run(m, ev('tool.start', { tool_id: 't', name: 'terminal' }), ev('tool.complete', { tool_id: 't', name: 'terminal', result: 'ok' }), ev('message.delta', { text: 'two' }))
+    expect(m.map((x) => x.role)).toEqual(['user', 'assistant', 'user'])
+    expect(m[2]).toMatchObject({ steer: 'queued', files: ['/h/a.txt'] })
+    m = run(m, ev('message.complete', { text: 'two', status: 'complete' }))
+    expect(m[2].steer).toBeUndefined()
+    m = run(m, ev('message.start'), ev('message.delta', { text: 'answer' }))
+    expect(m.map((x) => x.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
+  })
+  it('with no turn running it is an ordinary message', () => {
+    expect(addQueuedMessage([], 'hello').map((x) => [x.role, x.status, x.steer])).toEqual(addUserMessage([], 'hello').map((x) => [x.role, x.status, x.steer]))
+  })
+})
+
+it('a conversation started from a question shows the words and files of the owner', () => {
+  const sent = withQuestionSeed('Why?', 'Task: t_1', 'Anna')
+  const [m] = rowsToMessages([row({ role: 'user', content: `${sent}\n\n${MEDIA_NOTE}\n@file:\`/h/a.txt\`` })])
+  expect(m.parts).toEqual([{ type: 'text', text: 'Why?' }])
+  expect(m.files).toEqual(['/h/a.txt'])
+})
+
 describe('user message attachments', () => {
   const stored = 'are you sure you did it like that?\n@file:/h/.hermes/attachments/e117a6b84787-Naval-map.md\n@file:"/h/a b/c.txt"\n\n--- Attached Context ---\n\n📄 @file:/h/x.md (4725 tokens)\n```markdown\n# NAVAL\n```'
   describe('splitUserText on runs of spaces and lines', () => {
@@ -519,5 +545,50 @@ describe('project text in a user message', () => {
     }] as any
     const [m] = rowsToMessages(rows)
     expect(m.parts).toEqual([{ type: 'text', text: 'Look' }, { type: 'image', url: 'data:image/png;base64,AA' }])
+  })
+})
+
+describe("a bot's question about a task", () => {
+  const ONE = '@kutato asks about the task “Product text”: In English too?'
+  const TWO = '@iro asks about the task “Poster”: Upright?'
+  const one = questionText('kutato', 'Product text', 'In English\ntoo?')
+  const two = questionText('iro', 'Poster', 'Upright?')
+  const shown = (msgs: ChatMessage[]) => msgs.map((m) => [m.role, m.parts.map((p) => (p.type === 'text' ? p.text : p.type)).join('')])
+
+  it('is a quiet line each, and no message of the owner', () => {
+    const m = rowsToMessages([row({ role: 'user', content: `${one}\n${two}` }), row({ content: 'OK' })])
+    expect(shown(m)).toEqual([['system', ONE], ['system', TWO], ['assistant', 'OK']])
+    expect(new Set(m.map((x) => x.id)).size).toBe(3)
+  })
+  it('what came with it shows as before', () => {
+    const done = '✔ [default] @kutato Kanban t_1 done — Copy'
+    expect(shown(rowsToMessages([row({ role: 'user', content: `${done}\n${one}\n\nMy words` })]))).toEqual([['system', ONE], ['user', `${done}\n\nMy words`]])
+    const files = rowsToMessages([row({ role: 'user', content: `${one}\n\n@file:/a.png` })])
+    expect(files.map((x) => [x.role, x.files])).toEqual([['system', undefined], ['user', ['/a.png']]])
+    expect(shown(rowsToMessages([row({ role: 'user', content: [{ type: 'text', text: one }, { type: 'image', path: '/a.png' }] as any })]))).toEqual([['system', ONE], ['user', 'image']])
+  })
+  it('an answer chosen on the card shows as the words alone', () => {
+    const sent = withAnswerNote('In short', { question: 'In what style?', askId: 'ask_1' }, 'Anna', 'Respond to Anna in Hungarian.')
+    expect(shown(rowsToMessages([row({ role: 'user', content: sent }), row({ role: 'user', content: `${one}\n\n${sent}` })]))).toEqual([['user', 'In short'], ['system', ONE], ['user', 'In short']])
+  })
+  it('only of a user message', () => {
+    expect(shown(rowsToMessages([row({ content: one })]))).toEqual([['assistant', one]])
+  })
+  it('live: the same lines, above the answer', () => {
+    const told = [ev('status.update', { kind: 'process', text: one }), ev('status.update', { kind: 'process', text: two })]
+    const turn = [ev('message.start'), ev('message.delta', { text: 'OK' }), ev('message.complete', { text: 'OK' })]
+    const live = run([], ...told, ...turn)
+    expect(shown(live)).toEqual([['system', ONE], ['system', TWO], ['assistant', 'OK']])
+    expect(shown(run([], turn[0], ...told, ...turn.slice(1)))).toEqual(shown(live))
+    // Asked again later: another line.
+    expect(shown(run(live, told[0]))).toHaveLength(4)
+  })
+  it('live: once, when the loaded conversation has it already', () => {
+    const loaded = resumeTurn(rowsToMessages([row({ role: 'user', content: one })]), 'local:running:1')
+    expect(shown(run(loaded, ev('status.update', { text: one })))).toEqual([['system', ONE], ['assistant', '']])
+  })
+  it('live: any other status shows nothing', () => {
+    const m = fresh()
+    for (const p of [{ text: '✔ [default] @kutato Kanban t_1 done — x' }, { text: 1 }, undefined]) expect(run(m, ev('status.update', p))).toBe(m)
   })
 })

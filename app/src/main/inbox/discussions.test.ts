@@ -73,7 +73,8 @@ describe('ask discussions', () => {
     const ref = await svc.open(askItem())
     expect(ref.profile).toBe('nim')
     expect(chat.create).toHaveBeenCalledWith('nim', 'Discussing: Which colour?')
-    expect(chat.submit).toHaveBeenCalledWith(ref.storedId, 'Anna would like to talk with you about your question.\n\nYour question: Which colour should I use?\n\nRespond to Anna in English.')
+    expect(chat.submit).toHaveBeenCalledWith(ref.storedId, 'Anna would like to talk with you about your question.\n\nYour question: Which colour should I use?\n\nThis may be a question back and not a decision: answer it, and do not move the task. ' +
+      'Once the decision is clear, say in one sentence what you understood, then call record_owner_answer with ask_id "a1" and decision "<what they decided>".\n\nRespond to Anna in English.')
   })
 
   it('an ask about a task uses the task seed', async () => {
@@ -81,6 +82,27 @@ describe('ask discussions', () => {
     await svc.open(askItem({ taskId: 't_42', board: 'main' }))
     expect(taskDetail).toHaveBeenCalledWith('main', 't_42')
     expect(chat.submit.mock.calls[0][1]).toContain(`[${IDENTITY.productName} – discussion]`)
+  })
+
+  it('a question of a task: the bot records the decision and gets no command to move the task; the other kinds keep theirs', async () => {
+    const seedOf = async (item: InboxItem) => {
+      const { svc, chat } = mk()
+      await svc.open(item)
+      return chat.submit.mock.calls[0][1]
+    }
+    for (const [item, ids] of [[askItem({ taskId: 't_42', board: 'main' }), 'ask_id "a1"'], [{ ...taskItem, summary: 'Which key?' }, 'task_id "t_42", board "main"']] as const) {
+      const seed = await seedOf(item)
+      expect(seed).toContain(`then call record_owner_answer with ${ids} and decision "<what they decided>".`)
+      expect(seed).toContain('hermes kanban --board main show t_42')
+      expect(seed).toContain('hermes kanban --board main log t_42 --tail 20000')
+      expect(seed).not.toMatch(/--board main (comment|unblock)/)
+      expect(seed).toContain('In your first reply, briefly sum up')
+    }
+    for (const over of [{ kind: 'approval' }, { kind: 'failed' }, { kind: 'stuck', key: 'stuck:main:t_42' }, { blockKind: 'capability' }] as Partial<InboxItem>[]) {
+      const seed = await seedOf({ ...taskItem, ...over })
+      expect(seed).toContain('hermes kanban --board main unblock t_42')
+      expect(seed).not.toContain('record_owner_answer')
+    }
   })
 
   it('an unknown-profile ask cannot be discussed', async () => {
@@ -210,6 +232,27 @@ describe('DiscussionService', () => {
     await expect(svc.open(taskItem)).rejects.toThrow('nope')
     expect(chat.close).toHaveBeenCalledWith('new1')
     expect(fs.existsSync(path.join(userData, 'discussions.json'))).toBe(false)
+  })
+
+  it('a new session that another process has is an error, closed, and not saved', async () => {
+    const chat = fakeChat()
+    chat.submit.mockResolvedValueOnce({ status: 'readonly' })
+    const { svc, userData } = mk({ chat })
+    await expect(svc.open(taskItem)).rejects.toThrow('⟦chat.sessionNotOwned⟧')
+    expect(chat.close).toHaveBeenCalledWith('new1')
+    expect(fs.existsSync(path.join(userData, 'discussions.json'))).toBe(false)
+  })
+
+  it('start while an open runs makes nothing and says so; an open while a start runs gets its conversation', async () => {
+    const first = { text: 'Why?', attachments: [] }
+    const a = mk()
+    const [opened, none] = await Promise.all([a.svc.open(taskItem), a.svc.start(taskItem, first)])
+    expect([opened.storedId, none]).toEqual(['new1', null])
+    expect(a.chat.create).toHaveBeenCalledTimes(1)
+    const b = mk()
+    const [started, same] = await Promise.all([b.svc.start(taskItem, first), b.svc.open(taskItem)])
+    expect(same).toEqual(started)
+    expect(b.chat.create).toHaveBeenCalledTimes(1)
   })
 
   it('rejects items without a subject', async () => {

@@ -1,12 +1,12 @@
 // @vitest-environment node
-import { describe, it, expect, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import { join } from 'node:path'
 import { decodeError } from '../../shared/i18n/errors'
 import { downloadResumable, withDownloadRetry } from './download'
 import { LocalizedError } from '../../shared/i18n/errors'
-import { fakeFetch, isolateHome } from './fixtures'
+import { failingWrites, fakeFetch, isolateHome } from './fixtures'
 
 const URL_ = 'https://packs.example.invalid/core.tar'
 
@@ -26,6 +26,30 @@ describe('downloadResumable', () => {
     dir = join(isolateHome(), 'dl dir')
     fs.mkdirSync(dir)
     src = randomBytes(10_000)
+  })
+  afterEach(() => void vi.restoreAllMocks())
+
+  it('a write error while the line is silent ends the download at once, with its cause, and is no unhandled rejection', async () => {
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    failingWrites('ENOSPC')
+    const body = new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(new Uint8Array(src.subarray(0, 100))) })
+    const silent = (async () => new Response(body, { status: 200 })) as unknown as typeof fetch
+    const t0 = Date.now()
+    const e = await downloadResumable({ url: URL_, dest: join(dir, 'core.tar'), size: src.length, fetch: silent, stallMs: 3_000 }).catch((x) => x)
+    expect(decodeError(e)?.code).toBe('engine.downloadFailed')
+    expect(e.cause).toMatchObject({ code: 'ENOSPC' })
+    expect(Date.now() - t0).toBeLessThan(2_000)
+    await new Promise((r) => setTimeout(r, 20))
+    process.off('unhandledRejection', unhandled)
+    expect(unhandled).not.toHaveBeenCalled()
+  })
+
+  it('a write error after the last byte came is a failed download too, not a finished file', async () => {
+    failingWrites('EIO')
+    const dest = join(dir, 'core.tar')
+    expect(await codeOfAsync(downloadResumable({ url: URL_, dest, size: src.length, fetch: fakeFetch({ [URL_]: src }).fetch }))).toBe('engine.downloadFailed')
+    expect(fs.existsSync(dest)).toBe(false)
   })
 
   it('a stalled body (no bytes for stallMs) aborts with downloadFailed and keeps the .part', async () => {

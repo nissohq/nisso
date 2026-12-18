@@ -489,6 +489,272 @@ def patch_hindsight_server(package_dir: str) -> None:
     print(f"hindsight server patched: {len(HINDSIGHT_SERVER_PATCHES)} changes")
 
 
+# ---------- the boards (build-pack.sh, bundle_board) ----------
+# Tasks that start, go on after a restart and report back: app/engine/board/nisso_board.py says what and why. These are
+# the places of the engine that ask it. (file, old, new, times)
+BOARD_PATCHES = (
+    # A claim names this computer by an id that does not change with the network.
+    ("hermes_cli/kanban_db.py",
+     "    import socket\n    try:\n        host = socket.gethostname() or \"unknown\"\n    except Exception:\n"
+     "        host = \"unknown\"\n    return f\"{host}:{os.getpid()}\"\n",
+     "    from hermes_cli.nisso_board import host_id  # nisso: the host name changes with the network (patch)\n"
+     "    return f\"{host_id()}:{os.getpid()}\"\n", 1),
+    # A task is made for, and given to, a bot that exists.
+    ("hermes_cli/kanban_db.py",
+     "    assignee = _canonical_assignee(assignee)\n    if not title or not title.strip():\n",
+     "    from hermes_cli.nisso_board import resolve_assignee  # nisso (patch)\n"
+     "    assignee = resolve_assignee(_canonical_assignee(assignee))\n    if not title or not title.strip():\n", 1),
+    ("hermes_cli/kanban_db.py",
+     "    profile = _canonical_assignee(profile)\n    with write_txn(conn):\n        row = conn.execute(\n"
+     "            \"SELECT status, claim_lock, assignee FROM tasks WHERE id = ?\", (task_id,)\n",
+     "    from hermes_cli.nisso_board import resolve_assignee  # nisso (patch)\n"
+     "    profile = resolve_assignee(_canonical_assignee(profile))\n    with write_txn(conn):\n        row = conn.execute(\n"
+     "            \"SELECT status, claim_lock, assignee FROM tasks WHERE id = ?\", (task_id,)\n", 1),
+    ("hermes_cli/kanban_db_dispatch.py",
+     "    task_id = row[\"id\"]\n    # Non-profile assignees (control-plane lanes that pull via ``claim_task``)\n",
+     "    task_id = row[\"id\"]\n"
+     "    from hermes_cli import nisso_board  # nisso: no card waits for ever for a bot that does not exist (patch)\n"
+     "    assignee = nisso_board.spawnable_assignee(conn, task_id, assignee, lane=lane, dry_run=dry_run)\n"
+     "    if assignee is None:\n        return False\n"
+     "    # Non-profile assignees (control-plane lanes that pull via ``claim_task``)\n", 1),
+    # A worker's question is marked, and an answered one does not count as a loop. What the engine's own goal loop blocks
+    # carries the worker's run as well, so its two callers say that it is no question.
+    ("hermes_cli/kanban_db.py",
+     "    kind: Optional[str] = None, expected_run_id: Optional[int] = None,\n) -> bool:\n"
+     "    \"\"\"``running``/``ready`` -> ``blocked`` (or ``todo`` / ``triage``, see\n",
+     "    kind: Optional[str] = None, expected_run_id: Optional[int] = None,\n"
+     "    question: bool = True,  # nisso: it can be one, is_question decides (patch)\n) -> bool:\n"
+     "    \"\"\"``running``/``ready`` -> ``blocked`` (or ``todo`` / ``triage``, see\n", 1),
+    ("hermes_cli/cli_single_query.py",
+     "            _kb.block_task(c, task_id, reason=reason, expected_run_id=worker_run_id)\n",
+     "            _kb.block_task(c, task_id, reason=reason, expected_run_id=worker_run_id, question=False)  # nisso (patch)\n", 1),
+    ("gateway/session_kanban.py",
+     "            kb.block_task(conn, context['task_id'], reason=reason, expected_run_id=context['run_id'])\n",
+     "            kb.block_task(conn, context['task_id'], reason=reason, expected_run_id=context['run_id'],\n"
+     "                          question=False)  # nisso (patch)\n", 1),
+    ("hermes_cli/kanban_db.py",
+     "        new_status, event_kind, set_sql, params, payload = _route_block(\n"
+     "            kind, reason, source_status, prev_kind=_row_get(cur_row, \"block_kind\"),\n"
+     "            prev_recurrences=int(_row_get(cur_row, \"block_recurrences\") or 0),\n        )\n",
+     "        from hermes_cli import nisso_board  # nisso (patch)\n"
+     "        question = question and nisso_board.is_question(\n"
+     "            conn, task_id, reason=reason, kind=requested_kind, expected_run_id=expected_run_id)\n"
+     "        prev_kind, prev_recurrences = nisso_board.block_history(\n"
+     "            conn, task_id, kind, _row_get(cur_row, \"block_kind\"),\n"
+     "            int(_row_get(cur_row, \"block_recurrences\") or 0), question)\n"
+     "        new_status, event_kind, set_sql, params, payload = _route_block(\n"
+     "            kind, reason, source_status, prev_kind=prev_kind, prev_recurrences=prev_recurrences,\n        )\n"
+     "        if question:\n            payload[\"nisso_question\"] = True\n", 1),
+    # The question over the limit waits in triage for the owner: the gateway does not go on with it by itself. Inside the
+    # `try` that takes no task when this fails. A decompose or specify by hand does not come this way.
+    ("gateway/kanban_watchers_dispatcher.py",
+     "                        triage_ids = _decomp.list_triage_ids()\n",
+     "                        from hermes_cli.nisso_board import without_questions  # nisso (patch)\n"
+     "                        triage_ids = without_questions(_decomp.list_triage_ids())\n", 1),
+    # The bot that gave the task reads the whole question, with how to answer it.
+    ("tui_gateway/session_notifications.py",
+     "    who = getattr(task, \"assignee\", None) or \"\"\n    prefix = f\"{glyph} \" + ",
+     "    who = getattr(task, \"assignee\", None) or \"\"\n"
+     "    payload = getattr(ev, \"payload\", None) or {}\n"
+     "    if ev.kind == \"blocked\" and payload.get(\"nisso_question\"):  # nisso (patch)\n"
+     "        from hermes_cli.nisso_board import question_text\n"
+     "        return question_text(task_id, title, who, payload.get(\"reason\") or \"\", board_slug)\n"
+     "    prefix = f\"{glyph} \" + ", 1),
+    # No bot's words in any other notice are taken for the tag of a question.
+    ("tui_gateway/session_notifications.py",
+     "    return f\"{prefix}Kanban {task_id}{fmt(task, getattr(ev, 'payload', None) or {}, title)}\"\n",
+     "    from hermes_cli.nisso_board import untagged  # nisso (patch)\n"
+     "    return untagged(f\"{prefix}Kanban {task_id}{fmt(task, getattr(ev, 'payload', None) or {}, title)}\")\n", 1),
+    # Once the owner has the question, no bot unblocks or promotes the task. Asked before the comment that goes with an unblock.
+    ("hermes_cli/kanban.py",
+     "        op = _commented(conn, reason, author, \"UNBLOCK\", lambda tid: kb.unblock_task(conn, tid))\n"
+     "        return _bulk_apply(ids, op, lambda tid: f\"Unblocked {tid}{suffix}\",\n"
+     "                           lambda tid: f\"cannot unblock {tid} (not blocked/scheduled?)\")\n",
+     "        from hermes_cli.nisso_board import held_by_owner  # nisso (patch)\n"
+     "        op = _commented(conn, reason, author, \"UNBLOCK\", lambda tid: kb.unblock_task(conn, tid))\n"
+     "        return _bulk_apply(ids, lambda tid: not held_by_owner(conn, tid) and op(tid),\n"
+     "                           lambda tid: f\"Unblocked {tid}{suffix}\",\n"
+     "                           lambda tid: held_by_owner(conn, tid) or f\"cannot unblock {tid} (not blocked/scheduled?)\")\n", 1),
+    ("hermes_cli/kanban.py",
+     "            ok, err = kb.promote_task(conn, tid, actor=author, reason=reason, dry_run=dry_run)\n",
+     "            from hermes_cli.nisso_board import held_by_owner  # nisso (patch)\n"
+     "            held = held_by_owner(conn, tid)\n"
+     "            ok, err = (False, held) if held else kb.promote_task(\n"
+     "                conn, tid, actor=author, reason=reason, dry_run=dry_run)\n", 1),
+    ("tools/kanban_tools.py",
+     "        _check(kb.unblock_task(conn, tid), f\"could not unblock {tid} (not blocked or unknown)\")\n",
+     "        from hermes_cli.nisso_board import held_by_owner  # nisso (patch)\n"
+     "        held = held_by_owner(conn, tid, args.get(\"board\"))\n"
+     "        _check(not held, held)\n"
+     "        _check(kb.unblock_task(conn, tid), f\"could not unblock {tid} (not blocked or unknown)\")\n", 1),
+    # A worker asks one whole question. True with the app's switch on and off.
+    ("agent/prompt_builder.py",
+     "    \"4. **Block on genuine ambiguity.** If you need a human decision you cannot infer (missing credentials, UX choice, \"\n"
+     "    \"paywalled source, peer output you need first), call `kanban_block(reason=\\\"...\\\")` and stop. Don't guess. The \"\n"
+     "    \"user will unblock with context and the dispatcher will respawn you.\\n\"\n",
+     "    # nisso: the app's ask_owner says who can answer, the bot that gave the task or the owner (patch)\n"
+     "    \"4. **Block on genuine ambiguity.** If you need a decision or a fact that you cannot find and that would change the \"\n"
+     "    \"result, ask. Put everything that is missing into one question: what you need, why it matters, the possible \"\n"
+     "    \"answers, and the one you recommend. Do not ask for permission for ordinary steps. If you have the ask_owner tool, \"\n"
+     "    \"call it with your task_id first, and block the task as its reply says. If you do not have it, or it refuses for \"\n"
+     "    \"whatever reason, call kanban_block(reason=\\\"...\\\", kind=\\\"needs_input\\\") with the question itself; only for a \"\n"
+     "    \"password, key, token or code that you really need, block with the signal that the reply asks for. Then stop: \"\n"
+     "    \"the dispatcher starts you again with the answer in the comments.\\n\"\n", 1),
+    # What cut an attempt off from outside is not the task's failure.
+    ("hermes_cli/kanban_db_dispatch.py",
+     "    claimed = claim(conn, task_id, ttl_seconds=ttl_seconds, expect_assignee=assignee)\n",
+     "    claimed = claim(conn, task_id, ttl_seconds=ttl_seconds, expect_assignee=assignee,\n"
+     "                    claimer=nisso_board.dispatch_claimer())\n", 1),
+    ("hermes_cli/kanban_db_dispatch.py",
+     "    result.reclaimed = _kb.release_stale_claims(conn, failure_limit=failure_limit)\n",
+     "    from hermes_cli.nisso_board import release_abandoned  # nisso (patch)\n"
+     "    abandoned = release_abandoned(conn)\n"
+     "    result.reclaimed = len(abandoned) + _kb.release_stale_claims(conn, failure_limit=failure_limit)\n", 1),
+    ("hermes_cli/kanban_db_dispatch.py",
+     "    rate_limited: bool = False\n    terminal_provider: bool = False\n",
+     "    rate_limited: bool = False\n    interrupted: bool = False  # nisso (patch)\n    terminal_provider: bool = False\n", 1),
+    ("hermes_cli/kanban_db_dispatch.py",
+     "        return \"rate_limited\" if self.rate_limited else \"crashed\"\n",
+     "        return \"rate_limited\" if self.rate_limited else \"reclaimed\" if self.interrupted else \"crashed\"\n", 1),
+    ("hermes_cli/kanban_db_dispatch.py",
+     "            apply_attempt_note(conn, row[\"id\"], pid, dead)\n",
+     "            apply_attempt_note(conn, row[\"id\"], pid, dead)\n"
+     "            from hermes_cli.nisso_board import mark_interrupted  # nisso (patch)\n"
+     "            mark_interrupted(conn, row, dead)\n", 1),
+    ("hermes_cli/kanban_db_dispatch.py",
+     "            if dead.rate_limited:\n                sweep.rate_limited.append(row[\"id\"])\n            else:\n",
+     "            if dead.rate_limited:\n                sweep.rate_limited.append(row[\"id\"])\n"
+     "            elif not dead.interrupted:\n", 1),
+    # A computer that slept through a lease asks for it again before it gives up: the renewal succeeds only while nobody
+    # else took the conversation.
+    ("agent/turn_facade_lease.py",
+     "        if patience <= 0:\n            return self._stop_on_exhausted_authority()\n"
+     "        patience_s = min(_REFRESH_WRITE_PATIENCE_S, patience)\n",
+     "        # nisso: past the deadline (sleep) the renewal is tried once, shortly; it fails if the row was taken (patch)\n"
+     "        patience_s = min(_REFRESH_WRITE_PATIENCE_S, max(patience, _REFRESH_EXPIRY_MARGIN_S))\n", 1),
+    # A task made with the command line reports back to the conversation it was made from.
+    ("hermes_cli/kanban.py",
+     "        task = kb.get_task(conn, task_id)\n    if getattr(args, \"json\", False):\n"
+     "        _print_json(_task_to_dict(task))\n    else:\n"
+     "        print(f\"Created {task_id}  ({task.status}, assignee={task.assignee or '-'})\")\n",
+     "        from hermes_cli.nisso_board import report_back  # nisso (patch)\n"
+     "        reports = report_back(conn, [task_id])\n"
+     "        task = kb.get_task(conn, task_id)\n    if getattr(args, \"json\", False):\n"
+     "        _print_json({**_task_to_dict(task), \"board\": kb.get_current_board(), \"subscribed\": reports})\n    else:\n"
+     "        print(f\"Created {task_id} on board {kb.get_current_board()}  ({task.status}, assignee={task.assignee or '-'})\")\n"
+     "        if reports:\n"
+     "            print(\"This conversation gets a message when it is done, blocked or failed; no need to poll.\")\n", 1),
+    ("hermes_cli/kanban.py",
+     "            idempotency_key=getattr(args, \"idempotency_key\", None),\n        )\n    if getattr(args, \"json\", False):\n"
+     "        _print_json(created.as_dict())\n",
+     "            idempotency_key=getattr(args, \"idempotency_key\", None),\n        )\n"
+     "        from hermes_cli.nisso_board import report_back  # nisso (patch)\n"
+     "        report_back(conn, [*created.worker_ids, created.verifier_id, created.synthesizer_id])\n"
+     "    if getattr(args, \"json\", False):\n        _print_json(created.as_dict())\n", 1),
+    # The card of a conversation's work is no worker's: no path takes it back, and it uses up no worker's place.
+    ("hermes_cli/kanban_owner_recovery.py",
+     "    if not owner_reclaim_paused(conn, task_id):\n        return False\n    if crash_sweep and",
+     "    from hermes_cli.nisso_board import is_turn_card  # nisso (patch)\n"
+     "    if is_turn_card(conn, task_id):\n        return True\n"
+     "    if not owner_reclaim_paused(conn, task_id):\n        return False\n    if crash_sweep and", 1),
+    ("hermes_cli/kanban_db_dispatch.py",
+     "                \"SELECT COUNT(*) FROM tasks WHERE status = 'running'\"\n",
+     "                \"SELECT COUNT(*) FROM tasks WHERE status = 'running' \"\n"
+     "                \"AND COALESCE(claim_lock, '') NOT LIKE 'turn:%'\"  # nisso (patch)\n", 1),
+    ("hermes_cli/kanban_db_dispatch.py",
+     "            \"WHERE status = 'running' AND assignee IS NOT NULL \"\n",
+     "            \"WHERE status = 'running' AND assignee IS NOT NULL \"\n"
+     "            \"AND COALESCE(claim_lock, '') NOT LIKE 'turn:%' \"  # nisso (patch)\n", 1),
+    ("hermes_cli/kanban_transfer.py",
+     "    conn.execute(\"UPDATE tasks SET status = 'ready' WHERE status = 'running'\")\n",
+     "    conn.execute(\"UPDATE tasks SET status = 'done' WHERE status = 'running' \"  # nisso (patch)\n"
+     "                 \"AND idempotency_key LIKE 'nisso-turn:%'\")\n"
+     "    conn.execute(\"UPDATE tasks SET status = 'ready' WHERE status = 'running'\")\n", 1),
+    # A bot's new task in the terminal: not with the kanban off, and on the project's board when it names none.
+    ("hermes_cli/kanban.py",
+     "    board_override = getattr(args, \"board\", None)\n    board_scope = contextlib.nullcontext()\n",
+     "    from hermes_cli import nisso_board  # nisso (patch)\n"
+     "    if why := nisso_board.refused(action):\n        return _err(f\"kanban: {why}\")\n"
+     "    board_override = getattr(args, \"board\", None) or nisso_board.terminal_board(action)\n"
+     "    board_scope = contextlib.nullcontext()\n", 1),
+    # `hermes` in a bot's terminal is this engine, also where the owner's login shell puts another install's first: that one
+    # would write to the same boards without any of these changes.
+    ("terminal_backends/local.py",
+     "    payload_dir = payload_command_dir(Path(project_root_str()))\n",
+     "    from hermes_cli.nisso_board import command_dir  # nisso (patch)\n"
+     "    payload_dir = payload_command_dir(Path(project_root_str())) or command_dir(Path(project_root_str()))\n", 1),
+    ("terminal_backends/local.py",
+     "    return restore + \"\\n\" + cmd_string\n",
+     "    from hermes_cli.nisso_board import command_dir  # nisso (patch)\n"
+     "    if own := command_dir(Path(project_root_str())):\n"
+     "        restore += f\"\\nexport PATH={shlex.quote(str(own))}:\\\"$PATH\\\"\"\n"
+     "    return restore + \"\\n\" + cmd_string\n", 1),
+    # The tool gives a scheduled job's task no conversation either: the job may have inherited the key of the one that ran it.
+    ("tools/kanban_tools.py",
+     "        if not session_key:\n            return None\n        platform, chat_id = \"tui\", session_key\n",
+     "        if not session_key or env(\"HERMES_CRON_SESSION\", \"\"):  # nisso (patch)\n"
+     "            return None\n        platform, chat_id = \"tui\", session_key\n", 1),
+    # A question to the owner tells the app's own server which conversation asks. Read on the agent's thread, as the call
+    # itself runs outside that context.
+    ("tools/mcp/handlers.py",
+     "tool_name: str, args: dict, progress_callback=None):\n",
+     "tool_name: str, args: dict, progress_callback=None,\n"
+     "                                       meta=None):  # nisso: meta (patch)\n", 1),
+    ("tools/mcp/handlers.py",
+     "    _call_coro = server.session.call_tool(tool_name, arguments=args, **extra)\n",
+     "    if meta is not None:  # nisso (patch)\n        extra[\"meta\"] = meta\n"
+     "    _call_coro = server.session.call_tool(tool_name, arguments=args, **extra)\n", 1),
+    ("tools/mcp/handlers.py",
+     "        report = current_tool_progress()\n",
+     "        report = current_tool_progress()\n"
+     "        from hermes_cli.nisso_board import call_meta  # nisso (patch)\n"
+     "        meta = call_meta(server_name, tool_name)\n", 1),
+    ("tools/mcp/handlers.py",
+     "                    server, server_name, tool_name, args, _on_progress if report is not None else None)\n",
+     "                    server, server_name, tool_name, args, _on_progress if report is not None else None, meta)\n", 1),
+    # A report is taken off the board only when its turn can start: one held in memory is lost with a restart.
+    ("tui_gateway/session_notifications.py",
+     "    try:\n        texts = _collect_kanban_notifications(session)\n",
+     "    if session.get(\"running\") or session.get(\"_turn_cancel_requested\"):  # nisso (patch)\n        return\n"
+     "    try:\n        texts = _collect_kanban_notifications(session)\n", 1),
+    # The app asks which conversations have to be opened for their reports, and about the question of a task.
+    ("plugins/kanban/dashboard/plugin_api.py",
+     "@router.get(\"/boards\")\n",
+     "@router.get(\"/nisso/waiting-reports\")  # nisso (patch)\ndef nisso_waiting_reports():\n"
+     "    from hermes_cli.nisso_board import waiting_reports\n    return {\"reports\": waiting_reports()}\n\n\n"
+     "@router.get(\"/nisso/question\")  # nisso (patch)\n"
+     "def nisso_question(task_id: str = Query(...), board: Optional[str] = _BOARD_Q):\n"
+     "    from hermes_cli.nisso_board import question_state\n"
+     "    with _board_conn(board) as (board, conn):\n        _require_task(conn, task_id)\n"
+     "        return question_state(conn, task_id)\n\n\n"
+     "@router.post(\"/nisso/question/with-owner\")  # nisso (patch)\n"
+     "def nisso_question_with_owner(task_id: str = Query(...), board: Optional[str] = _BOARD_Q):\n"
+     "    from hermes_cli.nisso_board import give_to_owner\n"
+     "    with _board_conn(board) as (board, conn):\n        _require_task(conn, task_id)\n"
+     "        return {\"ok\": give_to_owner(conn, task_id)}\n\n\n"
+     "@router.get(\"/boards\")\n", 1),
+)
+
+
+def patch_board(repo: str) -> None:
+    """Every place is checked before anything is written: an engine whose code changed stops the build."""
+    texts: dict[Path, str] = {}
+    for name, old, new, times in BOARD_PATCHES:
+        f = Path(repo) / name
+        text = texts.get(f) or f.read_text(encoding="utf-8")
+        if text.count(old) != times:
+            raise SystemExit(f"{f}: patch anchor found {text.count(old)} times, expected {times}: {old[:80]!r}")
+        texts[f] = text.replace(old, new)
+    module = Path(repo) / "hermes_cli" / "nisso_board.py"
+    if module.exists():
+        raise SystemExit(f"{module}: the engine already has one")
+    texts[module] = (Path(__file__).resolve().parents[2] / "engine" / "board" / "nisso_board.py").read_text(encoding="utf-8")
+    for f, text in texts.items():
+        compile(text, str(f), "exec")
+        f.write_text(text, encoding="utf-8")
+    print(f"boards patched: {len(BOARD_PATCHES)} changes")
+
+
 # ---------- node, npm and uv shipped in the core (build-pack.sh, bundle_tools) ----------
 # A connection (MCP server) started by a bare `node`, `npx` or `uvx` runs on the engine's own copy of that tool, which
 # upstream installs on first use through its package manager. The pack ships no package manager runtime on purpose: with
@@ -567,5 +833,5 @@ if __name__ == "__main__":
      "licenses": licenses, "models-plan": models_plan, "models-meta": models_meta,
      "selftest-memory-plugin": selftest_memory_plugin, "selftest-backend-plugin": selftest_backend_plugin,
      "hindsight-plugin-files": hindsight_plugin_files,
-     "patch-hindsight-plugin": patch_hindsight_plugin, "patch-hindsight-server": patch_hindsight_server, "patch-mcp-launcher": patch_mcp_launcher,
+     "patch-hindsight-plugin": patch_hindsight_plugin, "patch-hindsight-server": patch_hindsight_server, "patch-mcp-launcher": patch_mcp_launcher, "patch-board": patch_board,
      "tool-version": tool_version, "tool-facts": tool_facts, "tool-licenses": tool_licenses}[cmd](*args)

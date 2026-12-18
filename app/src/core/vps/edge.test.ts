@@ -198,6 +198,8 @@ describe('the self-signed certificate and its pin (D17)', () => {
     const a = await serve(c)
     expect(await pingVps(a.origin, { expectId: 'vps-1', pin: c.pin })).toBe('ok')
     expect(await pingVps(a.origin, { expectId: 'vps-2', pin: c.pin })).toBe('wrongId')
+    // What a newer one says beside that changes nothing.
+    expect(await pingVps((await serve(c, { nisso: true, id: 'vps-1', api: 2 })).origin, { expectId: 'vps-1', pin: c.pin })).toBe('ok')
     expect(await pingVps(a.origin, { expectId: 'vps-1' })).toBe('noCert')
     const b = await serve(c, { hello: 1 })
     expect(await pingVps(b.origin, { pin: c.pin })).toBe('notNisso')

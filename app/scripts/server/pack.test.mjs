@@ -88,6 +88,26 @@ describe('server pack layout', () => {
     expect(fs.existsSync(join(o.out, 'brain-app/renderer/index.html'))).toBe(false)
   })
 
+  it('the speech recogniser goes beside the brain, where its worker finds it; half of it is refused', () => {
+    const src = tmp()
+    put(src, 'server/index.mjs')
+    put(src, 'server/dictation-worker.mjs')
+    put(src, 'node/bin/node')
+    put(src, 'engine/pack.json', JSON.stringify({ plugins: { nissoMemory: 'm' } }))
+    put(src, 'engine/m/__init__.py')
+    put(src, 'engine/m/__main__.py')
+    put(src, 'npm/sherpa-onnx-node/package.json')
+    const o = { serverBuild: join(src, 'server'), nodeDir: join(src, 'node'), enginePackDir: join(src, 'engine'), npmDir: join(src, 'npm'), units: {}, out: join(tmp(), 'p') }
+    expect(() => planPack(o)).toThrow(/sherpa-onnx-linux/)
+    put(src, 'npm/sherpa-onnx-linux-x64/sherpa-onnx.node')
+    expect(layoutPack(o).files.filter((f) => f.startsWith('brain-app/'))).toEqual([
+      'brain-app/dictation-worker.mjs',
+      'brain-app/index.mjs',
+      'brain-app/node_modules/sherpa-onnx-linux-x64/sherpa-onnx.node',
+      'brain-app/node_modules/sherpa-onnx-node/package.json'
+    ])
+  })
+
   it('the Linux engine pack must bundle nisso_memory like the Mac core (plugins.nissoMemory + provider + CLI)', () => {
     const d = tmp()
     put(d, 'pack.json', '{}')

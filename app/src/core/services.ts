@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { ChatService, type ChatServiceOptions } from '../main/chat/service'
 import { AuthManager, type AuthOptions } from '../main/engine-api/auth'
 import { Connection } from '../main/engine-api/connection'
-import { EngineHttp, HTTP_TIMEOUT_MS } from '../main/engine-api/http'
+import { EngineHttp, EngineHttpError, HTTP_TIMEOUT_MS } from '../main/engine-api/http'
 import { createEngineGate } from '../main/engine/readiness'
 import { TokenStore } from '../main/engine-api/token-store'
 import { authOptionsFor } from '../main/engine/create'
@@ -13,9 +13,13 @@ import { InboxStore } from '../main/inbox/store'
 import { InboxActions } from '../main/inbox/actions'
 import { AskService } from '../main/inbox/asks'
 import { DiscussionService } from '../main/inbox/discussions'
+import { TalkService } from '../main/inbox/talks'
+import { LocalizedError } from '../shared/i18n/errors'
 import { createHome } from '../main/home'
 import { installPrefs } from '../main/i18n'
-import { currentDocumentRoots, Prefs } from '../main/prefs'
+import { currentBotsAnswerQuestions, currentKanban, currentDocumentRoots, onBotsAnswerChanged, onKanbanChanged, Prefs } from '../main/prefs'
+import { QuestionStats } from '../main/questions/stats'
+import { writeKanbanSwitch, writeQuestionSwitch } from '../main/questions/switch-file'
 import { listDir, setDocumentRoots } from '../main/files/fs-service'
 import { ProjectsService, type ProjectsDeps } from '../main/projects/service'
 import { BotProjects } from '../main/projects/bots'
@@ -25,8 +29,12 @@ import { StateFile } from '../main/state-file'
 import { packKnowsProjects } from '../main/engine/pack-manifest'
 import { builtinLayout, type BuiltinLayout } from '../main/engine/paths'
 import { readEngineState } from '../main/engine/state'
+import { loadLock } from '../main/engine/lock'
+import { createDictation, type DictationService } from './dictation/service'
 import type { Host } from './host'
 import { setBotWatcher } from './sync/guard'
+
+const QUESTION = '/api/plugins/kanban/nisso/question'
 
 /** The host-independent brain: everything the Mac app and the headless server share (no window, no Electron). */
 export interface CoreServices {
@@ -49,6 +57,8 @@ export interface CoreServices {
   cron: CronAdmin
   /** One seeded chat session per inbox task (<data>/discussions.json). */
   discussions: DiscussionService
+  /** The owner and a bot talk about an open question in the conversation it came from. */
+  talks: TalkService
   /** The owner's projects (<data>/nisso-projects.json). */
   projects: ProjectsService
   /** Their stored list, which the sync between the two machines keeps the same. */
@@ -57,6 +67,8 @@ export interface CoreServices {
   proposals: ProjectProposals
   /** What the bots' tools can do with projects. */
   botProjects: BotProjects
+  /** Speech to text on this machine, with a switch of its own. Whoever makes the services starts and stops it. */
+  dictation: DictationService
 }
 
 export interface CoreServicesOptions {
@@ -106,10 +118,27 @@ export function createCoreServices(o: CoreServicesOptions): CoreServices {
   // Built-in: requests wait while the engine installs or starts (no ServerUnreachableError storm at launch).
   const http = new EngineHttp(baseUrl, auth, fetch, HTTP_TIMEOUT_MS, createEngineGate(engine))
   const connection = new Connection(baseUrl, auth)
-  const inbox = new InboxStore(new StateFile(join(data, 'state.json')))
+  const questionStats = new QuestionStats(new StateFile(join(data, 'question-stats.json')))
+  const inbox = new InboxStore(new StateFile(join(data, 'state.json')), undefined, (what) => questionStats.count(what))
   const chat = new ChatService(http, inbox, { isRendererAttentive: o.isRendererAttentive, profileDir: (p) => engine.profileDir(p), share: o.share })
   installPrefs(prefs)
   setDocumentRoots(currentDocumentRoots)
+  // Before the engine does any work, and again on a change and when the engine comes up (its home may not exist before).
+  // Never into the home of an engine that the owner runs without the app. Each machine writes the file for its own engine,
+  // from its own prefs; the sync keeps the switch in those the same.
+  const writeSwitches = () => {
+    try {
+      const engineHome = engine.owned ? engine.home() : null
+      writeQuestionSwitch(engineHome, currentBotsAnswerQuestions())
+      writeKanbanSwitch(engineHome, currentKanban())
+    } catch (e) {
+      console.error('[switches] a switch could not be written for the engine', e instanceof Error ? e.message : e)
+    }
+  }
+  writeSwitches()
+  onBotsAnswerChanged(writeSwitches)
+  onKanbanChanged(writeSwitches)
+  engine.on('status', writeSwitches)
   const cron = createCronAdmin(http)
   const home = createHome(http)
   const discussions = new DiscussionService({
@@ -122,14 +151,54 @@ export function createCoreServices(o: CoreServicesOptions): CoreServices {
     file: new StateFile(join(data, 'asks.json')),
     inbox,
     kanban: {
-      taskStatus: (b, id) => home.taskDetail(b, id).then((d) => d.task.status),
+      task: (b, id) => home.taskDetail(b, id).then(({ task }) => ({ status: task.status, assignee: task.assignee ?? null, runId: task.current_run_id })),
       // The relay text is already wrapped with the reply-language line.
       comment: (b, id, text) => home.commentTask(b, id, text, false),
       ready: (b, id) => home.updateTask(b, id, { status: 'ready' }).then(() => undefined),
       boards: () => home.boards().then((bs) => bs.map((b) => b.slug))
+    },
+    questions: {
+      look: async (board, id) => {
+        if (!currentBotsAnswerQuestions()) return null
+        try {
+          const r = await http.get<{ giver: boolean; open: boolean; with_owner: boolean }>(QUESTION, { board, task_id: id })
+          return { giver: r.giver, open: r.open, withOwner: r.with_owner }
+        } catch (e) {
+          // An older engine does not know the address.
+          if (e instanceof EngineHttpError && e.status === 404) return null
+          throw e
+        }
+      },
+      toOwner: async (board, id) => {
+        const r = await http.send<{ ok: boolean }>('POST', `${QUESTION}/with-owner`, undefined, { board, task_id: id })
+        if (!r.ok) throw new Error('the task has no open question any more')
+      },
+      passedOn: () => questionStats.count('passedOn')
+    },
+    tell: (origin, text) => talks.tell(origin, text)
+  })
+  const talks: TalkService = new TalkService({
+    chat,
+    discussions,
+    inbox,
+    asks,
+    actions: inboxActions,
+    // Not `questions.look`: a question is talked over whatever the switch says.
+    conversation: async (board, id) => {
+      try {
+        const { conversation: c } = await http.get<{ conversation: { session_id: string; profile: string } | null }>(QUESTION, { board, task_id: id })
+        return c && { storedId: c.session_id, profile: c.profile }
+      } catch (e) {
+        // An older engine does not know the address.
+        if (e instanceof EngineHttpError) {
+          if (e.status === 404) return null
+          throw new LocalizedError('inbox.taskLookupFailed')
+        }
+        throw e
+      }
     }
   })
-  inboxActions.onAskClose = (item, reason) => asks.closeAsk(item, reason)
+  inboxActions.onAskClose = (item) => asks.closeAsk(item)
   const names = (dir: string) => listDir(dir, false)
   const projectStore = new ProjectStore(new StateFile(join(data, 'nisso-projects.json')))
   const projects = new ProjectsService({
@@ -143,8 +212,10 @@ export function createCoreServices(o: CoreServicesOptions): CoreServices {
     docs: { root: () => currentDocumentRoots()[0]?.path ?? null, list: o.listDocs ?? names, names, move: o.moveDocs, home: homedir(), sensitive: () => [data] },
     // Never into the home of an engine that the owner runs without the app.
     engineHome: () => (engine.owned ? engine.home() : null),
+    kanban: () => engine.owned && currentKanban(),
     projectContext: () => engine.owned && packKnowsProjects(corePackDir(builtinLayout(data), o.packDir))
   })
+  onKanbanChanged(() => void projects.syncEngine())
   const proposals = new ProjectProposals({ store: projectStore, projects, inbox })
   inboxActions.onProjectReject = (id) => proposals.reject(id)
   const botProjects = new BotProjects({
@@ -161,5 +232,6 @@ export function createCoreServices(o: CoreServicesOptions): CoreServices {
   })
   chat.projects = projects
   setBotWatcher({ renamed: (from, to) => projects.renameProfile(from, to), deleted: (bot) => projects.dropProfile(bot) })
-  return { engine, baseUrl, auth, http, connection, inbox, inboxActions, asks, chat, prefs, cron, discussions, projects, projectStore, proposals, botProjects }
+  const dictation = createDictation(data, loadLock().dictation ?? null)
+  return { engine, baseUrl, auth, http, connection, inbox, inboxActions, asks, chat, prefs, cron, discussions, talks, projects, projectStore, proposals, botProjects, dictation }
 }

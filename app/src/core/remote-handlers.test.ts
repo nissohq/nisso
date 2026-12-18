@@ -8,7 +8,7 @@ import { IPC } from '../shared/ipc'
 import { REMOTE_POLICY } from '../shared/remote'
 import { InboxStore } from '../main/inbox/store'
 import { StateFile } from '../main/state-file'
-import { MAC_ONLY_REMOTE, remoteHandlers } from './remote-handlers'
+import { headlessHandlers, MAC_ONLY_REMOTE, remoteHandlers } from './remote-handlers'
 import type { CoreServices } from './services'
 import { ChatService } from '../main/chat/service'
 import { createCronAdmin } from '../main/admin/cron'
@@ -35,6 +35,17 @@ describe('remoteHandlers', () => {
     // The table serves only remote channels: nothing denied or client-only slips through.
     const byChannel = new Map(Object.entries(IPC).map(([k, ch]) => [ch as string, k]))
     for (const ch of Object.keys(table)) expect(REMOTE_POLICY[byChannel.get(ch) ?? ''], ch).toBe('remote')
+  })
+
+  it('what only a machine without a screen takes over the bridge is in a table of its own', async () => {
+    const setOn = vi.fn(async () => ({ state: 'off', bytes: 1 }))
+    const table = headlessHandlers(fakeCore({ dictation: { setOn } as never }))
+    const keys = Object.entries(REMOTE_POLICY).filter(([, p]) => p === 'headless').map(([k]) => IPC[k as keyof typeof IPC])
+    expect(Object.keys(table)).toEqual(keys)
+    await table[IPC.dictationSetOn](true)
+    // Only a clear "on" turns it on.
+    await table[IPC.dictationSetOn]('true')
+    expect(setOn.mock.calls).toEqual([[true], [false]])
   })
 
   it('inbox handler works against a fake core', async () => {

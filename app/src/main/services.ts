@@ -4,7 +4,7 @@ import { builtinLayout, tildify } from './engine/paths'
 import { memoryPackActiveIn } from './engine/state'
 import { broadcaster } from './broadcast-electron'
 import { languageChanged } from './i18n'
-import { isAttentive, setMobileVisible } from './attention'
+import { desktopFocused, isAttentive, setMobileVisible } from './attention'
 import { homedir } from 'node:os'
 import { app, BrowserWindow, nativeTheme, session, shell } from 'electron'
 import { IPC } from '../shared/ipc'
@@ -13,6 +13,7 @@ import { createEngine } from './engine/create'
 import type { Engine } from './engine/types'
 import { listProfiles } from './vault/service'
 import { Presence } from './presence'
+import type { AppPrefs } from '../shared/admin'
 import { createAppPrefs, currentDocumentRoots, Prefs, type AppPrefsController } from './prefs'
 import { StateFile } from './state-file'
 import { DEFAULT_MCP_PORT, DEV_MCP_PORT, loadMcpConfig, saveMcpConfig } from './mcp/config'
@@ -40,7 +41,8 @@ import type { OnboardingService } from './onboarding/service'
 import { appEnv, sharingAvailable } from './app-env'
 import { GuestStore } from './sharing/guests'
 import type { SharingHost } from './sharing/host'
-import { botInfo, createSharing, createSharingHost, GuestToolsSlot } from './sharing/wiring'
+import { botInfo } from './bots/bot-info'
+import { createSharing, createSharingHost, GuestToolsSlot } from './sharing/wiring'
 import { setShareLookup } from './share-lock'
 import type { ShareService } from './sharing/service'
 
@@ -122,9 +124,7 @@ export async function createServices(): Promise<Services> {
     tokenFile: join(app.getPath('userData'), 'tokens.bin'),
     // Open-session requests also go to the inbox (with a notification) when nobody is looking.
     isRendererAttentive: () =>
-      isAttentive(() =>
-        BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isVisible() && !w.isMinimized() && w.isFocused() && !isPublishedAppWindow(w))
-      ),
+      isAttentive(() => desktopFocused(BrowserWindow.getAllWindows().filter((w) => !isPublishedAppWindow(w)))),
     prefs,
     apps: () => published,
     listDocs: (dir) => docsService().list(dir, false),
@@ -152,6 +152,9 @@ export async function createServices(): Promise<Services> {
     return m ? { from: tildify(m.from), at: m.at } : null
   }, (theme) => {
     nativeTheme.themeSource = theme
+  }, (now) => {
+    broadcaster.send(IPC.appPrefsChanged, now)
+    appPrefsListeners.forEach((fn) => fn(now))
   })
   const appsPort = app.isPackaged ? DEFAULT_APPS_PORT : DEV_APPS_PORT + devSlot() * 10
   // Published apps open in a pane tab (an iframe in our renderer); everywhere else they stay unframeable.
@@ -199,14 +202,18 @@ export async function createServices(): Promise<Services> {
   const sharingHost = sharingAvailable(app.isPackaged) ? createSharingHost({ ...sharingDeps, shares: sharing, inbox, isPackaged: app.isPackaged }) : undefined
   // Deleting or renaming a bot that has shares, and moving the home, read the stored shares from here on.
   setShareLookup(() => sharing.list(), () => new GuestStore(app.getPath('userData')).load().guests.map((g) => g.name))
-  return { ...core, ownerTurns: new OwnerTurns(chat), onboarding, importer, sharing, sharingHost, appPrefs, presence: new Presence(new StateFile(join(app.getPath('userData'), 'presence.json'))), apps }
+  const ownerTurns = new OwnerTurns(chat)
+  // Such a message may come from the phone, so it never opens the tools for the owner at this Mac.
+  core.talks.onSend = (id) => ownerTurns.said(id, 'elsewhere')
+  return { ...core, ownerTurns, onboarding, importer, sharing, sharingHost, appPrefs, presence: new Presence(new StateFile(join(app.getPath('userData'), 'presence.json'))), apps }
 }
 
 /** Starts the app's MCP server for the engine (inbox, apps, documents, projects, takeover tools). */
-export async function startDesktopMcp(s: Pick<Services, 'asks' | 'apps' | 'botProjects'>): Promise<AppMcp> {
+export async function startDesktopMcp(s: Pick<Services, 'asks' | 'talks' | 'apps' | 'botProjects'>): Promise<AppMcp> {
   const userData = app.getPath('userData')
   return startAppMcp({
     asks: s.asks,
+    talks: s.talks,
     apps: s.apps,
     docs: { service: docsService(), home: docsHome(), enabled: (p) => docsService().docToolsEnabled(p) },
     projects: s.botProjects,
@@ -216,4 +223,10 @@ export async function startDesktopMcp(s: Pick<Services, 'asks' | 'apps' | 'botPr
     config: loadMcpConfig(userData, undefined, app.isPackaged ? DEFAULT_MCP_PORT : DEV_MCP_PORT + devSlot() * 10),
     saveConfig: (c) => saveMcpConfig(userData, c)
   })
+}
+
+const appPrefsListeners = new Set<(p: AppPrefs) => void>()
+/** The app settings were saved; tells what they are now. */
+export function onAppPrefsChanged(fn: (p: AppPrefs) => void): void {
+  appPrefsListeners.add(fn)
 }

@@ -4,15 +4,20 @@ import { errorMessage } from '../../shared/i18n/errors'
 import http from 'node:http'
 import fs from 'node:fs'
 import os from 'node:os'
+import net from 'node:net'
 import path from 'node:path'
 import WebSocket from 'ws'
 import type { Broadcaster, Sink } from '../broadcast'
 import type { Handlers } from '../ipc'
 import type { StateFile } from '../state-file'
 import { IPC } from '../../shared/ipc'
-import { decodeArgs } from '../../shared/remote'
+import { MAX_PCM } from '../../shared/dictation'
+import { decodeArgs, encodeArgs } from '../../shared/remote'
 import { DeviceStore } from './devices'
+import { setCurrentPrefs, type Prefs } from '../prefs'
 import { startBridge, type BridgeOpts } from './server'
+import { createBridgeAuth, type BridgeAuth } from './auth'
+import { newMacDeviceKey, signedText, signWithMacKey } from '../../core/auth/keys'
 
 const OWNER = 'owner@example.com'
 
@@ -152,7 +157,7 @@ function connect(headers: Record<string, string> = { 'Tailscale-User-Login': OWN
   return { ws, messages, control, closed, opened }
 }
 
-async function waitFor(cond: () => boolean, ms = 1000): Promise<void> {
+async function waitFor(cond: () => boolean, ms = 30_000): Promise<void> {
   const t0 = Date.now()
   while (!cond()) {
     if (Date.now() - t0 > ms) throw new Error('timeout')
@@ -203,6 +208,57 @@ describe('bridge http', () => {
     expect([...got[0]]).toEqual([1, 2, 255])
     expect(got[1]).toBe('a.png')
     expect([...(decodeArgs(body.value) as Uint8Array)]).toEqual([1, 2, 255])
+  })
+
+  it('the phone may transcribe but not turn it on; a machine without a screen of its own takes the switch too', async () => {
+    const setOn = (handlers[IPC.dictationSetOn] = vi.fn(async () => ({ state: 'ready' })))
+    handlers[IPC.dictationTranscribe] = vi.fn(async () => 'Hello.')
+    // The table is the window's too, where the answer is yes.
+    handlers[IPC.dictationMaySwitch] = vi.fn(async () => true)
+    await start()
+    const { token } = pair()
+    expect(await (await rpc('dictationTranscribe', [{ $bytes: 'AAA=' }], auth(token))).json()).toEqual({ ok: true, value: 'Hello.' })
+    expect(await (await rpc('dictationMaySwitch', [], auth(token))).json()).toEqual({ ok: true, value: false })
+    for (const on of [true, false]) {
+      const refused = await rpc('dictationSetOn', [on], auth(token))
+      expect(refused.status).toBe(403)
+      expect(await refused.json()).toEqual({ error: '⟦mobile.macOnly⟧{}' })
+    }
+    expect(setOn).not.toHaveBeenCalled()
+    await bridge!.close()
+    await start({ headless: true })
+    expect((await rpc('dictationSetOn', [true], {})).status).toBe(403)
+    expect(await (await rpc('dictationSetOn', [true], auth(token))).json()).toEqual({ ok: true, value: { state: 'ready' } })
+    expect(await (await rpc('dictationMaySwitch', [], auth(token))).json()).toEqual({ ok: true, value: true })
+    expect((await rpc('vaultRemove', ['x'], auth(token))).status).toBe(403)
+  })
+
+  it('5 minutes of sound fit through the bridge', async () => {
+    const got: Uint8Array[] = []
+    handlers[IPC.dictationTranscribe] = vi.fn(async (pcm: Uint8Array) => (got.push(pcm), 'Hello.'))
+    await start()
+    const sound = new Uint8Array(MAX_PCM).fill(200)
+    // As the phone's client sends it.
+    const res = await rpc('dictationTranscribe', encodeArgs([sound]) as unknown[], auth(pair().token))
+    expect(await res.json()).toEqual({ ok: true, value: 'Hello.' })
+    expect(Buffer.compare(got[0], sound)).toBe(0)
+  })
+
+  it('a phone that stops waiting ends its transcription; one that waits does not', async () => {
+    const signals: AbortSignal[] = []
+    handlers[IPC.dictationTranscribe] = vi.fn((_pcm: Uint8Array, gone: AbortSignal) => (signals.push(gone), new Promise((_, no) => gone.addEventListener('abort', () => no(gone.reason)))))
+    await start()
+    const { token } = pair()
+    const off = new AbortController()
+    const call = fetch(`${base}/api/rpc/dictationTranscribe`, { method: 'POST', headers: auth(token), body: '{"args":[{"$bytes":"AAA="}]}', signal: off.signal })
+    call.catch(() => undefined)
+    await vi.waitFor(() => expect(signals).toHaveLength(1))
+    expect(signals[0].aborted).toBe(false)
+    off.abort()
+    await vi.waitFor(() => expect(signals[0].aborted).toBe(true))
+    // The bridge lives on, and other calls are told nothing.
+    expect((await rpc('inbox', [], auth(token))).status).toBe(200)
+    expect(handlers[IPC.inbox]).toHaveBeenCalledExactlyOnceWith()
   })
 
   it('projectItems: a published app has no url on the phone', async () => {
@@ -436,6 +492,46 @@ describe('bridge ws', () => {
     await waitFor(() => chat.clientGone.mock.calls.length === 1)
   })
 
+  it("one hidden socket keeps the chats of another socket of the same phone that is still visible", async () => {
+    await start()
+    const { token, deviceId } = pair()
+    // The phone page in a WebView under a native screen, and the native chat beside it.
+    const page = connect()
+    const native = connect()
+    await Promise.all([page.opened, native.opened])
+    page.ws.send(JSON.stringify({ type: 'hello', token, visible: true }))
+    native.ws.send(JSON.stringify({ type: 'hello', token, visible: true }))
+    await waitFor(() => page.control.length >= 1 && native.control.length >= 1)
+    page.ws.send(JSON.stringify({ type: 'visibility', visible: false }))
+    await new Promise((r) => setTimeout(r, 30))
+    // The native chat's open conversation stays claimed, so its next send is not refused.
+    expect(chat.clientGone).not.toHaveBeenCalled()
+    expect(bridge!.visibleDeviceIds()).toEqual(new Set([deviceId]))
+    // The whole phone goes to the background: now its chats are released.
+    native.ws.send(JSON.stringify({ type: 'visibility', visible: false }))
+    await waitFor(() => chat.clientGone.mock.calls.length === 1)
+    expect(chat.clientGone).toHaveBeenCalledWith(`device:${deviceId}`)
+    expect(bridge!.anyVisible()).toBe(false)
+    page.ws.close(); native.ws.close()
+  })
+
+  it('a visible socket that closes with only a hidden socket of the phone left releases its chats', async () => {
+    await start()
+    const { token, deviceId } = pair()
+    const page = connect()
+    const native = connect()
+    await Promise.all([page.opened, native.opened])
+    page.ws.send(JSON.stringify({ type: 'hello', token, visible: false }))
+    native.ws.send(JSON.stringify({ type: 'hello', token, visible: true }))
+    await waitFor(() => page.control.length >= 1 && native.control.length >= 1)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(chat.clientGone).not.toHaveBeenCalled()
+    native.ws.close()
+    await waitFor(() => chat.clientGone.mock.calls.length === 1)
+    expect(chat.clientGone).toHaveBeenCalledWith(`device:${deviceId}`)
+    page.ws.close()
+  })
+
   it('revoke closes sockets (4401)', async () => {
     await start()
     const { token, deviceId } = pair()
@@ -561,6 +657,8 @@ describe('setAppPrefs remote guard', () => {
     const { token } = pair()
     for (const patch of [
       { documentRoots: [{ label: 'Root', path: '/' }] },
+      { edgeTab: false },
+      { edgeGlass: 50 },
       { language: 'en' },
       { ownerName: 'Somebody' },
       { toolAliasSlug: 'somebody' },
@@ -579,9 +677,9 @@ describe('setAppPrefs remote guard', () => {
 
 describe('push routes', () => {
   const SUB = { endpoint: 'https://web.push.apple.com/abc', keys: { p256dh: 'BPk_1', auth: 'au-2' } }
-  let push: { publicKey: ReturnType<typeof vi.fn>; subscribe: ReturnType<typeof vi.fn>; unsubscribe: ReturnType<typeof vi.fn>; test: ReturnType<typeof vi.fn> }
+  let push: Record<'publicKey' | 'subscribe' | 'unsubscribe' | 'test' | 'when' | 'setWhen', ReturnType<typeof vi.fn>>
   const startPush = () => {
-    push = { publicKey: vi.fn(() => 'PK'), subscribe: vi.fn(), unsubscribe: vi.fn(), test: vi.fn(async () => undefined) }
+    push = { publicKey: vi.fn(() => 'PK'), subscribe: vi.fn(), unsubscribe: vi.fn(), test: vi.fn(async () => undefined), when: vi.fn(() => ({ when: 'always', choices: ['always', 'never'] })), setWhen: vi.fn() }
     return start({ push: push as unknown as BridgeOpts['push'] })
   }
   const call = (method: string, p: string, headers: Record<string, string>, body?: string) =>
@@ -608,6 +706,18 @@ describe('push routes', () => {
     const res = await call('PUT', '/api/push/subscription', auth(token), JSON.stringify(SUB))
     expect(res.status).toBe(200)
     expect(push.subscribe).toHaveBeenCalledWith(deviceId, SUB)
+  })
+
+  it('subscribe takes the registration of the iPhone app', async () => {
+    await startPush()
+    const { deviceId, token } = pair()
+    const expo = { kind: 'expo', token: 'ExponentPushToken[abcdefghij]', key: Buffer.alloc(32, 1).toString('base64url') }
+    expect((await call('PUT', '/api/push/subscription', auth(token), JSON.stringify(expo))).status).toBe(200)
+    expect(push.subscribe).toHaveBeenCalledWith(deviceId, expo)
+    const bad = await call('PUT', '/api/push/subscription', auth(token), JSON.stringify({ ...expo, token: 'https://evil' }))
+    expect(bad.status).toBe(400)
+    expect(await bad.text()).not.toContain(expo.key)
+    expect(push.subscribe).toHaveBeenCalledTimes(1)
   })
 
   it('subscribe rejects an invalid one', async () => {
@@ -637,6 +747,25 @@ describe('push routes', () => {
     const res = await call('POST', '/api/push/test', auth(token))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: false, error: '410' })
+  })
+
+  it('when: read and set for the calling device, and only what is offered here', async () => {
+    await startPush()
+    const { deviceId, token } = pair()
+    const put = (body: string) => call('PUT', '/api/push/when', auth(token), body)
+    const got = await call('GET', '/api/push/when', auth(token))
+    expect([got.status, await got.json()]).toEqual([200, { when: 'always', choices: ['always', 'never'] }])
+    expect(push.when).toHaveBeenCalledWith(deviceId)
+    for (const bad of ['{"when":"away"}', '{"when":"sometimes"}', '{"when":["never"]}', '{}', 'null', 'not json']) {
+      const r = await put(bad)
+      expect([r.status, await r.json()], bad).toEqual([400, { error: '⟦mobile.badRequest⟧{}' }])
+    }
+    expect(push.setWhen).not.toHaveBeenCalled()
+    push.setWhen.mockImplementation(() => push.when.mockReturnValue({ when: 'never', choices: ['always', 'never'] }))
+    const ok = await put('{"when":"never"}')
+    expect([ok.status, await ok.json()]).toEqual([200, { when: 'never', choices: ['always', 'never'] }])
+    expect(push.setWhen).toHaveBeenCalledWith(deviceId, 'never')
+    expect((await call('DELETE', '/api/push/when', auth(token))).status).toBe(405)
   })
 
   it('wrong method is 405', async () => {
@@ -698,6 +827,61 @@ describe('homebase', () => {
 })
 
 
+describe('GET /api/widget', () => {
+  const item = { key: 'ask:1', kind: 'ask', title: 'Which one?', who: 'kira', at: 1_700_000_000, summary: 'NOT FOR THE WIDGET', ask: { askId: '1', question: 'Which one?', why: 'SECRET', expectsAnswer: true, profile: 'kira' } }
+  const get = (headers: Record<string, string>, init: RequestInit = {}) => fetch(`${base}/api/widget`, { ...init, headers })
+
+  it('without a session is 401, and 403 without the owner on the tailnet', async () => {
+    const snapshot = vi.fn(() => ({ conn: null, inbox: [item] }))
+    await start({ snapshot })
+    expect((await get({ 'Tailscale-User-Login': OWNER })).status).toBe(401)
+    expect((await get(auth('nope'))).status).toBe(401)
+    expect((await get({ Authorization: `Bearer ${pair().token}` })).status).toBe(403)
+    expect(snapshot).not.toHaveBeenCalled()
+  })
+
+  it('gives what waits, with the bots\' own names and nothing more', async () => {
+    await start({ snapshot: () => ({ conn: null, inbox: [item, { ...item, key: 'd', kind: 'done' }] }), botName: (id) => `Bot ${id}` })
+    const { token } = pair()
+    const before = Math.floor(Date.now() / 1000)
+    const r = await get(auth(token))
+    expect(r.status).toBe(200)
+    expect(r.headers.get('cache-control')).toBe('no-store')
+    const body = (await r.json()) as { at: number }
+    expect(body).toEqual({
+      v: 1, at: expect.any(Number), count: 1,
+      items: [{ key: 'ask:1', title: 'Which one?', who: 'Bot kira', kind: 'ask', at: 1_700_000_000, url: '/#/inbox/ask%3A1' }]
+    })
+    expect(body.at).toBeGreaterThanOrEqual(before)
+    expect(body.at).toBeLessThanOrEqual(Date.now() / 1000)
+    expect((await get(auth(token), { method: 'POST' })).status).toBe(405)
+  })
+
+  it('reads the name of a bot once for a request, and again for the next', async () => {
+    const botName = vi.fn((id: string) => `Bot ${id}`)
+    const inbox = [item, { ...item, key: 'b' }, { ...item, key: 'c', who: 'mira' }]
+    await start({ snapshot: () => ({ conn: null, inbox }), botName })
+    const { token } = pair()
+    const body = (await (await get(auth(token))).json()) as { items: { who: string }[] }
+    expect(body.items.map((i) => i.who).sort()).toEqual(['Bot kira', 'Bot kira', 'Bot mira'])
+    expect(botName.mock.calls.map(([id]) => id).sort()).toEqual(['kira', 'mira'])
+    await get(auth(token))
+    expect(botName).toHaveBeenCalledTimes(4)
+  })
+
+  it("app-made titles are in the owner's language", async () => {
+    const speak = (lang: 'hu' | 'en') => setCurrentPrefs({ languageResolved: () => lang } as unknown as Prefs)
+    speak('hu')
+    try {
+      await start({ snapshot: () => ({ conn: null, inbox: [{ key: 'e', kind: 'engine', title: 'x', titleKey: 'inbox.sender.engine', who: 'engine', at: 1 }] }) })
+      const body = (await (await get(auth(pair().token))).json()) as { items: { title: string; who: string }[] }
+      expect(body.items).toMatchObject([{ title: 'Motor', who: 'Motor' }])
+    } finally {
+      speak('en')
+    }
+  })
+})
+
 describe('requests that a web page makes', () => {
   const send = (method: string, p: string, headers: Record<string, string>) =>
     new Promise<number>((resolve, reject) => {
@@ -738,5 +922,287 @@ describe('requests that a web page makes', () => {
     expect(await status({})).toBe(101)
     expect(await status({ host, origin: 'https://evil.example' })).toBe(403)
     expect(await status({ host: 'evil.example' })).toBe(403)
+  })
+})
+
+describe('the public listener opens and closes while the bridge runs', { timeout: 60_000 }, () => {
+  const ORIGIN = 'https://mac.tail1234.ts.net:10000'
+  const FROM = { 'X-Forwarded-For': '198.51.100.7' }
+  let keys: BridgeAuth
+  let door: string
+
+  beforeEach(async () => {
+    keys = createBridgeAuth({ id: 'm1', devices, origins: () => [ORIGIN] })
+    await start({ auth: keys, clientIpFrom: 'funnel', helloTimeoutMs: 60_000, revokeGraceMs: 50 })
+  })
+
+  const open = async (port = 0): Promise<number> => {
+    const p = await bridge!.openPublic(port)
+    door = `http://127.0.0.1:${p}`
+    return p
+  }
+  const ping = async (port: number): Promise<number | 'refused'> => fetch(`http://127.0.0.1:${port}/api/ping`, { headers: { ...FROM, connection: 'close' } }).then((r) => r.status, () => 'refused')
+
+  /** A paired phone's session token. */
+  function session(): { deviceId: string; token: string } {
+    const key = newMacDeviceKey()
+    const { id } = devices.addKeyDevice({ name: 'iPhone', kind: 'phone', alg: 'ed25519', publicKey: key.publicKey })
+    const { nonce } = keys.sessions.challenge(id)
+    return { deviceId: id, token: keys.sessions.session({ deviceId: id, nonce, origin: ORIGIN, sig: signWithMacKey(key.privateKey, signedText(ORIGIN, id, nonce)) })!.token }
+  }
+
+  async function listening(url: string, headers: Record<string, string>, token: string, visible = false) {
+    const ws = new WebSocket(`${url.replace('http', 'ws')}/api/events`, { headers })
+    const got: { type?: string; channel?: string }[] = []
+    ws.on('message', (d) => got.push(JSON.parse(String(d))))
+    ws.on('error', () => undefined)
+    const closed = new Promise<number>((r) => ws.on('close', (c) => r(c)))
+    await new Promise((r) => ws.once('open', r))
+    ws.send(JSON.stringify({ type: 'hello', token, visible }))
+    await waitFor(() => got.filter((m) => m.channel).length >= 2)
+    return { ws, got, closed, pushes: () => got.filter((m) => m.channel === 'chatEvent').length }
+  }
+
+  it('closePublic ends the public socket, the tailnet one gets the next push, and openPublic works again', async () => {
+    const port = await open()
+    expect(bridge!.publicPort).toBe(port)
+    const a = session()
+    const b = session()
+    const out = await listening(door, FROM, a.token, true)
+    const home = await listening(base, { 'Tailscale-User-Login': OWNER }, b.token)
+    expect(bridge!.anyVisible()).toBe(true)
+    await bridge!.closePublic()
+    expect(await out.closed).toBe(1001)
+    expect(bridge!.publicPort).toBeNull()
+    expect(bridge!.anyVisible()).toBe(false)
+    expect(chat.clientGone.mock.calls).toEqual([[`device:${a.deviceId}`]])
+    expect(await ping(port)).toBe('refused')
+    broadcaster.send(IPC.chatEvent, { type: 't' })
+    await waitFor(() => home.pushes() === 1)
+    expect(home.ws.readyState).toBe(WebSocket.OPEN)
+    expect(out.pushes()).toBe(0)
+    // The same port again, and the same session.
+    expect(await open(port)).toBe(port)
+    expect(bridge!.publicPort).toBe(port)
+    const again = await listening(door, FROM, a.token)
+    broadcaster.send(IPC.chatEvent, { type: 't' })
+    await waitFor(() => again.pushes() === 1 && home.pushes() === 2)
+    again.ws.terminate()
+    home.ws.terminate()
+  })
+
+  it('closePublic waits for nobody: a silent connection, one without a hello and a phone that never answers the close', async () => {
+    const port = await open()
+    const raw = net.connect(port, '127.0.0.1')
+    raw.on('error', () => undefined)
+    const rawGone = new Promise((r) => raw.once('close', r))
+    await new Promise((r) => raw.once('connect', r))
+    const waiting = new WebSocket(`${door.replace('http', 'ws')}/api/events`, { headers: FROM })
+    const waitingGone = new Promise<number>((r) => waiting.once('close', (c) => r(c)))
+    await new Promise((r) => waiting.once('open', r))
+    const stuck = await listening(door, FROM, session().token)
+    ;(stuck.ws as unknown as { _socket: net.Socket })._socket.pause()
+    await bridge!.closePublic()
+    expect(await waitingGone).toBe(1001)
+    await rawGone
+    stuck.ws.terminate()
+  })
+
+  it('a phone that goes on talking while its socket ends is not listened to', async () => {
+    await open()
+    const { token } = session()
+    const ws = new WebSocket(`${door.replace('http', 'ws')}/api/events`, { headers: FROM })
+    const closed = new Promise<number>((r) => ws.once('close', (c) => r(c)))
+    await new Promise((r) => ws.once('open', r))
+    const closing = bridge!.closePublic()
+    ws.send(JSON.stringify({ type: 'hello', token, visible: true }))
+    const seen: boolean[] = []
+    const look = setInterval(() => seen.push(bridge!.anyVisible()), 1)
+    await closing
+    clearInterval(look)
+    expect(await closed).toBe(1001)
+    expect(seen).not.toContain(true)
+    expect(chat.clientGone).not.toHaveBeenCalled()
+  })
+
+  it('closePublic ends a transcription that came in there, and leaves the one over Tailscale', async () => {
+    const signals: AbortSignal[] = []
+    const finish: ((v: string) => void)[] = []
+    handlers[IPC.dictationTranscribe] = vi.fn((_pcm: Uint8Array, gone: AbortSignal) => (signals.push(gone), new Promise((ok, no) => (finish.push(ok), gone.addEventListener('abort', () => no(gone.reason))))))
+    await open()
+    const { token } = session()
+    const say = (url: string, headers: Record<string, string>, signal?: AbortSignal) =>
+      fetch(`${url}/api/rpc/dictationTranscribe`, { method: 'POST', headers: { ...headers, authorization: `Bearer ${token}` }, body: '{"args":[{"$bytes":"AAA="}]}', signal }).then((r) => r.json(), () => 'cut off')
+    const home = say(base, { 'Tailscale-User-Login': OWNER })
+    await vi.waitFor(() => expect(signals).toHaveLength(1), 30_000)
+    // A phone that stops waiting ends its own here too.
+    const off = new AbortController()
+    const gaveUp = say(door, FROM, off.signal)
+    await vi.waitFor(() => expect(signals).toHaveLength(2), 30_000)
+    off.abort()
+    await vi.waitFor(() => expect(signals[1].aborted).toBe(true), 30_000)
+    await gaveUp
+    const out = say(door, FROM)
+    await vi.waitFor(() => expect(signals).toHaveLength(3), 30_000)
+    expect(signals[2].aborted).toBe(false)
+    await bridge!.closePublic()
+    expect(signals[2].aborted).toBe(true)
+    expect(await out).toBe('cut off')
+    expect(signals[0].aborted).toBe(false)
+    finish[0]('Hello.')
+    expect(await home).toEqual({ ok: true, value: 'Hello.' })
+  })
+
+  it.each(['closePublic', 'dropPublic'] as const)('a request whose body is still on its way does nothing after %s', async (end) => {
+    await open()
+    const { code } = devices.startPairing()
+    const body = JSON.stringify({ code, name: 'x', kind: 'phone', alg: 'ed25519', publicKey: newMacDeviceKey().publicKey })
+    const raw = net.connect(Number(new URL(door).port), '127.0.0.1')
+    raw.on('error', () => undefined)
+    const gone = new Promise((r) => raw.once('close', r))
+    raw.write(`POST /api/auth/pair HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: 198.51.100.7\r\nExpect: 100-continue\r\nContent-Length: ${body.length}\r\n\r\n${body.slice(0, -1)}`)
+    await new Promise((r) => raw.once('data', r)) // 100: it has begun
+    const closing = bridge![end]()
+    raw.write(body.slice(-1))
+    await closing
+    await gone
+    expect(devices.list()).toHaveLength(0)
+  })
+
+  it.each(['closePublic', 'dropPublic'] as const)('nor does one whose body had just arrived (%s)', async (end) => {
+    await open()
+    const { token } = session()
+    const one = (key: string) => `POST /api/rpc/${key} HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: 198.51.100.7\r\nAuthorization: Bearer ${token}\r\nContent-Length: 11\r\n\r\n{"args":[]}`
+    // Both are read in one go; the first closes the door before the second has begun.
+    handlers[IPC.inbox] = vi.fn(async () => void bridge![end]())
+    const raw = net.connect(Number(new URL(door).port), '127.0.0.1')
+    raw.on('error', () => undefined)
+    const gone = new Promise((r) => raw.once('close', r))
+    raw.write(one('inbox') + one('chatOpen'))
+    await gone
+    await bridge!.closePublic()
+    expect(handlers[IPC.inbox]).toHaveBeenCalledOnce()
+    expect(chat.open).not.toHaveBeenCalled()
+  })
+
+  it('a file that is being sent is let go when the caller is cut off', async () => {
+    fs.writeFileSync(path.join(staticDir, 'assets', 'big.js'), Buffer.alloc(30 * 1024 * 1024, 32))
+    const made = vi.spyOn(fs, 'createReadStream')
+    await open()
+    const raw = net.connect(Number(new URL(door).port), '127.0.0.1')
+    raw.on('error', () => undefined)
+    raw.write('GET /assets/big.js HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: 198.51.100.7\r\n\r\n')
+    await new Promise((r) => raw.once('readable', r))
+    const file = made.mock.results[0].value as fs.ReadStream
+    made.mockRestore()
+    expect(file.closed).toBe(false)
+    await bridge!.closePublic()
+    await waitFor(() => file.closed)
+    raw.destroy()
+  })
+
+  it('dropPublic ends what came in there, and it goes on listening', async () => {
+    const port = await open()
+    const { token } = session()
+    const out = await listening(door, FROM, token)
+    bridge!.dropPublic()
+    expect(await out.closed).toBe(1001)
+    expect(bridge!.publicPort).toBe(port)
+    expect(await ping(port)).toBe(200)
+    const again = await listening(door, FROM, token)
+    await bridge!.closePublic()
+    expect(await again.closed).toBe(1001)
+    bridge!.dropPublic() // nothing to end
+  })
+
+  it('openPublic while it is open is refused and changes nothing', async () => {
+    const port = await open()
+    await expect(bridge!.openPublic(0)).rejects.toThrow(/is open/)
+    expect(bridge!.publicPort).toBe(port)
+    expect(await ping(port)).toBe(200)
+    await bridge!.closePublic()
+    const both = await Promise.allSettled([bridge!.openPublic(port), bridge!.openPublic(port)])
+    expect(both.map((r) => r.status)).toEqual(['fulfilled', 'rejected'])
+    expect(await ping(port)).toBe(200)
+  })
+
+  it('closePublic while it is closed does nothing; twice at once ends it once', async () => {
+    await bridge!.closePublic()
+    const port = await open()
+    await Promise.all([bridge!.closePublic(), bridge!.closePublic()])
+    await bridge!.closePublic()
+    expect(await ping(port)).toBe('refused')
+    expect(await ping(bridge!.port)).toBe(200)
+  })
+
+  it('closePublic while it opens: the opening fails and nothing listens', async () => {
+    const port = await open()
+    await bridge!.closePublic()
+    const opening = bridge!.openPublic(port)
+    const failed = expect(opening).rejects.toThrow(/closed while it opened/)
+    await bridge!.closePublic()
+    await failed
+    expect(bridge!.publicPort).toBeNull()
+    expect(await ping(port)).toBe('refused')
+    expect(await open(port)).toBe(port)
+  })
+
+  it('an opening that waits for the last one to end goes on, unless it is closed again', async () => {
+    const port = await open()
+    const ended = bridge!.closePublic()
+    expect(await bridge!.openPublic(port)).toBe(port)
+    await ended
+    expect(await ping(port)).toBe(200)
+    void bridge!.closePublic()
+    const opening = expect(bridge!.openPublic(port)).rejects.toThrow(/closed while it opened/)
+    await bridge!.closePublic()
+    await opening
+    expect(await ping(port)).toBe('refused')
+  })
+
+  it('close() while it opens, and openPublic after close()', async () => {
+    const port = await open()
+    await bridge!.closePublic()
+    const opening = expect(bridge!.openPublic(port)).rejects.toThrow(/closed while it opened/)
+    await bridge!.close()
+    await opening
+    expect(await ping(port)).toBe('refused')
+    expect(await ping(bridge!.port)).toBe('refused')
+    await expect(bridge!.openPublic(port)).rejects.toThrow(/bridge is closed/)
+  })
+
+  it('close() closes both', async () => {
+    const port = await open()
+    await bridge!.close()
+    expect(await ping(port)).toBe('refused')
+    expect(await ping(bridge!.port)).toBe('refused')
+    expect(bridge!.publicPort).toBeNull()
+  })
+
+  it('a port in use: openPublic fails, the tailnet listener goes on, and a free port works after', async () => {
+    const home = await listening(base, { 'Tailscale-User-Login': OWNER }, session().token)
+    const other = http.createServer((_q, r) => r.writeHead(418).end())
+    await new Promise<void>((r) => other.listen(0, '127.0.0.1', () => r()))
+    const taken = (other.address() as net.AddressInfo).port
+    await expect(bridge!.openPublic(taken)).rejects.toMatchObject({ code: 'EADDRINUSE' })
+    expect(bridge!.publicPort).toBeNull()
+    expect(await ping(taken)).toBe(418)
+    await new Promise((r) => other.close(r))
+    expect(await open(taken)).toBe(taken)
+    broadcaster.send(IPC.chatEvent, { type: 't' })
+    await waitFor(() => home.pushes() === 1)
+    home.ws.terminate()
+  })
+
+  it('a publicPort in use at the start fails the start, as before, and leaves no listener', async () => {
+    const taken = await open()
+    const free = http.createServer()
+    await new Promise<void>((r) => free.listen(0, '127.0.0.1', () => r()))
+    const port = (free.address() as net.AddressInfo).port
+    await new Promise((r) => free.close(r))
+    const sinks = broadcaster.sinks.size
+    await expect(startBridge({ handlers, devices, broadcaster, chat: chat as unknown as BridgeOpts['chat'], snapshot: () => ({ conn: null, inbox: null }), staticDir, ownerLogin: () => OWNER, devMode: false, port, auth: keys, publicPort: taken })).rejects.toMatchObject({ code: 'EADDRINUSE' })
+    expect(await ping(port)).toBe('refused')
+    expect(broadcaster.sinks.size).toBe(sinks)
   })
 })

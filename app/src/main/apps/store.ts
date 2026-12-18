@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
 import { APP_LIMITS, type AppVersion, type PublishedApp } from '../../shared/apps'
+import { APP_PORTS, DEV_PORTS, LEGACY_PORTS } from '../../shared/coexist'
 import type { StateFile } from '../state-file'
 import { LocalizedError, type ErrorParams } from '../../shared/i18n/errors'
 
@@ -65,7 +66,14 @@ export interface PublishInput {
   title: string
   slug?: string
   note?: string
+  /** Port of the bot's own service on this computer, for live data. */
+  service?: number
 }
+
+const OWN_PORTS: ReadonlySet<number> = new Set([APP_PORTS, DEV_PORTS, LEGACY_PORTS].flatMap((p) => Object.values(p)))
+
+/** A page must not get through to this app's own servers, nor to a system service. */
+export const isServicePort = (port: unknown): port is number => typeof port === 'number' && Number.isInteger(port) && port >= 1024 && port <= 65535 && !OWN_PORTS.has(port)
 
 function within(child: string, parent: string): boolean {
   const r = path.relative(parent, child)
@@ -228,6 +236,7 @@ export class PublishedAppsStore extends EventEmitter {
   private async doPublish(input: PublishInput): Promise<{ app: PublishedApp; version: AppVersion }> {
     const title = (input.title ?? '').trim()
     if (!title) throw new PublishError('apps.emptyTitle')
+    if (input.service !== undefined && !isServicePort(input.service)) throw new PublishError('apps.badPort')
     const dir = await this.resolveSource(input.profile, input.path)
     const { files, size } = await this.inspect(dir)
     const slug = this.pickSlug(input.profile, input.slug?.trim() || title)
@@ -260,7 +269,7 @@ export class PublishedAppsStore extends EventEmitter {
       throw e
     }
     const at = this.now()
-    const version: AppVersion = { n, createdAt: at, note: (input.note ?? '').trim().slice(0, 300), size, files: files.length }
+    const version: AppVersion = { n, createdAt: at, note: (input.note ?? '').trim().slice(0, 300), size, files: files.length, ...(input.service === undefined ? {} : { service: input.service }) }
     let app = existing
     if (app) {
       app.versions.push(version)

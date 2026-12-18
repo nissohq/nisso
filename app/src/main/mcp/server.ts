@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import type { McpConfig } from './config'
-import { registerInboxTools, RateLimiter, type AskToolsService } from './inbox-tools'
+import { registerInboxTools, RateLimiter, type AnswerRecorder, type AskToolsService } from './inbox-tools'
 import { registerAppTools, type AppProjects, type AppToolsService } from './app-tools'
 import { registerDocTools, type DocProjects, type DocToolsService } from './doc-tools'
 import { registerTakeoverTools, type TakeoverToolsService } from './takeover-tools'
@@ -16,6 +16,8 @@ import { APP_NAMES } from '../../shared/coexist'
 export interface AppMcpOptions {
   /** Inbox tools (message_owner, ask_owner, get_owner_answer and their owner-named legacy aliases) are registered only when given. */
   asks?: AskToolsService
+  /** record_owner_answer, next to the inbox tools; never for a profile-less (legacy) url or a share's profile (a guest). */
+  talks?: AnswerRecorder
   /** Published-apps tools (publish_app, list_apps, unpublish_app) are registered only when given, and never for a profile-less (legacy) url. */
   apps?: AppToolsService
   /**
@@ -121,8 +123,8 @@ export async function startAppMcp(opts: AppMcpOptions): Promise<AppMcp> {
       return
     }
     const mcp = new McpServer({ name: APP_NAMES.appMcp, version: '1.0.0' })
-    if (asks) registerInboxTools(mcp, asks, profile, limiter)
     const own = profile !== 'unknown' && !SHARE_PROFILE.test(profile.toLowerCase())
+    if (asks) registerInboxTools(mcp, asks, profile, limiter, own ? opts.talks : undefined)
     const projects = own && opts.projects?.enabled() ? opts.projects : undefined
     if (projects) registerProjectTools(mcp, projects, profile, proposalLimiter, projects.projectContext())
     if (apps && profile !== 'unknown') registerAppTools(mcp, apps, profile, projects)

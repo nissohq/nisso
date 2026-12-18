@@ -13,8 +13,12 @@ import { ProjectMark } from './ProjectMark'
 import { useProjects } from './useProjects'
 import './projects.css'
 
-/** The project of an open conversation: opens it, and moves the conversation. Nothing while the feature is off. */
-export function ProjectChip({ profile, id }: { profile: string; id: string }) {
+/**
+ * The project of an open conversation, in the line under its title after the bot's name: "· mark name ▾", or only a
+ * folder while it has none. All of it opens the menu: open the project, move the conversation. Nothing while the feature
+ * is off, nor for a guest's bot.
+ */
+export function HeadProject({ profile, id }: { profile: string; id: string }) {
   const { t } = useT()
   const nav = useNav()
   const { enabled, byId, ofSession } = useProjects()
@@ -24,18 +28,28 @@ export function ProjectChip({ profile, id }: { profile: string; id: string }) {
   const project = byId(ofSession(profile, id))
   return (
     <Menu.Root modal={false}>
-      <Menu.Trigger className="pj-chip" aria-label={project ? `${t('projects.pick')}: ${project.name}` : undefined}>
-        {project ? <ProjectMark project={project} size={17} /> : <Folder size={14} strokeWidth={1.8} aria-hidden="true" />}
-        <span className="pj-pill-name">{project?.name ?? t('projects.chat.put')}</span>
-        {project && <ChevronDown size={13} strokeWidth={1.8} aria-hidden="true" />}
+      <Menu.Trigger className={project ? 'pj-in' : 'pj-in is-empty'} aria-label={project ? `${t('projects.pick')}: ${project.name}` : t('projects.chat.put')}>
+        <span className="pj-in-sep" aria-hidden="true">·</span>
+        {project ? (
+          <>
+            <ProjectMark project={project} size={16} />
+            <span className="pj-in-name">{project.name}</span>
+            <ChevronDown size={12} strokeWidth={1.8} aria-hidden="true" />
+          </>
+        ) : (
+          <Folder size={14} strokeWidth={1.8} aria-hidden="true" />
+        )}
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content className="pj-menu" align="end" sideOffset={6} collisionPadding={8} aria-label={t('projects.pick')}>
+        <Menu.Content className="pj-menu" align="start" sideOffset={6} collisionPadding={8} aria-label={t('projects.pick')}>
           {project && nav.openProject && (
-            <Menu.Item className="pj-menu-item" onSelect={() => nav.openProject?.(project.id)}>
-              <ArrowUpRight size={15} strokeWidth={1.8} aria-hidden="true" />
-              <span className="pj-menu-name">{t('projects.chat.open')}</span>
-            </Menu.Item>
+            <>
+              <Menu.Item className="pj-menu-item" onSelect={() => nav.openProject?.(project.id)}>
+                <ArrowUpRight size={15} strokeWidth={1.8} aria-hidden="true" />
+                <span className="pj-menu-name">{t('projects.chat.open')}</span>
+              </Menu.Item>
+              <Menu.Separator className="pj-menu-sep" />
+            </>
           )}
           <ProjectMenuItems items={menu({ id, profile })} />
         </Menu.Content>

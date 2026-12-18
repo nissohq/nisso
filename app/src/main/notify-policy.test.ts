@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { actionsForItem, type InboxItem, type InboxKind } from '../shared/inbox'
-import { badgeCount, expiredNotification, notificationFor, reminderNotification, snoozeEndNotification, planNotifications, trayEntries, morningNotification } from './notify-policy'
+import { badgeCount, notificationFor, reminderNotification, snoozeEndNotification, planNotifications, trayEntries, morningNotification } from './notify-policy'
 import { InboxStore } from './inbox/store'
 import { payloadFor } from './mobile/push'
 import { StateFile } from './state-file'
@@ -143,10 +143,9 @@ describe('seeded items never notify', () => {
 })
 
 describe('timer notifications', () => {
-  it('reminder, expiry and snooze end texts', () => {
+  it('reminder and snooze end texts', () => {
     const i = it_('blocked', NOW, 'k')
     expect(reminderNotification(i)).toEqual({ title: 'Still waiting for your answer', body: 'Write the article', key: 'k' })
-    expect(expiredNotification(i)).toEqual({ title: 'Closed: no answer for 3 days', body: 'Write the article', key: 'k' })
     expect(snoozeEndNotification(i)).toEqual({ title: 'Stuck', body: 'Write the article', key: 'k' })
   })
 })

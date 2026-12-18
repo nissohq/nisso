@@ -1,4 +1,4 @@
-import { actionsForItem, BUTTON_REPLY, canCloseWithoutAnswer, type InboxItem } from '../../shared/inbox'
+import { actionsForItem, BUTTON_REPLY, canCloseWithoutAnswer, isQuestion, questionId, type InboxItem } from '../../shared/inbox'
 import { EngineHttpError, type EngineHttp } from '../engine-api/http'
 import type { InboxStore } from './store'
 import { LocalizedError } from '../../shared/i18n/errors'
@@ -8,7 +8,7 @@ import { IDENTITY } from '../../shared/identity'
 import { APP_NAMES } from '../../shared/coexist'
 
 type Http = Pick<EngineHttp, 'send'>
-type Store = Pick<InboxStore, 'resolve' | 'dismiss' | 'markSelfActed' | 'clearSelfActed' | 'markAnswered' | 'close' | 'snooze'>
+type Store = Pick<InboxStore, 'items' | 'resolve' | 'dismiss' | 'markSelfActed' | 'clearSelfActed' | 'markAnswered' | 'close' | 'snooze'>
 type Chat = { respond(requestId: string, result: object): void | Promise<void> }
 
 /** The task no longer exists on the server. */
@@ -35,7 +35,7 @@ export class InboxActions {
   }
 
   /** Closes an `ask` question without an answer; plan 18c sets it. Unset: not supported. */
-  onAskClose?: (item: InboxItem, reason: 'no-answer' | 'expired') => Promise<void>
+  onAskClose?: (item: InboxItem) => Promise<void>
 
   /** Rejects the proposal of a `project` item. Unset: not supported. */
   onProjectReject?: (proposal: string) => Promise<unknown>
@@ -151,7 +151,7 @@ export class InboxActions {
   }
 
   /** Answers the question with the fixed "no answer" text (or deny / empty clarify) and closes the item. Returns false when the task no longer exists (item just dropped). */
-  async closeWithoutAnswer(item: InboxItem, reason: 'no-answer' | 'expired' = 'no-answer'): Promise<boolean> {
+  async closeWithoutAnswer(item: InboxItem): Promise<boolean> {
     if (!canCloseWithoutAnswer(item)) throw new LocalizedError('inbox.cannotClose')
     if (item.kind === 'blocked') {
       const { path, query } = this.target(item)
@@ -172,9 +172,11 @@ export class InboxActions {
       else await this.chat.respond(item.requestId, { answers: Object.fromEntries(qs.map((q) => [q.id, InboxActions.NO_ANSWER_TEXT])), outcome: 'submitted' })
     } else if (item.kind === 'ask') {
       if (!this.onAskClose) throw new LocalizedError('inbox.unsupported')
-      await this.onAskClose(item, reason)
+      await this.onAskClose(item)
     }
-    this.store.close(item.key, reason)
+    // Another question may have come under this key while the bot was told.
+    const now = isQuestion(item) ? this.store.items().find((i) => i.key === item.key) : undefined
+    if (!now || questionId(now) === questionId(item)) this.store.close(item.key, 'no-answer')
     return true
   }
 
@@ -209,7 +211,7 @@ export class InboxActions {
         await this.http.send('PATCH', path, { status: 'archived' }, query)
       } catch (e) {
         if (e instanceof EngineHttpError && [400, 409, 422].includes(e.status)) {
-          // Marked before the PATCH (like reject): the `blocked` echo must not become a new to-do that auto-closes into `ready`.
+          // Marked before the PATCH (like reject): the `blocked` echo must not become a new to-do.
           const taskKey = `kanban:${item.board}:${item.taskId}`
           this.store.markSelfActed(taskKey)
           try {

@@ -38,6 +38,12 @@ describe('vps systemd units', () => {
     expect(u['hermesapp-hindsight.service']).not.toContain('ExecCondition')
   })
 
+  it('a dictation worker killed for memory does not take the brain with it; only the brain starts one', () => {
+    const u = units('hermesapp', { hindsight: true })
+    expect(u['hermesapp-brain.service']).toMatch(/\[Service\]\n(?:.+\n)*OOMPolicy=continue\n/)
+    for (const s of ['engine', 'gateway', 'hindsight', 'edge']) expect(u[`hermesapp-${s}.service`], s).not.toContain('OOMPolicy')
+  })
+
   it('the brain env file carries the systemd engine, the app id, the ports and the owner login (gate 1)', () => {
     const env = brainEnv({ appId: 'hermesapp', ownerLogin: 'anna@example.com' })
     expect(env).toContain('HERMESAPP_DATA=/home/hermesapp/brain\n')

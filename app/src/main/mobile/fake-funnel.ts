@@ -37,7 +37,9 @@ export class FakeTailscaleCli {
     }
   }
 
+  /** Of one that does not run the real CLI prints an empty one, without an error; what was kept is there again once it runs. */
   config(): object {
+    if (!this.running) return {}
     return {
       ...(Object.keys(this.tcp).length ? { TCP: { ...this.tcp } } : {}), ...(Object.keys(this.web).length ? { Web: structuredClone(this.web) } : {}),
       ...(Object.keys(this.funnel).length ? { AllowFunnel: { ...this.funnel } } : {}), ...(this.foreground ? { Foreground: this.foreground } : {})

@@ -4,13 +4,13 @@ import {
   discussionSubject,
   STRANDED_KEY,
   actionsForItem,
-  autoCloses,
   badgeCount,
   canDiscuss,
   canCloseWithoutAnswer,
   filterInbox,
   groupInbox,
   isHumanCreator,
+  isQuestion,
   isTodo,
   priorityOf,
   snoozeOptions,
@@ -48,12 +48,19 @@ describe('priorityOf', () => {
   })
 })
 
+test('isQuestion: what can be talked over before it is decided', () => {
+  const blocked = it('blocked', 'b', 1, { taskId: 't' })
+  for (const i of [blocked, { ...blocked, blockKind: 'needs_input' }, { ...blocked, question: true as const }, it('ask', 'a', 1, { ask: ask() })]) {
+    expect(isQuestion(i)).toBe(true)
+    expect(isQuestion({ ...i, closed: { at: 2, reason: 'answered' } })).toBe(false)
+  }
+  for (const i of [{ ...blocked, signal }, { ...blocked, blockKind: 'capability' }, it('ask', 'm', 1, { ask: ask(false) }), it('approval', 'p', 1), it('stuck', 's', 1), it('chat-approval', 'c', 1)]) expect(isQuestion(i)).toBe(false)
+})
+
 describe('capability blocks', () => {
   const cap = it('blocked', 'cap', 1, { taskId: 't', blockKind: 'capability' })
-  test('are priority 1 and never auto-close; needs_input without signal still does', () => {
+  test('are priority 1; needs_input without signal is not', () => {
     expect(priorityOf(cap)).toBe(1)
-    expect(autoCloses(cap)).toBe(false)
-    expect(autoCloses(it('blocked', 'ni', 1, { taskId: 't', blockKind: 'needs_input' }))).toBe(true)
     expect(priorityOf(it('blocked', 'ni', 1, { taskId: 't', blockKind: 'needs_input' }))).toBe(3)
   })
 })
@@ -97,7 +104,6 @@ describe('groupInbox', () => {
     expect(badgeCount([plain, esc], NOW)).toBe(2)
     expect(groupInbox([esc], NOW).todo).toEqual([esc])
     expect(priorityOf(plain)).toBe(5)
-    expect(autoCloses(plain)).toBe(false)
   })
 
   test('info: done and cron from today, newest first; older drop out', () => {
@@ -146,20 +152,13 @@ describe('every to-do can be acted on', () => {
 })
 
 describe('closing rules', () => {
-  test('review and stuck can never be closed or auto-closed; chat-approval and signal blocks do not auto-close', () => {
-    for (const i of [it('approval', 'a', 1, { taskId: 't' }), it('stuck', 's', 1), it('chat-approval', 'c', 1)]) {
-      expect(autoCloses(i)).toBe(false)
-    }
+  test('review and stuck can never be closed without an answer', () => {
     for (const i of [it('approval', 'a', 1, { taskId: 't' }), it('stuck', 's', 1)]) expect(canCloseWithoutAnswer(i)).toBe(false)
     expect(canCloseWithoutAnswer(it('chat-approval', 'c', 1))).toBe(true)
     expect(canCloseWithoutAnswer(it('blocked', 'b', 1, { taskId: 't' }))).toBe(true)
     expect(canCloseWithoutAnswer(it('ask', 'k', 1, { ask: ask() }))).toBe(true)
-    expect(autoCloses(it('blocked', 'b', 1, { taskId: 't', signal }))).toBe(false)
-    expect(autoCloses(it('blocked', 'b', 1, { taskId: 't', blockKind: 'needs_input' }))).toBe(true)
-    // legacy item without a kind: reminder only, never auto-closed
-    expect(autoCloses(it('blocked', 'b', 1, { taskId: 't' }))).toBe(false)
+    // legacy item without a kind
     expect(priorityOf(it('blocked', 'b', 1, { taskId: 't' }))).toBe(3)
-    expect(autoCloses(it('ask', 'k', 1, { ask: ask() }))).toBe(true)
   })
 })
 
@@ -258,11 +257,11 @@ describe('guest-join', () => {
 
 describe('project', () => {
   const proposal = it('project', 'project:pp_1', 1, { titleKey: PROJECT_PROPOSAL_TITLE, titleParams: { name: 'Webshop' }, summary: 'Sells bread.', proposal: 'pp_1' })
-  test('is a to-do among the approvals that never closes by itself', () => {
+  test('is a to-do among the approvals that cannot be closed without an answer', () => {
     expect(isTodo(proposal)).toBe(true)
     expect(filterInbox([proposal], 'approval', NOW)).toEqual([proposal])
     expect(actionsForItem(proposal)).toEqual(['reject', 'snooze'])
-    expect([canCloseWithoutAnswer(proposal), autoCloses(proposal), canDiscuss(proposal)]).toEqual([false, false, false])
+    expect([canCloseWithoutAnswer(proposal), canDiscuss(proposal)]).toEqual([false, false])
   })
   test('says who wants what', () => {
     expect([reasonOf(proposal), subjectOf(proposal), previewOf(proposal)]).toEqual(['Waiting for your approval', 'New project: Webshop', 'Sells bread.'])

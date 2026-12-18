@@ -6,7 +6,7 @@ import { formatDate, formatTime } from '../../shared/i18n/format'
 import { SkillLearnedCard } from '../chat/parts/SkillLearnedCard'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Clock, Cpu, MessageSquare, UserPlus } from 'lucide-react'
-import { actionsForItem, canDiscuss as canDiscussItem, isTodo, itemSummary, itemTitle, SEVERITY_KEY, STUCK_KIND_KEY, isButtonReply, type InboxItem, type InboxKind } from '../../shared/inbox'
+import { actionsForItem, canDiscuss as canDiscussItem, isQuestion, isTodo, itemSummary, itemTitle, SEVERITY_KEY, STUCK_KIND_KEY, isButtonReply, type InboxItem, type InboxKind } from '../../shared/inbox'
 import type { TaskDetail } from '../../shared/home'
 import { botNamesOf, useBots } from '../hooks/useBotNames'
 import { useNav } from '../shell/Nav'
@@ -25,6 +25,7 @@ import { openGuest } from '../settings/sharing/guestSignal'
 import { openSettings } from '../settings/sectionStore'
 import { StrandedTasks } from './StrandedTasks'
 import { InlineAnswer } from './InlineAnswer'
+import { QuestionCard } from './QuestionCard'
 import { SnoozeMenu } from './SnoozeMenu'
 import { linkifyPaths, onBehalfOf, taskThread, type ThreadMsg } from '../../shared/taskThread'
 import { ProposalCard } from '../projects/ProposalCard'
@@ -241,9 +242,11 @@ export function ItemDetail({ item, task, onClose, onTitle, onSent, resolved = fa
   onCloseRef.current = onClose
   const onDiscussingRef = useRef(onDiscussingChange)
   onDiscussingRef.current = onDiscussingChange
+  // A question's card has a conversation, whose last reply is still to be read when the decision closes it, or unsent words.
+  const [keeping, setKeeping] = useState(false)
   useEffect(() => {
-    onDiscussingRef.current?.(discussing || joining)
-  }, [discussing, joining])
+    onDiscussingRef.current?.(discussing || joining || keeping)
+  }, [discussing, joining, keeping])
   useEffect(() => {
     if (!sent) return
     const timer = setTimeout(() => onCloseRef.current(), SENT_MS)
@@ -294,6 +297,9 @@ export function ItemDetail({ item, task, onClose, onTitle, onSent, resolved = fa
   })()
   const isBlocked = target?.kind === 'blocked'
   const isApproval = target?.kind === 'approval'
+  // Also one that is answered by now: its card stays the same.
+  const isAsked = !!target && isQuestion({ ...target, closed: undefined })
+  const isOver = resolved || !!target?.closed
   const actions = target && !resolved ? actionsForItem(target) : []
   const title = item ? itemTitle(item, t) : (detail?.task.title ?? '')
   const isProposal = item?.kind === 'project'
@@ -352,7 +358,7 @@ export function ItemDetail({ item, task, onClose, onTitle, onSent, resolved = fa
   const behalf = target ? onBehalfOf(target, nameOf) : null
   const isJoin = target?.kind === 'guest-join'
   const hasDecision = !!target && !resolved && actions.length > 0 && !((isJoin || isProposal) && header)
-  const canDiscuss = !!target && canDiscussItem(target) && !guest && !discussing && !resolved
+  const canDiscuss = !!target && !isAsked && canDiscussItem(target) && !guest && !discussing && !resolved
   const discussButton = canDiscuss && (
     <button type="button" className="btn-ghost th-discuss" disabled={pending} onClick={() => setDiscussing(true)}>
       <MessageSquare size={14} strokeWidth={1.8} aria-hidden="true" />
@@ -384,16 +390,21 @@ export function ItemDetail({ item, task, onClose, onTitle, onSent, resolved = fa
     seenText.add(k)
     return s as string
   }
+  // On a question's card it comes first, and the rest is background. The item is newer than the loaded task.
+  const asked = isAsked && target ? stripSignal(target.ask?.question || target.summary || shownReason || title).trim() : ''
+  once(asked)
   // In the conversation the reason and the summary are messages of their own.
-  const reasonText = threadMode ? null : once(shownReason)
+  const reasonText = threadMode || isAsked ? null : once(shownReason)
   const questionText = once(askText)
-  const bodyText = threadMode ? null : once(shownBody)
+  const bodyText = threadMode || (isAsked && target?.ask) ? null : once(shownBody)
   // A message with no text of its own (a bare approval, a stuck task) says its title in the body.
-  const subjectText = header && !isProposal && !threadMode && !reasonText && !questionText && !bodyText && !signal && !(target?.kind === 'stuck' && target.stuck) ? once(title) : null
+  const subjectText = header && !isAsked && !isProposal && !threadMode && !reasonText && !questionText && !bodyText && !signal && !(target?.kind === 'stuck' && target.stuck) ? once(title) : null
   const showBody = !!bodyText || links.length > 0 || hasImages
   const stuckDetail = target?.kind === 'stuck' && target.stuck ? target.stuck : null
   const showComments = !threadMode && !!detail && detail.comments.length > 0
-  const hasMore = showComments || timeline.length > 0
+  const threadMessages = (thread?.messages ?? []).filter((m) => !isAsked || m.text !== asked)
+  const hasThread = threadMode && (!!thread?.brief || threadMessages.length > 0)
+  const hasMore = showComments || timeline.length > 0 || (isAsked && hasThread)
   const sentTo = (m: string) => {
     const message = m === t('home.answer.sent') ? sentMessage() : m
     if (onSent) {
@@ -413,12 +424,107 @@ export function ItemDetail({ item, task, onClose, onTitle, onSent, resolved = fa
     ) : null
   const closedLabel = target?.closed ? t(CLOSED_LABEL_KEY[target.closed.reason]) : t('home.detail.closed')
   const showInfoDone = !!target && !resolved && actions.includes('read') && !isTodoItem
-  const hasDock = hasDecision || canDiscuss || !!guestButton || !!transcriptId || !!error || (resolved && !joining) || showInfoDone
+  const hasDock = isAsked ? !header && !isOver : hasDecision || canDiscuss || !!guestButton || !!transcriptId || !!error || (resolved && !joining) || showInfoDone
+
+  const threadBlock = hasThread && thread && (
+    <PaneLinks codePaths openFile={nav.openFile}>
+      <div className="th-thread" aria-label={t('home.detail.threadLabel')}>
+        {thread.brief && <ThreadMessage m={thread.brief} nameOf={nameOf} brief />}
+        {threadMessages.map((m) => (
+          <ThreadMessage key={m.id} m={m} nameOf={nameOf} />
+        ))}
+      </div>
+    </PaneLinks>
+  )
+  const previous = target?.reply && (
+    <p className="dt-prev">
+      {isButtonReply(target.reply.previous) ? t('home.detail.previousReplyButton') : t('home.detail.previousReply', { text: target.reply.previous })}
+    </p>
+  )
+  const texts = (
+    <div className="th-text">
+      {signal && <p className="detail-signal"><strong>{signalLine(signal)}</strong></p>}
+      {stuckDetail && (
+        <div className="th-stuck" aria-label={t('home.detail.stuckReason')} role="group">
+          <p className="detail-signal">
+            {STUCK_KIND_KEY[stuckDetail.kind] ? (
+              <><strong>{t(STUCK_KIND_KEY[stuckDetail.kind])}</strong> · {SEVERITY_KEY[stuckDetail.severity] ? t(SEVERITY_KEY[stuckDetail.severity]) : stuckDetail.severity}</>
+            ) : (
+              <strong>{stuckDetail.severity === 'warning' ? t('home.detail.warning') : t('home.detail.noProgress')}</strong>
+            )}
+          </p>
+          {stuckDetail.detail && <Markdown>{stuckDetail.detail}</Markdown>}
+          {stuckDetail.more > 0 && <p className="muted-line">{t('home.detail.moreSignals', { count: stuckDetail.more })}</p>}
+        </div>
+      )}
+      {stuckDetail?.tasks && stuckDetail.tasks.length > 0 && !resolved && <StrandedTasks tasks={stuckDetail.tasks} nameOf={nameOf} />}
+      {reasonText && <Markdown>{reasonText}</Markdown>}
+      {questionText && <Markdown>{questionText}</Markdown>}
+      {isProposal && item.proposal && <ProposalCard key={item.proposal} id={item.proposal} profile={item.who} />}
+      {subjectText && !guest && <Markdown>{subjectText}</Markdown>}
+      {showBody && (
+        <>
+          {/* What a guest's bot says it is about to do is shown as it is. */}
+          {bodyText && (guest ? <p className="sh-plain">{bodyText}</p> : <Markdown>{bodyText}</Markdown>)}
+          {links.length > 0 && (
+            <dl className="dt-kv">
+              {links.map((l) => (
+                <Fragment key={l.label}>
+                  <dt>{l.label}</dt>
+                  <dd>
+                    <button type="button" className="dt-link" onClick={() => void window.nisso.openExternal(l.url)}>
+                      {l.text}
+                    </button>
+                  </dd>
+                </Fragment>
+              ))}
+            </dl>
+          )}
+          {board && detail?.attachments.map((a) =>
+            a.content_type?.startsWith('image/') ? <Attachment key={a.id} board={board} id={a.id} name={a.filename} /> : null
+          )}
+        </>
+      )}
+    </div>
+  )
+  const more = hasMore && (
+    <details className="th-more">
+      <summary>{t('home.detail.details')}</summary>
+      {isAsked && threadBlock}
+      {showComments && detail && (
+        <section className="dt-card" aria-label={t('home.detail.comments')}>
+          <h3 className="dt-h">{t('home.detail.comments')}</h3>
+          <div className="dt-comments">
+            {detail.comments.map((c) => (
+              <div key={c.id} className="comment">
+                <div className="row-sub">{c.author} · {relativeTime(c.created_at)}</div>
+                <Markdown>{c.body}</Markdown>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {timeline.length > 0 && (
+        <section className="dt-card" aria-label={t('home.detail.history')}>
+          <h3 className="dt-h">{t('home.detail.history')}</h3>
+          <ol className="dt-tl">
+            {timeline.map((tl) => (
+              <li key={tl.id}>
+                <time>{tl.time}</time>
+                <span>{tl.text}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </details>
+  )
 
   return (
-    <div className={header ? 'detail dt th th-conv' : 'detail dt th'}>
+    <div className={`detail dt th${header ? ' th-conv' : ''}${isAsked ? ' th-asked' : ''}`}>
       {header}
-      {!header && <h2 className="th-title">{title}</h2>}
+      {/* A question asked without a block has its own first line as the title. */}
+      {!header && !(isAsked && target?.ask) && <h2 className="th-title">{title}</h2>}
       {unavailable && !detail && !item && <p className="muted-line">{t('common.unavailable')}</p>}
       {sent && <p className="dt-sent" role="status">{sent}</p>}
       <section className="th-msg" aria-label={t('home.detail.botMessage')}>
@@ -441,65 +547,17 @@ export function ItemDetail({ item, task, onClose, onTitle, onSent, resolved = fa
             {source && <div className="th-source">{source}</div>}
           </div>
         </div>
-        {threadMode && thread && (
-          <PaneLinks codePaths openFile={nav.openFile}>
-            <div className="th-thread" aria-label={t('home.detail.threadLabel')}>
-              {thread.brief && <ThreadMessage m={thread.brief} nameOf={nameOf} brief />}
-              {thread.messages.map((m) => (
-                <ThreadMessage key={m.id} m={m} nameOf={nameOf} />
-              ))}
-            </div>
-          </PaneLinks>
+        {!isAsked && threadBlock}
+        {!isAsked && previous}
+        {isAsked && target ? (
+          <QuestionCard item={target} title={title} question={asked} nameOf={nameOf} onDone={sentTo} over={isOver ? closedLabel : undefined} onKeep={setKeeping}>
+            {previous}
+            {showBody && texts}
+            {more}
+          </QuestionCard>
+        ) : (
+          texts
         )}
-        {target?.reply && (
-          <p className="dt-prev">
-            {isButtonReply(target.reply.previous) ? t('home.detail.previousReplyButton') : t('home.detail.previousReply', { text: target.reply.previous })}
-          </p>
-        )}
-        <div className="th-text">
-          {signal && <p className="detail-signal"><strong>{signalLine(signal)}</strong></p>}
-          {stuckDetail && (
-            <div className="th-stuck" aria-label={t('home.detail.stuckReason')} role="group">
-              <p className="detail-signal">
-                {STUCK_KIND_KEY[stuckDetail.kind] ? (
-                  <><strong>{t(STUCK_KIND_KEY[stuckDetail.kind])}</strong> · {SEVERITY_KEY[stuckDetail.severity] ? t(SEVERITY_KEY[stuckDetail.severity]) : stuckDetail.severity}</>
-                ) : (
-                  <strong>{stuckDetail.severity === 'warning' ? t('home.detail.warning') : t('home.detail.noProgress')}</strong>
-                )}
-              </p>
-              {stuckDetail.detail && <Markdown>{stuckDetail.detail}</Markdown>}
-              {stuckDetail.more > 0 && <p className="muted-line">{t('home.detail.moreSignals', { count: stuckDetail.more })}</p>}
-            </div>
-          )}
-          {stuckDetail?.tasks && stuckDetail.tasks.length > 0 && !resolved && <StrandedTasks tasks={stuckDetail.tasks} nameOf={nameOf} />}
-          {reasonText && <Markdown>{reasonText}</Markdown>}
-          {questionText && <Markdown>{questionText}</Markdown>}
-          {isProposal && item.proposal && <ProposalCard key={item.proposal} id={item.proposal} profile={item.who} />}
-          {subjectText && !guest && <Markdown>{subjectText}</Markdown>}
-          {showBody && (
-            <>
-              {/* What a guest's bot says it is about to do is shown as it is. */}
-              {bodyText && (guest ? <p className="sh-plain">{bodyText}</p> : <Markdown>{bodyText}</Markdown>)}
-              {links.length > 0 && (
-                <dl className="dt-kv">
-                  {links.map((l) => (
-                    <Fragment key={l.label}>
-                      <dt>{l.label}</dt>
-                      <dd>
-                        <button type="button" className="dt-link" onClick={() => void window.nisso.openExternal(l.url)}>
-                          {l.text}
-                        </button>
-                      </dd>
-                    </Fragment>
-                  ))}
-                </dl>
-              )}
-              {board && detail?.attachments.map((a) =>
-                a.content_type?.startsWith('image/') ? <Attachment key={a.id} board={board} id={a.id} name={a.filename} /> : null
-              )}
-            </>
-          )}
-        </div>
       </section>
       {target?.kind === 'skill' && target.skill && !resolved && (
         <SkillLearnedCard
@@ -520,37 +578,7 @@ export function ItemDetail({ item, task, onClose, onTitle, onSent, resolved = fa
       {discussing && target && (
         <DiscussionPanel itemKey={target.key} title={title} nameOf={guest ? () => sender : nameOf} tall={!!guest} onClose={() => setDiscussing(false)} />
       )}
-      {hasMore && (
-        <details className="th-more">
-          <summary>{t('home.detail.details')}</summary>
-          {showComments && detail && (
-            <section className="dt-card" aria-label={t('home.detail.comments')}>
-              <h3 className="dt-h">{t('home.detail.comments')}</h3>
-              <div className="dt-comments">
-                {detail.comments.map((c) => (
-                  <div key={c.id} className="comment">
-                    <div className="row-sub">{c.author} · {relativeTime(c.created_at)}</div>
-                    <Markdown>{c.body}</Markdown>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-          {timeline.length > 0 && (
-            <section className="dt-card" aria-label={t('home.detail.history')}>
-              <h3 className="dt-h">{t('home.detail.history')}</h3>
-              <ol className="dt-tl">
-                {timeline.map((tl) => (
-                  <li key={tl.id}>
-                    <time>{tl.time}</time>
-                    <span>{tl.text}</span>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
-        </details>
-      )}
+      {!isAsked && more}
       {hasDock && (
         <section className="th-dock" aria-label={t('home.detail.yourReply')}>
           {resolved && <p className="th-closed"><Check size={14} strokeWidth={2} aria-hidden="true" /> {closedLabel}</p>}

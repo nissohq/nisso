@@ -46,6 +46,15 @@ describe('createNotifyFanout', () => {
     expect(warn).toHaveBeenCalledWith('[push] phone notify failed', 'TypeError')
     warn.mockRestore()
   })
+  it('what somebody is looking at goes to the phone only', () => {
+    const phone = vi.fn()
+    const showMac = vi.fn()
+    const seen = { ...plans[0], request: 'seen' } as PlannedNotification
+    const fan = createNotifyFanout({ phone: () => phone, macEnabled: () => true, showMac })
+    fan([seen])
+    expect(phone).toHaveBeenCalledWith([seen])
+    expect(showMac).not.toHaveBeenCalled()
+  })
   it('no phone hook set → Mac behaves as before', () => {
     const showMac = vi.fn()
     createNotifyFanout({ phone: () => null, macEnabled: () => true, showMac })(plans)

@@ -8,6 +8,7 @@ import { ChatSocket } from './chat/socket'
 import { CronPoller } from './inbox/cron-poller'
 import { StuckPoller } from './inbox/stuck-poller'
 import { LedgerWatcher } from './skills/ledger-watcher'
+import { ReportWaker } from './inbox/report-waker'
 import { InboxTimers } from './inbox/timers'
 import { fetchStuckTasks, fetchTaskCreator } from './home'
 import { KanbanFeed } from './inbox/kanban-feed'
@@ -42,7 +43,7 @@ export interface WindowControl {
 }
 
 /** Show the window, then send it `channel`. */
-function openWith(win: WindowControl, channel: string, ...args: unknown[]): void {
+export function openWith(win: WindowControl, channel: string, ...args: unknown[]): void {
   const w = win.showWindow()
   const send = () => w.webContents.send(channel, ...args)
   if (w.webContents.isLoading()) w.webContents.once('did-finish-load', send)
@@ -152,6 +153,27 @@ export function setPhoneNotify(fn: ((plans: PlannedNotification[]) => void | Pro
   phoneNotify = fn
 }
 
+// Keep references: a garbage-collected Notification loses its click handler.
+const live = new Set<Notification>()
+function showOne(title: string, body: string, onClick: () => void): void {
+  const n = new Notification({ title, body, silent: false })
+  live.add(n)
+  // Bounded: drop the oldest reference (Sets iterate in insertion order).
+  if (live.size > MAX_LIVE_NOTIFICATIONS) live.delete(live.values().next().value!)
+  n.on('click', () => {
+    live.delete(n)
+    onClick()
+  })
+  n.on('close', () => live.delete(n))
+  n.show()
+}
+
+/** A phone was paired: told on this Mac, also when it runs no background of its own. */
+export function showPhonePaired(prefs: Pick<Services['prefs'], 'get'>, win: WindowControl, name: string): void {
+  if (!prefs.get().notificationsEnabled || !Notification.isSupported()) return
+  showOne(tMain('notify.phonePaired.title', { name }), tMain('notify.phonePaired.body'), () => void win.showWindow())
+}
+
 /** Wires feed/poller -> notifications, tray, dock badge and the login item. */
 export function startBackground(s: Services, win: WindowControl, opts: { timers?: boolean } = {}): () => void {
   // Shared with the Settings tab (setAppPrefs): one instance, so a toggle applies to the next notification.
@@ -162,20 +184,6 @@ export function startBackground(s: Services, win: WindowControl, opts: { timers?
   // 30: a guest or a conflicting home keeps the tray and the badge, but runs no feed, pollers or timers.
   if (opts.timers === false) return attach(s.inbox, s.auth, win)
 
-  // Keep references: a garbage-collected Notification loses its click handler.
-  const live = new Set<Notification>()
-  const showOne = (title: string, body: string, onClick: () => void) => {
-    const n = new Notification({ title, body, silent: false })
-    live.add(n)
-    // Bounded: drop the oldest reference (Sets iterate in insertion order).
-    if (live.size > MAX_LIVE_NOTIFICATIONS) live.delete(live.values().next().value!)
-    n.on('click', () => {
-      live.delete(n)
-      onClick()
-    })
-    n.on('close', () => live.delete(n))
-    n.show()
-  }
   const showMac = (plans: PlannedNotification[]) => {
     for (const { title, body, key } of plans) showOne(title, body, () => openItem(win, key))
   }
@@ -207,7 +215,8 @@ export function startBackground(s: Services, win: WindowControl, opts: { timers?
     createPoller: () => new CronPoller(s.http, s.inbox).on('polled', () => void s.projects.syncEngine()),
     createStuckPoller: () => new StuckPoller(() => fetchStuckTasks(s.http, { strict: true }), s.inbox, undefined, creatorOf),
     createSkillWatcher: () => new LedgerWatcher({ root: currentEngine().home(), store: s.inbox, isChatSession: (id) => chatSessions.has(id) }),
-    createTimers: () => new InboxTimers(s.inbox, s.inboxActions, notify),
+    createTimers: (release) => new InboxTimers(s.inbox, notify, undefined, release),
+    createReportWaker: () => new ReportWaker(s.http, (id, profile) => s.chat.wake(id, profile)),
     notify,
     createChatSocket: (onAuthRejected) => new ChatSocket(s.baseUrl, s.http, { onAuthRejected }),
     chat: s.chat,
@@ -244,6 +253,7 @@ export function startBackground(s: Services, win: WindowControl, opts: { timers?
   s.proposals.on('items', onAskItems)
   const offJoin = s.sharingHost?.onJoin(onAskItems)
   const boardChanges = createBoardChangeNotifier((slug) => broadcaster.send(IPC.boardChanged, slug))
+  s.projects.on('board', wiring.boardMade)
   const offFeed = wiring.onFeedEvents((board, events) => boardChanges.changed(board, events.length))
   const admin = createAdmin(s.http)
   const detach = attach(s.inbox, s.auth, win, () => admin.modelOptions('default').then((o) => pickPlan(o.providers)))
@@ -252,6 +262,7 @@ export function startBackground(s: Services, win: WindowControl, opts: { timers?
     s.connection.off('state', purgeBotTasks)
     powerMonitor.off('resume', onResume)
     offFeed()
+    s.projects.off('board', wiring.boardMade)
     offJoin?.()
     offImport?.()
     s.chat.off('status', logChat)

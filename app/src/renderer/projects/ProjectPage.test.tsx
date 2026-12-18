@@ -359,3 +359,24 @@ test('the overview says the bots get the description only when they do', async (
   await panel().findByRole('heading', { name: 'Description' })
   expect(panel().queryByText('Bots get this in every conversation started here.')).toBeNull()
 })
+
+describe('with the kanban off', () => {
+  const api = { getAppPrefs: vi.fn(async () => ({ hiddenBots: [], kanban: false })) }
+
+  test('a project has no tasks tab or card, and the arrow keys pass over it', async () => {
+    await open('docs', { api })
+    await waitFor(() => expect(main().getAllByRole('tab').map((x) => x.textContent)).toEqual(['Overview', 'Conversations3', 'Documents2', 'Scheduled2', 'Apps1']))
+    act(() => main().getByRole('tab', { name: /^Documents/ }).focus())
+    await userEvent.keyboard('{ArrowRight}')
+    expect(window.location.hash).toBe('#/project/p_1/jobs')
+    await userEvent.click(main().getByRole('tab', { name: 'Overview' }))
+    expect(panel().queryByRole('region', { name: 'Tasks' })).toBeNull()
+    expect(panel().getByRole('region', { name: 'Documents' })).toBeInTheDocument()
+  })
+
+  test('a link to the tasks still opens them', async () => {
+    await open('tasks', { api })
+    await waitFor(() => expect(main().getByRole('tab', { name: /^Tasks/ })).toHaveAttribute('aria-selected', 'true'))
+    expect(panel().getByText('Fix links')).toBeInTheDocument()
+  })
+})

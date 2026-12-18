@@ -33,11 +33,11 @@ const PAGE = 50
 /**
  * The sidebar's bot list: visible bots in the server's order, how many are hidden, and which bots have a inbox to-do.
  * `hiddenBots` lives in the app prefs (main process), so it survives a restart; a bot that is new is not in it,
- * so it shows up by default. Hiding only affects this list.
+ * so it shows up by default. Hiding only affects this list. `lifePollMs`: how often paused and asleep are read, 0: only on a change.
  */
-export function useSidebarBots(items: InboxItem[]) {
+export function useSidebarBots(items: InboxItem[], lifePollMs?: number) {
   const list = useBotList()
-  const { life } = useBotLifecycle()
+  const { life } = useBotLifecycle(lifePollMs)
   const [hidden, setHidden] = useState<string[]>([])
   const [prefsLoaded, setPrefsLoaded] = useState(false)
   const loadedRef = useRef(false)
@@ -54,8 +54,15 @@ export function useSidebarBots(items: InboxItem[]) {
       })
       .catch(() => {})
       .finally(() => live && setPrefsLoaded(true))
+    // Hidden or shown in another window (the app's own, the edge tab).
+    const off = window.nisso.onAppPrefs?.((p) => {
+      if (!Array.isArray(p.hiddenBots)) return
+      hiddenRef.current = p.hiddenBots
+      setHidden(p.hiddenBots)
+    })
     return () => {
       live = false
+      off?.()
     }
   }, [])
 

@@ -1,0 +1,57 @@
+{
+  "dictation": {
+    "mic": {
+      "label": "Diktálás",
+      "start": "Diktálás: beszélj, és leírom",
+      "stop": "Kész, írd le",
+      "cancel": "Felvétel eldobása (Esc)",
+      "elsewhere": "Egy másik mezőben már diktálsz",
+      "starting": "Indul…",
+      "recording": "Felvétel",
+      "working": "Leírom…",
+      "failed": "Nem sikerült leírni. Nyomd meg, és újra megpróbálhatod."
+    },
+    "card": {
+      "label": "Diktálás",
+      "download": "A diktáláshoz egyszer le kell tölteni egy kb. {{size}} MB-os nyelvi modellt. A hangod nem hagyja el a gépedet.",
+      "downloadRemote": "A diktáláshoz egyszer le kell tölteni egy kb. {{size}} MB-os nyelvi modellt arra a gépre, ahol a {{product}} fut. A hangod csak a saját gépedre megy.",
+      "downloadButton": "Letöltés",
+      "downloading": "Letöltés: {{done}} / {{size}} MB",
+      "progress": "A letöltés állása",
+      "later": "Közben dolgozhatsz tovább.",
+      "ready": "A diktálás készen áll. Nyomd meg a mikrofont, és beszélj.",
+      "onTheMac": "Kapcsold be a gépen: Beállítások › Általános › Diktálás.",
+      "memory": "Most kevés a memória a diktáláshoz: legalább 2 GB szabad memória kell hozzá.",
+      "disk": "Nincs elég hely a lemezen: a diktáláshoz egy kb. 670 MB-os nyelvi modell kell.",
+      "nothing": "Nem hallottam szöveget",
+      "refused": "A {{product}} nem fér hozzá a mikrofonhoz. Rendszerbeállítások › Adatvédelem és biztonság › Mikrofon.",
+      "openSettings": "Rendszerbeállítások megnyitása",
+      "refusedBrowser": "A böngésző nem adja oda a mikrofont. Engedélyezd ennek az oldalnak a böngésző beállításaiban.",
+      "refusedPhone": "A {{product}} nem fér hozzá a mikrofonhoz. Engedélyezd itt: iPhone Beállítások › Appok › {{product}} › Mikrofon.",
+      "missing": "Nem találok mikrofont ezen a gépen.",
+      "insecure": "A böngésző csak https-sel kezdődő címen ad mikrofont. Nyisd meg ott a {{product}} oldalát.",
+      "insecureApp": "A mikrofon csak https-sel kezdődő címen működik, és a VPS-ed címe itt nem ilyen.",
+      "broken": "A felvételt nem sikerült elindítani. Próbáld újra.",
+      "failed": "Nem sikerült leírni. A felvétel megvan.",
+      "retry": "Újra",
+      "drop": "Eldobás"
+    },
+    "kept": {
+      "title": "Lediktált szöveg",
+      "titleFailed": "Le nem írt felvétel",
+      "why": "Nem tudtam beírni oda, ahol elkezdted.",
+      "copy": "Másolás",
+      "copied": "Másolva"
+    },
+    "settings": {
+      "title": "Diktálás",
+      "label": "Diktálás gépelés helyett",
+      "off": "A szövegmezőkben mikrofongomb van: beszélsz, és a szöveg a kurzorhoz kerül. Egyszer le kell tölteni hozzá kb. {{size}} MB-ot. A hangod nem hagyja el a gépedet.",
+      "offRemote": "A szövegmezőkben mikrofongomb van: beszélsz, és a szöveg a kurzorhoz kerül. Egyszer le kell tölteni hozzá kb. {{size}} MB-ot. A hangod csak a saját gépedre megy.",
+      "ready": "Készen áll. Kikapcsoláskor a letöltött nyelvi modell törlődik a gépről.",
+      "system": "Ezen a gépen a diktálás nem működik.",
+      "bots": "Ha engedélyezed a mikrofont, utána egy bot parancsa is felvehet hangot, mert a botok a {{product}} engedélyeivel dolgoznak. Amíg a mikrofon be van kapcsolva, a macOS narancssárga pöttyöt mutat.",
+      "turnOff": "Kikapcsolás"
+    }
+  }
+}

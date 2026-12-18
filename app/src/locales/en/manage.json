@@ -191,7 +191,39 @@
       "devices": "Paired devices",
       "pushOn": "notifications on",
       "revoke": "Revoke",
-      "since": "since {{date}}"
+      "since": "since {{date}}",
+      "turningOn": "Turning on…",
+      "turningOff": "Turning off…",
+      "via": {
+        "tailscale": "Tailscale",
+        "key": "with a key"
+      },
+      "public": {
+        "title": "Access without Tailscale",
+        "desc": "Nothing has to be installed on the phone. The Mac gets a public address, but only a phone that you paired can get in. The Mac’s Tailscale name becomes publicly visible.",
+        "opening": "Setting up the address… The first time this can take up to 10 minutes.",
+        "closing": "Taking the address down… The phone can no longer get in by it.",
+        "open": "Live: {{address}}",
+        "fresh": "New address: if your phone cannot find it yet, wait a few minutes and try again.",
+        "wentOff": "The app turned this off, as it was not sure that you turned it on on this Mac. If you want it here too, turn it on again.",
+        "unchecked": "The address is still closed. The app first checks that you turned this on on this Mac; that did not work just now, but it tries again by itself.",
+        "changed": "The public address has changed",
+        "changedWhat": "A phone that you paired at the old address can no longer get in. Pair it again.",
+        "changedOk": "OK",
+        "pairWait": "You can pair once the public address is ready.",
+        "pairTailnet": "The public address is not live now, so you can pair only a phone that runs Tailscale.",
+        "pairNeedsTailscale": "You can pair only while Tailscale runs on this Mac.",
+        "pairNeedsHttps": "You can pair only once HTTPS is on at Tailscale.",
+        "owner": "A paired phone has full control of this Nisso. Pair only your own. If you lose it, revoke it here.",
+        "left": "The public address may still be open",
+        "problem": {
+          "noTailscale": "It gives the public address. Only this Mac needs it, the phone does not. Install it, sign in, then try again.",
+          "notAllowed": "You do this once, on Tailscale’s site; the button takes you there. Once that is done, this goes on by itself within a minute. If someone else manages your network, ask them.",
+          "noFreePort": "The internet gets in on a few ports only, and other programs have these: {{ports}}. Free one of them, then try again.",
+          "allReserved": "The internet gets in on a few ports only, and those you have allowed are used by the sharing of your bots. Allow another one on Tailscale’s site (443, 8443 or 10000), then try again.",
+          "portTaken": "Another program took your phone’s address, on this port: {{ports}}. Stop it, and the address comes back by itself."
+        }
+      }
     },
     "model": {
       "title": "Model",

@@ -452,7 +452,8 @@
         },
         "noFreePort": {
           "title": "Nincs szabad hely a nyilvános címnek",
-          "what": "A Tailscale ezeken a portokon enged be az internetről, és mind foglalt: {{ports}}. Szabadítsd fel az egyiket, aztán próbáld újra."
+          "what": "A Tailscale ezeken a portokon enged be az internetről, és mind foglalt: {{ports}}. Szabadítsd fel az egyiket, aztán próbáld újra.",
+          "reserved": "A Tailscale csak néhány porton enged be az internetről, és a nálad engedélyezetteket a telefonod nyilvános címe foglalja. Engedélyezz még egyet a Tailscale oldalán (443, 8443 vagy 10000), aztán próbáld újra."
         },
         "portTaken": {
           "title": "Más használja a nyilvános címet",

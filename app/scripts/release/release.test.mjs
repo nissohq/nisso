@@ -2,12 +2,15 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { failedFiles, finishMain, landOnMain, parseArgs, runSteps } from './release.mjs'
 import { gitAt, packReport, pinnedFiles, withoutNote } from './release-checks.mjs'
 import { addPublicChangelog, keepNewer, publicAuthor, publicOnly, setReadmeVersion, syncPublic } from './release-public.mjs'
 import { addChangelogEntry, setSiteVersion } from './release-site.mjs'
 import { checkNotes, feedNotes, formatNotes, notesMarkdown, notesSections, parseNotes, removeReleased } from './waiting-notes.mjs'
+
+// Dozens of git processes in a test: seconds when nothing else runs, and many more on a busy Mac.
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 })
 
 const NOTES = 'docs/releases/next.json'
 const line = (text, kind = 'new') => ({ kind, hu: text, en: text })
@@ -83,9 +86,13 @@ describe('pack check', () => {
     server: { 'linux-x64': { sha256: server, url: 'u4', size: 4 }, 'linux-arm64': { sha256: `${server}a`, url: 'u5', size: 5 } }
   })
   const sync = (n) => `export const SYNC_PROTOCOL = ${n}\n`
+  const packageJson = (sherpa) => ({ dependencies: { 'sherpa-onnx-node': sherpa, zod: '1' } })
+  const model = (base) => ({ id: 'm-1', files: [{ name: 'a.onnx', url: `${base}a.onnx`, sha256: 'd1', size: 6 }, { name: 'b.txt', url: `${base}b.txt`, sha256: 'd2', size: 7 }] })
+  const OURS = 'https://github.com/o/r/releases/download/dictation-1/'
+  const THEIRS = 'https://models.example.com/o/r/releases/download/'
   const start = () => {
     const r = repo('app')
-    r.commit({ 'app/engine.lock.json': lock('c1'), 'app/src/shared/sync.ts': sync(1), 'app/engine/plugins/p/__init__.py': '1' })
+    r.commit({ 'app/engine.lock.json': lock('c1'), 'app/package.json': packageJson('2.0.4'), 'app/src/shared/identity.json': { github: { owner: 'o', repo: 'r' } }, 'app/src/shared/sync.ts': sync(1), 'app/engine/plugins/p/__init__.py': '1' })
     return r
   }
 
@@ -141,8 +148,31 @@ describe('pack check', () => {
     expect(packReport(r.git, 'HEAD').broken).toEqual([expect.stringMatching(/x64.*protocol 1.*speaks 2/), expect.stringMatching(/arm64.*protocol 1.*speaks 2/)])
   })
 
+  it('another dictation model, or another version of its recogniser, needs server packs', () => {
+    const r = start()
+    r.commit({ 'app/engine.lock.json': { ...lock('c1'), dictation: model(OURS) } })
+    expect(packReport(r.git, 'HEAD')).toEqual({ problems: [expect.stringMatching(/^server pack \(x64\): .*dictation model/), expect.stringMatching(/^server pack \(arm64\): .*dictation model/)], broken: [], warnings: [] })
+    r.commit({ 'app/engine.lock.json': { ...lock('c1', 's2'), dictation: model(OURS) } })
+    r.commit({ 'app/package.json': { ...packageJson('2.0.4'), version: '9.9.9' } })
+    expect(packReport(r.git, 'HEAD').problems).toEqual([])
+    r.commit({ 'app/package.json': packageJson('2.0.5') })
+    expect(packReport(r.git, 'HEAD').problems).toEqual([expect.stringMatching(/x64.*sherpa-onnx-node/), expect.stringMatching(/arm64.*sherpa-onnx-node/)])
+  })
+
+  it('a dictation model that is not on the releases repository stops a release, whatever --packs-ok says', () => {
+    const r = start()
+    r.commit({ 'app/engine.lock.json': { ...lock('c1', 's2'), dictation: model(THEIRS) } })
+    expect(packReport(r.git, 'HEAD').broken).toContainEqual(expect.stringMatching(/^dictation model: .*o\/r.*https:\/\/models\.example\.com\S+a\.onnx, https\S+b\.txt/))
+    // The app's own pin moved, but the server packs were built before that.
+    r.commit({ 'app/engine.lock.json': { ...lock('c1', 's2'), dictation: model(OURS) } })
+    expect(packReport(r.git, 'HEAD').broken).toEqual([expect.stringMatching(/^server pack \(x64\): .*models\.example\.com/), expect.stringMatching(/^server pack \(arm64\): .*models\.example\.com/)])
+    r.commit({ 'app/engine.lock.json': { ...lock('c1', 's3'), dictation: model(OURS) } })
+    expect(packReport(r.git, 'HEAD')).toEqual({ problems: [], broken: [], warnings: [] })
+  })
+
   it('lists every pinned file', () => {
     expect(pinnedFiles(lock('c1')).map((f) => f.size)).toEqual([1, 2, 3, 4, 5])
+    expect(pinnedFiles({ ...lock('c1'), dictation: model(OURS) }).slice(5)).toEqual([{ url: `${OURS}a.onnx`, size: 6 }, { url: `${OURS}b.txt`, size: 7 }])
   })
 })
 

@@ -144,7 +144,7 @@ describe('app MCP server', () => {
       expect(mcp.urlFor('a b')).toBe(mcp.url)
       expect(mcp.urlFor('unknown')).toBe(mcp.url)
       const client = await connect(mcp.urlFor('seo'))
-      await client.callTool({ name: ALIAS.ask_owner!, arguments: { question: 'Which one?' } })
+      await client.callTool({ name: ALIAS.ask_owner!, arguments: { question: 'Which one?', why: 'W' } })
       expect(asks.ask).toHaveBeenCalledWith('seo', expect.objectContaining({ question: 'Which one?' }))
     })
 
@@ -170,6 +170,19 @@ describe('app MCP server', () => {
       expect(asText(last)).toContain('10 messages')
       expect(asks.message).toHaveBeenCalledTimes(10)
     })
+  })
+})
+
+describe('record_owner_answer', () => {
+  it('is for the owner\'s own bots: not for a guest\'s, nor for a url without a name', async () => {
+    const share = 'share-0123456789abcdef'
+    const { mcp } = await start({ profiles: () => ['nim', share], talks: { record: vi.fn(async () => undefined) } })
+    const names = async (url: string) => (await (await connect(url)).listTools()).tools.map((t) => t.name)
+    expect(await names(mcp.urlFor('nim'))).toContain('record_owner_answer')
+    for (const url of [mcp.urlFor(share), mcp.url]) {
+      expect(await names(url)).toContain('ask_owner')
+      expect(await names(url)).not.toContain('record_owner_answer')
+    }
   })
 })
 

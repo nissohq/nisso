@@ -4,8 +4,8 @@
 // bare imports plus the transitive dependencies of those. The rest of the production tree is excluded. The licences
 // of everything bundled into the renderer still come from `pnpm licenses list --prod` (THIRD_PARTY_NOTICES).
 const fs = require('node:fs')
-/** Loaded at runtime in ways a scan can miss (node-pty: lazily, through a createRequire handle, and asarUnpack'ed). */
-const ALWAYS_KEEP = ['node-pty']
+/** Loaded at runtime in ways a scan can miss (lazily, through a createRequire handle, and asarUnpack'ed). */
+const ALWAYS_KEEP = ['node-pty', 'sherpa-onnx-node']
 const { dirname, join } = require('node:path')
 
 // `req(`/`_require(`: the createRequire handles the main bundle uses (node-pty is loaded through one).

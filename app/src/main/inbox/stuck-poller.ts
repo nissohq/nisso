@@ -1,10 +1,10 @@
 import { EventEmitter } from 'node:events'
 import { tMain } from '../i18n'
 import type { StuckTask } from '../../shared/home'
-import { isHumanCreator, STRANDED_KEY, type InboxItem } from '../../shared/inbox'
+import { isHumanCreator, STRANDED_KEY, taskOfQuestion, type InboxItem } from '../../shared/inbox'
 import type { CreatorLookup, InboxStore } from './store'
 
-export type StuckStore = Pick<InboxStore, 'items' | 'upsertStuck' | 'firstSeenMany' | 'forgetFirstSeen' | 'wasNotified' | 'markNotified'>
+export type StuckStore = Pick<InboxStore, 'items' | 'upsertStuck' | 'firstSeenMany' | 'lastAskedAt' | 'forgetFirstSeen' | 'wasNotified' | 'markNotified'>
 
 const WARNING_AFTER_S = 2 * 3600
 const FORGET_AFTER_S = 3600
@@ -72,20 +72,29 @@ export class StuckPoller extends EventEmitter {
       return []
     }
     const now = this.now()
-    const current = this.store.items()
-    const inRamVar = new Set(current.filter((i) => i.kind !== 'stuck' && !i.closed).map((i) => i.key))
-    const priorStuck = new Set(current.filter((i) => i.kind === 'stuck').map((i) => i.key))
-    const stranded = tasks.filter((t) => t.kind === STRANDED)
+    const keyOf = (t: { board: string; id: string }) => `stuck:${t.board}:${t.id}`
+    const inRamVar = new Set(this.store.items().filter((i) => i.kind !== 'stuck' && !i.closed).map((i) => i.key))
     const open = tasks.filter((t) => t.kind !== STRANDED && !inRamVar.has(`kanban:${t.board}:${t.id}`))
     // A bot's own sub-task being stuck is its orchestrator's problem; an unreadable creator counts as the user's.
     const mine = await Promise.all(open.map((t) => this.creator(t).then(isHumanCreator)))
-    const candidates = open.filter((_, i) => mine[i])
-    const keyOf = (t: StuckTask) => `stuck:${t.board}:${t.id}`
-    const prevSeen = this.store.firstSeenMany(candidates.map(keyOf), now)
+    // Read only now: a question may have opened meanwhile.
+    const current = this.store.items()
+    const priorStuck = new Set(current.filter((i) => i.kind === 'stuck').map((i) => i.key))
+    const asked = new Set(current.map(taskOfQuestion).flatMap((q) => (q ? [keyOf({ board: q.board, id: q.taskId })] : [])))
+    /** What the engine reports is from before the owner's question ended, so its age is the time spent waiting. */
+    const isRested = (t: StuckTask) => {
+      const at = this.store.lastAskedAt(keyOf(t))
+      return at !== undefined && t.at <= at && now - at < WARNING_AFTER_S
+    }
+    const candidates = open.filter((t, i) => mine[i] && !asked.has(keyOf(t)))
+    const unstarted = tasks.filter((t) => t.kind === STRANDED && !asked.has(keyOf(t)))
+    const stranded = unstarted.filter((t) => !isRested(t))
+    // The rested ones too, so that they are not forgotten before their time is up.
+    const prevSeen = this.store.firstSeenMany([...candidates, ...unstarted.filter(isRested)].map(keyOf), now)
     const items: InboxItem[] = []
     for (const t of candidates) {
       const key = keyOf(t)
-      if (t.severity === 'warning' && now - (prevSeen.get(key) ?? now) < WARNING_AFTER_S) continue
+      if (isRested(t) || (t.severity === 'warning' && now - (prevSeen.get(key) ?? now) < WARNING_AFTER_S)) continue
       items.push({
         key,
         kind: 'stuck',

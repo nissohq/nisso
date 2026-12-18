@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeTailscaleCli } from './fake-funnel'
-import { createFunnel, FunnelError } from './funnel'
+import { createFunnel, createLoopbackFunnel, FunnelError } from './funnel'
 import { createTailscale } from './tailscale'
 
 const OURS = 23538
@@ -34,6 +34,23 @@ describe('the port', () => {
     cli.ports = '443'
     cli.tcp = { 443: { TCPForward: '127.0.0.1:22' } }
     expect(await problem(funnel().choose())).toMatchObject({ problem: 'noFreePort', ports: [443] })
+  })
+
+  it('leaves what another door has stored', async () => {
+    expect(await funnel().choose({ avoid: [443] })).toBe(8443)
+    expect(await problem(funnel().choose({ avoid: [443, 8443, 10000] }))).toMatchObject({ problem: 'noFreePort' })
+    cli.serve(8443, 'http://127.0.0.1:3000') // the owner's
+    expect(await funnel().choose({ avoid: [443] })).toBe(10000)
+  })
+
+  it('tells the ports that only another door of ours has from those where something else is', async () => {
+    cli.serve(443, 'http://127.0.0.1:3000')
+    cli.ports = '443,8443'
+    expect(await problem(funnel().choose({ avoid: [8443, 10000] }))).toMatchObject({ problem: 'noFreePort', ports: [443, 8443], reserved: [8443] })
+    expect(await problem(funnel().choose({ avoid: [443, 8443] }))).toMatchObject({ reserved: [443, 8443] })
+    cli.serve(8443, 'http://127.0.0.1:3000')
+    expect((await problem(funnel().choose())).reserved).toBeUndefined()
+    expect(await problem(createLoopbackFunnel().choose({ avoid: [443, 8443, 10000] }))).toMatchObject({ reserved: [443, 8443, 10000] })
   })
 
   it('cannot be told without Tailscale, or while it is off', async () => {
@@ -107,5 +124,11 @@ describe('publishing', () => {
     await Promise.all([phone.publish(1), funnel().publish(443, OURS), phone.unpublish(1), funnel().takeBack(443, OURS)])
     expect(cli.changes).toHaveLength(4)
     expect(cli.most).toBe(1)
+  })
+
+  it('the one of a run from the sources says too when every port is kept for another door', async () => {
+    const f = createLoopbackFunnel()
+    expect(await f.choose({ avoid: [443] })).toBe(8443)
+    expect(await problem(f.choose({ avoid: [443, 8443, 10000] }))).toMatchObject({ problem: 'noFreePort', ports: [443, 8443, 10000] })
   })
 })

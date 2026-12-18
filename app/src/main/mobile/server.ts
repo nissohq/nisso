@@ -1,32 +1,44 @@
 // HTTP/WebSocket bridge for the paired phone. Two loopback listeners (spec https pairing §6.6, D13):
 // - tailnet (always): reached through `tailscale serve`. Gates: Tailscale owner header, then a legacy device token or a
 //   device session, remote policy, handler (0.3.0 behaviour unchanged).
-// - public (only with `publicPort`): reached only through the edge (Caddy), which names the client IP (a request without
-//   it is refused). Gates: failures counted by source, device session (never a legacy token, never a Tailscale header), scope for the route, remote policy, handler.
+// - public (with `publicPort`, or between `openPublic` and `closePublic`): reached only through the edge (Caddy on the VPS,
+//   Tailscale Funnel on the Mac), which names the client IP (a request without it is refused). Gates: failures counted by source, device session (never a legacy token, never a Tailscale header), scope for the route, remote policy, handler.
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
-import { isIP } from 'node:net'
-import type { Duplex } from 'node:stream'
+import { isIP, type Socket } from 'node:net'
+import { finished, type Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { Broadcaster } from '../broadcast'
 import type { ChatService } from '../chat/service'
 import type { Handlers } from '../ipc'
 import { IPC } from '../../shared/ipc'
 import { foreignRequest } from '../web-guard'
+import type { InboxItem } from '../../shared/inbox'
+import { botLabel } from '../../shared/main-bot'
 import type { ProjectItems } from '../../shared/projects'
-import { PUSH_CHANNELS, decodeArgs, encodeArgs, isRemoteChannel } from '../../shared/remote'
-import type { PushSubscriptionData } from '../../shared/mobile'
+import { PUSH_CHANNELS, WITH_FILES, decodeArgs, encodeArgs, isRemoteChannel } from '../../shared/remote'
+import { UPLOAD_PIECE, type PushTarget, type PushWhen, type PushWhenState } from '../../shared/mobile'
 import type { DeviceStore } from './devices'
-import { validateSubscription } from './push'
+import { validatePushTarget } from './push'
 import { SECRET_METHODS } from '../../shared/chat'
+import { goneError, holdStaged, isFrom } from '../chat/staging'
+import { UploadRefused, type Uploads } from '../chat/uploads'
 import { encodeError } from '../../shared/i18n/errors'
-
-
-import type { GuestProxy } from './proxy'
+import { BRIDGE_API, widgetList } from '../../shared/widget'
+import { tMain } from '../i18n'
+import { compressed, deliver, encodingFor, isText, pace } from './answer'
+import { readAway, whenClosed, type GuestProxy } from './proxy'
 import { ipKey } from '../../core/auth/rate-limit'
 import { authenticate, type Authenticator, type Principal, type Scope, type Via } from '../../core/auth/types'
+import { FUNNEL_LIMITS, Room } from './funnel-limits'
+import { NET_MEMORY_TIMEOUT_MS, NetMemory } from './net-memory'
+import { execFileExec, type Exec } from './tailscale'
+import { Counter } from '../public-limits'
 import { legacyAuthenticator, legacyPrincipal, sessionAuthenticator, tokenPrincipal, type BridgeAuth } from './auth'
+
+/** Who asks the sync hub on the public listener. `gone`, to ask after every wait for a body: the device was revoked, or the listener closed. */
+export type SyncCaller = Principal & { gone(): boolean }
 
 export interface BridgeOpts {
   handlers: Handlers
@@ -34,15 +46,19 @@ export interface BridgeOpts {
   broadcaster: Broadcaster
   chat: Pick<ChatService, 'open' | 'close' | 'create' | 'clientGone' | 'pendingMethod'>
   snapshot: () => { conn: unknown; inbox: unknown }
+  /** What a bot is called, for the widget's list; without it only the main assistant has its name. */
+  botName?: (profile: string) => string
   staticDir: string
   ownerLogin: () => string | null
   devMode: boolean
+  /** This machine has no screen of its own (the server on a VPS): its page also gets what is set on the Mac elsewhere. */
+  headless?: boolean
   port: number
   /** Time allowed for the WS hello (default 5 s; tests pass a few ms). */
   helloTimeoutMs?: number
   /** WS heartbeat period (default 20 s): a socket that misses one pong is terminated. */
   heartbeatMs?: number
-  /** How long a revoked socket gets to take its 4401 close before it is terminated (default 1 s). */
+  /** How long a socket that is ended (revoked, or the public listener closes) gets to take its close before it is terminated (default 1 s). */
   revokeGraceMs?: number
   /** 30: `GET /api/home` (gate 1 + device token): this machine's view of the home; absent = 404. */
   homeState?: () => { home: string; generation: number; url: string } | null
@@ -52,32 +68,64 @@ export interface BridgeOpts {
    * Spec 2026-12-12: the sync hub's `/api/sync/*` routes (the VPS in shared mode), after gate 1; they check the sync
    * token themselves (no device token). Resolves false for a path that is not one of them.
    */
-  sync?: ((req: http.IncomingMessage, res: http.ServerResponse, pathname: string, principal?: Principal | null) => Promise<boolean>) | null
+  sync?: ((req: http.IncomingMessage, res: http.ServerResponse, pathname: string, principal?: SyncCaller | null) => Promise<boolean>) | null
   /**
-   * Spec https pairing §6: device keys, sessions, the audit log and `/api/ping` + `/api/auth/*`. Without it (the Mac's
-   * own bridge) only 0.3.0's legacy tokens work and there is no public listener.
+   * Spec https pairing §6: device keys, sessions, the audit log and `/api/ping` + `/api/auth/*`. Without it only 0.3.0's
+   * legacy tokens work and there is no public listener.
    */
   auth?: BridgeAuth | null
-  /** The public listener's port (the edge's upstream, 47805); null/absent = no public listener. Needs `auth`. */
+  /** Opens the public listener at the start, on this port (the edge's upstream, 47805); null/absent = not then. Needs `auth`. */
   publicPort?: number | null
+  /**
+   * Who says where a public request comes from: 'edge' (default, the VPS): Caddy, in X-Nisso-Client-IP; 'funnel' (the
+   * Mac): Tailscale, in X-Forwarded-For. The other one's header is never read.
+   */
+  clientIpFrom?: 'edge' | 'funnel'
+  /**
+   * The public address, when there is one: that listener then answers for its name alone, and everything else is 404 before
+   * anything is done with it; null: there is none now, so all of it is. Left out on the VPS, where Caddy knows the names.
+   */
+  publicOrigin?: () => string | null
+  /** The limits behind Funnel that differ from FUNNEL_LIMITS (tests). With 'edge' there are none: Caddy has its own. */
+  funnelLimits?: Partial<typeof FUNNEL_LIMITS>
+  /** Runs what tells how much network memory is in use (tests). */
+  netstat?: Exec
   /**
    * Spec https pairing phase 5, the cutover: false refuses 0.3.0's long-lived phone tokens on the tailnet too (every
    * device then proves its key). Default true: 0.3.0 installs are unchanged.
    */
   legacyTokens?: boolean
-  /** Web Push for the phone; without it the /api/push routes are 404. */
+  /** Files that come in pieces; without it the /api/upload routes are 404. */
+  uploads?: Uploads
+  /** Notifications for the phone (Web Push, or the iPhone app's); without it the /api/push routes are 404. */
   push?: {
     publicKey(): string
-    subscribe(deviceId: string, sub: PushSubscriptionData): void
+    subscribe(deviceId: string, target: PushTarget): void
     unsubscribe(deviceId: string): void
     test(deviceId: string): Promise<void>
+    when(deviceId: string): PushWhenState
+    setWhen(deviceId: string, when: PushWhen): void
   }
 }
 
 export interface Bridge {
   port: number
-  /** The public listener's port, or null. */
-  publicPort: number | null
+  /** The public listener's port, or null while there is none. */
+  readonly publicPort: number | null
+  /**
+   * Opens the public listener on this loopback port (0: any) and gives the port. Waits for one that is closing. Rejects,
+   * with nothing left behind, without `auth`, while one is open or opening, when the port is in use, when `closePublic`
+   * or `close` is called meanwhile, and after `close`.
+   */
+  openPublic(port: number): Promise<number>
+  /**
+   * Closes it and ends what came in there: sockets with 1001, requests without an answer. What has begun by then is told
+   * so if it can be (a transcription), else it runs to its end; what has not begins no more. Never rejects; nothing
+   * happens while it is closed. The tailnet listener does not notice.
+   */
+  closePublic(): Promise<void>
+  /** Ends what came in there as `closePublic` does, at once, and goes on listening: for while the address still leads here. */
+  dropPublic(): void
   close(): Promise<void>
   anyVisible(): boolean
   /** Devices with an authenticated socket whose last report was visible. */
@@ -95,6 +143,8 @@ const MAX_WS_MESSAGE = 64 * 1024
 export const MAX_PENDING_WS = 8
 const MAX_PENDING_WS_ALL = 500
 const CLOSE_UNAUTHORIZED = 4401
+const CLOSE_AWAY = 1001
+const CLOSE_POLICY = 1008
 const AUTH_REFUSED = 'auth.refused'
 const PAIR_ERROR = encodeError('mobile.pairInvalid')
 export const FORBIDDEN_ERROR = encodeError('mobile.forbidden')
@@ -123,6 +173,9 @@ const MIME: Record<string, string> = {
   '.map': 'application/json; charset=utf-8'
 }
 
+/** A file of the build whose name changes with what is in it. */
+const HASHED = /^\/assets\/[^/]+-[\w-]{8}\.\w+$/
+
 const own = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k)
 
 /** IPC channel value -> IPC key, for the channels the phone receives. */
@@ -137,14 +190,14 @@ class HttpError extends Error {
 }
 
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
-  const data = JSON.stringify(body)
+  const data = Buffer.from(JSON.stringify(body))
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(data),
+    'Content-Length': data.length,
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff'
   })
-  res.end(data)
+  deliver(res, data)
 }
 
 function readBody(req: http.IncomingMessage, limit: number): Promise<unknown> {
@@ -197,7 +250,7 @@ function remoteUpdatePlatformOk(args: unknown[]): boolean {
  * Language, Your name and the document folders change on the Mac only; the frozen tool-alias slug never changes
  * through prefs at all (refused here too); other app prefs are fine from the phone.
  */
-export const MAC_ONLY_PREFS = ['language', 'ownerName', 'documentRoots', 'toolAliasSlug', 'theme']
+export const MAC_ONLY_PREFS = ['language', 'ownerName', 'documentRoots', 'toolAliasSlug', 'theme', 'edgeTab', 'edgeGlass']
 /** False when the patch in args[0] touches any of the Mac-only keys. */
 function remotePatchOk(args: unknown[], macOnly: readonly string[]): boolean {
   const p = args[0]
@@ -205,6 +258,17 @@ function remotePatchOk(args: unknown[], macOnly: readonly string[]): boolean {
   return !macOnly.some((k) => k in p)
 }
 const remoteSetAppPrefsOk = (args: unknown[]): boolean => remotePatchOk(args, MAC_ONLY_PREFS)
+
+/** The public listener, from the moment it begins to open until it is closed. */
+interface PublicDoor {
+  server: http.Server
+  connections: Set<Socket>
+  opening: Promise<number>
+  port: number | null
+  closing: Promise<void> | null
+  /** How often what came in here was ended while it went on listening. */
+  drops: number
+}
 
 export function startBridge(o: BridgeOpts): Promise<Bridge> {
   const root = path.resolve(o.staticDir)
@@ -230,7 +294,7 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
 
   // ---- static ----
 
-  function serveStatic(req: http.IncomingMessage, res: http.ServerResponse): void {
+  async function serveStatic(req: http.IncomingMessage, res: http.ServerResponse, via: Via): Promise<void> {
     const notFound = () => {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' })
       res.end('Not found')
@@ -273,14 +337,40 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
       'Referrer-Policy': 'no-referrer'
     }
     if (ext === '.html' || path.basename(real) === 'sw.js') headers['Cache-Control'] = 'no-cache'
+    // The less the phone has to load, the less anybody can keep from it.
+    else if (HASHED.test(rel)) headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+    let body: Buffer | null = null
+    if (isText(ext)) {
+      headers.Vary = 'Accept-Encoding'
+      const how = encodingFor(req)
+      if (how) {
+        body = await compressed(real, stat, how)
+        headers['Content-Encoding'] = how
+        headers['Content-Length'] = body.length
+      }
+    }
+    const isRefused = isFunnel && via === 'public' && !(await mayHaveFile(req, res))
+    // Whoever hung up meanwhile; a file opened for them would stay open.
+    if (res.destroyed) return
+    if (isRefused) {
+      res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Retry-After': 10, Connection: 'close' })
+      return void res.end('Busy, try again soon')
+    }
     res.writeHead(200, headers)
     if (req.method === 'HEAD') return void res.end()
-    fs.createReadStream(real)
-      .on('error', () => res.destroy())
-      .pipe(res)
+    deliver(res, body ?? fs.createReadStream(real))
   }
 
   // ---- api ----
+
+  /** Whether a request was ended with all that came in by its public listener; absent for the tailnet one. */
+  const isEnded = new WeakMap<http.IncomingMessage, () => boolean>()
+  /** Around every wait for a body: a request goes no further whose listener was closed meanwhile, or whose `device` was revoked. */
+  function still<T>(req: http.IncomingMessage, body: T, device?: string | null): T {
+    if (isEnded.get(req)?.()) throw new Error('The public listener was closed')
+    if (device && !o.devices.get(device)) throw new HttpError(401, UNAUTHORIZED_ERROR)
+    return body
+  }
 
   async function handlePair(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const body = (await readBody(req, MAX_PAIR_BODY)) as { code?: unknown; name?: unknown } | null
@@ -294,13 +384,13 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
   async function handleRpc(req: http.IncomingMessage, res: http.ServerResponse, key: string, device: { id: string }): Promise<void> {
     // Gate 2 (the device principal with the remote scope) already ran.
     // Gate 3: remote policy.
-    if (!isRemoteChannel(key)) return sendJson(res, 403, { error: DENIED })
+    if (!isRemoteChannel(key, o.headless)) return sendJson(res, 403, { error: DENIED })
     // Gate 4: a handler exists.
     const channel = own(IPC, key) ? (IPC as Record<string, string>)[key] : undefined
     const handler = channel && own(o.handlers, channel) ? o.handlers[channel] : undefined
     if (!handler) return sendJson(res, 404, { error: 'Not found' })
 
-    const body = (await readBody(req, MAX_RPC_BODY)) as { args?: unknown } | null
+    const body = still(req, await readBody(req, MAX_RPC_BODY), device.id) as { args?: unknown } | null
     const rawArgs = body && Array.isArray(body.args) ? body.args : null
     if (!rawArgs) return sendJson(res, 400, { error: encodeError('mobile.badRequest') })
     const args = decodeArgs(rawArgs) as unknown[]
@@ -312,11 +402,22 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     // Passwords stay on the Mac: the phone may not answer a sudo/secret prompt (not even with a decline).
     if (key === 'chatRespond' && SECRET_METHODS.has(o.chat.pendingMethod(String(args[0])) ?? '')) return sendJson(res, 403, { error: DENIED })
 
+    // A path is not just any path: with a message goes what this device has sent here before.
+    const files = WITH_FILES.has(key) ? args[2] : null
+    if (Array.isArray(files)) {
+      if (!files.every((f) => typeof f === 'string')) return sendJson(res, 403, { error: encodeError('chat.fileGone') })
+      const strange = files.filter((f) => !isFrom(f, device.id))
+      if (strange.length) return sendJson(res, 403, { error: goneError(strange).message })
+    }
+    const release = Array.isArray(files) ? holdStaged(files as string[]) : null
+
     let value: unknown
     try {
       if (key === 'chatOpen') value = await o.chat.open(String(args[0]), str(args[1]) ?? 'default', client)
       else if (key === 'chatCreate')
         value = await o.chat.create(str(args[0]) ?? 'default', str(args[1]), str(args[2]), str(args[3]), client, ...(str(args[4]) ? [{ projectId: str(args[4]) }] : []))
+      else if (key === 'dictationMaySwitch') value = isRemoteChannel('dictationSetOn', o.headless)
+      else if (key === 'dictationTranscribe') value = await handler(args[0], whenClosed(res))
       else if (key === 'chatClose') value = await o.chat.close(String(args[0]), client)
       else value = await handler(...args)
       // A published app's address is this machine's own loopback: it opens on the Mac only.
@@ -326,6 +427,8 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
       }
     } catch (e) {
       return sendJson(res, 200, { ok: false, error: errorMessage(e) })
+    } finally {
+      await release?.()
     }
     sendJson(res, 200, { ok: true, value: encodeArgs(value) })
   }
@@ -334,7 +437,7 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     const method = req.method
     if (sub === 'key' && method === 'GET') return sendJson(res, 200, { publicKey: push.publicKey() })
     if (sub === 'subscription' && method === 'PUT') {
-      const valid = validateSubscription(await readBody(req, MAX_PAIR_BODY))
+      const valid = validatePushTarget(still(req, await readBody(req, MAX_PAIR_BODY), device.id))
       if (!valid) return sendJson(res, 400, { error: encodeError('mobile.invalidSubscription') })
       push.subscribe(device.id, valid)
       return sendJson(res, 200, { ok: true })
@@ -342,6 +445,14 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     if (sub === 'subscription' && method === 'DELETE') {
       push.unsubscribe(device.id)
       return sendJson(res, 200, { ok: true })
+    }
+    if (sub === 'when' && method === 'GET') return sendJson(res, 200, push.when(device.id))
+    if (sub === 'when' && method === 'PUT') {
+      const body = still(req, await readBody(req, MAX_PAIR_BODY), device.id) as { when?: unknown } | null
+      const when = push.when(device.id).choices.find((c) => c === body?.when)
+      if (!when) return sendJson(res, 400, { error: encodeError('mobile.badRequest') })
+      push.setWhen(device.id, when)
+      return sendJson(res, 200, push.when(device.id))
     }
     if (sub === 'test' && method === 'POST') {
       try {
@@ -354,10 +465,69 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     sendJson(res, 405, { error: 'Method not allowed' })
   }
 
+  /** `/api/upload` and `/api/upload/<id>`: see `chat/uploads.ts`. */
+  async function handleUpload(req: http.IncomingMessage, res: http.ServerResponse, id: string | undefined, uploads: Uploads, device: string): Promise<void> {
+    const method = req.method
+    if (method !== 'POST' && !(id && (method === 'GET' || method === 'PUT' || method === 'DELETE'))) return sendJson(res, 405, { error: 'Method not allowed' })
+    const none = (): void => sendJson(res, 404, { error: 'Not found' })
+    try {
+      if (method === 'POST') {
+        if (id) return sendJson(res, 405, { error: 'Method not allowed' })
+        const b = still(req, await readBody(req, MAX_PAIR_BODY), device) as { name?: unknown; size?: unknown } | null
+        return sendJson(res, 200, await uploads.begin(device, { name: b?.name, size: b?.size }))
+      }
+      if (method === 'GET') {
+        const r = uploads.at(device, id!)
+        return r ? sendJson(res, 200, r) : none()
+      }
+      if (method === 'DELETE') return (await uploads.drop(device, id!)) ? sendJson(res, 200, { ok: true }) : none()
+      const at = /\?at=(\d{1,10})$/.exec(req.url ?? '')
+      if (!at) throw new HttpError(400, encodeError('mobile.badRequest'))
+      if (Number(req.headers['content-length']) > UPLOAD_PIECE) throw new HttpError(413, encodeError('mobile.tooLarge'))
+      const r = still(req, await uploads.append(device, id!, Number(at[1]), req), device)
+      if (!r) return none()
+      const { ok, ...where } = r
+      sendJson(res, ok ? 200 : 409, where)
+    } catch (e) {
+      if (e instanceof HttpError) throw e
+      // Without `Connection: close`: the phone, still sending, would see a broken connection and try again instead of reading why.
+      readAway(req)
+      if (!(e instanceof UploadRefused)) throw e
+      sendJson(res, e.status, { error: e.message })
+    }
+  }
+
   // ---- auth (spec https pairing §6) ----
 
   const auth = o.auth ?? null
-  // Without device auth (the Mac's own bridge) the tokens are the only way in.
+  const isFunnel = o.clientIpFrom === 'funnel'
+  const limits = { ...FUNNEL_LIMITS, ...o.funnelLimits }
+  /** Behind Funnel: the requests of each paired device, and the rooms of all others: for requests, the page's files and sockets without a hello. */
+  const devicesIn = new Counter()
+  const strangers = rooms(limits.strangers, limits.strangersEach)
+  const files = rooms(limits.files, limits.files)
+  const waiting = rooms(limits.strangers, limits.strangersEach)
+
+  const netMemory = new NetMemory({ exec: o.netstat ?? execFileExec(NET_MEMORY_TIMEOUT_MS), most: limits.netMemory, part: limits.netMemoryPart })
+
+  /** Whether a paired device was last seen at this address. */
+  function isKnown(who: string): boolean {
+    return o.devices.list().some((d) => d.lastSeenIp !== undefined && ipKey(d.lastSeenIp) === who)
+  }
+
+  /** Behind Funnel: strangers get no file while too much of the Mac's network memory is in use. Where a paired device was last seen it always comes. */
+  async function mayHaveFile(req: http.IncomingMessage, res: http.ServerResponse): Promise<boolean> {
+    const ip = clientIp(req)
+    return (ip !== null && isKnown(ipKey(ip))) || !(await netMemory.isFull(() => res.destroyed))
+  }
+
+  /** Whoever is where a paired device was last seen has a room apart: from elsewhere nobody can take a place there. */
+  function rooms(all: number, each: number): Pick<Room, 'enter'> {
+    const there = new Room(all, each)
+    const elsewhere = new Room(all, each)
+    return { enter: (who, cut) => (isKnown(who) ? there : elsewhere).enter(who, cut) }
+  }
+  // Without device auth the tokens are the only way in.
   const legacy = o.legacyTokens !== false || !auth
   const chains: Record<Via, Authenticator[]> = {
     // D30: a legacy bearer never works on the public listener; Tailscale headers are never read there (D13).
@@ -367,13 +537,22 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
   }
 
   /**
-   * The client IP on the public listener: exactly one valid X-Nisso-Client-IP, which the edge sets over any incoming
+   * The client IP on the public listener: exactly one valid address in the header that this edge sets over any incoming
    * one (Node joins repeated headers with a comma, so two are not valid). null = refused: without it every stranger
    * would count as one source, and as this machine.
    */
   function clientIp(req: http.IncomingMessage): string | null {
-    const h = req.headers['x-nisso-client-ip']
-    return typeof h === 'string' && isIP(h) !== 0 ? h : null
+    const h = req.headers[isFunnel ? 'x-forwarded-for' : 'x-nisso-client-ip']
+    if (typeof h !== 'string' || isIP(h) === 0) return null
+    // Nobody on the internet has an address with a zone, though `isIP` takes one.
+    return isFunnel && h.includes('%') ? null : h
+  }
+
+  /** Whether a public request asks for our address. The name is as the client sent it: Tailscale hands it on. */
+  function asksForUs(req: http.IncomingMessage): boolean {
+    if (!o.publicOrigin) return true
+    const origin = o.publicOrigin()
+    return origin !== null && req.headers.host?.toLowerCase() === new URL(origin).host
   }
 
   function tooMany(res: http.ServerResponse, retryAfterS: number): void {
@@ -404,13 +583,13 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
     if (sub === 'challenge') {
       if (!post) return sendJson(res, 405, { error: 'Method not allowed' })
-      const b = obj(await readBody(req, MAX_PAIR_BODY))
+      const b = obj(still(req, await readBody(req, MAX_PAIR_BODY)))
       // Not limited: a challenge stores nothing and proves nothing, and a limit here would tell known ids from unknown.
       return sendJson(res, 200, a.sessions.challenge(typeof b.deviceId === 'string' ? b.deviceId : ''))
     }
     if (sub === 'session') {
       if (!post) return sendJson(res, 405, { error: 'Method not allowed' })
-      const b = obj(await readBody(req, MAX_PAIR_BODY))
+      const b = obj(still(req, await readBody(req, MAX_PAIR_BODY)))
       // Counted and checked with no await in between, so parallel requests cannot slip past a limit.
       const known = source && typeof b.deviceId === 'string' && a.devices.keyInfo(b.deviceId) ? `${b.deviceId}|${source}` : null
       const wait = known ? a.limiter.over('device', known) : 0
@@ -436,10 +615,17 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     }
     if (sub === 'pair') {
       if (!post) return sendJson(res, 405, { error: 'Method not allowed' })
-      const b = obj(await readBody(req, MAX_PAIR_BODY))
+      const b = obj(still(req, await readBody(req, MAX_PAIR_BODY)))
       const left = source ? a.limiter.over('pair', source) : 0
       if (left) return refuse429('pair', left)
-      const r = typeof b.code === 'string' && b.code ? o.devices.exchangeKey(b.code, { name: b.name, kind: b.kind, alg: b.alg, publicKey: b.publicKey }) : { ok: false as const, failures: 0 }
+      let r: ReturnType<DeviceStore['exchangeKey']>
+      try {
+        r = typeof b.code === 'string' && b.code ? o.devices.exchangeKey(b.code, { name: b.name, kind: b.kind, alg: b.alg, publicKey: b.publicKey, isPublic: via === 'public' }) : { ok: false, failures: 0 }
+      } catch (e) {
+        // The list could not be written. A guess is one all the same.
+        if (source) a.limiter.fail('pair', source)
+        throw e
+      }
       if (!r.ok) {
         // The failure count only, never the code. Every try at first, then each 100th: a flood must not fill the log.
         if (r.failures > 0 && (r.failures <= 20 || r.failures % 100 === 0)) a.log?.append({ event: 'pair.fail', count: r.failures, ...(ip ? { ip } : {}) })
@@ -469,7 +655,7 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     }
     if (sub === 'devices/revoke') {
       if (!post) return sendJson(res, 405, { error: 'Method not allowed' })
-      const b = obj(await readBody(req, MAX_PAIR_BODY))
+      const b = obj(still(req, await readBody(req, MAX_PAIR_BODY), principal.deviceId))
       const id = typeof b.id === 'string' ? b.id : ''
       // An admin revokes any device; anyone may revoke itself ("Unpair this phone").
       if (!admin && id !== principal.deviceId) return sendJson(res, 403, { error: FORBIDDEN_ERROR })
@@ -487,9 +673,12 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     sendJson(res, 404, { error: 'Not found' })
   }
 
+  /** What paired devices ask for at the moment (the RPCs and the push routes): it ends when they are revoked. */
+  const underWay = new Set<{ device: string; res: http.ServerResponse }>()
+
   /** The scope a route needs (§6.6); null for a route that is not one of them. */
   function routeScope(pathname: string): Scope | null {
-    if (pathname === '/api/home' || pathname === '/api/events' || /^\/api\/rpc\//.test(pathname) || /^\/api\/push\//.test(pathname)) return 'remote'
+    if (pathname === '/api/home' || pathname === '/api/widget' || pathname === '/api/events' || /^\/api\/rpc\//.test(pathname) || /^\/api\/push\//.test(pathname) || /^\/api\/upload(\/|$)/.test(pathname)) return 'remote'
     if (pathname === '/api/sync' || pathname.startsWith('/api/sync/')) return 'sync'
     return null
   }
@@ -502,10 +691,10 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
       const left = auth.limiter.blocked(ip)
       if (left && !authenticate(chains.public, req, via)) return tooMany(res, left)
     }
-    // D33: open on every listener; says only that Nisso runs here and which machine it is.
+    // D33: open on every listener; says only that Nisso runs here, which machine it is and which calls it takes.
     if (pathname === '/api/ping' && auth) {
       if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'Method not allowed' })
-      return sendJson(res, 200, { nisso: true, id: auth.id })
+      return sendJson(res, 200, { nisso: true, id: auth.id, api: BRIDGE_API })
     }
     // Gate 1 (tailnet): the request came through tailscale serve from the Mac owner's login.
     if (via === 'tailnet' && !tailscaleOk(req)) return sendJson(res, 403, { error: FORBIDDEN_ERROR })
@@ -518,7 +707,9 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
         if (!principal) return unauthorized(res, via, ip)
         if (!principal.scopes.has('sync')) return sendJson(res, 403, { error: FORBIDDEN_ERROR })
         // §6.7: the hub also checks the sync token and that its macId is this device's machine id.
-        if (await o.sync(req, res, pathname, principal)) return
+        // It reads the body itself, so it asks itself whether the Mac is still paired then.
+        const gone = (): boolean => isEnded.get(req)?.() === true || !principal.deviceId || !o.devices.get(principal.deviceId)
+        if (await o.sync(req, res, pathname, { ...principal, gone })) return
       } else if (await o.sync(req, res, pathname)) return
     }
     // A guest: the home answers (it checks the device token or session as today). /api/auth/* travels too (§8.6).
@@ -538,13 +729,29 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
       const st = o.homeState()
       return st ? sendJson(res, 200, st) : sendJson(res, 404, { error: 'Not found' })
     }
+    if (pathname === '/api/widget') {
+      if (req.method !== 'GET') return sendJson(res, 405, { error: 'Method not allowed' })
+      // A name is read from a file: once for each bot.
+      const names = new Map<string, string>()
+      const nameOf = (id: string): string => {
+        const name = names.get(id) ?? (o.botName ?? botLabel)(id)
+        names.set(id, name)
+        return name
+      }
+      return sendJson(res, 200, widgetList(o.snapshot().inbox as InboxItem[], Math.floor(Date.now() / 1000), nameOf, undefined, tMain))
+    }
+    const asked = { device: device.id, res }
+    underWay.add(asked)
+    finished(res, () => underWay.delete(asked))
     const m = /^\/api\/rpc\/([A-Za-z0-9_]+)$/.exec(pathname)
     if (m) {
       if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' })
       return handleRpc(req, res, m[1], device)
     }
-    const pm = /^\/api\/push\/(key|subscription|test)$/.exec(pathname)
+    const pm = /^\/api\/push\/(key|subscription|test|when)$/.exec(pathname)
     if (pm && o.push) return handlePush(req, res, pm[1], o.push, device)
+    const um = /^\/api\/upload(?:\/([0-9a-f]{32}))?$/.exec(pathname)
+    if (um && o.uploads) return handleUpload(req, res, um[1], o.uploads, device.id)
     sendJson(res, 404, { error: 'Not found' })
   }
 
@@ -565,15 +772,18 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
           res.setHeader('Connection', 'close')
           return sendJson(res, e.status, { error: e.message })
         }
-        sendJson(res, 500, { error: errorMessage(e) })
+        if (via !== 'public') return sendJson(res, 500, { error: errorMessage(e) })
+        // Whoever hung up, or was cut off, is no error. What an error says, as the path of a file, is for this machine alone.
+        if (req.socket.destroyed) return
+        console.error('[mobile] public request:', e)
+        sendJson(res, 500, { error: encodeError('mobile.genericError') })
       })
       return
     }
     // D29: the static shell is public (the open app code, no data; strict CSP).
-    serveStatic(req, res)
+    serveStatic(req, res, via).catch(() => res.destroy())
   }
   const server = http.createServer(handler('tailnet'))
-  const publicServer = auth && o.publicPort != null ? http.createServer(handler('public')) : null
 
   // ---- events ----
 
@@ -606,7 +816,11 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
   }
   const send = (c: Client, channel: string, args: unknown[]) => sendRaw(c, { channel, args: encodeArgs(args) })
 
-  const deviceStillConnected = (deviceId: string) => [...clients].some((c) => c.deviceId === deviceId)
+  /**
+   * A phone can have more than one socket (the iPhone app's native chat beside its phone page in a WebView); its chat
+   * claims are the device's. They stay while one of its sockets still shows the phone to its user.
+   */
+  const deviceStillVisible = (deviceId: string) => [...clients].some((c) => c.deviceId === deviceId && c.visible)
 
   /**
    * The phone's last socket closed: release its chat claims and terminal attachments. A hidden phone keeps its
@@ -617,13 +831,13 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     safe('clientGone', () => o.chat.clientGone(`device:${deviceId}`))
   }
 
-  /** Drops a socket from the live set; idempotent. Releases the phone's chat claims if it was its last socket. */
+  /** Drops a socket from the live set; idempotent. Releases the phone's chat claims if no visible socket of it is left. */
   const drop = (c: Client) => {
     sockets.delete(c)
     if (!clients.delete(c) || !c.deviceId) return
-    // Another live socket of the same phone keeps its sessions.
+    // Another visible socket of the same phone keeps its sessions; a hidden one does not.
     const id = c.deviceId
-    if (!deviceStillConnected(id)) clientGone(id)
+    if (!deviceStillVisible(id)) clientGone(id)
   }
 
   /** The hello's token: a session on every listener; a legacy token on the tailnet only (D30). Needs the remote scope. */
@@ -635,6 +849,7 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
   wss.on('connection', (ws: WebSocket, req: http.IncomingMessage, via: Via = 'tailnet') => {
     const c: Client = { ws, deviceId: null, kind: null, via, ip: via === 'public' ? clientIp(req) : null, token: null, visible: false, alive: true }
     sockets.add(c)
+    const place = isFunnel && c.ip ? waiting.enter(ipKey(c.ip), () => (drop(c), ws.terminate())) : null
     const timer = setTimeout(() => ws.close(CLOSE_UNAUTHORIZED, 'hello timeout'), helloTimeoutMs)
 
     ws.on('pong', () => {
@@ -642,6 +857,8 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     })
 
     ws.on('message', (data) => {
+      // Ended by us; what it still says before it has gone counts for nothing.
+      if (!sockets.has(c)) return
       c.alive = true
       safe('ws message', () => {
         let msg: { type?: unknown; token?: unknown; visible?: unknown }
@@ -659,11 +876,17 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
             return
           }
           clearTimeout(timer)
+          place?.leave()
           c.deviceId = p.deviceId
           c.token = p.expiresAt === undefined ? null : String(msg.token)
           c.kind = o.devices.get(p.deviceId)?.kind ?? null
           c.visible = msg.visible === true
           clients.add(c)
+          if (isFunnel && c.via === 'public') {
+            // The oldest goes: it may well be one whose other end is long gone.
+            const theirs = [...clients].filter((x) => x.via === 'public' && x.deviceId === c.deviceId)
+            for (const old of theirs.slice(0, Math.max(0, theirs.length - limits.sockets))) endClient(old, 'too many', CLOSE_POLICY)
+          }
           // The phone reports its link 'up' only on this: by then this socket counts for its device, so a
           // late close of its previous socket no longer releases the chats it reopens.
           sendRaw(c, { type: 'ready' })
@@ -680,13 +903,15 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
         }
         if (msg.type === 'visibility') {
           c.visible = msg.visible === true
-          if (!c.visible) safe('clientGone', () => o.chat.clientGone(`device:${c.deviceId}`))
+          // Only when the whole phone is hidden: a WebView under the native screens must not close the native chat.
+          if (!c.visible && !deviceStillVisible(c.deviceId)) clientGone(c.deviceId)
         }
       })
     })
 
     ws.on('close', () => {
       clearTimeout(timer)
+      place?.leave()
       drop(c)
     })
     ws.on('error', () => {
@@ -724,16 +949,21 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
       socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
       socket.destroy()
     }
+    if (via === 'public' && !asksForUs(req)) return reject('404 Not Found')
+    if (via === 'public' && isFunnel && !clientIp(req)) return reject('400 Bad Request')
     if (pathname !== '/api/events') return reject('404 Not Found')
     if (via === 'public') {
       if (!auth) return reject('404 Not Found')
       const ip = clientIp(req)
       if (!ip) return reject('400 Bad Request')
-      // Not refused for a blocked source: the hello is judged by its token. Waiting hellos are what is limited.
-      const source = ipKey(ip)
-      const pending = [...sockets].filter((c) => !c.deviceId && c.ip)
-      if (pending.filter((c) => ipKey(c.ip!) === source).length >= MAX_PENDING_WS) return reject('429 Too Many Requests')
-      if (pending.length >= MAX_PENDING_WS_ALL) pending[0].ws.terminate()
+      // Not refused for a blocked source: the hello is judged by its token. Waiting hellos are what is limited (behind
+      // Funnel by a Room, once it is a socket).
+      if (!isFunnel) {
+        const source = ipKey(ip)
+        const pending = [...sockets].filter((c) => !c.deviceId && c.ip)
+        if (pending.filter((c) => ipKey(c.ip!) === source).length >= MAX_PENDING_WS) return reject('429 Too Many Requests')
+        if (pending.length >= MAX_PENDING_WS_ALL) pending[0].ws.terminate()
+      }
       // D44: a browser's socket must come from one of our own origins (no cookies are used anyway).
       const origin = req.headers.origin
       if (typeof origin === 'string' && !auth.origins().includes(origin)) return reject('403 Forbidden')
@@ -744,7 +974,6 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req, via))
   }
   server.on('upgrade', onUpgrade('tailnet'))
-  publicServer?.on('upgrade', onUpgrade('public'))
 
   const removeSink = o.broadcaster.addSink((channel, args) => {
     const key = PUSH_KEY_BY_CHANNEL.get(channel)
@@ -752,13 +981,16 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     for (const c of clients) send(c, key, args)
   })
 
-  /** Stops pushes at once; gives the phone a moment to read 4401, then kills the socket even if the close never completes. */
-  function endClient(c: Client, reason: string): void {
+  /** Stops pushes at once; gives the phone a moment to read the code, then kills the socket even if the close never completes. */
+  function endClient(c: Client, reason: string, code = CLOSE_UNAUTHORIZED): void {
     drop(c)
-    safe('revoke', () => c.ws.close(CLOSE_UNAUTHORIZED, reason))
-    setTimeout(() => c.ws.terminate(), revokeGraceMs).unref?.()
+    const timer = setTimeout(() => c.ws.terminate(), revokeGraceMs)
+    timer.unref?.()
+    c.ws.once('close', () => clearTimeout(timer))
+    safe('end socket', () => c.ws.close(code, reason))
   }
   const onRevoked = (id: string) => {
+    for (const r of [...underWay]) if (r.device === id) r.res.req.socket.destroy()
     for (const c of [...sockets]) if (c.deviceId === id) endClient(c, 'revoked')
   }
   o.devices.on('revoked', onRevoked)
@@ -784,29 +1016,151 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
       srv.closeAllConnections()
     })
 
+  // ---- the public listener ----
+
+  /** Behind Funnel: counts this request until it is over, and ends it when it takes too long. False: it was refused. */
+  function admit(req: http.IncomingMessage, res: http.ServerResponse): boolean {
+    const ip = clientIp(req)
+    if (!ip) return true // which is refused at once
+    // A reset: what is still to be sent is dropped at once. Else the system keeps it until tailscaled has read it.
+    const cut = (): void => void req.socket.resetAndDestroy()
+    const isApi = /^\/api(\/|$)/.test((req.url ?? '/').split('?')[0])
+    const device = isApi ? authenticate(chains.public, req, 'public')?.id : undefined
+    if (device !== undefined && devicesIn.of(device) >= limits.requests) {
+      res.setHeader('Connection', 'close')
+      tooMany(res, 1)
+      return false
+    }
+    let leave: () => void
+    if (device !== undefined) leave = devicesIn.add(device)
+    else {
+      const place = (isApi ? strangers : files).enter(ipKey(ip), cut)
+      leave = place.leave
+      // It took what was written last: a file goes out piece by piece.
+      res.on('drain', place.moved)
+    }
+    // Also for a body that nobody wants: Node reads that to its end after the answer.
+    const slow = device === undefined ? setTimeout(() => req.complete || cut(), limits.strangerBodyMs) : undefined
+    slow?.unref()
+    // While the answer is still being made there is nothing to read.
+    res.setTimeout(limits.idleMs, () => res.headersSent && cut())
+    let parts = 2
+    const part = (): void => {
+      if (--parts > 0) return
+      clearTimeout(slow)
+      leave()
+    }
+    finished(req, part)
+    finished(res, part)
+    return true
+  }
+
+  let publicDoor: PublicDoor | null = null
+  let closed = false
+  /** Raised by every `closePublic`: an opening that began before it must not outlive it. */
+  let closes = 0
+
+  async function openPublic(port: number): Promise<number> {
+    if (!auth) throw new Error('The public listener needs device auth')
+    const before = closes
+    while (publicDoor?.closing) await publicDoor.closing
+    if (closed) throw new Error('The bridge is closed')
+    if (closes !== before) throw new Error('The public listener was closed while it opened')
+    if (publicDoor) throw new Error('The public listener is open')
+    const srv = isFunnel
+      ? http.createServer({ headersTimeout: limits.headersMs, requestTimeout: limits.requestMs, connectionsCheckingInterval: Math.min(5000, limits.headersMs) })
+      : http.createServer()
+    if (isFunnel) srv.maxConnections = limits.connections
+    const door: PublicDoor = { server: srv, connections: new Set(), opening: listen(srv, port), port: null, closing: null, drops: 0 }
+    publicDoor = door
+    const serve = handler('public')
+    srv.on('connection', (s) => {
+      door.connections.add(s)
+      s.once('close', () => door.connections.delete(s))
+    })
+    srv.on('request', (req, res) => {
+      // `close` also ends a body that would still come.
+      if (!asksForUs(req)) return void res.writeHead(404, { Connection: 'close', 'Content-Length': 0 }).end()
+      const { drops } = door
+      isEnded.set(req, () => door.closing !== null || door.drops !== drops)
+      if (isFunnel) pace(res)
+      if (!isFunnel || admit(req, res)) serve(req, res)
+    })
+    srv.on('upgrade', onUpgrade('public'))
+    try {
+      door.port = await door.opening
+    } catch (e) {
+      if (publicDoor === door) publicDoor = null
+      throw e
+    }
+    srv.on('error', (e) => console.error('[mobile] public listener:', e))
+    if (door.closing) {
+      await door.closing
+      throw new Error('The public listener was closed while it opened')
+    }
+    return door.port
+  }
+
+  function closePublic(): Promise<void> {
+    closes++
+    const door = publicDoor
+    if (!door) return Promise.resolve()
+    return (door.closing ??= shut(door))
+  }
+
+  const endPublicSockets = (): void => {
+    for (const c of [...sockets]) if (c.via === 'public') endClient(c, 'closed', CLOSE_AWAY)
+  }
+
+  function dropPublic(): void {
+    if (!publicDoor || publicDoor.closing) return
+    publicDoor.drops++
+    endPublicSockets()
+    publicDoor.server.closeAllConnections()
+  }
+
+  async function shut(door: PublicDoor): Promise<void> {
+    try {
+      // A `close` before the server listens ends that too, but tells nobody who waits for it.
+      await door.opening
+      // Node calls a server closed before the requests there hear that they were cut off: that comes with their socket's end.
+      const ends = [...door.connections].map((s) => new Promise((r) => s.once('close', r)))
+      const gone = Promise.all([closeServer(door.server), ...ends])
+      endPublicSockets()
+      await gone
+    } catch {
+      /* it never listened; openPublic says why */
+    } finally {
+      if (publicDoor === door) publicDoor = null
+    }
+  }
+
   return (async (): Promise<Bridge> => {
     let port: number
-    let publicPort: number | null = null
     try {
       port = await listen(server, o.port)
-      if (publicServer) publicPort = await listen(publicServer, o.publicPort!)
+      if (auth && o.publicPort != null) await openPublic(o.publicPort)
     } catch (e) {
       dispose()
       if (server.listening) await closeServer(server)
       throw e
     }
-    {
-      return {
-        port,
-        publicPort,
-        anyVisible: () => [...clients].some((c) => c.visible),
-        visibleDeviceIds: () => new Set([...clients].filter((c) => c.visible && c.deviceId).map((c) => c.deviceId!)),
-        close: async () => {
-          dispose()
-          for (const ws of wss.clients) ws.terminate()
-          wss.close()
-          await Promise.all([closeServer(server), ...(publicServer ? [closeServer(publicServer)] : [])])
-        }
+    return {
+      port,
+      get publicPort() {
+        return publicDoor?.closing ? null : (publicDoor?.port ?? null)
+      },
+      openPublic,
+      closePublic,
+      dropPublic,
+      anyVisible: () => [...clients].some((c) => c.visible),
+      visibleDeviceIds: () => new Set([...clients].filter((c) => c.visible && c.deviceId).map((c) => c.deviceId!)),
+      close: async () => {
+        closed = true
+        dispose()
+        for (const ws of wss.clients) ws.terminate()
+        wss.close()
+        await Promise.all([closeServer(server), closePublic()])
       }
     }
   })()

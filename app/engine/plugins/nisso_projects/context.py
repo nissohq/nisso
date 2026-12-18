@@ -248,6 +248,23 @@ def _sure_project(index: dict | None, home: Path, bot: str, session: str) -> str
     return found[0] if found else ""
 
 
+def _board(index: dict, place: tuple[Path, Path, str], session: str) -> str | None:
+    found = _project(index, place[0], place[2], session)
+    board = found and found[1].get("board")
+    # A board that was made on the owner's other machine may not be here, and the engine would refuse the task.
+    return board if board and (board == "default" or (place[1] / "kanban" / "boards" / board / "board.json").is_file()) else None
+
+
+def project_board(session: str) -> str | None:
+    """The board of the conversation's project; None without one, or when that is not sure."""
+    try:
+        place = _place()
+        index = place and _index(place[1])
+        return _board(index, place, session) if index and index["enabled"] else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def stamp_tool(tool_name="", args=None, session_id="", **_) -> dict | None:
     """pre_tool_call: the app's tools that act in a project get the session of the call and its project, over anything
     of those names that the model put in (the app cannot tell the project of a scheduled run or of a worker); a new task goes to the project's board when the call names none."""
@@ -266,10 +283,8 @@ def stamp_tool(tool_name="", args=None, session_id="", **_) -> dict | None:
         # A worker cannot leave its own board.
         if index is None or (args or {}).get("board") or _worker_task():
             return None
-        found = _project(index, place[0], place[2], session_id)
-        board = found and found[1].get("board")
-        # A board that was made on the owner's other machine may not be here, and the engine would refuse the task.
-        if not board or not (board == "default" or (place[1] / "kanban" / "boards" / board / "board.json").is_file()):
+        board = _board(index, place, session_id)
+        if not board:
             return None
         return {"action": "modify", "args": {"board": board}}
     except Exception:  # noqa: BLE001

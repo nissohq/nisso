@@ -1,19 +1,15 @@
-import { autoCloses, isSnoozed, isTodo, type InboxItem } from '../../shared/inbox'
-import { expiredNotification, mergeBurst, reminderNotification, snoozeEndNotification, type PlannedNotification } from '../notify-policy'
-import type { InboxActions } from './actions'
+import { isSnoozed, isTodo, type InboxItem } from '../../shared/inbox'
+import { mergeBurst, reminderNotification, snoozeEndNotification, type PlannedNotification } from '../notify-policy'
 import type { InboxStore } from './store'
 
 export type TimersStore = Pick<InboxStore, 'items' | 'unsnooze' | 'markReminded'>
-export type TimersActions = Pick<InboxActions, 'closeWithoutAnswer'>
 
 const H = 3600
 export const REMIND_AFTER_S = 24 * H
-export const CLOSE_AFTER_S = 72 * H
-export const CLOSE_AFTER_REMINDER_S = 48 * H
 
 /**
  * Time-driven inbox rules (all state lives in the store file, so a restart changes nothing):
- * snooze expiry, one reminder after 24 h, auto-close at max(first + 72 h, reminder + 48 h).
+ * held questions, snooze expiry, one reminder after 24 h. Nothing closes by itself: what waits for the owner stays.
  * `now` returns unix seconds (same unit as the store).
  */
 export class InboxTimers {
@@ -22,9 +18,10 @@ export class InboxTimers {
 
   constructor(
     private readonly store: TimersStore,
-    private readonly actions: TimersActions,
     private readonly notify: (n: PlannedNotification[]) => void,
-    private readonly now: () => number = () => Math.floor(Date.now() / 1000)
+    private readonly now: () => number = () => Math.floor(Date.now() / 1000),
+    /** Hands the held questions whose time is up to the owner. */
+    private readonly release?: () => Promise<void>
   ) {}
 
   start(ms = 60_000): void {
@@ -60,10 +57,14 @@ export class InboxTimers {
   }
 
   private async run(): Promise<void> {
+    try {
+      await this.release?.()
+    } catch (e) {
+      console.error('[inbox-timers] release failed', e)
+    }
     const t = this.now()
     const snoozeEnds: PlannedNotification[] = []
     const reminders: PlannedNotification[] = []
-    const expired: PlannedNotification[] = []
     const justUnsnoozed = new Set<string>()
     // a) snooze expiry
     for (const i of this.store.items()) {
@@ -76,32 +77,17 @@ export class InboxTimers {
         console.error('[inbox-timers] unsnooze failed', i.key, e)
       }
     }
-    // b) reminder, c) auto-close; fresh read so the unsnoozed items are current
+    // b) reminder; fresh read so the unsnoozed items are current
     for (const i of this.store.items()) {
       if (!isTodo(i) || isSnoozed(i, t) || justUnsnoozed.has(i.key)) continue
-      const first = i.firstAt ?? i.at
-      let reminded = i.remindedAt
-      if (reminded === undefined && t - first >= REMIND_AFTER_S) {
-        try {
-          this.store.markReminded(i.key)
-          reminded = t
-          reminders.push(reminderNotification(i))
-        } catch (e) {
-          console.error('[inbox-timers] reminder failed', i.key, e)
-          continue
-        }
-      }
-      if (autoCloses(i) && t >= Math.max(first + CLOSE_AFTER_S, (reminded ?? first) + CLOSE_AFTER_REMINDER_S)) {
-        try {
-          const closed = await this.actions.closeWithoutAnswer(i, 'expired')
-          // false = the task is gone (404): nothing to announce.
-          if (closed !== false) expired.push(expiredNotification(i))
-        } catch (e) {
-          // Retried on the next tick.
-          console.error('[inbox-timers] auto-close failed', i.key, e)
-        }
+      if (i.remindedAt !== undefined || t - (i.firstAt ?? i.at) < REMIND_AFTER_S) continue
+      try {
+        this.store.markReminded(i.key)
+        reminders.push(reminderNotification(i))
+      } catch (e) {
+        console.error('[inbox-timers] reminder failed', i.key, e)
       }
     }
-    this.emit(mergeBurst({ snoozeEnds, reminders, expired }))
+    this.emit(mergeBurst({ snoozeEnds, reminders }))
   }
 }

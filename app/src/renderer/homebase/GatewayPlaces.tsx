@@ -122,8 +122,8 @@ export function SharedHomeGroups() {
             <Row
               key={c.id}
               bot={c.about ? undefined : c.profile}
-              label={c.about ? t('homebase.shared.conflictProject') : c.profile}
-              desc={t('homebase.shared.conflictRow', { file: c.about === 'projectsSwitch' ? t('homebase.shared.conflictProjectsSwitch') : c.file || t('homebase.shared.conflictProjectGone'), kept: c.kept === 'vps' ? t('homebase.shared.vps') : t('homebase.shared.mac') })}
+              label={c.about === 'questionsSwitch' || c.about === 'kanbanSwitch' ? t('homebase.shared.conflictSetting') : c.about ? t('homebase.shared.conflictProject') : c.profile}
+              desc={t('homebase.shared.conflictRow', { file: c.about === 'questionsSwitch' ? t('settings.general.botsAnswer') : c.about === 'kanbanSwitch' ? t('settings.general.kanban') : c.about === 'projectsSwitch' ? t('homebase.shared.conflictProjectsSwitch') : c.file || t('homebase.shared.conflictProjectGone'), kept: c.kept === 'vps' ? t('homebase.shared.vps') : t('homebase.shared.mac') })}
             >
               {c.restorable && (
                 <Btn disabled={busy} onClick={() => act(() => window.nisso.syncSettleConflict(c.id, true))}>

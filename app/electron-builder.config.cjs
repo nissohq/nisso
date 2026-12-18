@@ -80,7 +80,8 @@ module.exports = (envArg, identity = IDENTITY_FILE, asarExcludes, scanOut, lockA
     // Info.plist strings are not run through the app's i18n (an InfoPlist.strings localization is out of scope).
     extendInfo: {
       NSAppleEventsUsageDescription: `${identity.productName} controls other apps only when you ask it to.`,
-      NSScreenCaptureUsageDescription: `${identity.productName} captures the screen only when you share it with a bot.`
+      NSScreenCaptureUsageDescription: `${identity.productName} captures the screen only when you share it with a bot.`,
+      NSMicrophoneUsageDescription: `${identity.productName} listens only while you dictate. Your voice goes only to your own machine.`
     }
   }
   if (signed) {
@@ -102,12 +103,15 @@ module.exports = (envArg, identity = IDENTITY_FILE, asarExcludes, scanOut, lockA
     protocols: [{ name: identity.productName, schemes: dedupe([identity.scheme, ...identity.legacySchemes]) }],
     extraMetadata: { name: identity.name },
     directories: { output: 'release', buildResources: 'build' },
-    asarUnpack: ['**/node_modules/node-pty/**'],
+    // The speech recogniser's library loads its neighbours, so its whole package is unpacked.
+    asarUnpack: ['**/node_modules/node-pty/**', '**/node_modules/sherpa-onnx-darwin-arm64/**'],
     files: ['out/**/*', 'package.json', ...excludes],
     // Electron's own UI strings: only the app's languages (the other ~50 .lproj locale packs are dead weight).
     electronLanguages: ['en', 'hu'],
     extraResources: [
       { from: 'build/THIRD_PARTY_NOTICES.txt', to: 'THIRD_PARTY_NOTICES.txt' },
+      // Liquid Glass behind the tab at the side of the screen (scripts/make-glass.sh).
+      { from: 'build/glass.node', to: 'glass.node' },
       // electron-builder leaves Electron's own licence files out of a macOS app.
       { from: 'node_modules/electron/dist/LICENSE', to: 'LICENSE.electron.txt' },
       { from: 'node_modules/electron/dist/LICENSES.chromium.html', to: 'LICENSES.chromium.html' },

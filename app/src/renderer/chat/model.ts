@@ -2,6 +2,7 @@ import type { ThreadMessageLike } from '@assistant-ui/react'
 import type { ChatEvent, StoredRow } from '../../shared/chat'
 import { translateLive } from '../../shared/i18n/errors'
 import { stripNotes, stripProjectParts } from '../../shared/projects'
+import { questionNotices } from '../../shared/question-note'
 
 export type ToolPart = {
   type: 'tool-call'
@@ -34,10 +35,13 @@ export interface ChatMessage {
    * A user message sent into the running turn (`session.steer`). 'waiting': the turn has not taken it yet, so
    * the reply keeps growing above it; 'ready': a tool batch finished, the next model call reads it, so the
    * next content goes into a new reply below it. Cleared when the turn ends (a leftover becomes the next turn).
+   * 'queued': it waits for a turn of its own.
    */
-  steer?: 'waiting' | 'ready'
+  steer?: 'waiting' | 'ready' | 'queued'
   /** Files attached to a user message (host paths), shown as chips under its text. */
   files?: string[]
+  /** A user message that surely did not go out: no row will come for it. */
+  isRefused?: boolean
   /** Turn bookkeeping (live assistant messages only): when it ended and what `message.complete.usage` reported. */
   turn?: TurnInfo
 }
@@ -52,7 +56,7 @@ export const IMAGE_PATH_PREFIX = 'nisso-path:'
 export const MAX_RESULT_CHARS = 20000
 
 let localSeq = 0
-const nextLocal = (kind: 'user' | 'asst') => `local:${kind}:${++localSeq}`
+const nextLocal = (kind: 'user' | 'asst' | 'line') => `local:${kind}:${++localSeq}`
 
 /** Cap a tool result; objects are measured (and, when too long, stored) as JSON text. */
 export function truncateResult(result: unknown): unknown {
@@ -176,6 +180,12 @@ export function splitUserText(raw: string): { text: string; files: string[] } {
   return { text, files }
 }
 
+/** The questions of other bots that the engine told the bot of: a quiet line each, not the owner's words. */
+const questionLines = (raw: string): string[] =>
+  questionNotices(raw).map((q) => translateLive('chat.notice.question', { who: q.who, title: q.title, question: q.question.replace(/\s+/g, ' ').trim() }))
+
+const systemLine = (id: string, text: string, createdAt: number): ChatMessage => ({ id, role: 'system', parts: [{ type: 'text', text }], status: 'complete', createdAt })
+
 /** A staged or attached file's own name (the engine and the app prefix a 12-hex id). */
 export const attachmentName = (path: string): string => (path.split(/[\\/]/).pop() ?? path).replace(/^[0-9a-f]{12}-/, '')
 
@@ -240,7 +250,10 @@ export function rowsToMessages(rows: StoredRow[]): ChatMessage[] {
     const text = textWithoutImages(body)
     const images = contentImages(body)
     if (r.role !== 'assistant') {
+      const asked = r.role === 'user' ? questionLines(text) : []
+      out.push(...asked.map((line, i) => systemLine(`row:${r.id}:q${i}`, line, createdAt)))
       const split = r.role === 'user' && typeof text === 'string' ? splitUserText(text) : { text, files: [] as string[] }
+      if (asked.length && !split.text && !split.files.length && !images.length) continue
       const parts: Part[] = isNonEmpty(split.text) || (!images.length && !split.files.length) ? [{ type: 'text', text: split.text }] : []
       const m: ChatMessage = { id: `row:${r.id}`, role: r.role === 'user' ? 'user' : 'system', parts: [...parts, ...images], status: 'complete', createdAt }
       if (split.files.length) m.files = split.files
@@ -318,6 +331,20 @@ export function addUserMessage(msgs: ChatMessage[], text: string, files?: string
 export function addSteerMessage(msgs: ChatMessage[], text: string): ChatMessage[] {
   if (pendingIndex(msgs) < 0) return addUserMessage(msgs, text)
   return [...msgs, { id: nextLocal('user'), role: 'user', parts: [{ type: 'text', text }], status: 'complete', createdAt: Date.now(), steer: 'waiting' }]
+}
+
+/** A message that waits behind the running turn and gets a turn of its own: nothing of the running one answers it. */
+export function addQueuedMessage(msgs: ChatMessage[], text: string, files?: string[]): ChatMessage[] {
+  if (pendingIndex(msgs) < 0) return addUserMessage(msgs, text, files)
+  const [user] = addUserMessage([], text, files)
+  return [...msgs, { ...user, steer: 'queued' }]
+}
+
+/** The owner's message from another window, above the answer that may have begun already. */
+export function addSaid(msgs: ChatMessage[], text: string, files?: string[]): ChatMessage[] {
+  const last = msgs[msgs.length - 1]
+  if (last?.role === 'assistant' && last.status === 'pending' && last.parts.length === 0) return addUserMessage(msgs.slice(0, -1), text, files)
+  return pendingIndex(msgs) < 0 ? addUserMessage(msgs, text, files) : addSteerMessage(msgs, text)
 }
 
 const STEER_CONTENT = new Set(['message.delta', 'message.interim', 'reasoning.delta', 'reasoning.available', 'tool.start', 'message.complete'])
@@ -441,9 +468,24 @@ export function applyEvent(msgs: ChatMessage[], ev: ChatEvent): ChatMessage[] {
   return ev.type === 'message.complete' || ev.type === 'error' ? clearSteer(out) : out
 }
 
+/** What the engine is about to tell the bot, above the answer to it. */
+function addQuestionLines(msgs: ChatMessage[], raw: string): ChatMessage[] {
+  const at = pendingIndex(msgs)
+  const end = at < 0 ? msgs.length : at
+  // The conversation may have been loaded with them already.
+  let first = end
+  while (first > 0 && msgs[first - 1].role === 'system') first--
+  const there = new Set(msgs.slice(first, end).map((m) => partsText(m.parts)))
+  const lines = questionLines(raw).filter((line) => !there.has(line))
+  return lines.length ? [...msgs.slice(0, end), ...lines.map((line) => systemLine(nextLocal('line'), line, Date.now())), ...msgs.slice(end)] : msgs
+}
+
 function reduceEvent(msgs: ChatMessage[], ev: ChatEvent): ChatMessage[] {
   const p = ev.payload ?? {}
   switch (ev.type) {
+    case 'status.update':
+      return typeof p.text === 'string' ? addQuestionLines(msgs, p.text) : msgs
+
     case 'message.start':
       return pendingIndex(msgs) >= 0 ? msgs : withPending(msgs, (m) => m)
 

@@ -150,11 +150,12 @@ export async function main(argv: string[], io: CliIo, deps: CliDeps = {}): Promi
           const { pushMovedNotice } = await import('../core/homebase/moved-push')
           const { DeviceStore } = await import('../main/mobile/devices')
           const { loadOrCreateVapid } = await import('../main/mobile/push')
+          const { expoSender } = await import('../main/mobile/expo-push')
           const { StateFile } = await import('../main/state-file')
           const vapid = loadOrCreateVapid(new StateFile(join(data, 'mobile-vapid.json')))
           if (!vapid) return fail('no VAPID keys')
           const send = deps.send ?? ((await import('web-push')).default.sendNotification as unknown as SendPush)
-          const sent = await pushMovedNotice({ devices: new DeviceStore(new StateFile(join(data, 'mobile-devices.json'))), vapid, send })
+          const sent = await pushMovedNotice({ devices: new DeviceStore(new StateFile(join(data, 'mobile-devices.json'))), vapid, send, expo: expoSender() })
           io.stdout(`${JSON.stringify({ sent })}\n`)
           return 0
         }

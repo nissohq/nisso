@@ -26,13 +26,25 @@ export const sessionArg = (a: Args): string | null => (typeof a._nisso_session =
 /** The project that the same plugin found for the call; null: none, or it could not tell. As little to be trusted as the id. */
 export const projectArg = (a: Args): string | null => (typeof a._nisso_project === 'string' && a._nisso_project ? a._nisso_project : null)
 
+/** What the SDK hands a tool besides its arguments; only the part that is used here. */
+export interface CallExtra { _meta?: Record<string, unknown> }
+
+/**
+ * The conversation that called, which the engine puts on the request of some tools (`call_meta` in
+ * engine/board/nisso_board.py); the model cannot write there. Only one of the url's own profile counts.
+ */
+export function callOrigin(extra: CallExtra, profile: string): { storedId: string; profile: string } | undefined {
+  const id = extra._meta?.['nisso/session']
+  return extra._meta?.['nisso/profile'] === profile && typeof id === 'string' && SESSION_ID.test(id) ? { storedId: id, profile } : undefined
+}
+
 export const ok = (v: unknown): CallToolResult => ({ content: [{ type: 'text', text: JSON.stringify(v, null, 2) }] })
 export const fail = (m: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text: m }] })
 
 /** Every tool returns a result; nothing is thrown to the SDK. */
-export const safe = (fn: (a: Args) => Promise<unknown> | unknown) => async (a: Args): Promise<CallToolResult> => {
+export const safe = (fn: (a: Args, extra: CallExtra) => Promise<unknown> | unknown) => async (a: Args, extra: CallExtra = {}): Promise<CallToolResult> => {
   try {
-    return ok(await fn(a && typeof a === 'object' ? a : {}))
+    return ok(await fn(a && typeof a === 'object' ? a : {}, extra))
   } catch (e) {
     return fail(e instanceof Error && e.message ? errorMessage(e) : 'An unexpected error occurred.')
   }

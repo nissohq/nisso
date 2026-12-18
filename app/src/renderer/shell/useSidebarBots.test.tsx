@@ -119,3 +119,19 @@ test('a paused or sleeping bot is flagged from the lifecycle', async () => {
   expect(result.current.all.find((b) => b.name === 'ember')?.asleep).toBe(false)
   expect(result.current.all.find((b) => b.name === 'nim')?.asleep).toBe(true)
 })
+
+test('a bot hidden in another window disappears here too', async () => {
+  const m = setup()
+  let push: (p: { hiddenBots: string[] }) => void = () => {}
+  const off = vi.fn()
+  Object.assign(m.api, { onAppPrefs: vi.fn((cb: typeof push) => ((push = cb), off)) })
+  const { result, unmount } = renderHook(() => useSidebarBots([]))
+  await waitFor(() => expect(result.current.loaded).toBe(true))
+  act(() => push({ hiddenBots: ['ember'] }))
+  expect(result.current.bots.map((b) => b.name)).toEqual(['default', 'nim'])
+  // The next toggle here builds on it.
+  act(() => result.current.setBotHidden('nim', true))
+  expect(m.api.setAppPrefs).toHaveBeenLastCalledWith({ hiddenBots: ['ember', 'nim'] })
+  unmount()
+  expect(off).toHaveBeenCalled()
+})

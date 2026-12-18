@@ -46,6 +46,18 @@ describe('engine lock', () => {
     for (const k of ['core', 'memory', 'memory-local'] as const) expect(packFor(lock, k, 'darwin', 'arm64')?.url).toMatch(/^https:\/\/github\.com\/nissohq\/nisso-releases\//)
   })
 
+  it('the bundled lock pins the model of dictation; an older lock has none; names that leave the folder are refused', () => {
+    expect(loadLock().dictation?.files.map((f) => f.name)).toEqual(['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt'])
+    // The id is the folder's name on the owner's machine: another one downloads 670 MB again.
+    expect(loadLock().dictation?.id).toBe('parakeet-tdt-0.6b-v3-int8')
+    for (const f of loadLock().dictation!.files) expect(f.url).toBe(`https://github.com/nissohq/nisso-releases/releases/download/dictation-parakeet-tdt-0.6b-v3-int8-1/${f.name}`)
+    expect(parseLock(base()).dictation).toBeUndefined()
+    const file = { name: 'a.onnx', url: 'https://example.invalid/a.onnx', sha256: 'a'.repeat(64), size: 1 }
+    const pin = (id: string, f: object) => ({ ...base(), dictation: { id, files: [{ ...file, ...f }] } })
+    expect(codeOf(() => parseLock(pin('m-1', {})))).toBeNull()
+    for (const bad of [pin('../m', {}), pin('m-1', { name: '../a' }), pin('m-1', { name: 'a/b' }), pin('m-1', { url: 'http://example.invalid/a' }), pin('m-1', { sha256: 'x' })]) expect(codeOf(() => parseLock(bad))).toBe('engine.lockInvalid')
+  })
+
   it('loadLock reads a given file', () => {
     const f = join(HOME, 'lock.json')
     fs.writeFileSync(f, JSON.stringify(base()))

@@ -84,6 +84,8 @@
       "checkTailscale": "Check that Tailscale is on here, and that the owner shared their machine with you there."
     },
     "short": {
+      "stopped": "not available now",
+      "quota": "used up for today",
       "joining": "joining",
       "connecting": "connecting",
       "live": "connected",

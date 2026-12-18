@@ -159,13 +159,13 @@ export function Messages() {
   )
 }
 
-/** Send while the bot works: the text goes into the running turn. Hidden with an empty composer or attached files. */
-export function SteerSend({ disabled, onSteer }: { disabled: boolean; onSteer: () => void }) {
+/** Send while the bot works: the text goes into the running turn (`queued`: after it). Hidden with an empty composer or attached files. */
+export function SteerSend({ disabled, queued, onSteer }: { disabled: boolean; queued?: boolean; onSteer: () => void }) {
   const { t } = useT()
   const empty = useAuiState((st) => st.composer.isEmpty)
   if (empty || disabled) return null
   return (
-    <button type="button" className="composer-send" aria-label={t('chat.steer.label')} title={t('chat.steer.title')} onClick={onSteer}>
+    <button type="button" className="composer-send" aria-label={t(queued ? 'chat.send' : 'chat.steer.label')} title={t(queued ? 'chat.send' : 'chat.steer.title')} onClick={onSteer}>
       <ArrowUp size={16} strokeWidth={2} aria-hidden />
     </button>
   )

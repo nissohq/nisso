@@ -8,9 +8,10 @@ import { useInboxState } from '../hooks/useInbox'
 import type { Route } from '../shell/routes'
 import { NavProvider, type Nav } from '../shell/Nav'
 import { PaneHostProvider, type PaneHost } from '../shell/PaneHost'
-import type { createBridgeClient } from './bridge-client'
+import type { createBridgeClient } from '../../shared/bridge/client'
 import { MobileBanner } from './MobileBanner'
 import { BackBar } from './BackBar'
+import { isHosted } from './platform'
 import { setFirstMessage } from './firstMessage'
 import { MoreScreen } from './MoreScreen'
 import { PairScreen } from './PairScreen'
@@ -21,6 +22,7 @@ import { refreshProjects } from '../projects/useProjects'
 import { ProjectSheetHost } from './projects/ProjectSheet'
 import { SheetsProvider, SheetStack, useSheets } from './Sheet'
 import { TabBar } from './TabBar'
+import { KeptDictation } from '../dictation/KeptDictation'
 import { Toast } from './toast'
 import './mobile.css'
 
@@ -114,6 +116,8 @@ export function MobileApp({ bridge, screens, pairCode }: { bridge?: Bridge; scre
     return () => window.removeEventListener('nisso:unauthorized', on)
   }, [])
   if (!paired) {
+    // The app around it goes to its own pairing.
+    if (isHosted()) return null
     return (
       <PairScreen
         initialCode={pairCode}
@@ -140,7 +144,7 @@ function Shell({ client, screens }: { client: Bridge; screens?: MobileScreens })
   const count = badgeCount(items)
   // Before the first inbox answer the count is unknown, not zero: do not wipe the icon badge yet.
   useEffect(() => {
-    if (loaded) syncAppBadge(count)
+    if (loaded && !isHosted()) syncAppBadge(count)
   }, [loaded, count])
   // A memory-only desktop store: components that call usePaneStore work, but nothing shows it.
   const paneStore = useMemo(() => createPaneStore(null), [])
@@ -241,8 +245,9 @@ function ShellBody({ client, screens, route, badge }: { client: Bridge; screens?
             <SheetStack />
             <main className={root ? 'm-content' : 'm-content m-content-full'}>{body}</main>
             <Toast />
+            <KeptDictation />
             <ProjectSheetHost />
-            {root && <TabBar active={route.tab} badge={badge} onSelect={select} onNew={() => pushRoute({ tab: 'chat', profile: primaryBot })} />}
+            {root && !isHosted() && <TabBar active={route.tab} badge={badge} onSelect={select} onNew={() => pushRoute({ tab: 'chat', profile: primaryBot })} />}
           </div>
         </ResumeKeyProvider>
       </PaneHostProvider>

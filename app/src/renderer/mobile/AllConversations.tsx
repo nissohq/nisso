@@ -1,4 +1,4 @@
-import { Ellipsis, Search } from 'lucide-react'
+import { Ellipsis, Plus, Search } from 'lucide-react'
 import { DropdownMenu as Menu } from 'radix-ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SessionListItem } from '../../shared/chat'
@@ -8,7 +8,7 @@ import { showBotToast } from '../bots/actions/toast'
 import { useBotNames, useBots } from '../hooks/useBotNames'
 import { useT } from '../i18n/I18nProvider'
 import { useProjectMenu } from '../projects/conversationProject'
-import { ProjectMenuItems } from '../projects/ProjectChip'
+import { ProjectMenuItems } from '../projects/HeadProject'
 import { choiceNow, ProjectFilter, ProjectUnknown, useProjectChoice, type ProjectChoice } from '../projects/ProjectFilter'
 import { FailedLine, newestFirst } from '../projects/ProjectTabs'
 import { useProjectItems } from '../projects/useProjectItems'
@@ -75,8 +75,11 @@ function merged(per: Map<string, BotPages>, q: string): Loaded {
   return { rows, more: all.some((b) => b.more), state, q }
 }
 
-/** Every conversation with every bot, by day, with a search field; where there are projects, a filter by project. */
-export function AllConversations({ resumeKey, onBack, onOpen }: { resumeKey: number; onBack: () => void; onOpen: (id: string, profile: string) => void }) {
+/**
+ * Every conversation with every bot, by day, with a search field; where there are projects, a filter by project. `onNew`: in
+ * the iPhone app, where this is a tab and there is no "+" in the bar.
+ */
+export function AllConversations({ resumeKey, onBack, onNew, onOpen }: { resumeKey: number; onBack?: () => void; onNew?: () => void; onOpen: (id: string, profile: string) => void }) {
   const { t } = useT()
   const names = useBots().map((b) => b.name)
   const profiles = [MAIN_BOT, ...names.filter((n) => n !== MAIN_BOT)].join('|')
@@ -153,7 +156,13 @@ export function AllConversations({ resumeKey, onBack, onOpen }: { resumeKey: num
             : t('projects.filter.sessions')
   return (
     <>
-      <BackBar label={t('mobile.back')} title={t('shell.routes.sessions')} onBack={onBack} />
+      <BackBar label={t('mobile.back')} title={t('shell.routes.sessions')} onBack={onBack}>
+        {onNew && (
+          <button type="button" className="m-icon-btn" aria-label={t('shell.newChat')} onClick={onNew}>
+            <Plus size={22} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        )}
+      </BackBar>
       <label className="m-search">
         <Search size={17} strokeWidth={1.8} aria-hidden="true" />
         <input type="search" value={input} placeholder={t('sessions.search')} aria-label={t('sessions.search')} onChange={(e) => setInput(e.target.value)} />

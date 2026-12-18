@@ -90,7 +90,7 @@ test('the composer has the chat\'s model picker and attachments, and hands the f
   const { nav } = mount([], {
     adminModelInfo: vi.fn(async () => ({ model: 'opus', provider: 'anthropic', effectiveContextLength: 200000, effort: 'medium' })),
     adminModelOptions: vi.fn(async () => ({ provider: 'anthropic', model: 'opus', providers: [{ slug: 'anthropic', name: 'Anthropic', models: ['opus', 'haiku'], isCurrent: true }] })),
-    chatUpload: vi.fn(async () => ({ path: '/up/a.txt', size: 1 }))
+    chatUploadFile: vi.fn(async () => ({ path: '/up/a.txt', size: 1 }))
   })
   expect(await screen.findByRole('combobox', { name: /^Model: opus/ })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Attach a file' })).toBeInTheDocument()
@@ -194,7 +194,7 @@ test('empty states, and no bot office any more', async () => {
   expect(screen.queryByText(/Bot office/i)).toBeNull()
 })
 
-test('on the phone, what waits comes before the recent conversations, and Review only opens the item', async () => {
+test('on the phone, what waits comes before the recent conversations, and its row is one button that only opens the item', async () => {
   const flag = window as unknown as { __NISSO_MOBILE__?: boolean }
   flag.__NISSO_MOBILE__ = true
   try {
@@ -202,7 +202,11 @@ test('on the phone, what waits comes before the recent conversations, and Review
     const { nav, onSelect } = mount([item])
     await screen.findByRole('region', { name: 'Recent conversations' })
     expect(screen.getAllByRole('region').map((r) => r.querySelector('h2')?.textContent)).toEqual(['Waiting on you', 'Recent conversations', 'Done'])
-    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+    expect(screen.queryByRole('button', { name: 'Review' })).toBeNull()
+    const row = screen.getByRole('button', { name: /Check the report/ })
+    expect(row).toHaveClass('ht-wait-open')
+    expect(row.querySelector('button')).toBeNull()
+    await userEvent.click(row)
     expect(onSelect).toHaveBeenCalledWith('kanban:main:t1')
     expect(nav.navigate).not.toHaveBeenCalled()
   } finally {

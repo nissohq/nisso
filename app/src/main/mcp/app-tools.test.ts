@@ -46,6 +46,15 @@ describe('app tools', () => {
     expect(JSON.parse(r.text)).toMatchObject({ slug: 'a', version: 1, url: 'http://127.0.0.1:9782/apps/a/' })
   })
 
+  it('publish_app passes the port of the live data on, and says how the page reaches it', async () => {
+    const apps = fake()
+    const { client, call } = await connect(apps)
+    await call('publish_app', { path: 'x', title: 'y', service_port: 8787 })
+    expect(apps.publishApp).toHaveBeenCalledWith('seo', { path: 'x', title: 'y', slug: undefined, note: undefined, service: 8787 })
+    expect((await call('publish_app', { path: 'x', title: 'y', service_port: '8787' })).isError).toBe(true)
+    expect(JSON.stringify((await client.listTools()).tools.find((t) => t.name === 'publish_app'))).toContain('_live/')
+  })
+
   it('publish_app: missing path/title are refused in English; store errors pass through', async () => {
     const apps = fake()
     const { call } = await connect(apps)

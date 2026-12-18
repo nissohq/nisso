@@ -4,10 +4,10 @@ import '../lib/storage-boot'
 ;(window as unknown as { __NISSO_MOBILE__: boolean }).__NISSO_MOBILE__ = true
 
 async function boot(): Promise<void> {
-  const [{ StrictMode }, { createRoot }, { createBridgeClient }] = await Promise.all([
+  const [{ StrictMode, useEffect }, { createRoot }, { createBridgeClient }] = await Promise.all([
     import('react'),
     import('react-dom/client'),
-    import('./bridge-client'),
+    import('../../shared/bridge/client'),
     import('@fontsource-variable/geist'),
     import('@fontsource-variable/geist-mono'),
     import('../theme.css')
@@ -19,11 +19,19 @@ async function boot(): Promise<void> {
   const { initialPhoneLanguage, usePhoneLanguage } = await import('./language')
 
   const { idbKeyStore } = await import('./key-store')
-  const { createDeviceAuth, NEEDS_PAIRING_URL, readPairLink, usesDeviceKeys } = await import('./device-auth')
+  const { readPairLink } = await import('../../shared/bridge/device-auth')
+  const { sourceOf } = await import('./file-source')
+  const { authFor, NEEDS_PAIRING_URL } = await import('./sign-in')
+  const { followHost, hostPort, sayReady } = await import('./host')
+  const { createHostAuth } = await import('./host-auth')
+  const { keepDrafts } = await import('./drafts')
 
   const base = (import.meta.env.VITE_BRIDGE_URL as string | undefined) ?? location.origin
-  // Spec https pairing §8.4: a key and sessions on a VPS's public address; the token flow stays on the tailnet.
-  const auth = usesDeviceKeys(base) ? createDeviceAuth({ base, store: idbKeyStore() }) : null
+  // Spec https pairing §8.4: a key and sessions on a public address; the token flow stays on the tailnet.
+  // Inside the iPhone app the app signs in.
+  const host = hostPort()
+  const chooseAuth = () => (host ? createHostAuth(host) : authFor(base, window.localStorage, idbKeyStore))
+  let auth = chooseAuth()
   await auth?.load()
   // `/pair#code=…`: the code leaves the address bar (and the history) at once.
   const link = readPairLink(location)
@@ -36,8 +44,14 @@ async function boot(): Promise<void> {
 
   const client = createBridgeClient({
     base,
-    storage: window.localStorage,
+    storage: host ? null : window.localStorage,
+    client: {
+      openExternal: async (url) => (host ? host.post({ type: 'open', url }) : void window.open(url, '_blank', 'noopener')),
+      copyText: (text) => navigator.clipboard.writeText(text),
+      readFile: sourceOf
+    },
     auth,
+    authAfter: () => (auth = chooseAuth()),
     onUnauthorized: () => {
       window.dispatchEvent(new Event('nisso:unauthorized'))
       askMac()
@@ -55,7 +69,14 @@ async function boot(): Promise<void> {
   window.addEventListener('pageshow', () => client.setVisible(visible()))
   client.setVisible(visible())
 
-  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  if (host) {
+    document.documentElement.dataset.host = ''
+    followHost(host)
+    keepDrafts(window.sessionStorage)
+  }
+
+  // The app has notifications of its own.
+  if (!host && import.meta.env.PROD && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})
     listenForSwOpen(navigator.serviceWorker, (h) => {
       location.hash = h
@@ -76,12 +97,20 @@ async function boot(): Promise<void> {
     usePhoneLanguage(client, storage)
     return null
   }
+  /** Until something is drawn the app shows its own screen. */
+  function Ready(): null {
+    useEffect(() => {
+      if (host) sayReady(host)
+    }, [])
+    return null
+  }
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <I18nProvider lang={initialPhoneLanguage(storage, navigator.language)}>
         <PhoneLanguage />
         <MobileApp screens={mobileScreens} pairCode={view ? undefined : link?.code} />
+        <Ready />
       </I18nProvider>
     </StrictMode>
   )

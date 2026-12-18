@@ -1,0 +1,16 @@
+{
+  "edge": {
+    "tab": "Botok és Rám vár",
+    "waiting_one": "{{name}}, {{count}} vár rád",
+    "waiting_other": "{{name}}, {{count}} vár rád",
+    "openInApp": "Megnyitás a Nissóban",
+    "elsewhere_one": "Még {{count}} dolog vár rád",
+    "elsewhere_other": "Még {{count}} dolog vár rád",
+    "status": {
+      "idle": "Elérhető",
+      "working": "Dolgozik",
+      "waiting": "Rád vár",
+      "paused": "Szünetel"
+    }
+  }
+}

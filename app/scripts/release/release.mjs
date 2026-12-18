@@ -7,7 +7,7 @@
 //
 //   --from <ref>          start from a pushed or local hotfix branch instead of origin/main (it is merged back to main)
 //   --notes-ok            every listed change without a line in docs/releases/next.json is covered or not for users
-//   --packs-ok "<why>"    pack files changed, but the pinned packs are still right (never lets a new sync protocol through)
+//   --packs-ok "<why>"    pack files changed, but the pinned packs are still right (never lets a new sync protocol, or a dictation model from elsewhere, through)
 //
 // Run again after a failure: both phases continue where they stopped. The work happens in folders next to this repository
 // (app-release-<version>, web-release-<version>), so nobody's unfinished work is touched. The website's repository is
@@ -253,7 +253,7 @@ async function main() {
       if (stop.length) throw new Error(`this release needs new packs first:\n- ${stop.join('\n- ')}`)
       for (const f of pinnedFiles(lockAt(git, base))) {
         const r = await retry(() => fetch(f.url, { method: 'HEAD' }))
-        if (!r.ok || Number(r.headers.get('content-length')) !== f.size) throw new Error(`a pinned pack is not published as pinned (${r.status}): ${f.url}`)
+        if (!r.ok || Number(r.headers.get('content-length')) !== f.size) throw new Error(`a pinned file is not published as pinned (${r.status}): ${f.url}`)
       }
       const warnings = [...packs.warnings, ...packs.problems.map((p) => `accepted (${args.packsOk}): ${p}`)]
       if (!last) warnings.push(`no tag v${live.version} here: changes without a line in ${NOTES} were not looked for`)

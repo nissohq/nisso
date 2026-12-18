@@ -6,7 +6,8 @@ import os from 'node:os'
 import path from 'node:path'
 import type { InboxItem } from '../shared/inbox'
 import { BOARD_REFRESH_MS, wireBackground, type FeedLike, type PollerLike } from './background-wiring'
-import { InboxStore } from './inbox/store'
+import { HOLD_S, InboxStore } from './inbox/store'
+import { InboxTimers } from './inbox/timers'
 import { StateFile } from './state-file'
 
 const dirs: string[] = []
@@ -44,6 +45,7 @@ type BoardFixture = { columns: { name: string; tasks: ReturnType<typeof task>[] 
 function mkHttp(boards: Record<string, BoardFixture>) {
   return {
     boards,
+    send: vi.fn(async (): Promise<any> => ({ ok: true })),
     get: vi.fn(async (p: string, q?: Record<string, unknown>): Promise<any> => {
       if (p === '/api/plugins/kanban/boards') {
         return {
@@ -81,7 +83,7 @@ function setup(opts: { auth?: 'signed-in' | 'signed-out'; store?: InboxStore; ht
   const chatSockets: FakeChatSocket[] = []
   const order: string[] = []
   const chat = {
-    attach: vi.fn((sock: EventEmitter, n: (items: InboxItem[]) => void) => {
+    attach: vi.fn((sock: EventEmitter, n: (items: InboxItem[], seen: boolean) => void) => {
       sock.on('event', () => {})
       sock.on('request', () => {})
       chat.notify = n
@@ -90,7 +92,7 @@ function setup(opts: { auth?: 'signed-in' | 'signed-out'; store?: InboxStore; ht
     detach: vi.fn(() => {
       order.push('detach')
     }),
-    notify: (_items: InboxItem[]) => {}
+    notify: (_items: InboxItem[], _seen: boolean) => {}
   }
   const w = wireBackground({
     onFeedHealth: (h) => health.push(h),
@@ -158,14 +160,16 @@ describe('wireBackground', () => {
     const b = s.feeds[0].onAuthRejected()
     await Promise.all([a, b])
     expect(s.auth.forceRefresh).toHaveBeenCalledTimes(1)
-    s.chat.notify([{ key: 'chat:s1:srq-1', kind: 'chat-approval', title: 'Chat', who: 'nim', at: 1, sessionId: 's1' }])
-    expect(s.notify).toHaveBeenCalledWith([{ title: 'Waiting for approval', body: 'nim · Chat', key: 'chat:s1:srq-1' }])
+    s.chat.notify([{ key: 'chat:s1:srq-1', kind: 'chat-approval', title: 'Chat', who: 'nim', at: 1, sessionId: 's1' }], false)
+    expect(s.notify).toHaveBeenLastCalledWith([{ title: 'Waiting for approval', body: 'nim · Chat', key: 'chat:s1:srq-1', request: 'unseen' }])
+    s.chat.notify([{ key: 'chat:s1:srq-3', kind: 'chat-approval', title: 'Chat', who: 'nim', at: 1, sessionId: 's1' }], true)
+    expect(s.notify).toHaveBeenLastCalledWith([expect.objectContaining({ key: 'chat:s1:srq-3', request: 'seen' })])
     // a stale run's notify is ignored
     const stale = s.chat.notify
     s.auth.set('signed-out')
     s.auth.set('signed-in')
     s.notify.mockClear()
-    stale([{ key: 'chat:s1:srq-2', kind: 'chat-approval', title: 'Chat', who: 'nim', at: 1 }])
+    stale([{ key: 'chat:s1:srq-2', kind: 'chat-approval', title: 'Chat', who: 'nim', at: 1 }], false)
     expect(s.notify).not.toHaveBeenCalled()
   })
 
@@ -512,6 +516,22 @@ describe('wireBackground', () => {
       s.w.stop()
     })
 
+    it('a board that the app has made is watched at once', async () => {
+      vi.useFakeTimers()
+      const http = mkHttp({ main: { latest_event_id: 1, columns: [] } })
+      const s = setup({ http })
+      await vi.advanceTimersByTimeAsync(0)
+      http.boards.fresh = { latest_event_id: 0, columns: [] }
+      s.w.boardMade()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(s.feeds[0].addBoard.mock.calls).toEqual([['main'], ['fresh']])
+      s.w.stop()
+      http.boards.late = { latest_event_id: 0, columns: [] }
+      s.w.boardMade()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(s.feeds[0].addBoard).toHaveBeenCalledTimes(2)
+    })
+
     it('an archived board is removed from the feed and its items resolved', async () => {
       vi.useFakeTimers()
       const http = mkHttp({
@@ -654,6 +674,28 @@ describe('stuck poller and timers', () => {
     w.stop()
   })
 
+  it('the report waker runs with the feed, and looks at once after a wake', async () => {
+    const auth = new FakeAuth('signed-out')
+    const waker = { start: vi.fn(), stop: vi.fn(), pollOnce: vi.fn(async () => {}) }
+    const w = wireBackground({
+      auth,
+      http: mkHttp({ main: { latest_event_id: 1, columns: [] } }),
+      store: mkStore(),
+      createFeed: (g, r) => new FakeFeed(g, r),
+      createPoller: () => new FakePoller(),
+      createReportWaker: () => waker,
+      notify: vi.fn()
+    })
+    expect(waker.start).not.toHaveBeenCalled()
+    auth.set('signed-in')
+    expect(waker.start).toHaveBeenCalledTimes(1)
+    await w.refresh()
+    expect(waker.pollOnce).toHaveBeenCalledTimes(1)
+    auth.set('signed-out')
+    expect(waker.stop).toHaveBeenCalledTimes(1)
+    w.stop()
+  })
+
   it('the skill watcher starts and stops with the feed; its items never notify', async () => {
     const auth = new FakeAuth('signed-out')
     const sw = new FakePoller()
@@ -752,5 +794,152 @@ describe('ready() / refresh() (fresh-data gate for the morning summary)', () => 
     await p
     expect(w.ready()).toBe(true)
     w.stop()
+  })
+})
+
+describe('held questions', () => {
+  const KEY = 'kanban:main:t1'
+  const asked = { id: 2, task_id: 't1', run_id: 1, kind: 'blocked', payload: { reason: 'Which one?', kind: null, nisso_question: true }, created_at: 4000, board: 'main' }
+
+  /** A question that the app saw at 5000, and the timers of the real wiring with their clock in hand. */
+  async function held(seenAt = 5000) {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'wiring-'))
+    dirs.push(d)
+    const clock = { t: seenAt }
+    const counted: string[] = []
+    const store = new InboxStore(new StateFile(path.join(d, 'state.json')), () => clock.t, (what) => counted.push(what))
+    const http = mkHttp({ main: { latest_event_id: 1, columns: [] } })
+    const auth = new FakeAuth('signed-in')
+    const feed = new FakeFeed(() => undefined, async () => {})
+    const notify = vi.fn()
+    let timers!: InboxTimers
+    const w = wireBackground({
+      auth,
+      http,
+      store,
+      createFeed: () => feed,
+      createPoller: () => new FakePoller(),
+      createTimers: (release) => (timers = new InboxTimers(store, notify, () => clock.t, release)),
+      notify
+    })
+    await w.settled()
+    feed.emit('events', 'main', [asked], 2)
+    await w.settled()
+    await vi.waitFor(() => expect(store.isHeld(KEY)).toBe(true))
+    return { auth, clock, counted, store, http, feed, notify, w, tick: () => timers.tick() }
+  }
+
+  it('reaches the owner after 15 minutes: the engine is told, one item, one notification', async () => {
+    const s = await held()
+    s.clock.t = 5000 + HOLD_S - 1
+    await s.tick()
+    expect(s.http.send).not.toHaveBeenCalled()
+    expect(s.notify).not.toHaveBeenCalled()
+    s.clock.t = 5000 + HOLD_S
+    await s.tick()
+    await s.tick()
+    expect(s.http.send).toHaveBeenCalledTimes(1)
+    expect(s.http.send).toHaveBeenCalledWith('POST', '/api/plugins/kanban/nisso/question/with-owner', undefined, { board: 'main', task_id: 't1' })
+    expect(s.store.items().map((i) => i.key)).toEqual([KEY])
+    expect(s.notify).toHaveBeenCalledTimes(1)
+    expect(s.notify.mock.calls[0][0]).toMatchObject([{ key: KEY }])
+    expect(s.counted).toEqual(['asked', 'timedOut'])
+    s.w.stop()
+  })
+
+  it('shows also when the engine cannot be told', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const s = await held()
+    s.http.send.mockRejectedValue(new Error('404'))
+    s.clock.t += HOLD_S
+    await s.tick()
+    expect(s.store.items()).toHaveLength(1)
+    expect(s.notify).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalled()
+    expect(s.counted).toEqual(['asked', 'timedOut'])
+    warn.mockRestore()
+    s.w.stop()
+  })
+
+  it('is taken back when the engine has no open question there any more', async () => {
+    const s = await held()
+    s.http.send.mockResolvedValue({ ok: false })
+    s.clock.t += HOLD_S
+    await s.tick()
+    expect(s.store.items()).toEqual([])
+    expect(s.notify).not.toHaveBeenCalled()
+    expect(s.counted).toEqual(['asked', 'answeredByBot'])
+    s.w.stop()
+  })
+
+  it('what happens to the task while the engine is asked wins', async () => {
+    const s = await held()
+    let answer!: (r: { ok: boolean }) => void
+    s.http.send.mockReturnValue(new Promise((r) => (answer = r)))
+    s.clock.t += HOLD_S
+    const tick = s.tick()
+    await vi.waitFor(() => expect(s.http.send).toHaveBeenCalled())
+    // Answered, and the task went on to a review: the answer about the old question must not touch that item.
+    s.feed.emit('events', 'main', [{ ...asked, id: 3, kind: 'unblocked', payload: null }, { ...asked, id: 4, kind: 'review_requested', payload: null }], 4)
+    await vi.waitFor(() => expect(s.store.items()[0]?.kind).toBe('approval'))
+    answer({ ok: false })
+    await tick
+    expect(s.store.items()).toMatchObject([{ key: KEY, kind: 'approval' }])
+    expect(s.counted).toEqual(['asked', 'answeredByBot'])
+    expect(s.notify).toHaveBeenCalledTimes(1)
+    s.w.stop()
+  })
+
+  it.each([
+    ['the request fails', () => Promise.reject(new Error('login expired'))],
+    ['the engine answers', () => Promise.resolve({ ok: true })]
+  ])('a sign-out while the engine is asked does not lose the notification: %s', async (_name, result) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const s = await held()
+    let finish!: () => void
+    s.http.send.mockImplementationOnce(() => new Promise<void>((r) => (finish = r)).then(result))
+    s.clock.t += HOLD_S
+    const tick = s.tick()
+    await vi.waitFor(() => expect(s.http.send).toHaveBeenCalledTimes(1))
+    s.auth.set('signed-out')
+    finish()
+    await tick
+    expect(s.notify).not.toHaveBeenCalled()
+    expect(s.store.items().map((i) => i.key)).toEqual([KEY])
+    s.auth.set('signed-in')
+    await s.tick()
+    await s.tick()
+    expect(s.http.send).toHaveBeenCalledTimes(2)
+    expect(s.notify).toHaveBeenCalledTimes(1)
+    expect(s.store.items().map((i) => i.key)).toEqual([KEY])
+    expect(s.counted).toEqual(['asked', 'timedOut'])
+    warn.mockRestore()
+    s.w.stop()
+  })
+
+  it('a question asked days ago is not reminded of at once: that counts from when the owner got it', async () => {
+    const DAY = 24 * 3600
+    // Asked at 4000, seen by the app three days later.
+    const s = await held(4000 + 3 * DAY)
+    s.clock.t += HOLD_S
+    await s.tick()
+    expect(s.notify).toHaveBeenCalledTimes(1)
+    s.clock.t += DAY - 1
+    await s.tick()
+    expect(s.notify).toHaveBeenCalledTimes(1)
+    s.clock.t += 1
+    await s.tick()
+    expect(s.notify).toHaveBeenCalledTimes(2)
+    s.w.stop()
+  })
+
+  it('nothing is released after a sign-out', async () => {
+    const s = await held()
+    s.auth.set('signed-out')
+    s.clock.t += HOLD_S
+    await s.tick()
+    expect(s.store.isHeld(KEY)).toBe(true)
+    expect(s.http.send).not.toHaveBeenCalled()
+    s.w.stop()
   })
 })

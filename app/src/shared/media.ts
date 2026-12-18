@@ -95,7 +95,7 @@ const MEDIA_NOTE_TAG = '[This app:'
 
 /**
  * Appended once per opened session to the first message the app sends, so the bot knows this surface shows media.
- * Hidden again when the transcript is shown (`stripMediaNote`).
+ * Hidden again when the transcript is shown (`stripMediaNote`), and from the task cards (nisso_projects/cards.py).
  */
 export const MEDIA_NOTE =
   MEDIA_NOTE_TAG + ' this chat shows images, videos and audio files. Send a local file like this: ' +

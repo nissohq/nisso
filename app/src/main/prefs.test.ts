@@ -4,7 +4,7 @@ import { OLD_DOCS_PLACE_LABEL } from '../shared/legacy-names'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { Prefs, configureLoginItemOnce, createAppPrefs, onOwnerNameChanged, currentLanguage, currentOwnerName, startHidden, setCurrentPrefs } from './prefs'
+import { Prefs, configureLoginItemOnce, createAppPrefs, onBotsAnswerChanged, questionsSwitch, currentBotsAnswerQuestions, onKanbanChanged, kanbanSwitch, currentKanban, onOwnerNameChanged, currentLanguage, currentOwnerName, startHidden, setCurrentPrefs } from './prefs'
 import { StateFile } from './state-file'
 import type { PrefsEnv } from './prefs'
 import { APP_NAMES } from '../shared/coexist'
@@ -29,7 +29,19 @@ describe('Prefs', () => {
   it('ignores garbage on disk', () => {
     const f = file()
     fs.writeFileSync(f, '"nope"')
-    expect(new Prefs(new StateFile(f)).get()).toMatchObject({ notificationsEnabled: true, loginItemConfigured: false, mobileEnabled: false, briefTime: '08:00', hiddenBots: [], pausedBots: {} })
+    expect(new Prefs(new StateFile(f)).get()).toMatchObject({ notificationsEnabled: true, loginItemConfigured: false, mobileEnabled: false, mobilePublic: false, briefTime: '08:00', hiddenBots: [], pausedBots: {} })
+  })
+
+  it('mobilePublic: defaults to off, only a real boolean turns it on, and persists', () => {
+    const f = file()
+    expect(new Prefs(new StateFile(f)).get().mobilePublic).toBe(false)
+    fs.writeFileSync(f, JSON.stringify({ mobilePublic: 'yes' }))
+    expect(new Prefs(new StateFile(f)).get().mobilePublic).toBe(false)
+    fs.writeFileSync(f, JSON.stringify({ mobilePublic: true }))
+    const p = new Prefs(new StateFile(f))
+    expect(p.get().mobilePublic).toBe(true)
+    p.set({ mobilePublic: false })
+    expect(new Prefs(new StateFile(f)).get().mobilePublic).toBe(false)
   })
 
   it('pausedBots: keeps valid entries, drops broken ones, persists', () => {
@@ -207,6 +219,76 @@ describe('primaryBot', () => {
   })
 })
 
+describe('botsAnswerQuestions', () => {
+  const ap = (f: string) => createAppPrefs(new Prefs(new StateFile(f)), { available: false, get: () => false, set: () => {} })
+  it('absent counts as off and stays absent when another setting is saved; a non-boolean is dropped', () => {
+    const f = file()
+    const a = ap(f)
+    expect(a.get().botsAnswerQuestions).toBeUndefined()
+    a.set({ primaryBot: 'nim' })
+    expect(JSON.parse(fs.readFileSync(f, 'utf8'))).not.toHaveProperty('botsAnswerQuestions')
+    for (const bad of ['yes', 1, null, {}]) expect(a.set({ botsAnswerQuestions: bad as never }).botsAnswerQuestions).toBeUndefined()
+    fs.writeFileSync(f, JSON.stringify({ botsAnswerQuestions: 'true' }))
+    expect(new Prefs(new StateFile(f)).get().botsAnswerQuestions).toBeUndefined()
+    expect(JSON.parse(fs.readFileSync(f, 'utf8'))).not.toHaveProperty('botsAnswerQuestions')
+  })
+  it('is saved both ways, and the listeners hear only a real change', () => {
+    const f = file()
+    const prefs = new Prefs(new StateFile(f))
+    setCurrentPrefs(prefs)
+    const a = createAppPrefs(prefs, { available: false, get: () => false, set: () => {} })
+    const heard = vi.fn()
+    const off = onBotsAnswerChanged(heard)
+    expect(currentBotsAnswerQuestions()).toBe(false)
+    expect(a.set({ botsAnswerQuestions: true }).botsAnswerQuestions).toBe(true)
+    expect(currentBotsAnswerQuestions()).toBe(true)
+    expect(new Prefs(new StateFile(f)).get().botsAnswerQuestions).toBe(true)
+    a.set({ botsAnswerQuestions: true })
+    a.set({ primaryBot: 'nim' })
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(a.set({ botsAnswerQuestions: false }).botsAnswerQuestions).toBe(false)
+    expect(heard).toHaveBeenCalledTimes(2)
+    off()
+    a.set({ botsAnswerQuestions: true })
+    expect(heard).toHaveBeenCalledTimes(2)
+  })
+  it('set by the sync it is saved and heard as from the settings, whose window is told too; never chosen is null', () => {
+    const f = file()
+    const prefs = new Prefs(new StateFile(f))
+    const shown = vi.fn()
+    const a = createAppPrefs(prefs, { available: false, get: () => false, set: () => {} }, undefined, undefined, undefined, shown)
+    const heard = vi.fn()
+    const off = onBotsAnswerChanged(heard)
+    const server = questionsSwitch(prefs)
+    expect(server.get()).toBeNull()
+    server.set(true)
+    expect([server.get(), new Prefs(new StateFile(f)).get().botsAnswerQuestions]).toEqual([true, true])
+    expect(heard).toHaveBeenCalledTimes(1)
+    questionsSwitch(prefs, a).set(false)
+    expect(server.get()).toBe(false)
+    expect(heard).toHaveBeenCalledTimes(2)
+    expect(shown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ botsAnswerQuestions: false }))
+    off()
+  })
+})
+
+describe('newChatBot', () => {
+  it('a lent bot is kept beside the primary one until an own bot is chosen; junk is no choice', () => {
+    const f = file()
+    const ap = createAppPrefs(new Prefs(new StateFile(f)), { available: false, get: () => false, set: () => {} })
+    const lent = { connection: '0123456789abcdef', share: 'aaaa000000000001' }
+    ap.set({ primaryBot: 'nim' })
+    expect(ap.get().newChatBot).toBeUndefined()
+    expect(ap.set({ newChatBot: lent })).toMatchObject({ primaryBot: 'nim', newChatBot: lent })
+    for (const bad of ['', 'nim', 3, null, {}, { connection: 'x', share: 'y' }, { connection: lent.connection, share: 'a b' }, { connection: lent.connection }]) expect(ap.set({ newChatBot: bad as never }).newChatBot).toEqual(lent)
+    expect(new Prefs(new StateFile(f)).get().newChatBot).toEqual(lent)
+    expect(ap.set({ primaryBot: 'nim' }).newChatBot).toBeUndefined()
+    expect(new Prefs(new StateFile(f)).get().newChatBot).toBeUndefined()
+    fs.writeFileSync(f, JSON.stringify({ newChatBot: 'nim' }))
+    expect(new Prefs(new StateFile(f)).get().newChatBot).toBeUndefined()
+  })
+})
+
 describe('language, owner and document roots', () => {
   const HOME = '/Users/u'
   const env = { home: HOME, osLocale: () => 'hu-HU', fullName: () => 'Kovács Anna' }
@@ -232,7 +314,7 @@ describe('language, owner and document roots', () => {
       const p = new Prefs(new StateFile(f), e)
       return { p, ap: createAppPrefs(p, noLogin) }
     }
-    const PRE_26 = { notificationsEnabled: true, loginItemConfigured: true, mobileEnabled: false, briefTime: '08:00', hiddenBots: [] }
+    const PRE_26 = { notificationsEnabled: true, loginItemConfigured: true, mobileEnabled: false, mobilePublic: false, briefTime: '08:00', hiddenBots: [] }
 
     it('an existing install without one freezes it from the owner name at load, and a rename never changes it', () => {
       const f = file()
@@ -305,10 +387,10 @@ describe('language, owner and document roots', () => {
 
   it('a legacy (pre-26) prefs file keeps every value and gets the owner from the account name', () => {
     const f = file()
-    const legacy = { notificationsEnabled: true, loginItemConfigured: true, mobileEnabled: true, briefTime: '07:30', hiddenBots: ['sage'] }
+    const legacy = { notificationsEnabled: true, loginItemConfigured: true, mobileEnabled: true, mobilePublic: false, briefTime: '07:30', hiddenBots: ['sage'] }
     fs.writeFileSync(f, JSON.stringify(legacy))
     const d = new Prefs(new StateFile(f), env).get()
-    expect(d).toEqual({ primaryBot: 'default', ...legacy, language: 'auto', theme: 'system', autoDownloadUpdates: true, ownerName: 'Anna', documentRoots: APP_ROOTS, prefsVersion: 2, pausedBots: {}, engine: { mode: null, memory: 'nisso' }, onboarding: { status: 'pending' }, toolAliasSlug: 'anna' })
+    expect(d).toEqual({ primaryBot: 'default', ...legacy, language: 'auto', theme: 'system', edgeTab: true, edgeGlass: 80, autoDownloadUpdates: true, ownerName: 'Anna', documentRoots: APP_ROOTS, prefsVersion: 2, pausedBots: {}, engine: { mode: null, memory: 'nisso' }, onboarding: { status: 'pending' }, toolAliasSlug: 'anna' })
   })
 
   it("an existing but unparsable prefs file is legacy, not fresh", () => {
@@ -556,21 +638,21 @@ describe('onboarding status (28)', () => {
   }
 
   it('a file without the built-in engine keeps its settings and gets the wizard', () => {
-    const base = { notificationsEnabled: false, loginItemConfigured: true, mobileEnabled: true, briefTime: '07:30', hiddenBots: ['sage'] }
+    const base = { notificationsEnabled: false, loginItemConfigured: true, mobileEnabled: true, mobilePublic: false, briefTime: '07:30', hiddenBots: ['sage'] }
     const mine = [{ label: 'Work', path: '/Volumes/work' }]
     // The expected values are what 27 produced for the same input (no onboarding field yet).
     const cases: { raw: Record<string, unknown>; expected: Record<string, unknown> }[] = [
       {
         raw: base,
-        expected: { ...base, primaryBot: 'default', language: 'auto', theme: 'system', autoDownloadUpdates: true, ownerName: 'Anna', documentRoots: APP_ROOTS, prefsVersion: 2, pausedBots: {}, engine: { mode: null, memory: 'nisso' }, toolAliasSlug: 'anna' }
+        expected: { ...base, primaryBot: 'default', language: 'auto', theme: 'system', edgeTab: true, edgeGlass: 80, autoDownloadUpdates: true, ownerName: 'Anna', documentRoots: APP_ROOTS, prefsVersion: 2, pausedBots: {}, engine: { mode: null, memory: 'nisso' }, toolAliasSlug: 'anna' }
       },
       {
         raw: { ...base, prefsVersion: 1, documentRoots: mine },
-        expected: { ...base, primaryBot: 'default', language: 'auto', theme: 'system', autoDownloadUpdates: true, ownerName: 'Anna', documentRoots: mine, prefsVersion: 2, pausedBots: {}, engine: { mode: null, memory: 'nisso' }, toolAliasSlug: 'anna' }
+        expected: { ...base, primaryBot: 'default', language: 'auto', theme: 'system', edgeTab: true, edgeGlass: 80, autoDownloadUpdates: true, ownerName: 'Anna', documentRoots: mine, prefsVersion: 2, pausedBots: {}, engine: { mode: null, memory: 'nisso' }, toolAliasSlug: 'anna' }
       },
       {
         raw: { ...base, prefsVersion: 2, engine: { mode: 'external', memory: true }, ownerName: 'Penny', documentRoots: mine, language: 'en' },
-        expected: { ...base, primaryBot: 'default', language: 'en', theme: 'system', autoDownloadUpdates: true, ownerName: 'Penny', documentRoots: mine, prefsVersion: 2, pausedBots: {}, engine: { mode: null, memory: 'nisso' }, toolAliasSlug: 'penny' }
+        expected: { ...base, primaryBot: 'default', language: 'en', theme: 'system', edgeTab: true, edgeGlass: 80, autoDownloadUpdates: true, ownerName: 'Penny', documentRoots: mine, prefsVersion: 2, pausedBots: {}, engine: { mode: null, memory: 'nisso' }, toolAliasSlug: 'penny' }
       }
     ]
     for (const c of cases) {
@@ -705,5 +787,55 @@ describe('theme', () => {
     ap.set({ theme: 'pink' as never })
     expect(onTheme.mock.calls).toEqual([['dark']])
     expect(new Prefs(new StateFile(f)).get().theme).toBe('dark')
+  })
+})
+
+describe('the edge tab', () => {
+  const login = { available: false, get: () => false, set: vi.fn() }
+
+  it('is on until switched off, and takes only a boolean', () => {
+    const f = file()
+    fs.writeFileSync(f, JSON.stringify({ prefsVersion: 2, notificationsEnabled: true }))
+    const ap = createAppPrefs(new Prefs(new StateFile(f)), login)
+    expect(ap.get().edgeTab).toBe(true)
+    expect(ap.set({ edgeTab: 'x' as never }).edgeTab).toBe(true)
+    expect(ap.set({ edgeTab: false }).edgeTab).toBe(false)
+    expect(new Prefs(new StateFile(f)).get().edgeTab).toBe(false)
+    expect(ap.get().edgeGlass).toBe(80) // glass unless the owner wants it solid
+    expect(ap.set({ edgeGlass: 0 }).edgeGlass).toBe(0)
+    expect(ap.set({ edgeGlass: 45.4 }).edgeGlass).toBe(45)
+    expect(ap.set({ edgeGlass: 400 }).edgeGlass).toBe(100)
+    expect(ap.set({ edgeGlass: Number.NaN }).edgeGlass).toBe(100)
+    expect(new Prefs(new StateFile(f)).get().edgeGlass).toBe(100)
+  })
+
+  it('every saved change is told, with the settings as they are now', () => {
+    const told = vi.fn()
+    const ap = createAppPrefs(new Prefs(new StateFile(file())), login, undefined, undefined, undefined, told)
+    ap.set({ hiddenBots: ['nim'] })
+    expect(told).toHaveBeenCalledTimes(1)
+    expect(told).toHaveBeenCalledWith(expect.objectContaining({ hiddenBots: ['nim'], edgeTab: true }))
+  })
+})
+
+describe('kanban', () => {
+  it('is on until the owner turns it off; only a real change is heard, and the other machine gets only a choice', () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'prefs-kanban-'))
+    const f = path.join(d, 'prefs.json')
+    const prefs = new Prefs(new StateFile(f))
+    const a = createAppPrefs(prefs, { available: false, get: () => false, set: () => {} })
+    const heard = vi.fn()
+    const off = onKanbanChanged(heard)
+    setCurrentPrefs(prefs)
+    expect([a.get().kanban, currentKanban(), kanbanSwitch(prefs).get()]).toEqual([true, true, null])
+    a.set({ kanban: true })
+    expect(heard).not.toHaveBeenCalled()
+    expect(kanbanSwitch(prefs).get()).toBe(true)
+    a.set({ kanban: 'no' as never })
+    expect(a.set({ kanban: false }).kanban).toBe(false)
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect([currentKanban(), new Prefs(new StateFile(f)).get().kanban]).toEqual([false, false])
+    off()
+    fs.rmSync(d, { recursive: true, force: true })
   })
 })

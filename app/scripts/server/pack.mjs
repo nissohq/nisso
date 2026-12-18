@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The server pack's layout (spec §6): brain-app/ (the server build, with the phone and view UI in renderer/), node/ (a Node runtime), engine-pack/ (the
+// The server pack's layout (spec §6): brain-app/ (the server build, with the phone and view UI in renderer/ and the speech recogniser in node_modules/), node/ (a Node runtime), engine-pack/ (the
 // Linux engine pack), edge/ (Caddy, spec https pairing §7.3: the binary, its licence and notices) and units/ (systemd
 // units + the sudoers drop-in). scripts/server/build-server-pack.sh runs this in
 // a Linux container and makes the signed .tar.zst. `--dry-run` prints the tree without copying.
@@ -60,19 +60,28 @@ export function checkWebDir(dir) {
     if (!fs.existsSync(join(dir, f))) throw new Error(`pack: the web dir lacks ${f}`)
   }
 }
+
+/** The speech recogniser of the dictation worker: the package and the library of this pack's Linux. */
+export function checkNpmDir(dir) {
+  if (!fs.existsSync(join(dir, 'sherpa-onnx-node', 'package.json'))) throw new Error('pack: the npm dir lacks sherpa-onnx-node')
+  const libs = fs.readdirSync(dir).filter((n) => /^sherpa-onnx-linux-(x64|arm64)$/.test(n) && fs.existsSync(join(dir, n, 'sherpa-onnx.node')))
+  if (libs.length !== 1) throw new Error(`pack: the npm dir needs one sherpa-onnx-linux package, not ${libs.length}`)
+}
 const WEB_LEFT_OUT = new Set(['index.html'])
 
 function sources(o) {
-  for (const k of ['serverBuild', 'nodeDir', 'enginePackDir', ...(o.edgeDir ? ['edgeDir'] : []), ...(o.webDir ? ['webDir'] : [])]) {
+  for (const k of ['serverBuild', 'nodeDir', 'enginePackDir', ...(o.edgeDir ? ['edgeDir'] : []), ...(o.webDir ? ['webDir'] : []), ...(o.npmDir ? ['npmDir'] : [])]) {
     if (!o[k] || !fs.existsSync(o[k]) || !fs.statSync(o[k]).isDirectory()) throw new Error(`pack: ${k} is not a directory: ${o[k]}`)
   }
   for (const name of Object.keys(o.units ?? {})) if (!UNIT_NAME.test(name)) throw new Error(`pack: bad unit name: ${name}`)
   checkEnginePack(o.enginePackDir)
   if (o.edgeDir) checkEdgeDir(o.edgeDir)
   if (o.webDir) checkWebDir(o.webDir)
+  if (o.npmDir) checkNpmDir(o.npmDir)
   return [
     ['brain-app', o.serverBuild],
     ...(o.webDir ? [['brain-app/renderer', o.webDir, WEB_LEFT_OUT]] : []),
+    ...(o.npmDir ? [['brain-app/node_modules', o.npmDir]] : []),
     ['node', o.nodeDir],
     ['engine-pack', o.enginePackDir],
     ...(o.edgeDir ? [['edge', o.edgeDir]] : [])
@@ -113,6 +122,7 @@ async function cli(argv) {
     enginePackDir: arg(argv, 'engine-pack'),
     edgeDir: arg(argv, 'edge-dir'),
     webDir: arg(argv, 'web-dir'),
+    npmDir: arg(argv, 'npm-dir'),
     units: arg(argv, 'units') ? JSON.parse(fs.readFileSync(arg(argv, 'units'), 'utf8')) : {},
     out: arg(argv, 'out') ?? 'out/server-pack'
   }

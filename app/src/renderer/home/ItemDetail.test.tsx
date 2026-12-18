@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { InboxItem } from '../../shared/inbox'
 import type { NissoApi } from '../../shared/ipc'
@@ -34,6 +34,7 @@ function mock(extra: Partial<Record<keyof NissoApi, unknown>> = {}) {
     inboxSnooze: vi.fn(async () => {}),
     markRead: vi.fn(async () => {}),
     inbox: vi.fn(async () => [base]),
+    inboxTalk: vi.fn(async () => null),
     ...extra
   } as unknown as NissoApi
   window.nisso = api
@@ -90,7 +91,7 @@ test('approval: the optional note goes to approve and to Deny', async () => {
 
 test('blocked item: multi-line "Send and continue" box and Deny in the detail', async () => {
   const api = mock()
-  const blocked: InboxItem = { ...base, kind: 'blocked', blockKind: 'needs_input' }
+  const blocked: InboxItem = { ...base, kind: 'blocked', blockKind: 'capability' }
   const { unmount } = render(<ItemDetail item={blocked} onClose={() => {}} />)
   const box = await screen.findByRole('textbox', { name: 'Reply and continue' })
   expect(box.tagName).toBe('TEXTAREA')
@@ -376,7 +377,7 @@ const blockedTask = vi.fn(async () => ({
 }))
 const todoItems: [string, InboxItem][] = [
   ['approval', base],
-  ['blocked', { ...base, kind: 'blocked' }],
+  ['blocked', { ...base, kind: 'blocked', blockKind: 'capability' }],
   ['failed', { ...base, kind: 'failed' }],
   ['chat-approval', { key: 'chat:s9:r1', kind: 'chat-approval', title: 'Chat', who: 'alfa', sessionId: 's9', at: 1_700_000_000, summary: 'rm -rf' }]
 ]
@@ -421,7 +422,7 @@ test('the quick buttons stay and work while the discussion is open', async () =>
 
 test('blocked item: the reply box and the quick buttons keep working next to Discuss', async () => {
   const api = mock({ taskDetail: blockedTask })
-  render(<ItemDetail item={{ ...base, kind: 'blocked' }} onClose={() => {}} />)
+  render(<ItemDetail item={{ ...base, kind: 'blocked', blockKind: 'capability' }} onClose={() => {}} />)
   expect(await screen.findByRole('button', { name: 'Discuss' })).toBeInTheDocument()
   await userEvent.type(screen.getByRole('textbox', { name: 'Reply and continue' }), 'Blue')
   await userEvent.click(screen.getByRole('button', { name: 'Send and continue' }))
@@ -467,7 +468,7 @@ test('conversation view: no title heading, a repeated question shows once', asyn
       events: [{ id: 1, kind: 'blocked', created_at: 1_700_000_000, payload: { reason: ` ${same} ` } }]
     }))
   })
-  const blocked: InboxItem = { ...base, kind: 'blocked', summary: same }
+  const blocked: InboxItem = { ...base, kind: 'blocked', blockKind: 'capability', summary: same }
   render(<ItemDetail item={blocked} header={<div />} onClose={() => {}} />)
   const bot = await screen.findByRole('region', { name: 'Message from the bot' })
   await waitFor(() => expect([...bot.querySelectorAll('.th-tmsg-body')].map((e) => e.textContent)).toEqual([same]))
@@ -568,4 +569,72 @@ test("a guest's approval shows what is asked as plain text, above the buttons, a
   expect(screen.queryByText('good')).toBeNull()
   const order = screen.getByText('ls').compareDocumentPosition(screen.getByRole('button', { name: 'Allow this once' }))
   expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+describe('a question of a bot', () => {
+  const same = 'Which version should I choose?'
+  const question: InboxItem = { ...base, kind: 'blocked', blockKind: 'needs_input', question: true, summary: same }
+  const ask: InboxItem = {
+    ...base, key: 'ask:alfa:t1', kind: 'ask', title: same, summary: same, taskId: undefined, board: undefined,
+    ask: { askId: 'a1', profile: 'alfa', question: same, expectsAnswer: true, options: [{ label: 'Blue' }] }
+  }
+  const detail = vi.fn(async () => ({
+    task: { id: 't1', title: 'Report', status: 'blocked', assignee: 'alfa', created_by: 'default', created_at: 1_700_000_000, body: 'Write the report.' },
+    comments: [{ id: 1, task_id: 't1', author: 'alfa', body: 'The draft is ready.', created_at: 1_700_000_010 }],
+    attachments: [],
+    events: [{ id: 1, kind: 'blocked', created_at: 1_700_000_020, payload: { reason: ` ${same} ` } }]
+  }))
+
+  test('blocked: the question shows once, the rest of the task under Details; no Discuss, no reply box, no Reject', async () => {
+    mock({ taskDetail: detail })
+    render(<ItemDetail item={question} header={<div />} onClose={() => {}} />)
+    const details = (await screen.findByText('Details')).closest('details') as HTMLDetailsElement
+    expect(details.open).toBe(false)
+    expect([...details.querySelectorAll('.th-tmsg-body')].map((e) => e.textContent)).toEqual(['Write the report.', 'The draft is ready.'])
+    expect(screen.getAllByText(same)).toHaveLength(1)
+    expect(details.contains(screen.getByText(same))).toBe(false)
+    expect(screen.getByText('The task waits.')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Reply and continue' })).toBeNull()
+    for (const name of ['Discuss', 'Reject', 'Close without answering']) expect(screen.queryByRole('button', { name })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Your reply' })).toBeNull()
+  })
+
+  test('without the page header it can be closed and snoozed; the question is not its own title too', async () => {
+    mock()
+    render(<ItemDetail item={ask} onClose={() => {}} />)
+    const dock = screen.getByRole('region', { name: 'Your reply' })
+    expect(within(dock).getByRole('button', { name: 'Close without answering' })).toBeInTheDocument()
+    expect(within(dock).getByRole('button', { name: 'Snooze' })).toBeInTheDocument()
+    expect(screen.getAllByText(same)).toHaveLength(1)
+  })
+
+  test('a parent may keep it only once its conversation shows', async () => {
+    const onDiscussingChange = vi.fn()
+    let found: (r: unknown) => void = () => {}
+    mock({ inboxTalk: vi.fn(() => new Promise((r) => (found = r))) })
+    render(<ItemDetail item={ask} onClose={() => {}} onDiscussingChange={onDiscussingChange} />)
+    expect(onDiscussingChange).toHaveBeenLastCalledWith(false)
+    await act(async () => found({ storedId: 's1', profile: 'default' }))
+    expect(onDiscussingChange).toHaveBeenLastCalledWith(true)
+  })
+
+  test('a decision with a button says Sent and closes', async () => {
+    const api = mock({ inboxAnswerAsk: vi.fn(async () => {}) })
+    const onSent = vi.fn()
+    const onClose = vi.fn()
+    render(<ItemDetail item={ask} onClose={onClose} onSent={onSent} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Blue' }))
+    expect(api.inboxAnswerAsk).toHaveBeenCalledWith(ask.key, 'Blue', 'a1')
+    expect(onSent).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  test('one answered earlier looks for no conversation and offers nothing', async () => {
+    const api = mock()
+    render(<ItemDetail item={{ ...ask, closed: { at: 1, reason: 'answered' } }} onClose={() => {}} />)
+    expect(screen.getByText('You answered')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Blue' })).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(api.inboxTalk).not.toHaveBeenCalled()
+  })
 })

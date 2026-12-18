@@ -11,6 +11,7 @@ import type { ProjectView } from '../../shared/projects'
 import { useProjects } from '../projects/useProjects'
 import { ROUTE_LABELS, type Route } from '../shell/routes'
 import { GROUP_LABEL_KEYS, GROUP_ORDER, PER_GROUP, SESSION_DELAY_MS, type SearchGroup, type SearchItem } from './types'
+import { useKanban } from '../hooks/useKanban'
 
 interface TaskRow {
   board: string
@@ -91,6 +92,7 @@ export function buildGroups(query: string, src: Sources, t: TFunction = getI18n(
 export function useQuickSearch(query: string, api: NissoApi | undefined = window.nisso): SearchGroup[] {
   const { t } = useT()
   const { enabled: hasProjects, projects } = useProjects()
+  const kanban = useKanban()
   const [local, setLocal] = useState<Pick<Sources, 'bots' | 'cron' | 'tasks'>>({ bots: [], cron: [], tasks: [] })
   const [remote, setRemote] = useState<{ q: string; sessions: SessionListItem[]; files: Sources['files'] }>({ q: '', sessions: [], files: [] })
 
@@ -137,7 +139,7 @@ export function useQuickSearch(query: string, api: NissoApi | undefined = window
   }, [api, q, local.bots])
 
   return useMemo(
-    () => buildGroups(q, { ...local, sessions: remote.q === q ? remote.sessions : [], files: remote.q === q ? remote.files : [], hasProjects, projects }, t),
-    [q, local, remote, hasProjects, projects, t]
+    () => buildGroups(q, { ...local, tasks: kanban ? local.tasks : [], sessions: remote.q === q ? remote.sessions : [], files: remote.q === q ? remote.files : [], hasProjects, projects }, t),
+    [q, local, kanban, remote, hasProjects, projects, t]
   )
 }

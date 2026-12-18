@@ -1,0 +1,16 @@
+{
+  "edge": {
+    "tab": "Bots and Needs you",
+    "waiting_one": "{{name}}, {{count}} waiting for you",
+    "waiting_other": "{{name}}, {{count}} waiting for you",
+    "openInApp": "Open in Nisso",
+    "elsewhere_one": "{{count}} more waiting for you",
+    "elsewhere_other": "{{count}} more waiting for you",
+    "status": {
+      "idle": "Available",
+      "working": "Working",
+      "waiting": "Waiting for you",
+      "paused": "Paused"
+    }
+  }
+}

@@ -54,9 +54,10 @@ describe('electron-builder.config.cjs', () => {
     expect(c.electronLanguages).toEqual(['en', 'hu'])
     expect(c.dmg).toEqual({ sign: false, format: 'ULFO' })
     expect(c.afterAllArtifactBuild).toBe('scripts/check-size.cjs')
-    expect(c.asarUnpack).toEqual(['**/node_modules/node-pty/**'])
+    expect(c.asarUnpack).toEqual(['**/node_modules/node-pty/**', '**/node_modules/sherpa-onnx-darwin-arm64/**'])
     expect(c.extraResources).toEqual([
       { from: 'build/THIRD_PARTY_NOTICES.txt', to: 'THIRD_PARTY_NOTICES.txt' },
+      { from: 'build/glass.node', to: 'glass.node' },
       { from: 'node_modules/electron/dist/LICENSE', to: 'LICENSE.electron.txt' },
       { from: 'node_modules/electron/dist/LICENSES.chromium.html', to: 'LICENSES.chromium.html' },
       { from: 'engine/plugins/claude-subscription-directsdk', to: 'engine-plugins/claude-subscription-directsdk', filter: ['**/*', '!**/__pycache__/**'] },
@@ -102,6 +103,8 @@ describe('electron-builder.config.cjs', () => {
     expect(c.mac.minimumSystemVersion).toBe('13.0')
     expect(c.mac.extendInfo.NSAppleEventsUsageDescription).toMatch(/\w/)
     expect(c.mac.extendInfo.NSScreenCaptureUsageDescription).toMatch(/\w/)
+    // Also true in the VPS view, where the sound leaves this Mac.
+    expect(c.mac.extendInfo.NSMicrophoneUsageDescription).toContain('Your voice goes only to your own machine.')
     expect(c.dmg).toEqual({ sign: false, format: 'ULFO' })
     expect(c.publish[0]).toEqual({ provider: 'github', owner: 'o', repo: 'r', releaseType: 'draft' })
   })

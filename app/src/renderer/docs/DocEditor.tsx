@@ -8,6 +8,8 @@ import type { Place } from '../../shared/files'
 import type { Lang } from '../../shared/i18n'
 import { formatNumber, formatTime } from '../../shared/i18n/format'
 import { patchFrontMatter, splitFrontMatter, wordCount } from '../../shared/markdown'
+import { mayFocus } from '../dictation/field'
+import { MicButton } from '../dictation/MicButton'
 import { useBotNames, useBots } from '../hooks/useBotNames'
 import { useT } from '../i18n/I18nProvider'
 import { useNav } from '../shell/Nav'
@@ -612,6 +614,13 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
   const slashItems = slash ? filterSlash(slash.query, t) : []
   const theirName = conflict ? authorLabel(conflict.author, names, t) : ''
   const canEdit = writable.current
+  const insertDictated = (text: string): boolean => {
+    const e = engine.current
+    if (!e || !writable.current) return false
+    e.insertText(text)
+    if (mayFocus()) e.focus()
+    return true
+  }
 
   return (
     <div className="dc-editor">
@@ -658,6 +667,7 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
             {t('docs.list.editing', { name: names(editing) })}
           </span>
         )}
+        {canEdit && <MicButton className="dc-icon-btn" place={`doc:${path}`} insert={insertDictated} />}
         <button type="button" className={`dc-icon-btn dc-fav${favorite ? ' is-on' : ''}`} aria-label={t('docs.page.favorite')} aria-pressed={favorite} onClick={() => onFavorite(!favorite)}>
           {favorite ? '★' : '☆'}
         </button>

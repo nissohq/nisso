@@ -7,7 +7,7 @@ import { isolateHome, tempUserData } from './fixtures'
 import type { EngineLock, PackKind, PackRef } from './lock'
 import { builtinLayout, type BuiltinLayout } from './paths'
 import { defaultEngineState, readEngineState, writeEngineState, type EngineState } from './state'
-import type { CliResult, Engine, EngineStatus } from './types'
+import { BACKUP_TIMEOUT_MS, type CliResult, type Engine, type EngineStatus } from './types'
 import { BACKUP_OUTPUT_FLAG, clearUpgradeFailure, prefetchMemory, prefetchPinned, runEngineUpgrade, switchMemoryPack, upgradeAtLaunch } from './upgrade'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -64,6 +64,7 @@ function fakeEngine(o: { healthy: string[]; memoryDown?: string[]; backupCode?: 
   let detail: string | null = null
   let core = false
   const cliArgs: string[][] = []
+  const limits: (number | undefined)[] = []
   const set = (s: EngineStatus, d: string | null, c: boolean) => {
     status = s
     detail = d
@@ -103,7 +104,8 @@ function fakeEngine(o: { healthy: string[]; memoryDown?: string[]; backupCode?: 
     async version() {
       return { engine: '0.23.6', hindsight: null }
     },
-    async cli(args: string[]): Promise<CliResult> {
+    async cli(args: string[], opts?: { timeoutMs?: number }): Promise<CliResult> {
+      limits.push(opts?.timeoutMs)
       calls.push(`cli:${args[0]}`)
       cliArgs.push(args)
       const out = args[args.indexOf(BACKUP_OUTPUT_FLAG) + 1]
@@ -111,7 +113,7 @@ function fakeEngine(o: { healthy: string[]; memoryDown?: string[]; backupCode?: 
       return { code: o.backupCode ?? 0, stdout: '', stderr: '' }
     }
   }
-  return { engine, cliArgs }
+  return { engine, cliArgs, limits }
 }
 
 const run = (engine: Engine, core: string | null, extra: { now?: () => number; signal?: AbortSignal; waitRunningMs?: number } = {}) =>
@@ -147,12 +149,14 @@ describe('upgradeAtLaunch', () => {
   })
 
   it('upgrades: backup to an explicit path, stop, snapshot, switch, start, commit', async () => {
-    const { engine, cliArgs } = fakeEngine({ healthy: ['e-new'] })
+    const { engine, cliArgs, limits } = fakeEngine({ healthy: ['e-new'] })
     pack('e-old')
     pack('e-new')
     homeFile('v1')
     setState({ active: 'e-old' })
     expect(await run(engine, 'e-new', { now: () => 5 * DAY })).toBe('upgraded')
+    // The usual minute of a command is too short for a large home.
+    expect(limits).toEqual([BACKUP_TIMEOUT_MS])
     expect(calls).toEqual(['cli:backup', 'stop', 'start'])
     const args = cliArgs[0]
     // Pinned v0.23.6: `--quick` ignores `--output` (it writes <home>/state-snapshots), and a full backup appends `.zip`

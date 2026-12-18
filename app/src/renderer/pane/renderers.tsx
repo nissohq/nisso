@@ -3,11 +3,12 @@ import type { InboxItem } from '../../shared/inbox'
 import { translateLive } from '../../shared/i18n/errors'
 import { useT } from '../i18n/I18nProvider'
 import { ChatView } from '../chat/ChatView'
+import { DocTab } from '../docs/DocTab'
 import { ItemDetail } from '../home/ItemDetail'
 import { FileViewer } from '../viewers/FileViewer'
 import { ImageTabView, SnippetView } from '../viewers/SnippetView'
 import { UrlView } from '../viewers/UrlView'
-import type { PaneTab } from './store'
+import type { PaneStore, PaneTab } from './store'
 
 /** What a tab renderer may use besides its tab. */
 export interface TabContext {
@@ -15,6 +16,8 @@ export interface TabContext {
   close(tabId: string): void
   retitle(tabId: string, title: string): void
   retarget(tabId: string, sessionId: string): void
+  /** Left out where a new conversation cannot change its bot (the phone's sheet). */
+  giveTo?: PaneStore['giveTo']
 }
 
 type Renderers = { [K in PaneTab['kind']]: (tab: Extract<PaneTab, { kind: K }>, ctx: TabContext) => ReactNode }
@@ -57,7 +60,7 @@ export const tabRenderers: Renderers = {
       onTitle={(title) => ctx.retitle(tab.id, title)}
     />
   ),
-  file: (tab) => <FileViewer path={tab.path} />,
+  file: (tab, ctx) => (tab.edit ? <DocTab path={tab.path} onClose={() => ctx.close(tab.id)} /> : <FileViewer path={tab.path} />),
   url: (tab) => <UrlView url={tab.url} />,
   snippet: (tab) => <SnippetView title={tab.title} code={tab.code} language={tab.language} />,
   image: (tab) => <ImageTabView title={tab.title} dataUrl={tab.dataUrl} />,
@@ -71,6 +74,7 @@ export const tabRenderers: Renderers = {
       sendDraft={tab.send}
       start={tab.start}
       inPane
+      onPickBot={ctx.giveTo && ((profile, kept) => ctx.giveTo?.(tab.id, profile, kept))}
       onTitle={(title) => ctx.retitle(tab.id, title)}
       onCreated={(id) => {
         ctx.retarget(tab.id, id)

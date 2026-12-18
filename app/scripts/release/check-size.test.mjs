@@ -37,4 +37,22 @@ describe('check-size', () => {
     fs.writeFileSync(f, Buffer.alloc(10))
     await expect(check({ artifactPaths: [f] })).resolves.toEqual([])
   })
+
+  it("an app without the speech recogniser's whole library beside its app.asar fails the build", async () => {
+    const root = fs.mkdtempSync(join(os.tmpdir(), 'size-'))
+    dirs.push(root)
+    const res = join(root, 'mac-arm64', 'X.app', 'Contents', 'Resources')
+    const lib = join(res, 'app.asar.unpacked', 'node_modules', 'sherpa-onnx-darwin-arm64')
+    fs.mkdirSync(res, { recursive: true })
+    fs.writeFileSync(join(res, 'app.asar'), 'x')
+    await expect(check({ outDir: root })).rejects.toThrow(/sherpa-onnx-darwin-arm64/)
+    fs.mkdirSync(lib, { recursive: true })
+    for (const f of ['sherpa-onnx.node', 'libsherpa-onnx-c-api.dylib', 'libonnxruntime.dylib']) {
+      await expect(check({ outDir: root })).rejects.toThrow(f)
+      fs.writeFileSync(join(lib, f), 'x')
+    }
+    await expect(check({ outDir: root })).resolves.toEqual([])
+    fs.writeFileSync(join(lib, 'sherpa-onnx.node'), '')
+    await expect(check({ outDir: root })).rejects.toThrow('sherpa-onnx.node')
+  })
 })

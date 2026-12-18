@@ -193,6 +193,21 @@ describe('hub over HTTP', () => {
     }
   })
 
+  it('public path: a Mac that was revoked while its body came changes nothing', async () => {
+    const r = await rig()
+    let gone = false
+    const server = http.createServer((req, res) => void r.hub.handle(req, res, (req.url ?? '').split('?')[0], { machineId: MAC, gone: () => gone }))
+    servers.push(server)
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+    const c = hubClient({ pair: { ...r.secrets, hubUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}`, hubId: VPS }, self: MAC, version: () => V })
+    const claim = () => c.claim('work', 'telegram')
+    await claim()
+    expect(r.store.owner('work', 'telegram')?.owner).toBe(MAC)
+    gone = true
+    await expect(c.claim('work', 'slack')).rejects.toBeInstanceOf(HubUnreachable)
+    expect(r.store.owner('work', 'slack')).toBeNull()
+  })
+
   it('refuses a wrong token or a machine that is not the paired Mac', async () => {
     const r = await rig()
     const bad = hubClient({ pair: { token: newPairSecrets().token, key: '', hubUrl: `http://127.0.0.1:${r.port}`, hubId: VPS }, self: MAC, version: () => V })

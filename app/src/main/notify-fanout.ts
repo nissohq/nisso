@@ -4,7 +4,7 @@ type Plans = PlannedNotification[]
 
 /**
  * The phone hook runs first and can never throw into the caller; the Mac's own
- * notificationsEnabled switch only gates the Mac notification.
+ * notificationsEnabled switch only gates the Mac notification. The Mac shows nothing of what is seen already.
  */
 export function createNotifyFanout(d: {
   phone(): ((plans: Plans) => void | Promise<void>) | null
@@ -19,6 +19,7 @@ export function createNotifyFanout(d: {
     } catch (e) {
       warn(e)
     }
-    if (d.macEnabled()) d.showMac(plans)
+    const unseen = plans.filter((p) => p.request !== 'seen')
+    if (unseen.length && d.macEnabled()) d.showMac(unseen)
   }
 }

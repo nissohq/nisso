@@ -83,6 +83,22 @@ test('rail badge shows badgeCount of the inbox', async () => {
   expect(await screen.findByTestId('rail-badge')).toHaveTextContent('2')
 })
 
+test('what the edge tab asks for opens here: an item in Needs you, a conversation as a tab', async () => {
+  const m = mock()
+  let ask: (t: object) => void = () => {}
+  Object.assign(m.api, { onEdgeTarget: vi.fn((cb: typeof ask) => ((ask = cb), () => {})) })
+  render(<App />)
+  await screen.findByText('Done')
+  act(() => ask({ kind: 'item', key: 'cron:j:r' }))
+  expect(await screen.findByRole('region', { name: 'Item details' })).toBeInTheDocument()
+  act(() => ask({ kind: 'task', board: 'main', taskId: 't1' }))
+  expect(await screen.findByRole('tab', { name: /SEO audit|Task/ })).toBeInTheDocument()
+  act(() => ask({ kind: 'file', path: '/x/report.md' }))
+  expect(await screen.findByRole('tab', { name: /report\.md/ })).toBeInTheDocument()
+  act(() => ask({ kind: 'session', id: '', profile: 'ember' }))
+  expect(await screen.findByRole('tab', { name: /New chat|New conversation/ })).toBeInTheDocument()
+})
+
 test('unsubscribes from onOpenItem on unmount', async () => {
   const m = mock()
   const { unmount } = render(<App />)

@@ -37,6 +37,12 @@ const ServerPackRefSchema = z.object({
   coreId: PackRefSchema.shape.id
 })
 
+/** The speech model of dictation: one id for its files, each downloaded and checked by itself. Id and names become paths. */
+const DictationPinSchema = z.object({
+  id: z.string().regex(/^[0-9A-Za-z][0-9A-Za-z._-]{0,60}$/),
+  files: z.array(z.object({ name: z.string().regex(/^[0-9A-Za-z][0-9A-Za-z._-]{0,60}$/), url: urlWith(['https:']), sha256: PackRefSchema.shape.sha256, size: PackRefSchema.shape.size })).min(1)
+})
+
 const EngineLockSchema = z.object({
   schema: z.literal(1),
   hermes: z.object({ tag: z.string().min(1), commit: z.string().regex(/^[0-9a-f]{7,40}$/) }),
@@ -45,11 +51,14 @@ const EngineLockSchema = z.object({
   external: z.object({ tested: z.object({ min: z.string().min(1), maxExclusive: z.string().min(1) }) }),
   packs: z.object({ 'darwin-arm64': PlatformPacksSchema.optional() }),
   /** The VPS server packs (absent in older locks and until a release pins them). */
-  server: z.object({ 'linux-x64': ServerPackRefSchema.optional(), 'linux-arm64': ServerPackRefSchema.optional() }).optional()
+  server: z.object({ 'linux-x64': ServerPackRefSchema.optional(), 'linux-arm64': ServerPackRefSchema.optional() }).optional(),
+  /** Absent in older locks: no dictation then. */
+  dictation: DictationPinSchema.optional()
 })
 
 export type PackRef = z.infer<typeof PackRefSchema>
 export type ServerPackRef = z.infer<typeof ServerPackRefSchema>
+export type DictationPin = z.infer<typeof DictationPinSchema>
 export type PackKind = EnginePackKind
 export type EngineLock = z.infer<typeof EngineLockSchema>
 

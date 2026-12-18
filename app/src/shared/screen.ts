@@ -49,7 +49,7 @@ export interface ScreenStep {
 }
 
 /** Which System Settings privacy pane `screenOpenSettings` opens. */
-export type ScreenSettingsPane = 'screen' | 'accessibility'
+export type ScreenSettingsPane = 'screen' | 'accessibility' | 'microphone'
 
 /** A screen hold in main (Take over): pushed on every change, shown as a banner in the bot's conversations. */
 export interface ScreenHoldInfo {

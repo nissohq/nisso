@@ -1,9 +1,10 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import type { StateFile } from '../state-file'
-import type { MobileDevice, PushSubscriptionData } from '../../shared/mobile'
-import { validateSubscription } from './push'
+import { isExpoPush, isPushWhen, pushAddress, type MobileDevice, type PushTarget, type PushWhen } from '../../shared/mobile'
+import { validatePushTarget } from './push'
 import { isKeyAlg, publicKeyOf } from '../../core/auth/keys'
 import { scopesFor, type DeviceKind, type KeyAlg, type Scope } from '../../core/auth/types'
 
@@ -26,7 +27,9 @@ export interface Device {
   lastSeenAt: number
   /** Public listener only. */
   lastSeenIp?: string
-  push?: PushSubscriptionData
+  push?: PushTarget
+  /** When it is told; without one 'away'. Stays when its notifications are turned off. */
+  pushWhen?: PushWhen
 }
 
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
@@ -64,7 +67,10 @@ function normalizeCode(raw: string): string {
   return raw.replace(/[-\s]/g, '').toUpperCase()
 }
 
-const cleanName = (name: unknown, fallback: string): string => (typeof name === 'string' ? name.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60) : '') || fallback
+/** Control characters, line breaks, what has no width (but for U+200D, which joins emoji), and what turns the direction of the text around it. */
+const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g
+
+const cleanName = (name: unknown, fallback: string): string => (typeof name === 'string' ? name.replace(UNSEEN, ' ').trim().slice(0, 60) : '') || fallback
 
 function loadDevice(d: unknown): Device | null {
   const o = d as Partial<Device> | null
@@ -82,8 +88,9 @@ function loadDevice(d: unknown): Device | null {
   }
   if (kind === 'mac' && typeof o.machineId === 'string') out.machineId = o.machineId
   if (typeof o.lastSeenIp === 'string') out.lastSeenIp = o.lastSeenIp.slice(0, 45)
-  const valid = o.push === undefined ? null : validateSubscription(o.push)
+  const valid = o.push === undefined ? null : validatePushTarget(o.push)
   if (valid) out.push = valid
+  if (isPushWhen(o.pushWhen)) out.pushWhen = o.pushWhen
   return out
 }
 
@@ -157,6 +164,16 @@ export class DeviceStore extends EventEmitter {
     this.stamp = this.diskStamp()
   }
 
+  /** As `save`; when it cannot be written, `undo` takes the change back, so that what holds is what is stored and a new try writes it. */
+  private saveOr(undo: () => void): void {
+    try {
+      this.save()
+    } catch (e) {
+      undo()
+      throw e
+    }
+  }
+
   /** Save and tell listeners (the Mac settings list) that the device list changed. */
   private commit(): void {
     this.save()
@@ -209,13 +226,15 @@ export class DeviceStore extends EventEmitter {
     return { deviceId: device.id, token }
   }
 
-  /** Spec §6.3: a phone or the switcher's view pairs its public key with a code. A code never makes a Mac (D27). */
-  exchangeKey(code: string, i: { name: unknown; kind: unknown; alg: unknown; publicKey: unknown }): { ok: true; device: Device } | { ok: false; failures: number } {
+  /** Spec §6.3: a phone or the switcher's view pairs its public key with a code. A code never makes a Mac (D27). `isPublic`: by the public listener. */
+  exchangeKey(code: string, i: { name: unknown; kind: unknown; alg: unknown; publicKey: unknown; isPublic?: boolean }): { ok: true; device: Device } | { ok: false; failures: number } {
     const kind = i.kind === 'view' ? 'view' : i.kind === 'phone' ? 'phone' : null
     if (!kind || !isKeyAlg(i.alg) || typeof i.publicKey !== 'string' || !publicKeyOf(i.alg, i.publicKey)) return { ok: false, failures: -1 }
     const r = this.takeCode(code)
     if (!r.ok) return r
-    return { ok: true, device: this.add({ name: cleanName(i.name, kind === 'view' ? 'Nisso' : 'Phone'), kind, alg: i.alg, publicKey: i.publicKey }) }
+    const device = this.add({ name: cleanName(i.name, kind === 'view' ? 'Nisso' : 'Phone'), kind, alg: i.alg, publicKey: i.publicKey })
+    this.emit('paired', device.name, i.isPublic === true)
+    return { ok: true, device }
   }
 
   /**
@@ -310,35 +329,66 @@ export class DeviceStore extends EventEmitter {
     return this.devices.filter((d) => d.kind === 'mac').map((d) => d.id)
   }
 
-  /** One endpoint belongs to one device (re-pairing a phone keeps its iOS subscription). False for an unknown id. */
-  setPush(id: string, sub: PushSubscriptionData | null): boolean {
+  /** One address belongs to one device (re-pairing a phone keeps its iOS subscription). False for an unknown id. */
+  setPush(id: string, target: PushTarget | null): boolean {
     this.refresh()
     const device = this.devices.find((d) => d.id === id)
     if (!device) return false
     let changed = false
-    if (sub) {
+    const before = this.devices.map((d) => [d, d.push] as const)
+    if (target) {
       for (const other of this.devices) {
-        if (other !== device && other.push?.endpoint === sub.endpoint) {
+        if (other !== device && other.push && pushAddress(other.push) === pushAddress(target)) {
           delete other.push
           changed = true
         }
       }
-      const cur = device.push
-      if (!cur || cur.endpoint !== sub.endpoint || cur.keys.p256dh !== sub.keys.p256dh || cur.keys.auth !== sub.keys.auth) {
-        device.push = { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } }
-        changed = true
-      }
+      const next: PushTarget = isExpoPush(target)
+        ? { kind: 'expo', token: target.token, key: target.key }
+        : { endpoint: target.endpoint, keys: { p256dh: target.keys.p256dh, auth: target.keys.auth } }
+      if (!isDeepStrictEqual(device.push, next)) changed = true
+      // Also when it says the same: a new object is how the pusher knows a later registration from an earlier one.
+      device.push = next
     } else if (device.push) {
       delete device.push
       changed = true
     }
-    if (changed) this.commit()
+    if (changed) {
+      this.saveOr(() => {
+        for (const [d, push] of before) {
+          if (push) d.push = push
+          else delete d.push
+        }
+      })
+      this.emit('changed')
+    }
     return true
   }
 
-  pushTargets(): { id: string; push: PushSubscriptionData }[] {
+  /** False for an unknown id. */
+  setPushWhen(id: string, when: PushWhen): boolean {
     this.refresh()
-    const out: { id: string; push: PushSubscriptionData }[] = []
+    const device = this.devices.find((d) => d.id === id)
+    if (!device) return false
+    const { pushWhen } = device
+    if (pushWhen !== when) {
+      device.pushWhen = when
+      this.saveOr(() => {
+        if (pushWhen) device.pushWhen = pushWhen
+        else delete device.pushWhen
+      })
+    }
+    return true
+  }
+
+  pushWhen(id: string): PushWhen {
+    this.refresh()
+    return this.devices.find((d) => d.id === id)?.pushWhen ?? 'away'
+  }
+
+  pushTargets(): { id: string; push: PushTarget }[] {
+    this.refresh()
+    const out: { id: string; push: PushTarget }[] = []
     for (const d of this.devices) if (d.push) out.push({ id: d.id, push: d.push })
     return out
   }

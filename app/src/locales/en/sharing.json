@@ -452,7 +452,8 @@
         },
         "noFreePort": {
           "title": "There is no free place for the public address",
-          "what": "Tailscale lets the internet in on these ports, and all are taken: {{ports}}. Free one of them, then try again."
+          "what": "Tailscale lets the internet in on these ports, and all are taken: {{ports}}. Free one of them, then try again.",
+          "reserved": "Tailscale lets the internet in on a few ports only, and those you have allowed are kept for your phone’s public address. Allow another one on Tailscale’s site (443, 8443 or 10000), then try again."
         },
         "portTaken": {
           "title": "Something else uses the public address",

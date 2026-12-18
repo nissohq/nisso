@@ -1,6 +1,6 @@
 import { act } from '@testing-library/react'
 import type { ChatEvent, ChatStatus, ChatUsage, ContextBreakdownData, OlderPage, OpenedSession, ServerRequest, SessionSkill, SlashCommandInfo, SlashResult, StoredRow } from '../../shared/chat'
-import type { NissoApi } from '../../shared/ipc'
+import type { NissoApi, UploadOpts } from '../../shared/ipc'
 
 // Test-only helper: a `window.nisso` mock with push channels for chat events, requests and status.
 
@@ -30,6 +30,8 @@ export function mockChatApi(open: Partial<OpenedSession> = {}) {
     chatCreate: vi.fn(async () => opened('new1', { title: null })),
     chatSubmit: vi.fn(async (): Promise<{ status: string }> => ({ status: 'streaming' })),
     chatUpload: vi.fn(async (_b: Uint8Array, name: string) => ({ path: `/h/uploads/web-1-${name}`, size: 3 })),
+    chatUploadFile: vi.fn(async (f: File, _p: string, _o: UploadOpts) => ({ path: `/h/uploads/web-1-${f.name}`, size: 3 })),
+    chatForgetFile: vi.fn(async (_path: string) => {}),
     chatSteer: vi.fn(async (): Promise<{ status: string }> => ({ status: 'queued' })),
     sessionUpdate: vi.fn(async () => {}),
     sessionDelete: vi.fn(async () => {}),

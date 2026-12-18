@@ -11,6 +11,7 @@ import type { reachable } from './reach'
 // The door through which guests come in from the internet. It is open only while somebody may have to come in by it, or
 // an invite to it is being prepared; and it counts as open only once it was reached from outside. It goes its own way
 // beside the door on the tailnet: what is wrong with one does not touch the other.
+// The class knows nothing of guests but when somebody needs it, so it serves any listener that can be opened and closed.
 
 const LOOK_MS = 60_000
 /** Between two tries to reach it: in the first minute, and then. */
@@ -20,6 +21,12 @@ const GIVE_UP_MS = 15 * 60_000
 /** How often it is looked at whether the owner has allowed Funnel meanwhile, while they wait for that. */
 const ALLOWED_MS = 5_000
 
+/**
+ * Whose second listener it is. `dropPublic`: ends at once what came in there, as taking the address back may last. Only of one
+ * that then lets nobody in: a guest would be back in the same moment, so theirs are ended with the listener.
+ */
+export type DoorServer = Pick<GuestServer, 'openPublic' | 'closePublic'> & { dropPublic?(): void }
+
 export interface PublicDoorDeps {
   /** The second listener's. */
   port: number
@@ -28,13 +35,31 @@ export interface PublicDoorDeps {
   reach: typeof reachable
   published: Pick<PublishedStore, 'load' | 'save'>
   book: Pick<GuestBook, 'publicUntil' | 'hasPublic'>
+  /** It takes the first free port when it has none yet, but never one of these: another door of ours has them. */
+  choice?: () => { avoid: number[] }
+  /** Once another door has the same port stored, this one takes another. */
+  yields?: boolean
+  /** How often it is looked at while it is open; each minute without it, and while something is wrong. */
+  lookMs?: number
+  /** Its name in the log. */
+  name?: string
+  /** What the owner is told of what is left; in the words of sharing without it. */
+  says?: { unpublish(): string; otherAccount(name: string): string }
   changed(): void
   /** Nobody is in by it any more. */
   closed?(): void
   now?: () => number
 }
 
-const log = (e: unknown): void => console.error('Sharing, the public door:', e instanceof Error ? e.message : e)
+const SHARING: NonNullable<PublicDoorDeps['says']> = { unpublish: () => encodeError('sharing.unpublish'), otherAccount: (name) => encodeError('sharing.otherAccount', { name }) }
+
+/** The doors choose a port one after the other, each until it has stored its own: so the next one sees that, and leaves it. */
+let choosing: Promise<unknown> = Promise.resolve()
+function chooseInTurn<T>(run: () => Promise<T>): Promise<T> {
+  const p = choosing.then(run)
+  choosing = p.catch(() => undefined)
+  return p
+}
 
 export class PublicDoor {
   private state: DoorView['state'] = 'closed'
@@ -43,9 +68,9 @@ export class PublicDoor {
   /** This Mac's name in that address, and the port there. */
   private name: string | null = null
   private funnelPort: FunnelPort | null = null
-  private server: GuestServer | null = null
+  private server: DoorServer | null = null
   /** The one that listens for this door. */
-  private listening: GuestServer | null = null
+  private listening: DoorServer | null = null
   /** Sharing is on, so it may be open. */
   private allowed = false
   private others: Published[] = []
@@ -60,10 +85,12 @@ export class PublicDoor {
 
   constructor(private readonly d: PublicDoorDeps) {}
 
+  private readonly log = (e: unknown): void => console.error(`The public door${this.d.name ? ` (${this.d.name})` : ''}:`, e instanceof Error ? e.message : e)
+
   // ---- what the host says
 
   /** Sharing is on, and this is its server now; null when that could not be started. */
-  up(server: GuestServer | null): void {
+  up(server: DoorServer | null): void {
     const isNew = !this.allowed || this.server !== server
     this.allowed = true
     this.server = server
@@ -74,6 +101,7 @@ export class PublicDoor {
   /** Sharing goes off, or the app quits. Never fails. */
   down(): Promise<void> {
     this.allowed = false
+    this.listening?.dropPublic?.()
     this.cancel()
     return this.sync()
   }
@@ -107,9 +135,10 @@ export class PublicDoor {
 
   /** What is on the internet, or under another account, and should not be. */
   left(): SharingOverview['problem'] {
-    if (this.notTakenBack) return { code: 'unpublish', text: encodeError('sharing.unpublish') }
+    const says = this.d.says ?? SHARING
+    if (this.notTakenBack) return { code: 'unpublish', text: says.unpublish() }
     const p = this.others.find((x) => !x.hidden)
-    return p ? { code: 'otherAccount', text: encodeError('sharing.otherAccount', { name: p.loginName ?? p.dnsName ?? '' }) } : null
+    return p ? { code: 'otherAccount', text: says.otherAccount(p.loginName ?? p.dnsName ?? '') } : null
   }
 
   /** Puts the notice of another account away. */
@@ -180,7 +209,7 @@ export class PublicDoor {
 
   private inTurn(task: () => Promise<void>): Promise<void> {
     this.queued++
-    this.queue = this.queue.then(task).catch(log).finally(() => { this.queued-- })
+    this.queue = this.queue.then(task).catch(this.log).finally(() => { this.queued-- })
     return this.queue
   }
 
@@ -193,12 +222,12 @@ export class PublicDoor {
     })
   }
 
-  /** The next look: each minute, and when the last of those ends for whom it is open. */
+  /** The next look: each minute (`lookMs` while it is open), and when the last of those ends for whom it is open. */
   private plan(): void {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
     if (this.state === 'closed' && !this.notTakenBack) return
-    let ms = this.problem?.code === 'notAllowed' && this.waiting.size > 0 ? ALLOWED_MS : LOOK_MS
+    let ms = this.problem?.code === 'notAllowed' && this.waiting.size > 0 ? ALLOWED_MS : this.state === 'open' ? (this.d.lookMs ?? LOOK_MS) : LOOK_MS
     try {
       const until = this.waiting.size > 0 ? null : this.d.book.publicUntil()
       if (until !== null) ms = Math.min(ms, Math.max(0, until - this.now()))
@@ -223,7 +252,7 @@ export class PublicDoor {
       if (this.problem?.code === 'notAllowed' && !(await this.d.funnel.allowed())) return
       await this.listen()
       const { address, funnelPort } = this
-      if (address && funnelPort && this.name === state.dnsName && (await this.d.funnel.serves(funnelPort, this.d.port))) {
+      if (address && funnelPort && this.name === state.dnsName && !this.mustYield(funnelPort) && (await this.d.funnel.serves(funnelPort, this.d.port))) {
         this.lookForOthers(state)
         if (this.state !== 'open') this.reach(address, this.problem?.code === 'timeout')
         return
@@ -248,6 +277,10 @@ export class PublicDoor {
     this.listening = this.server
   }
 
+  private mustYield(port: number): boolean {
+    return this.d.yields === true && this.d.choice?.().avoid.includes(port) === true
+  }
+
   private async publish(state: TailscaleState): Promise<void> {
     const { funnel, published, port } = this.d
     this.stopTrying()
@@ -259,9 +292,20 @@ export class PublicDoor {
       mine = others[0]
       others = others.slice(1)
     }
-    const funnelPort = (mine?.funnelPort as FunnelPort | undefined) ?? (await funnel.choose())
-    // First, as whatever comes of it, it may be there.
-    published.save([...others, { dnsName: state.dnsName, loginName: state.loginName, port, funnelPort }])
+    // Stored first, as whatever comes of it, it may be there.
+    const store = (p: FunnelPort): FunnelPort => {
+      published.save([...others, { dnsName: state.dnsName, loginName: state.loginName, port, funnelPort: p }])
+      return p
+    }
+    let had = mine?.funnelPort as FunnelPort | undefined
+    if (had && this.mustYield(had)) {
+      // Ours may still be there from before a crash. The other door's is not touched.
+      this.address = null
+      if ((await funnel.takeBack(had, port)) === 'left') throw new FunnelError('portTaken', { ports: [had] })
+      published.save(others)
+      had = undefined
+    }
+    const funnelPort = had ? store(had) : await chooseInTurn(async () => store(await funnel.choose(this.d.choice?.())))
     try {
       this.address = await funnel.publish(funnelPort, port)
     } catch (e) {
@@ -291,7 +335,7 @@ export class PublicDoor {
       if (signal.aborted) return
       const took = this.now() - began
       if (!isThere && !quietly && took < GIVE_UP_MS) {
-        const timer = setTimeout(() => void next().catch(log), took < 60_000 ? TRY_MS : TRY_LATER_MS)
+        const timer = setTimeout(() => void next().catch(this.log), took < 60_000 ? TRY_MS : TRY_LATER_MS)
         timer.unref?.()
         signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
         return
@@ -308,7 +352,7 @@ export class PublicDoor {
       this.plan()
       this.d.changed()
     }
-    void next().catch(log)
+    void next().catch(this.log)
   }
 
   private stopTrying(): void {
@@ -320,10 +364,10 @@ export class PublicDoor {
     this.stopTrying()
     this.state = 'failed'
     if (e instanceof FunnelError) {
-      const { problem: code, reason, link, ports } = e
-      this.problem = { code, ...(reason ? { text: reason } : {}), ...(link ? { link } : {}), ...(ports ? { ports } : {}) }
+      const { problem: code, reason, link, ports, reserved } = e
+      this.problem = { code, ...(reason ? { text: reason } : {}), ...(link ? { link } : {}), ...(ports ? { ports } : {}), ...(reserved ? { reserved } : {}) }
     } else {
-      log(e)
+      this.log(e)
       this.problem = { code: 'failed', text: e instanceof Error ? e.message : String(e) }
     }
   }
@@ -336,7 +380,7 @@ export class PublicDoor {
     try {
       await this.takeBack()
     } catch (e) {
-      log(e)
+      this.log(e)
       this.notTakenBack = true
     }
     this.address = null
@@ -371,7 +415,7 @@ export class PublicDoor {
         }
         if (keepsPort) after.push({ ...p, down: true })
       } catch (e) {
-        log(e)
+        this.log(e)
         this.notTakenBack = true
         after.push(p)
       }

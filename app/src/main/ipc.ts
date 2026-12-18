@@ -1,15 +1,19 @@
-import { basename, join } from 'node:path'
+import { basename, isAbsolute, join } from 'node:path'
+import { copyForPage } from './chat/page-copies'
+import { forgetStaged } from './chat/staging'
 import { sharingAvailable } from './app-env'
 import { createBroadcaster } from './broadcast'
 import { broadcaster } from './broadcast-electron'
 import { electronHost } from './host-electron'
 import { userName } from './user-name'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, powerMonitor, shell } from 'electron'
+import { SAID, type Said } from '../shared/chat'
 import type { ChatEvent, ChatStatus, ServerRequest } from '../shared/chat'
 import type { AppPrefsPatch } from '../shared/admin'
 import { IPC } from '../shared/ipc'
 import { MAIN_BOT } from '../shared/main-bot'
-import { handleIpc } from './ipc-guard'
+import { dialogParent, EDGE_CLIENT } from './edge/edge-window'
+import { askingPage, handleIpc } from './ipc-guard'
 import { searchFiles } from './files/file-search'
 import { normPath, openTarget } from './files/fs-service'
 import { createAdmin } from './admin/admin'
@@ -53,7 +57,7 @@ import { runEngineUpgrade } from './engine/upgrade'
 import type { Engine } from './engine/types'
 import { botDeleted } from '../core/sync/guard'
 import { readFolderState } from '../shared/projects'
-import { remoteHandlers, writeName, writeProf, type Handlers } from '../core/remote-handlers'
+import { headlessHandlers, remoteHandlers, writeName, writeProf, type Handlers } from '../core/remote-handlers'
 import type { CoreServices } from '../core/services'
 import { SHARING_GUEST_METHODS } from '../shared/sharing-guest'
 import { SHARING_HOST_METHODS } from '../shared/sharing-host'
@@ -67,9 +71,20 @@ import { sharingHostHandlers } from './sharing/host-ipc'
 
 export type { Handlers }
 
-function register(handlers: Handlers): void {
+function register(handlers: Handlers, edge: Handlers = {}): void {
   for (const [channel, fn] of Object.entries(handlers)) {
-    handleIpc(channel, fn)
+    handleIpc(channel, fn, edge[channel])
+  }
+}
+
+/** The chat channels that count who has a conversation open, for the edge windows. */
+export function edgeChatHandlers(chat: Pick<Services['chat'], 'open' | 'create' | 'close'>): Handlers {
+  const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined)
+  return {
+    [IPC.chatOpen]: (id: unknown, profile?: unknown) => chat.open(String(id), str(profile) ?? 'default', EDGE_CLIENT),
+    [IPC.chatCreate]: (profile?: unknown, title?: unknown, model?: unknown, cwd?: unknown, projectId?: unknown) =>
+      chat.create(str(profile) ?? 'default', str(title), str(model), str(cwd), EDGE_CLIENT, str(projectId) ? { projectId: str(projectId) } : {}),
+    [IPC.chatClose]: async (id: unknown) => chat.close(String(id), EDGE_CLIENT)
   }
 }
 
@@ -167,7 +182,7 @@ function homebaseTable(s: Services): Handlers {
 }
 
 /** A dialog on the window in use, when there is one. */
-const dialogWindow = (): BrowserWindow | undefined => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+const dialogWindow = (): BrowserWindow | undefined => dialogParent(BrowserWindow.getFocusedWindow(), BrowserWindow.getAllWindows())
 
 async function pickFolder(): Promise<string | null> {
   const win = dialogWindow()
@@ -247,10 +262,11 @@ function buildAll(s: Services, extra: Handlers = {}): { table: Handlers } {
     watchApprovals(s.chat, screenHold)
   }
   const actions = s.inboxActions ?? new InboxActions(s.http, s.inbox, s.chat)
-  if (s.asks && !actions.onAskClose) actions.onAskClose = (item, reason) => s.asks.closeAsk(item, reason)
+  if (s.asks && !actions.onAskClose) actions.onAskClose = (item) => s.asks.closeAsk(item)
   const table: Handlers = {
     // 30: every remote channel that needs no window lives in the core table (the headless server serves the same one).
     ...remoteHandlers({ ...s, cron, inboxActions: actions } as CoreServices, { home, admin }),
+    ...headlessHandlers(s),
     [IPC.login]: () => runNativeLogin(s.baseUrl, s.auth, (url) => shell.openExternal(url)),
     [IPC.openExternal]: (url: string) => openExternalChecked(url),
     [IPC.searchFiles]: (query: string) => searchFiles(String(query ?? '')),
@@ -267,6 +283,14 @@ function buildAll(s: Services, extra: Handlers = {}): { table: Handlers } {
       }
       const err = await shell.openPath(t.path)
       if (err) throw new Error(err)
+    },
+    // Only for this Mac's own window: the path is that of a file picked there (preload/upload-file.ts).
+    [IPC.chatUploadFile]: async (path: unknown) => {
+      if (typeof path !== 'string' || !isAbsolute(path)) throw new LocalizedError('chat.notPlainFile')
+      return copyForPage(askingPage(), path)
+    },
+    [IPC.chatForgetFile]: async (path: unknown) => {
+      if (typeof path === 'string') await forgetStaged(path)
     },
     [IPC.copyText]: async (text: string) => {
       clipboard.writeText(String(text ?? ''))
@@ -374,22 +398,49 @@ function heard(table: Handlers, turns: OwnerTurns | undefined, from: 'desk' | 'e
   return { ...table, [IPC.chatSubmit]: wrap(IPC.chatSubmit), [IPC.chatSteer]: wrap(IPC.chatSteer), [IPC.chatSlash]: wrap(IPC.chatSlash) }
 }
 
+/** Tells this Mac's other windows what the owner said in one of them; the engine sends only the answer. */
+function told(table: Handlers, from: Said['from']): Handlers {
+  const say = (id: unknown, text: unknown, files: unknown): void => {
+    const payload: Said = { from, text: String(text), ...(Array.isArray(files) && files.length ? { files: files.map(String) } : {}) }
+    broadcaster.send(IPC.chatEvent, { storedId: String(id), type: SAID, payload } satisfies ChatEvent)
+  }
+  const wrap = (ch: string) => async (id: unknown, text: unknown, files?: unknown, ...rest: unknown[]) => {
+    const r = (await (files === undefined && !rest.length ? table[ch](id, text) : table[ch](id, text, files, ...rest))) as { status?: string } | undefined
+    if (r?.status !== 'readonly' && r?.status !== 'rejected') say(id, text, files)
+    return r
+  }
+  return {
+    [IPC.chatSubmit]: wrap(IPC.chatSubmit),
+    [IPC.chatSteer]: wrap(IPC.chatSteer),
+    // Written on a question's card: which conversation it went to is known only afterwards.
+    [IPC.inboxSay]: async (key: unknown, text: unknown, files?: unknown, seen?: unknown) => {
+      const r = (await table[IPC.inboxSay](key, text, files, seen)) as { storedId: string }
+      say(r.storedId, text, files)
+      return r
+    }
+  }
+}
+
 export function registerIpc(s: Services, extra: Handlers = {}): Handlers {
   const { table } = buildAll(s, extra)
   const { connections, windows } = sharingTable(s)
   // The returned table, which the phone bridge gets, knows no remote bot.
   const desk = heard(table, s.ownerTurns, 'desk')
-  register(connections ? routeRemote(desk, connections, windows ?? undefined) : desk)
+  const here = connections ? routeRemote(desk, connections, windows ?? undefined) : desk
+  register({ ...here, ...told(here, 'desktop') }, s.chat ? { ...edgeChatHandlers(s.chat), ...told(here, 'edge') } : {})
 
   s.connection.on('state', (state) => {
     broadcaster.send(IPC.conn, state)
   })
   const broadcast = (channel: string, ...args: unknown[]) => broadcaster.send(channel, ...args)
   s.chat?.on('event', (e: ChatEvent) => broadcast(IPC.chatEvent, e))
+  // Answered in one window, or elsewhere: the others drop the question.
+  s.chat?.on('settled', (storedId: string, id: string) => broadcast(IPC.chatEvent, { storedId, type: 'request.cancel', payload: { id } } satisfies ChatEvent))
   s.chat?.on('request', (storedId: string, req: ServerRequest) => broadcast(IPC.chatRequest, storedId, req))
   s.chat?.on('status', (st: ChatStatus) => broadcast(IPC.chatStatusChanged, st))
   s.apps?.on('changed', () => broadcast(IPC.appsChanged))
   s.projects?.on('changed', () => broadcast(IPC.projectsChanged))
+  s.dictation?.on('changed', (st) => broadcast(IPC.dictationChanged, st))
   s.onboarding?.on('state', (st) => broadcast(IPC.onboardingStateChanged, st))
   s.importer?.run.on('state', (st) => broadcast(IPC.importStateChanged, st))
   s.inbox.on('changed', () => {
@@ -402,17 +453,17 @@ export function registerIpc(s: Services, extra: Handlers = {}): Handlers {
 // A window is shown after a failed start too: the renderer shows the server error bar.
 export function registerFallbackIpc(error: unknown): void {
   const rejecting = [
-    IPC.login, IPC.restartServer, IPC.approve, IPC.inboxReject, IPC.inboxUnblock, IPC.requestChanges, IPC.markRead, IPC.inboxDiscussion,
+    IPC.login, IPC.restartServer, IPC.approve, IPC.inboxReject, IPC.inboxUnblock, IPC.requestChanges, IPC.markRead, IPC.inboxDiscussion, IPC.inboxTalk, IPC.inboxSay,
     IPC.inboxSnooze, IPC.inboxCloseNoAnswer, IPC.inboxAnswerBlocked, IPC.inboxAnswerAsk, IPC.inboxRestartStuck, IPC.inboxReleaseStuck,
     IPC.board, IPC.taskDetail, IPC.attachmentDataUrl, IPC.openExternal, IPC.reclaimTask, IPC.resumeTask, IPC.updateTask, IPC.commentTask, IPC.assignees,
-    IPC.chatOpen, IPC.chatOlder, IPC.chatCreate, IPC.chatSubmit, IPC.chatUpload, IPC.chatSteer, IPC.chatInterrupt, IPC.chatRespond, IPC.chatClose, IPC.chatUsage, IPC.chatLearnedSkills, IPC.chatContextBreakdown, IPC.chatCommands, IPC.chatSlash, IPC.sessionUpdate, IPC.sessionDelete, IPC.chatImage, IPC.botAvatar, IPC.setBotAvatar, IPC.hsBanks, IPC.hsStats, IPC.hsTimeseries, IPC.hsGraph, IPC.hsEntity, IPC.hsMemories, IPC.memInfo, IPC.memBanks, IPC.memStats, IPC.memTimeseries, IPC.memGraph, IPC.memEntity, IPC.memItems, IPC.memDailyLog,
+    IPC.chatOpen, IPC.chatOlder, IPC.chatCreate, IPC.chatSubmit, IPC.chatUpload, IPC.chatUploadFile, IPC.chatForgetFile, IPC.chatSteer, IPC.chatInterrupt, IPC.chatRespond, IPC.chatClose, IPC.chatUsage, IPC.chatLearnedSkills, IPC.chatContextBreakdown, IPC.chatCommands, IPC.chatSlash, IPC.sessionUpdate, IPC.sessionDelete, IPC.chatImage, IPC.dictationState, IPC.dictationTranscribe, IPC.dictationSetOn, IPC.dictationMaySwitch, IPC.botAvatar, IPC.setBotAvatar, IPC.hsBanks, IPC.hsStats, IPC.hsTimeseries, IPC.hsGraph, IPC.hsEntity, IPC.hsMemories, IPC.memInfo, IPC.memBanks, IPC.memStats, IPC.memTimeseries, IPC.memGraph, IPC.memEntity, IPC.memItems, IPC.memDailyLog,
     IPC.fsRead, IPC.revealInFinder, IPC.openExternalPath, IPC.copyText,
     IPC.adminSkillContent, IPC.adminSetSkillEnabled, IPC.adminSaveSkillContent, IPC.adminSetMcpEnabled,
     IPC.adminMemoryEntry, IPC.adminSaveMemory, IPC.adminDeleteMemory, IPC.adminModelInfo, IPC.adminModelOptions,
     IPC.adminSetModel, IPC.adminSetModelEffort, IPC.cronRuns, IPC.cronCreate, IPC.cronUpdate, IPC.cronPause, IPC.cronResume, IPC.cronTrigger, IPC.cronCancel, IPC.cronDelete,
     IPC.projectItems, IPC.projectCreate, IPC.projectUpdate, IPC.projectRemove, IPC.projectLink, IPC.projectLeaveOut, IPC.projectDecide, IPC.projectsSetEnabled, IPC.projectsImportFolders, IPC.projectTaskCreate, IPC.projectFolder, IPC.projectTakeDoc,
     IPC.signOut, IPC.userName, IPC.getAppPrefs, IPC.setAppPrefs,
-    IPC.mobileStatus, IPC.mobileSetEnabled, IPC.mobilePairStart, IPC.mobileDevices, IPC.mobileRevoke, IPC.appsOpen, IPC.appsSetVersion, IPC.appsRemove, IPC.appsRename, IPC.appsList, IPC.appsReveal, IPC.appsUninstall, IPC.appsInstall, IPC.appsServerStatus, IPC.appsServerRetry, IPC.appsLegacyLaunchers, IPC.appsRelaunchers, IPC.updateState, IPC.updateRestart, IPC.updateCheck, IPC.updateDownload, IPC.updateSetAutoDownload,
+    IPC.mobileStatus, IPC.mobileSetEnabled, IPC.mobileSetPublic, IPC.mobileDoorRetry, IPC.mobileAddressSeen, IPC.mobilePairStart, IPC.mobileDevices, IPC.mobileRevoke, IPC.appsOpen, IPC.appsSetVersion, IPC.appsRemove, IPC.appsRename, IPC.appsList, IPC.appsReveal, IPC.appsUninstall, IPC.appsInstall, IPC.appsServerStatus, IPC.appsServerRetry, IPC.appsLegacyLaunchers, IPC.appsRelaunchers, IPC.updateState, IPC.updateRestart, IPC.updateCheck, IPC.updateDownload, IPC.updateSetAutoDownload,
     IPC.pickFolder,
     IPC.adminSoul, IPC.adminSaveSoul, IPC.adminSaveDescription, IPC.adminRenameProfile, IPC.adminSetToolset,
     IPC.adminUpdatePlatform, IPC.adminTestPlatform, IPC.adminSetEnvKey, IPC.adminDeleteEnvKey,

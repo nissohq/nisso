@@ -83,4 +83,16 @@ describe('useQuickSearch', () => {
     })
     expect(result.current.find((g) => g.id === 'task')!.items[0].target).toEqual({ type: 'task', board: 'main', id: 't1' })
   })
+  it('offers no tasks with the kanban off', async () => {
+    const a = api()
+    window.nisso = { getAppPrefs: async () => ({ kanban: false }) } as unknown as NissoApi
+    const { result } = renderHook(() => useQuickSearch('invoic', a))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    expect(result.current.find((g) => g.id === 'task')).toBeUndefined()
+    expect(result.current.find((g) => g.id === 'file')).toBeDefined()
+    localStorage.clear()
+    delete (window as { nisso?: unknown }).nisso
+  })
 })

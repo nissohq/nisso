@@ -1,6 +1,8 @@
 import { useT } from '../i18n/I18nProvider'
+import { usePrimaryBot } from '../hooks/usePrimaryBot'
 import { AllConversations } from './AllConversations'
 import { Conversation } from './Conversation'
+import { isHosted } from './platform'
 import { goBack, pushRoute, replaceRoute, type MobileRoute } from './routes'
 
 type ChatRoute = Extract<MobileRoute, { tab: 'chat' }>
@@ -12,9 +14,16 @@ interface Props {
 /** `#/chat` = all conversations, `#/chat/<bot>/<id|new[/<project>]>` = one conversation. Both cover the whole screen. */
 export function ChatScreen({ route, resumeKey }: Props) {
   const { t } = useT()
+  const primaryBot = usePrimaryBot()
   const back = (): void => goBack({ tab: 'home' })
   if (!route.profile && !route.session)
-    return <AllConversations resumeKey={resumeKey} onBack={back} onOpen={(session, profile) => pushRoute({ tab: 'chat', profile, session })} />
+    return (
+      <AllConversations
+        resumeKey={resumeKey}
+        {...(isHosted() ? { onNew: () => pushRoute({ tab: 'chat', profile: primaryBot }) } : { onBack: back })}
+        onOpen={(session, profile) => pushRoute({ tab: 'chat', profile, session })}
+      />
+    )
   const profile = route.profile ?? 'default'
   return (
     <Conversation

@@ -256,3 +256,16 @@ describe('the sections', () => {
     expect(await heading('Webshop')).toBeInTheDocument()
   })
 })
+
+test('with the kanban off neither the tools nor a project offers tasks', async () => {
+  localStorage.clear()
+  const api = { getAppPrefs: vi.fn(async () => ({ hiddenBots: [], kanban: false })) }
+  const { view } = await phone('#/more', {}, api)
+  expect(screen.queryByRole('button', { name: 'Tasks' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Scheduled jobs' })).toBeInTheDocument()
+  view.unmount()
+  await phone('#/more/projects/p_1', {}, api)
+  expect(screen.getByRole('button', { name: /^Documents/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Tasks/ })).toBeNull()
+  localStorage.clear()
+})

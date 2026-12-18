@@ -29,7 +29,7 @@ const card = () => screen.findByRole('group', { name: 'Wholesale' })
 describe('a proposal in the inbox', () => {
   test('the list opens it, with the whole content and the three buttons', async () => {
     await open('#/inbox')
-    await userEvent.click(await screen.findByRole('button', { name: 'Review' }))
+    await userEvent.click((await screen.findByText(/Wholesale/, { selector: '.ir-subject-text' })).closest('button')!)
     expect(window.location.hash).toBe('#/inbox/project%3App_1')
     const c = within(await card())
     expect(c.getByText('offers')).toBeInTheDocument()

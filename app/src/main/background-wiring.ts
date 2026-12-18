@@ -3,6 +3,7 @@ import type { InboxItem } from '../shared/inbox'
 import type { AuthState, FeedHealth } from '../shared/ipc'
 import type { ChatSocketLike } from './chat/service'
 import { feedHealth, FEED_DOWN_AFTER_MS } from './feed-health'
+import type { EngineHttp } from './engine-api/http'
 import type { KanbanEvent } from './inbox/kanban-feed'
 import type { InboxStore, TaskLookup } from './inbox/store'
 import { planNotifications, type PlannedNotification } from './notify-policy'
@@ -38,16 +39,16 @@ export interface ChatSocketHandle extends ChatSocketLike {
 /** The parts of ChatService the wiring uses. */
 export interface ChatLike {
   /** Must subscribe to the socket synchronously: the wiring starts it right after. */
-  attach(socket: ChatSocketLike, notify: (items: InboxItem[]) => void): void
+  attach(socket: ChatSocketLike, notify: (items: InboxItem[], seen: boolean) => void): void
   detach(): void
 }
 
 export interface WiringDeps {
   auth: EventEmitter & { state: AuthState; forceRefresh(): Promise<void> }
-  http: { get<T>(path: string, query?: Record<string, string | number | boolean | undefined>): Promise<T> }
+  http: Pick<EngineHttp, 'get' | 'send'>
   store: Pick<
     InboxStore,
-    'cursor' | 'seedOpen' | 'apply' | 'reconcileBoard' | 'resolveBoard' | 'openKanbanBoards' | 'kanbanBoards'
+    'cursor' | 'seedOpen' | 'apply' | 'reconcileBoard' | 'resolveBoard' | 'openKanbanBoards' | 'kanbanBoards' | 'releaseHeld' | 'settleReleased' | 'postponeReleased'
   >
   createFeed(getCursor: (board: string) => number | undefined, onAuthRejected: () => Promise<void>): FeedLike
   createPoller(): PollerLike
@@ -55,8 +56,10 @@ export interface WiringDeps {
   createStuckPoller?(): PollerLike
   /** Skill ledger watcher (new skills learned by a bot -> info items); same lifecycle and notify path as the stuck poller. */
   createSkillWatcher?(): PollerLike
-  /** Snooze expiry, reminders and auto-close; started and stopped with the feed. */
-  createTimers?(): { start(): void; stop(): void }
+  /** Snooze expiry and reminders; started and stopped with the feed. `release` goes first in each tick. */
+  createTimers?(release: () => Promise<void>): { start(): void; stop(): void }
+  /** Opens the conversations that have a task's report waiting; started and stopped with the feed. */
+  createReportWaker?(): { start(): void; stop(): void; pollOnce(): Promise<void> }
   /** Called per batch of genuinely new items (never seeded ones), already burst-collapsed. */
   notify(notifications: PlannedNotification[]): void
   /** Chat socket per signed-in run (optional: tests and fallback can leave it out). */
@@ -85,6 +88,8 @@ export function wireBackground(d: WiringDeps): {
   ready(): boolean
   /** After a wake: poll cron and stuck again and re-list the boards; ready() is false until those are done. */
   refresh(): Promise<void>
+  /** The app has made a board: it is watched from now on, not from the next refresh of the list. */
+  boardMade(): void
 } {
   const now = d.now ?? Date.now
   const feedEvents = new EventEmitter()
@@ -96,6 +101,7 @@ export function wireBackground(d: WiringDeps): {
   let stuckPoller: PollerLike | null = null
   let skillWatcher: PollerLike | null = null
   let timers: { start(): void; stop(): void } | null = null
+  let reportWaker: ReturnType<NonNullable<WiringDeps['createReportWaker']>> | null = null
   let chatSocket: ChatSocketHandle | null = null
   let refreshTimer: ReturnType<typeof setInterval> | null = null
   // In-flight background work (startup, seeding, refreshes), for settled().
@@ -169,14 +175,35 @@ export function wireBackground(d: WiringDeps): {
     return { title: r?.task?.title || taskId, assignee: r?.task?.assignee ?? null, createdBy: r?.task?.created_by ?? null }
   }
 
-  const notify = (items: InboxItem[]) => {
-    const plans = planNotifications(items)
+  const notify = (items: InboxItem[], request?: PlannedNotification['request']) => {
+    const plans = planNotifications(items).map((p) => (request ? { ...p, request } : p))
     if (!plans.length) return
     try {
       d.notify(plans)
     } catch (e) {
       console.error('[background] notify failed', e)
     }
+  }
+
+  /** The questions that no bot answered in time: the engine is told that the owner has them, then they notify like new items. */
+  async function releaseQuestions(myGen: number): Promise<void> {
+    if (myGen !== gen) return
+    const asked = await Promise.all(
+      d.store.releaseHeld().map(async (item) => {
+        const r = await d.http
+          .send<{ ok?: boolean } | undefined>('POST', `${BASE}/nisso/question/with-owner`, undefined, { board: item.board, task_id: item.taskId })
+          .catch((e) => {
+            // The owner gets the question all the same; an older engine does not know the address.
+            console.warn(`[background] the engine was not told that the owner has the question of ${item.taskId}`, e)
+            return undefined
+          })
+        return { item, answered: r?.ok === false }
+      })
+    )
+    // Signed out meanwhile: nobody would be notified now, so the next start does it again.
+    if (myGen !== gen) for (const { item } of asked) d.store.postponeReleased(item)
+    // Settled only here, right before the notification: a stop while one of them is slow loses none.
+    else notify(asked.map(({ item, answered }) => d.store.settleReleased(item, answered)).filter((i) => i !== null))
   }
 
   // Pending backoff sleeps: halt() cancels them (resolving false) so nothing hangs.
@@ -321,7 +348,7 @@ export function wireBackground(d: WiringDeps): {
       sw.start()
     }
     if (d.createTimers) {
-      const t = d.createTimers()
+      const t = d.createTimers(() => releaseQuestions(myGen))
       timers = t
       t.start()
     }
@@ -346,11 +373,15 @@ export function wireBackground(d: WiringDeps): {
     if (d.createChatSocket && d.chat) {
       // Same lifecycle as the feed. The service subscribes (attach) before start so no frame is lost.
       const cs = d.createChatSocket(onAuthRejected)
-      d.chat.attach(cs, (items) => {
-        if (myGen === gen) notify(items)
+      d.chat.attach(cs, (items, seen) => {
+        if (myGen === gen) notify(items, seen ? 'seen' : 'unseen')
       })
       chatSocket = cs
       void track(cs.start().catch((e) => console.warn('[background] chat socket start failed', e)))
+    }
+    if (d.createReportWaker) {
+      reportWaker = d.createReportWaker()
+      reportWaker.start()
     }
     void track(
       (async () => {
@@ -388,6 +419,7 @@ export function wireBackground(d: WiringDeps): {
     stuckPoller?.stop()
     skillWatcher?.stop()
     timers?.stop()
+    reportWaker?.stop()
     if (chatSocket) {
       chatSocket.stop()
       d.chat?.detach()
@@ -397,6 +429,7 @@ export function wireBackground(d: WiringDeps): {
     stuckPoller = null
     skillWatcher = null
     timers = null
+    reportWaker = null
     chatSocket = null
     boards = new Map()
     recomputeHealth()
@@ -421,6 +454,7 @@ export function wireBackground(d: WiringDeps): {
     async refresh() {
       if (!running) return
       const myGen = gen
+      void reportWaker?.pollOnce()
       cronPolled = false
       stuckPolled = !stuckPoller
       const done = (set: () => void) => () => {
@@ -431,6 +465,10 @@ export function wireBackground(d: WiringDeps): {
         stuckPoller?.pollOnce().catch(() => {}).finally(done(() => (stuckPolled = true))),
         refreshBoards(myGen)
       ])
+    },
+    boardMade() {
+      if (!running) return
+      void track(refreshBoards(gen).catch((e) => console.warn('[background] board list refresh failed', e)))
     },
     stop() {
       disposed = true

@@ -17,7 +17,6 @@
       "project": "A bot proposes a project"
     },
     "reminder": "Still waiting for your answer",
-    "expired": "Closed: no answer for 3 days",
     "morning": {
       "title": "Today's summary",
       "todo": "{{count}} waiting for you",
@@ -25,10 +24,13 @@
     },
     "summary": {
       "reminders": "{{count}} items still waiting for your answer",
-      "expired": "{{count}} items closed: no answer for 3 days",
       "snoozed": "{{count}} snoozed items are back",
       "todo": "{{count}} items waiting for you",
       "burst": "{{count}} new items waiting for you"
+    },
+    "general": {
+      "title": "{{product}}",
+      "body": "Something needs you"
     },
     "test": {
       "title": "Test notification",
@@ -37,6 +39,10 @@
     "importDone": {
       "title": "The import is done",
       "body": "See what came over and what was left out."
+    },
+    "phonePaired": {
+      "title": "New phone paired: {{name}}",
+      "body": "If it was not you, revoke it under Settings › Phone."
     }
   }
 }

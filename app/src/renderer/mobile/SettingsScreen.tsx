@@ -7,6 +7,7 @@ import { UnsavedEditsContext, useUnsavedEditsState } from '../manage/UnsavedEdit
 import { sectionDef, type SectionId } from '../settings/sections'
 import { SECTION_ICONS, SectionContent } from '../settings/SettingsPage'
 import { BackBar } from './BackBar'
+import { hostPort } from './host'
 import { PushSection } from './PushSection'
 import { goBack, pushRoute, type MobileRoute } from './routes'
 import { UnpairSection } from './UnpairSection'
@@ -38,8 +39,9 @@ export function SettingsScreen({ path }: { path?: string[] }) {
   const unsaved = useUnsavedEditsState()
   const id = path?.[0]
   const back = () => goBack(route())
+  const host = hostPort()
 
-  if (id === THIS_PHONE)
+  if (id === THIS_PHONE && !host)
     return (
       <>
         <BackBar label={t('shell.routes.settings')} title={t('mobile.unpair.title')} onBack={back} />
@@ -71,7 +73,7 @@ export function SettingsScreen({ path }: { path?: string[] }) {
     <>
       <BackBar label={t('mobile.back')} title={t('shell.routes.settings')} onBack={() => goBack({ tab: 'more' })} />
       <div className="m-more">
-        <MenuRow label={t('mobile.unpair.title')} Icon={Smartphone} onClick={() => pushRoute(route(THIS_PHONE))} />
+        <MenuRow label={t('mobile.unpair.title')} Icon={Smartphone} onClick={() => (host ? host.post({ type: 'settings' }) : pushRoute(route(THIS_PHONE)))} />
       </div>
       {GROUPS.map((ids) => (
         <div className="m-more" key={ids[0]}>

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Code, Columns2, FileText, Globe, Image as ImageIcon, Inbox, MessageSquare, Plus, SquareKanban, X, type LucideIcon } from 'lucide-react'
 import { MAX_COLUMNS, usePane, type PaneTab } from '../pane/store'
 import { useT } from '../i18n/I18nProvider'
-import { usePrimaryBot } from '../hooks/usePrimaryBot'
+import { useNewChatBot } from '../hooks/usePrimaryBot'
 import { useUnread } from '../sessions/unread'
 
 const KIND_ICON: Record<PaneTab['kind'], LucideIcon> = {
@@ -36,7 +36,7 @@ interface Props {
 export function TabStrip({ tabs, activeId, columnId, focused = true, className = '' }: Props) {
   const { t } = useT()
   const pane = usePane()
-  const NEW_CHAT = { kind: 'chat', title: t('shell.newChat'), sessionId: '', profile: usePrimaryBot() } as const
+  const NEW_CHAT = { kind: 'chat', title: t('shell.newChat'), sessionId: '', profile: useNewChatBot() } as const
   const unread = useUnread()
   const [dropping, setDropping] = useState(false)
   const canSplit = pane.columns.length < MAX_COLUMNS

@@ -87,9 +87,23 @@ export function readHomeState(dir: string): HomeState | null {
   return readHomeStateDetailed(dir).state
 }
 
+const listeners = new Set<() => void>()
+/** Tells each time this process puts a state in force: which machine is the home may be another one now. */
+export function onHomeState(cb: () => void): () => void {
+  listeners.add(cb)
+  return () => listeners.delete(cb)
+}
+
 /** Writes `home.json` atomically (temp file + rename), and the same state as the last-good copy. */
 export function writeHomeState(dir: string, s: HomeState): void {
   writeFile(join(dir, HOME_FILE), s)
+  for (const cb of listeners) {
+    try {
+      cb()
+    } catch (e) {
+      console.error('homebase: a listener failed:', e instanceof Error ? e.message : e)
+    }
+  }
   writeFile(join(dir, LAST_GOOD_FILE), s)
 }
 

@@ -4,6 +4,7 @@ import type { CronJob } from './cron'
 import type { DocEntry } from './docs'
 import type { TaskCard } from './home'
 import { stripMediaNote } from './media'
+import { stripQuestionNote } from './question-note'
 
 export type ProjectItemKind = 'session' | 'job' | 'app' | 'task'
 
@@ -291,8 +292,8 @@ export function stripProjectNote(text: string, cut = false): string {
   }
 }
 
-/** Both notes the app hides in a user message: the project's text, then the media note before it. */
-export const stripNotes = (text: string, cut = false): string => stripMediaNote(stripProjectNote(text, cut))
+/** The notes the app hides in a user message: the project's text, the media note before it, then those about a question. */
+export const stripNotes = (text: string, cut = false): string => stripQuestionNote(stripMediaNote(stripProjectNote(text, cut)), cut)
 
 /**
  * A user message's content (a string, or parts) without the project text. A text part that held only that disappears,

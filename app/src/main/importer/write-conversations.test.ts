@@ -147,6 +147,9 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
+// Some write hundreds of conversations several times over, which on a busy Mac takes longer than the usual 5 s.
+vi.setConfig({ testTimeout: 60_000 })
+
 describe('batches', () => {
   it('a conversation arrives unchanged, without what is only for the report', async () => {
     const messages = [says('user', 'ž   🍞\r\n'), { role: 'assistant', content: null, tool_calls: [{ id: 't', arguments: '{"a": 1.50}' }] }]

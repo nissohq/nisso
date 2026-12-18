@@ -1,7 +1,8 @@
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { IDENTITY } from '../shared/identity'
 import { APP_NAMES } from '../shared/coexist'
 import { appEnv } from './app-env'
+import { setStagingDir, STAGING_DIR } from './chat/staging'
 
 /** Dev builds keep their own userData (tokens, inbox state, prefs) apart from the packaged app. */
 export const DEV_USER_DATA_DIR = APP_NAMES.devUserData
@@ -29,6 +30,8 @@ export function configureAppInstance(app: AppLike, onSecondInstance: (argv: stri
   // Packaged: an explicit `appData/<IDENTITY.name>`, so the folder never depends on which package.json field Electron reads.
   const dir = app.isPackaged ? IDENTITY.name : devSlot() ? `${DEV_USER_DATA_DIR}-${devSlot()}` : DEV_USER_DATA_DIR
   app.setPath('userData', join(app.getPath('appData'), dir))
+  // Of its own too: whoever starts deletes the unfinished uploads that are there.
+  if (!app.isPackaged) setStagingDir(join(dirname(STAGING_DIR), `${dir}-uploads`))
   if (!app.requestSingleInstanceLock()) {
     app.quit()
     return false

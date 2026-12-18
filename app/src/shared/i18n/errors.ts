@@ -1,11 +1,12 @@
 import { currentErrorCode, ENGINE_HTTP_ERROR } from '../legacy-names'
+import { encodeError, type ErrorParams } from './encode'
 import { createI18n, isSupportedLang, SUPPORTED_LANGS, type Lang } from './index'
 
 /** A translator as i18next's `t` (loosely typed so react-i18next's TFunction fits). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type ErrorT = (key: string, options?: any) => string
 
-export type ErrorParams = Record<string, string | number>
+export { encodeError, type ErrorParams }
 
 const CODE = /⟦([A-Za-z0-9_.]+)⟧/
 /** A translation code: dotted segments (`area.name`). */
@@ -30,11 +31,6 @@ function jsonObjectAt(text: string, from: number): string | null {
 const IPC_PREFIX = /^Error invoking remote method '[^']*': (?:[A-Za-z]*Error: )?/
 /** Admin errors keep their `[code] ` tag (see shared/admin `adminErrorCode`). */
 const ADMIN_TAG = /\[(?:plugin|confirm|notfound|conflict|refused|http)\] /
-
-/** The wire form of a localized error: survives IPC (which keeps only the message) and the phone bridge. */
-export function encodeError(code: string, params?: ErrorParams): string {
-  return `⟦${code}⟧${JSON.stringify(params ?? {})}`
-}
 
 /** An error whose text is a translation code plus params; the renderer translates it (`errorMessage`). */
 export class LocalizedError extends Error {

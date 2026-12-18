@@ -5,7 +5,12 @@ import type { KanbanEvent } from './kanban-feed'
 export interface Derived {
   upsert?: InboxItem
   resolveKey?: string
+  /** A question that the bot which gave the task can answer: the owner gets it later, if at all. */
+  hold?: true
 }
+
+/** The engine's mark on a worker's question that went to the bot that gave the task. */
+export const isMarkedQuestion = (e: KanbanEvent): boolean => e.payload?.nisso_question === true
 
 const RESOLVE = new Set(['claimed', 'unblocked', 'review_reopened', 'archived'])
 
@@ -34,6 +39,12 @@ export function deriveFromKanban(e: KanbanEvent, taskTitle: string, assignee: st
       const signal = parseSignal(reason)
       if (signal && d.upsert) d.upsert.signal = signal
       if (d.upsert) d.upsert.blockKind = kind ?? 'needs_input'
+      if (d.upsert && typeof e.run_id === 'number') d.upsert.attempt = e.run_id
+      if (isMarkedQuestion(e) && d.upsert) {
+        d.upsert.question = true
+        // Not for `block_loop_detected`: the task is in triage, where no bot answers it.
+        if (e.kind === 'blocked') d.hold = true
+      }
       return d
     }
     case 'crashed':

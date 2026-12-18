@@ -33,7 +33,13 @@
       "failed": "A(z) {{name}} feltöltése nem sikerült.",
       "failedWhy": "A(z) {{name}} feltöltése nem sikerült: {{why}}.",
       "button": "Fájl csatolása",
-      "remove": "{{name}} eltávolítása"
+      "remove": "{{name}} eltávolítása",
+      "stop": "{{name}} feltöltésének leállítása",
+      "progress": "{{name}}: {{percent}}% feltöltve",
+      "percent": "{{percent}}%",
+      "waitsForLoad": "A fájlt akkor küldheted el, ha a beszélgetés betöltődött.",
+      "keepOpen": "Hagyd nyitva a Nissót, amíg a feltöltés tart.",
+      "again": "Csatold újra"
     },
     "slash": {
       "category": {
@@ -147,7 +153,8 @@
     },
     "notice": {
       "password": "A bot jelszót kér; a Mac-en add meg.",
-      "forwarded": "Az üzenet a gateway sorába került; a válasz ott fut."
+      "forwarded": "Az üzenet a gateway sorába került; a válasz ott fut.",
+      "question": "@{{who}} kérdez a „{{title}}” feladatról: {{question}}"
     },
     "readOnly": {
       "elsewhere": "Ez a session most máshol fut (pl. CLI), csak olvasható.",
@@ -161,6 +168,7 @@
       "label": "Küldés a futó válasznak",
       "title": "Küldés: a bot a következő lépésnél megkapja"
     },
+    "pickBot": "Kivel beszélsz",
     "send": "Küldés",
     "placeholder": {
       "bot": "Írj {{name}} botnak…",

@@ -1,12 +1,13 @@
 // @vitest-environment node
+import { questionId } from '../shared/inbox'
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, promises, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 /** Every call in this file comes from the app's own page (the sender check: ipc-guard.test.ts). */
-const OWN_EVENT = vi.hoisted(() => ({ senderFrame: { url: 'file:///app/index.html', parent: null } }))
+const OWN_EVENT = vi.hoisted(() => ({ senderFrame: { url: 'file:///app/index.html', parent: null }, sender: undefined as unknown }))
 const handlers = new Map<string, (...a: unknown[]) => unknown>()
 const sent: [string, ...unknown[]][] = []
 vi.mock('./prefs', async (orig) => ({ ...(await orig<typeof import('./prefs')>()), currentOwnerName: () => 'Anna' }))
@@ -23,7 +24,8 @@ vi.mock('electron', () => ({
   app: { getPath: () => '/tmp/nisso-test-userdata' }
 }))
 
-import { buildHandlers, registerIpc, registerFallbackIpc, type Handlers } from './ipc'
+import { buildHandlers, edgeChatHandlers, registerIpc, registerFallbackIpc, type Handlers } from './ipc'
+import { holdStaged, markSent, setStagingDir, STAGING_DIR } from './chat/staging'
 import { ProjectsService, type ProjectsDeps } from './projects/service'
 import { ProjectStore } from './projects/store'
 import { StateFile } from './state-file'
@@ -71,7 +73,7 @@ describe('ipc', () => {
     }
     registerIpc({ connection: { on: vi.fn(), getState: vi.fn() }, inbox: { on: vi.fn(), items: () => [item] }, http: {}, inboxActions } as never)
     await handlers.get(IPC.inboxCloseNoAnswer)!({}, 'k1')
-    expect(inboxActions.closeWithoutAnswer).toHaveBeenCalledWith(item, 'no-answer')
+    expect(inboxActions.closeWithoutAnswer).toHaveBeenCalledWith(item)
     await handlers.get(IPC.inboxSnooze)!({}, 'k1', 'activity')
     expect(inboxActions.snooze).toHaveBeenCalledWith(item, 'activity')
     await expect(handlers.get(IPC.inboxSnooze)!({}, 'k1', 'x')).rejects.toThrow('⟦inbox.invalidTime⟧{}')
@@ -93,6 +95,60 @@ describe('ipc', () => {
     await expect(handlers.get(IPC.inboxAnswerAsk)!({}, 'nope', 'x')).rejects.toThrow('⟦inbox.itemGone⟧{}')
   })
 
+  it('an answer or a message about a question that another one took the place of is refused; without its name all is as before', async () => {
+    const ask = { key: 'ask:nim:nim', kind: 'ask', title: 't', who: 'nim', at: 5, ask: { askId: 'a2', question: 'Q2?', expectsAnswer: true, profile: 'nim' } }
+    const blocked = { key: 'kanban:main:t1', kind: 'blocked', title: 't', who: 'nim', board: 'main', taskId: 't1', at: 7 }
+    const asks = { answer: vi.fn(async () => {}) }
+    const talks = { say: vi.fn(async () => ({ storedId: 's1', profile: 'nim' })) }
+    registerIpc({ connection: { on: vi.fn(), getState: vi.fn() }, inbox: { on: vi.fn(), items: () => [ask, blocked] }, http: {}, asks, talks } as never)
+    const call = (ch: string, ...a: unknown[]) => handlers.get(ch)!({}, ...a)
+    await expect(call(IPC.inboxAnswerAsk, ask.key, 'Yes', 'a1')).rejects.toThrow('⟦inbox.itemGone⟧{}')
+    await expect(call(IPC.inboxSay, ask.key, 'Why?', undefined, 'a1')).rejects.toThrow('⟦inbox.itemGone⟧{}')
+    await expect(call(IPC.inboxSay, blocked.key, 'Why?', undefined, questionId({ ...blocked, at: 6 } as never))).rejects.toThrow('⟦inbox.itemGone⟧{}')
+    expect(asks.answer).not.toHaveBeenCalled()
+    expect(talks.say).not.toHaveBeenCalled()
+    for (const seen of [['a2'], [], [undefined], [null]]) await call(IPC.inboxAnswerAsk, ask.key, 'Yes', ...seen)
+    expect(asks.answer).toHaveBeenCalledTimes(4)
+    await call(IPC.inboxSay, ask.key, 'Why?', null, 'a2')
+    await call(IPC.inboxSay, blocked.key, 'Why?', ['/a.png'], questionId(blocked as never))
+    await call(IPC.inboxSay, blocked.key, 'Why?')
+    expect(talks.say).toHaveBeenCalledTimes(3)
+  })
+
+  it('closing a question that another one took the place of is refused; without its name all is as before', async () => {
+    const ask = { key: 'ask:nim:nim', kind: 'ask', title: 't', who: 'nim', at: 5, ask: { askId: 'a2', question: 'Q2?', expectsAnswer: true, profile: 'nim' } }
+    const blocked = { key: 'kanban:main:t1', kind: 'blocked', title: 't', who: 'nim', board: 'main', taskId: 't1', at: 7 }
+    // A key that is missing now, where the owner saw a question.
+    const access = { ...blocked, key: 'kanban:main:t2', taskId: 't2', signal: { type: 'access', target: 'GA4' } }
+    const chat = { key: 'chat:s:r', kind: 'chat-approval', title: 't', who: 'nim', at: 5, requestId: 'r' }
+    const inboxActions = { closeWithoutAnswer: vi.fn(async () => true) }
+    registerIpc({ connection: { on: vi.fn(), getState: vi.fn() }, inbox: { on: vi.fn(), items: () => [ask, blocked, access, chat] }, http: {}, inboxActions } as never)
+    const close = (...a: unknown[]) => handlers.get(IPC.inboxCloseNoAnswer)!({}, ...a)
+    for (const [key, seen] of [[ask.key, 'a1'], [blocked.key, 'at:6'], [access.key, 'at:6']]) await expect(close(key, seen)).rejects.toThrow('⟦inbox.itemGone⟧{}')
+    expect(inboxActions.closeWithoutAnswer).not.toHaveBeenCalled()
+    await close(ask.key, 'a2')
+    await close(blocked.key, questionId(blocked as never))
+    for (const i of [ask, blocked, access, chat]) for (const seen of [[], [undefined], [null]]) await close(i.key, ...seen)
+    expect(inboxActions.closeWithoutAnswer).toHaveBeenCalledTimes(14)
+  })
+
+  it('a question that was answered elsewhere meanwhile is neither answered nor closed again; what is no question still closes', async () => {
+    const closed = { at: 9, reason: 'answered' }
+    const ask = { key: 'ask:nim:nim', kind: 'ask', title: 't', who: 'nim', at: 5, ask: { askId: 'a2', question: 'Q2?', expectsAnswer: true, profile: 'nim' }, closed }
+    const blocked = { key: 'kanban:main:t1', kind: 'blocked', title: 't', who: 'nim', board: 'main', taskId: 't1', at: 7, closed }
+    const inboxActions = { closeWithoutAnswer: vi.fn(async () => true) }
+    const asks = { answer: vi.fn(async () => {}) }
+    registerIpc({ connection: { on: vi.fn(), getState: vi.fn() }, inbox: { on: vi.fn(), items: () => [ask, blocked] }, http: {}, inboxActions, asks } as never)
+    const call = (ch: string, ...a: unknown[]) => handlers.get(ch)!({}, ...a)
+    for (const i of [ask, blocked]) await expect(call(IPC.inboxCloseNoAnswer, i.key, questionId(i as never))).rejects.toThrow('⟦inbox.itemGone⟧{}')
+    await expect(call(IPC.inboxAnswerAsk, ask.key, 'Yes', 'a2')).rejects.toThrow('⟦inbox.itemGone⟧{}')
+    expect(inboxActions.closeWithoutAnswer).not.toHaveBeenCalled()
+    expect(asks.answer).not.toHaveBeenCalled()
+    // The owner saw no question there, so nothing is named: as before.
+    await call(IPC.inboxCloseNoAnswer, blocked.key)
+    expect(inboxActions.closeWithoutAnswer).toHaveBeenCalledTimes(1)
+  })
+
   it('inboxAnswerAsk refuses a non-ask item', async () => {
     const item = { key: 'k1', kind: 'blocked', title: 't', who: 'w', at: 1 }
     const asks = { answer: vi.fn(async () => {}) }
@@ -112,6 +168,82 @@ describe('ipc', () => {
     await expect(handlers.get(IPC.inboxDiscussion)!({}, 'kanban:main:t1')).rejects.toThrow('boom')
   })
 
+  it('inboxTalk and inboxSay are for an open question only, and the fallback rejects them', async () => {
+    const q = { key: 'kanban:main:t1', kind: 'blocked', title: 't', who: 'nim', board: 'main', taskId: 't1', at: 1 }
+    const items = [q, { ...q, key: 'closed', closed: { at: 2, reason: 'answered' } }, { ...q, key: 'key', signal: { type: '2fa' } }]
+    const ref = { storedId: 's1', profile: 'nim' }
+    const talks = { find: vi.fn(async () => null), say: vi.fn(async () => ref) }
+    registerIpc({ connection: { on: vi.fn(), getState: vi.fn() }, inbox: { on: vi.fn(), items: () => items }, http: {}, talks } as never)
+    expect(await handlers.get(IPC.inboxTalk)!({}, q.key)).toBeNull()
+    expect(talks.find).toHaveBeenCalledExactlyOnceWith(q)
+    expect(await handlers.get(IPC.inboxSay)!({}, q.key, 'Why?', ['/a.png'])).toEqual(ref)
+    expect(talks.say).toHaveBeenCalledExactlyOnceWith(q, 'Why?', ['/a.png'])
+    for (const ch of [IPC.inboxTalk, IPC.inboxSay]) {
+      for (const key of ['nope', 'closed']) await expect(handlers.get(ch)!({}, key, 'x')).rejects.toThrow('⟦inbox.itemGone⟧{}')
+      await expect(handlers.get(ch)!({}, 'key', 'x')).rejects.toThrow('⟦inbox.notQuestion⟧{}')
+    }
+    registerFallbackIpc(new Error('boom'))
+    for (const ch of [IPC.inboxTalk, IPC.inboxSay]) await expect(handlers.get(ch)!({}, q.key, 'x')).rejects.toThrow('boom')
+  })
+
+  it('a file of this Mac is copied for a message; only a staged one can be deleted, and not while it is sent', async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ipc-files-')))
+    setStagingDir(join(dir, 'staging'))
+    try {
+      registerIpc({ connection: { on: vi.fn(), getState: vi.fn() }, inbox: { on: vi.fn(), items: () => [] }, http: {} } as never)
+      const [upload, forget] = [IPC.chatUploadFile, IPC.chatForgetFile].map((ch) => handlers.get(ch)!)
+      const src = join(dir, 'film.mov')
+      writeFileSync(src, 'film')
+      const { path, size } = (await upload({}, src)) as { path: string; size: number }
+      expect([size, path.startsWith(join(dir, 'staging')), existsSync(path)]).toEqual([4, true, true])
+      for (const bad of ['film.mov', '', 7, undefined]) await expect(upload({}, bad), String(bad)).rejects.toThrow('⟦chat.notPlainFile⟧')
+      await forget({}, src)
+      expect(existsSync(src)).toBe(true)
+      const release = holdStaged([path])
+      await forget({}, path)
+      await release()
+      expect(existsSync(path)).toBe(true)
+      await forget({}, path)
+      expect(existsSync(path)).toBe(false)
+      registerFallbackIpc(new Error('boom'))
+      for (const ch of [IPC.chatUploadFile, IPC.chatForgetFile]) await expect(handlers.get(ch)!({}, src)).rejects.toThrow('boom')
+    } finally {
+      setStagingDir(STAGING_DIR)
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it.each(['did-navigate', 'destroyed', 'render-process-gone', 'did-navigate-in-page'])('a copy that the page no longer waits for is deleted: %s', async (what) => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ipc-files-')))
+    setStagingDir(join(dir, 'staging'))
+    const page = Object.assign(new EventEmitter(), { isDestroyed: () => false })
+    OWN_EVENT.sender = page
+    const real = promises.copyFile
+    const copy = vi.spyOn(promises, 'copyFile').mockImplementation(async (...a) => {
+      await real(...a)
+      page.emit(what)
+    })
+    try {
+      registerIpc({ connection: { on: vi.fn(), getState: vi.fn() }, inbox: { on: vi.fn(), items: () => [] }, http: {} } as never)
+      writeFileSync(join(dir, 'film.mov'), 'film')
+      const { path } = (await handlers.get(IPC.chatUploadFile)!({}, join(dir, 'film.mov'))) as { path: string }
+      const stays = what === 'did-navigate-in-page'
+      await vi.waitFor(() => expect(existsSync(path)).toBe(stays))
+      // The same for one that was finished, and that the page may not have heard of; not for one that went out.
+      copy.mockRestore()
+      const [done, sent] = (await Promise.all([1, 2].map(() => handlers.get(IPC.chatUploadFile)!({}, join(dir, 'film.mov'))))) as { path: string }[]
+      markSent([sent.path])
+      page.emit(what)
+      await vi.waitFor(() => expect([existsSync(done.path), existsSync(sent.path)]).toEqual([stays, true]))
+      expect(page.listenerCount('did-navigate')).toBe(1)
+    } finally {
+      copy.mockRestore()
+      OWN_EVENT.sender = undefined
+      setStagingDir(STAGING_DIR)
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('fallback reports down and rejects actions with the startup error', async () => {
     registerFallbackIpc(new Error('boom'))
     expect(await handlers.get(IPC.getConn)!({})).toEqual({ server: 'down', auth: 'signed-out' })
@@ -121,7 +253,7 @@ describe('ipc', () => {
 
   it('fallback mode rejects mobileStatus', async () => {
     registerFallbackIpc(new Error('boom'))
-    for (const ch of [IPC.mobileStatus, IPC.mobileSetEnabled, IPC.mobilePairStart, IPC.mobileDevices, IPC.mobileRevoke])
+    for (const ch of [IPC.mobileStatus, IPC.mobileSetEnabled, IPC.mobileSetPublic, IPC.mobileDoorRetry, IPC.mobileAddressSeen, IPC.mobilePairStart, IPC.mobileDevices, IPC.mobileRevoke])
       await expect(handlers.get(ch)!({}, true)).rejects.toThrow('boom')
   })
 
@@ -178,6 +310,21 @@ describe('ipc', () => {
     registerFallbackIpc(new Error('boom'))
     expect(await handlers.get(IPC.projects)!({})).toEqual({ enabled: false, projects: [], proposals: [], sessions: {}, foldersImported: false, projectContext: false })
     for (const ch of [IPC.projectItems, IPC.projectCreate, IPC.projectUpdate, IPC.projectRemove, IPC.projectLink, IPC.projectLeaveOut, IPC.projectDecide, IPC.projectsSetEnabled, IPC.projectsImportFolders, IPC.projectTaskCreate, IPC.projectFolder, IPC.projectTakeDoc]) await expect(handlers.get(ch)!({}, 'x')).rejects.toThrow('boom')
+  })
+
+  it('dictation: the state, the call and the switch work in the window, a change reaches it; after a failed start they fail', async () => {
+    const dictation = Object.assign(new EventEmitter(), { state: () => ({ state: 'ready' }), transcribe: vi.fn(async () => 'Hello.'), setOn: vi.fn(async () => ({ state: 'off', bytes: 1 })) })
+    registerIpc({ connection: { on: vi.fn(), getState: vi.fn() }, inbox: { on: vi.fn(), items: () => [] }, http: {}, dictation } as never)
+    expect(await handlers.get(IPC.dictationState)!({})).toEqual({ state: 'ready' })
+    const sound = new Uint8Array(2)
+    expect(await handlers.get(IPC.dictationTranscribe)!({}, sound)).toBe('Hello.')
+    expect(dictation.transcribe).toHaveBeenCalledExactlyOnceWith(sound, undefined)
+    expect(await handlers.get(IPC.dictationMaySwitch)!({})).toBe(true)
+    expect(await handlers.get(IPC.dictationSetOn)!({}, false)).toEqual({ state: 'off', bytes: 1 })
+    dictation.emit('changed', { state: 'ready' })
+    expect(sent).toEqual([[IPC.dictationChanged, { state: 'ready' }]])
+    registerFallbackIpc(new Error('boom'))
+    for (const ch of [IPC.dictationState, IPC.dictationTranscribe, IPC.dictationMaySwitch, IPC.dictationSetOn]) await expect(handlers.get(ch)!({}, sound)).rejects.toThrow('boom')
   })
 
   it('the folder of a project and a document for it: a bad id or path is refused, and so is everything while the projects are off', async () => {
@@ -275,6 +422,7 @@ describe('ipc', () => {
     expect(chat.sessions).toHaveBeenCalledWith({ profile: 'nim' })
     expect(await handlers.get(IPC.chatStatus)!({})).toBe('live')
 
+    sent.length = 0 // what the calls above told the other windows
     chat.emit('event', { storedId: 's1', type: 'message.delta', payload: { text: 'x' } })
     chat.emit('request', 's1', { id: 'srq-1', method: 'approval', params: {} })
     chat.emit('status', 'reconnecting')
@@ -512,5 +660,57 @@ describe('buildHandlers', () => {
     expect(Object.keys(table)).toEqual(expect.arrayContaining([IPC.inbox, IPC.chatOpen, IPC.pickFolder]))
     const registered = registerIpc(s)
     expect(Object.keys(registered).sort()).toEqual(Object.keys(table).sort())
+  })
+})
+
+describe('edgeChatHandlers', () => {
+  it('opens, starts and closes a chat as a client of its own', async () => {
+    const chat = { open: vi.fn(), create: vi.fn(), close: vi.fn() }
+    const t = edgeChatHandlers(chat as never)
+    await t[IPC.chatOpen]('s', 'ember')
+    await t[IPC.chatOpen]('s')
+    expect(chat.open.mock.calls).toEqual([['s', 'ember', 'edge'], ['s', 'default', 'edge']])
+    await t[IPC.chatClose]('s')
+    expect(chat.close).toHaveBeenCalledWith('s', 'edge')
+    await t[IPC.chatCreate]('ember', undefined, 'm1', undefined, 'p1')
+    await t[IPC.chatCreate]('ember')
+    expect(chat.create.mock.calls).toEqual([
+      ['ember', undefined, 'm1', undefined, 'edge', { projectId: 'p1' }],
+      ['ember', undefined, undefined, undefined, 'edge', {}]
+    ])
+  })
+})
+
+describe('two windows on one conversation', () => {
+  const mk = () => {
+    const chat = Object.assign(new EventEmitter(), { submit: vi.fn(async () => ({ status: 'streaming' })), steer: vi.fn(async () => ({ status: 'queued' })) })
+    registerIpc({ connection: { on: vi.fn(), getState: vi.fn() }, inbox: { on: vi.fn(), items: () => [] }, http: {}, chat } as never)
+    return chat
+  }
+  const said = () => sent.filter((x) => JSON.stringify(x).includes('"user.said"'))
+
+  it('a message sent in one is told to the other, with where it was said', async () => {
+    const chat = mk()
+    await handlers.get(IPC.chatSubmit)!(OWN_EVENT, 's1', 'Hello', ['/a.png'])
+    expect(JSON.stringify(said())).toContain(JSON.stringify({ storedId: 's1', type: 'user.said', payload: { from: 'desktop', text: 'Hello', files: ['/a.png'] } }))
+    chat.submit.mockResolvedValueOnce({ status: 'readonly' })
+    await handlers.get(IPC.chatSubmit)!(OWN_EVENT, 's1', 'Not taken')
+    expect(said()).toHaveLength(1)
+    chat.steer.mockResolvedValueOnce({ status: 'rejected' })
+    await handlers.get(IPC.chatSteer)!(OWN_EVENT, 's1', 'Too late')
+    expect(said()).toHaveLength(1)
+  })
+
+  it('what is written on a question\'s card is told to the other too, in the conversation it went to', async () => {
+    const q = { key: 'k1', kind: 'blocked', title: 't', who: 'nim', board: 'main', taskId: 't1', at: 1 }
+    const talks = { say: vi.fn(async () => ({ storedId: 's7', profile: 'nim' })) }
+    registerIpc({ connection: { on: vi.fn(), getState: vi.fn() }, inbox: { on: vi.fn(), items: () => [q] }, http: {}, talks, chat: new EventEmitter() } as never)
+    await handlers.get(IPC.inboxSay)!(OWN_EVENT, 'k1', 'Why?')
+    expect(JSON.stringify(said())).toContain(JSON.stringify({ storedId: 's7', type: 'user.said', payload: { from: 'desktop', text: 'Why?' } }))
+  })
+
+  it('a question answered in one leaves the other', () => {
+    mk().emit('settled', 's1', 'r1')
+    expect(JSON.stringify(sent)).toContain(JSON.stringify({ storedId: 's1', type: 'request.cancel', payload: { id: 'r1' } }))
   })
 })

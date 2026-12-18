@@ -33,7 +33,13 @@
       "failed": "Uploading {{name}} failed.",
       "failedWhy": "Uploading {{name}} failed: {{why}}.",
       "button": "Attach a file",
-      "remove": "Remove {{name}}"
+      "remove": "Remove {{name}}",
+      "stop": "Stop uploading {{name}}",
+      "progress": "{{name}}: {{percent}}% uploaded",
+      "percent": "{{percent}}%",
+      "waitsForLoad": "You can send the file once the conversation has loaded.",
+      "keepOpen": "Keep Nisso open until the upload is done.",
+      "again": "Attach again"
     },
     "slash": {
       "category": {
@@ -147,7 +153,8 @@
     },
     "notice": {
       "password": "The bot asks for a password; enter it on the Mac.",
-      "forwarded": "The message went into the gateway's queue; the answer runs there."
+      "forwarded": "The message went into the gateway's queue; the answer runs there.",
+      "question": "@{{who}} asks about the task “{{title}}”: {{question}}"
     },
     "readOnly": {
       "elsewhere": "This session is running elsewhere now (e.g. the CLI); read-only.",
@@ -161,6 +168,7 @@
       "label": "Send to the running answer",
       "title": "Send: the bot gets it at its next step"
     },
+    "pickBot": "Who you talk to",
     "send": "Send",
     "placeholder": {
       "bot": "Write to {{name}}…",

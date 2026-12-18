@@ -23,6 +23,8 @@ export interface ChatRequestInfo {
 export interface AskInfo {
   askId: string
   question: string
+  /** What is missing and why the answer matters; absent on questions from before it was asked for, and on messages */
+  why?: string
   options?: { label: string; description?: string; recommended?: boolean }[]
   multiSelect?: boolean
   /** false = message_owner (information only) */
@@ -30,6 +32,8 @@ export interface AskInfo {
   profile: string
   taskId?: string
   board?: string
+  /** It took the place of a question that waited in triage, so its answer moves the task from there */
+  triage?: true
 }
 
 export interface StuckInfo {
@@ -88,14 +92,20 @@ export interface InboxItem {
   firstAt?: number
   snoozedUntil?: number | 'activity'
   remindedAt?: number
+  /** `expired`: nobody took a browser over in time. Older versions closed questions with it too. */
   closed?: { at: number; reason: 'answered' | 'no-answer' | 'expired' | 'released' }
   /** chat-approval: the server request id for chatRespond */
   requestId?: string
   request?: ChatRequestInfo
   ask?: AskInfo
   stuck?: StuckInfo
-  /** blocked: the kanban block kind (`needs_input` or `capability`); absent on legacy items, which never auto-close */
+  /** blocked: the kanban block kind (`needs_input` or `capability`); absent on legacy items */
   blockKind?: string
+  /** blocked: a worker's question that the engine marked. Its block may have no kind, and the one over the limit is in triage.
+   * ask: it took the place of such a question */
+  question?: true
+  /** blocked: the attempt that ended with the block, when the engine says it */
+  attempt?: number
   /** failed cron: the job's profile, who the failure is talked over with */
   cronProfile?: string
   /** failed cron: the job's last 2 runs failed */
@@ -210,6 +220,22 @@ export function isHumanCreator(createdBy: string | null | undefined): boolean {
 
 const isAskQuestion = (item: InboxItem): boolean => item.kind === 'ask' && !!item.ask?.expectsAnswer
 
+/** Which question it is: a later one may take the key of an item. A blocked task's question is told by its time. */
+export const questionId = (item: InboxItem): string => item.ask?.askId ?? `at:${item.at}`
+
+/** An open question of a bot, which the owner can talk over before deciding: not a key, an access or a code. */
+export const isQuestion = (item: InboxItem): boolean =>
+  !item.closed && (isAskQuestion(item) || (item.kind === 'blocked' && !item.signal && item.blockKind !== 'capability'))
+
+/** The task that an open question to the owner is about, asked by its own block or by a bot's question; null for any other item. */
+export function taskOfQuestion(item: InboxItem): { board: string; taskId: string } | null {
+  const { board, taskId } = item.ask ?? item
+  return isQuestion(item) && board && taskId ? { board, taskId } : null
+}
+
+/** The question that the owner sees in this item, to be named when they close it. None: it is no question. */
+export const seenQuestion = (item: InboxItem): string | undefined => (isQuestion(item) ? questionId(item) : undefined)
+
 /** Items that need the user (approve, answer, fix, unstick); done/cron/info items are only informational. */
 export function isTodo(item: InboxItem): boolean {
   if (item.closed) return false
@@ -292,10 +318,6 @@ export function priorityOf(item: InboxItem): Priority | null {
 
 export function canCloseWithoutAnswer(item: InboxItem): boolean {
   return item.kind === 'blocked' || item.kind === 'chat-approval' || isAskQuestion(item)
-}
-
-export function autoCloses(item: InboxItem): boolean {
-  return isAskQuestion(item) || (item.kind === 'blocked' && !item.signal && item.blockKind === 'needs_input')
 }
 
 /** Buttons for a concrete item. `read` is labelled "Done" in the UI. */

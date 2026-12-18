@@ -41,6 +41,18 @@ describe('splitBody', () => {
   })
 })
 
+describe('what the editor itself writes is read back', () => {
+  const supported = (b: string) => splitBody(b).blocks.map((x) => x.supported)
+
+  it('links without brackets and empty lines', () => {
+    for (const b of ['See <https://a.b/c> now\n', 'See https://a.b/c and www.a.b\n', 'Write to <me@a.b>\n', '* [ ] one\n* [ ] <br />\n\n* [ ] two\n', '* a\n\n  <br />\n\n  b\n', '<br />\n']) expect([b, supported(b)]).toEqual([b, [true]])
+  })
+
+  it('other html stays raw, also next to them', () => {
+    for (const b of ['<div>x</div>\n', 'one<br />two\n', 'See <https://a.b/c> and <b>this</b>\n', '* [ ] <br />\n* <span>x</span>\n', '<a href="https://a.b">x</a>\n']) expect([b, supported(b)]).toEqual([b, [false]])
+  })
+})
+
 describe('assemble', () => {
   it('an untouched document comes back byte for byte', () => {
     const s = splitBody(BODY)

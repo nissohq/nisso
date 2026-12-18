@@ -96,6 +96,19 @@
       "engineStatus": "Motorhiba ({{status}})",
       "engineHttp": "A motor hibát adott ({{status}}).",
       "tooLargeFile": "Túl nagy fájl (legfeljebb {{mb}} MB).",
+      "fileOver": "Túl nagy fájl (legfeljebb {{gb}} GB).",
+      "noRoomFile": "Nincs elég hely a gépen: {{gb}} GB-nak szabadon kell maradnia.",
+      "noRoomSmallFile": "Nincs elég hely a gépen: {{mb}} MB-nak szabadon kell maradnia.",
+      "tooManyFiles": "Egyszerre túl sok fájl megy fel. Várd meg, amíg az egyik kész.",
+      "tooMuchWaiting": "Túl sok fájl vár elküldésre. Küldd el vagy vedd ki valamelyiket.",
+      "fileGone": "A csatolt fájl már nincs meg. Csatold újra.",
+      "attachedGone": "Már nincs meg a gépen: {{name}}. Csatold újra.",
+      "fileChanged": "A fájl másolás közben megváltozott. Csatold újra.",
+      "fileNoAccess": "A Nisso nem olvashatja ezt a fájlt. Nézd meg a Rendszerbeállításokban, az Adatvédelem és biztonság › Fájlok és mappák alatt, hogy hozzáfér-e a mappához.",
+      "fileUnreadable": "A fájlt már nem lehet olvasni. Ha az iCloudban van, várd meg, amíg letöltődik, és csatold újra.",
+      "notPlainFile": "Ezt nem lehet csatolni, csak fájlt.",
+      "fileSending": "Ez a fájl éppen most megy el, már nem vehető le.",
+      "fileNotThere": "Ez a bot másik gépen fut, oda legfeljebb {{mb}} MB-os fájl küldhető.",
       "engineStarting": "A motor még indul, ezért a beszélgetés most nem tölthető be. Próbáld újra pár másodperc múlva."
     },
     "admin": {
@@ -172,7 +185,12 @@
       "serveFailed": "A Tailscale serve nem indult: {{reason}}",
       "httpError": "Hiba ({{status}})",
       "genericError": "Hiba",
-      "tooManyRequests": "Túl sok próbálkozás. Próbáld újra pár perc múlva."
+      "tooManyRequests": "Túl sok próbálkozás. Próbáld újra pár perc múlva.",
+      "publicNotHere": "A Tailscale nélküli elérés erről a Macről most nem kapcsolható be.",
+      "doorUnpublish": "A telefon nyilvános címének megszüntetése nem sikerült, újrapróbáljuk.",
+      "doorOtherAccount": "A telefon nyilvános címe egy másik Tailscale-fiók alatt maradt ({{name}}). Jelentkezz be oda, és az app megszünteti.",
+      "doorRecordBroken": "Sérült az app feljegyzése a telefon nyilvános címéről, ezért nem tudja, hogy a cím nyitva maradt-e. Próbáld újra, és az app megnézi a Tailscale-ben.",
+      "doorRecordUnchecked": "Az app nem tudta megnézni a Tailscale-ben, hogy a telefon nyilvános címe nyitva maradt-e. Nézd meg, hogy fut-e a Tailscale, aztán próbáld újra."
     },
     "files": {
       "unreadable": "Nem olvasható.",
@@ -241,7 +259,9 @@
       "fileChanged": "A fájl közben megváltozott: {{path}}",
       "secretContent": "Titoknak látszó tartalom a fájlban: {{path}}. Ilyet nem teszek közzé.",
       "portBusy": "A közzétett appok szervere nem indult el: a {{port}}-es port foglalt.",
-      "serverFailed": "A közzétett appok szervere nem indult el."
+      "serverFailed": "A közzétett appok szervere nem indult el.",
+      "badPort": "A szolgáltatás portja 1024 és 65535 közötti szám lehet, és nem lehet az alkalmazásé.",
+      "serviceDown": "Az app szolgáltatása nem válaszol, ezért az adatai most nem frissíthetők."
     },
     "vault": {
       "listFailed": "A kulcstár listája nem olvasható.",
@@ -516,6 +536,16 @@
       "gatewayElsewhere": "Ez az üzenetküldő bot most a(z) {{machine}} gépen fut. Előbb költöztesd ide a Beállítások › Otthon alatt.",
       "notPaired": "Ehhez a Macnek és a VPS-nek párban kell lennie.",
       "conflictGone": "Ez az ütközés már nincs meg. Nézd meg újra."
+    },
+    "dictation": {
+      "notReady": "A diktálás még nem áll készen. Kapcsold be, vagy várd meg a letöltést.",
+      "memory": "Most kevés a szabad memória a diktáláshoz. Próbáld újra később.",
+      "tooLong": "Egyszerre legfeljebb 5 percet diktálhatsz.",
+      "failed": "Ezt most nem sikerült leírni. Próbáld újra.",
+      "tooSlow": "A leírás túl sokáig tartott, de a felvétel megvan. Próbáld újra.",
+      "downloadFailed": "A letöltés megszakadt. Próbáld újra: onnan folytatódik, ahol abbamaradt.",
+      "badDownload": "A letöltött fájl hibás volt, ezért törlődött. Próbáld újra.",
+      "switchFailed": "A diktálást nem sikerült átkapcsolni. Próbáld újra."
     },
     "projects": {
       "notFound": "Ez a projekt már nem létezik.",

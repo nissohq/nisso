@@ -51,13 +51,16 @@ export interface InviteView {
   door?: DoorName
 }
 
-/** Why guests cannot come in by the public door. `link`: where Tailscale lets it be allowed. `text`: what went wrong. */
+/**
+ * Why nobody can come in by the public door. `link`: where Tailscale lets it be allowed. `text`: what went wrong. `reserved`:
+ * those of the `ports` that the app's other door has, or keeps.
+ */
 export type DoorProblem = 'noTailscale' | 'tailscaleOff' | 'notAllowed' | 'noCerts' | 'noFreePort' | 'portTaken' | 'failed' | 'timeout'
 export interface DoorView {
   /** It is open only while somebody may come in by it. `opening`: until it was reached from outside. */
   state: 'closed' | 'opening' | 'open' | 'failed'
   address: string | null
-  problem: { code: DoorProblem; text?: string; link?: string; ports?: number[] } | null
+  problem: { code: DoorProblem; text?: string; link?: string; ports?: number[]; reserved?: number[] } | null
 }
 
 export interface SharingOverview {

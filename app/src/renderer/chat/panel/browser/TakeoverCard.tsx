@@ -10,7 +10,16 @@ import { openInfoTab } from '../infoTab'
 import { asking, kindText, waitsFor } from './model'
 import { useT } from '../../../i18n/I18nProvider'
 
-export function TakeoverCard({ profile, sessionId, infoKey, bot }: { profile: string; sessionId: string | null; infoKey: string | null; bot: string }) {
+interface Props {
+  profile: string
+  sessionId: string | null
+  infoKey: string | null
+  bot: string
+  /** This window has no Browser tab: opens the conversation where there is one, and the owner takes over there. */
+  onElsewhere?: () => void
+}
+
+export function TakeoverCard({ profile, sessionId, infoKey, bot, onElsewhere }: Props) {
   const { t } = useT()
   const [state, setState] = useState<BrowserState | null>(null)
   const [now, setNow] = useState(Date.now)
@@ -68,13 +77,13 @@ export function TakeoverCard({ profile, sessionId, infoKey, bot }: { profile: st
           className="vda-btn vda-btn-primary"
           disabled={busy}
           onClick={() =>
-            void run(async () => {
+            onElsewhere ? onElsewhere() : void run(async () => {
               await window.nisso.browserHold(profile, true)
               if (infoKey) openInfoTab(infoKey, 'browser')
             })
           }
         >
-          {t('browser.takeOverNow')}
+          {t(onElsewhere ? 'edge.openInApp' : 'browser.takeOverNow')}
         </button>
         <button type="button" className="vda-btn" disabled={busy} onClick={() => void run(() => window.nisso.browserTakeoverAnswer(ask.id, 'skipped'))}>
           {t('bots.wizard.skip')}

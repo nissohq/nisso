@@ -6,6 +6,8 @@ dist
 build/THIRD_PARTY_NOTICES.txt
 # generated from build/icon.png by scripts/make-icon.sh
 build/icon.icns
+# built from native/glass by scripts/make-glass.sh
+build/glass.node
 engine/.venv/
 engine/uv.lock
 __pycache__/

@@ -5,7 +5,7 @@ import os from 'node:os'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
-import { afterEach } from 'vitest'
+import { afterEach, vi } from 'vitest'
 import type { KillFn, SpawnFn } from './supervisor'
 
 interface Saved {
@@ -124,6 +124,13 @@ export function fakeFetch(files: Record<string, Buffer | string>, o: FakeFetchOp
     return new Response(stream, { status: m ? 206 : 200, headers })
   }) as typeof fetch
   return { fetch: fn, calls }
+}
+
+/** Write streams whose writes fail a moment later, as a full disk does it; until `vi.restoreAllMocks()`. */
+export function failingWrites(code: string): void {
+  const real = fs.createWriteStream
+  const write = (...a: unknown[]): void => void setTimeout(() => (a.at(-1) as (e: Error) => void)(Object.assign(new Error(`${code}: write`), { code })), 20)
+  vi.spyOn(fs, 'createWriteStream').mockImplementation((path, o) => real(path, { ...(o as object), fs: { open: fs.open, close: fs.close, write } } as never))
 }
 
 export interface FakeSpawnCall {

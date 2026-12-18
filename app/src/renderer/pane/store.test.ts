@@ -377,3 +377,20 @@ test('an empty new conversation is another one in a project than without it, and
   s.open({ ...chat(), sessionId: 's1' })
   expect(s.getState().tabs).toHaveLength(2)
 })
+
+test('an empty new conversation goes to another bot in its place, with what was written; a stored one does not', () => {
+  const s = createPaneStore(memStorage())
+  s.open({ kind: 'chat', sessionId: '', profile: 'nim', title: 'New', start: { project: 'p_1' } })
+  s.open({ kind: 'file', path: '/a.md', title: 'a.md' })
+  const id = s.getState().tabs[0].id
+  s.focus(id)
+  s.giveTo(id, 'remote:0123456789abcdef:a', { draft: 'hi' })
+  const [tab, file] = s.getState().tabs
+  expect(tab).toMatchObject({ profile: 'remote:0123456789abcdef:a', draft: 'hi', sessionId: '', start: { project: 'p_1' } })
+  expect(tab.id).not.toBe(id) // a fresh view
+  expect(s.getState().active).toBe(tab.id)
+  expect(file.title).toBe('a.md')
+  s.retarget(tab.id, 's1')
+  s.giveTo(tab.id, 'sage', {})
+  expect(s.getState().tabs[0]).toMatchObject({ id: tab.id, sessionId: 's1', profile: 'remote:0123456789abcdef:a' })
+})

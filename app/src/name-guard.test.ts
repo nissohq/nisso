@@ -49,6 +49,8 @@ const ALLOWED: [file: RegExp, pattern: RegExp, reason: string][] = [
   [/^scripts\/screenshots\/take\.mjs$/, /(?<=of \[)'hermes'/g, 'refuses a picture that shows the name'],
   [/\.test\.tsx?$/, /\/hermes(?:\|nous research)?\/i/g, 'checks that the name is not shown'],
   [/^src\/main\/engine\/profile-cli(?:\.test)?\.ts$/, /\bhermes(?:\*|\.txt)|startsWith\('hermes'\)/g, "finds the engine's processes by name"],
+  [/^engine\/(?:board\/nisso_board|engine-tests\/test_board)\.py$/, /\/ "hermes"|\btest_hermes_in_the_terminal|(?:execute|path_entries)\("hermes"/g, "the engine's command, in a bot's terminal"],
+  [/^engine\/plugins\/nisso_projects\/cards\.py$/, /\bhermes(?=\\s\+kanban)/g, "the engine's command, in a bot's terminal"],
   [/^src\/main\/vault\/(?:add|cli)(?:\.test)?\.ts$/, /hermes/g, "runs the engine's command, also from the user's login shell"],
   [/^src\/main\/sharing\/profile-files(?:\.test)?\.ts$/, /\bno_mcp hermes\b|\^hermes-|`hermes-`|'hermes'/g, "the engine's toolset names"],
   [/^src\/main\/files\/sensitive\.test\.ts$/, /\/\.Hermes\//g, "the engine's home, in another case"],

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { SIGNAL_FENCE } from '../../shared/signals'
 import type { Lang } from '../../shared/i18n'
-import { currentLanguage, currentOwnerName } from '../prefs'
+import { currentBotsAnswerQuestions, currentLanguage, currentOwnerName } from '../prefs'
 import { englishLanguageName, uiNames } from '../reply-language'
 import { IDENTITY } from '../../shared/identity'
 import { APP_NAMES } from '../../shared/coexist'
@@ -14,11 +14,25 @@ export const SIGNAL_SKILL = APP_NAMES.signalSkill
 
 /**
  * SKILL.md of the inbox-signals skill, in English. `owner` is the owner's name and `lang` the language the
- * one-sentence reason is written in; the inbox page is named as the owner sees it in the UI.
+ * one-sentence reason is written in; the inbox page is named as the owner sees it in the UI. `botsAnswer`: bots answer each
+ * other's questions (Settings › General); off, the text says nothing of it.
  */
-export function inboxSignalsSkillMd(owner: string = currentOwnerName(), lang: Lang = currentLanguage()): string {
+export function inboxSignalsSkillMd(owner: string = currentOwnerName(), lang: Lang = currentLanguage(), botsAnswer: boolean = currentBotsAnswerQuestions()): string {
   const needsYou = uiNames.needsYou()
   const language = englishLanguageName(lang)
+  const askOwnerWithTask = `Call \`ask_owner\` with the \`task_id\` (and the \`board\` if you know it), then block the task the same way as above (\`hermes kanban block <task_id> --kind needs_input\`, with a one-sentence reason), but the signal is this one, with the ask_id you got from \`ask_owner\` in place of ASK_ID:`
+  // On: the call comes first all the same. Only the app knows whether a bot can answer: a task given from a messaging channel
+  // or by a scheduled run has nobody else to ask, and a second plain block there would not stay with the owner.
+  const questionIntro = botsAnswer
+    ? `Always call \`ask_owner\` with the \`task_id\` first, also when a bot gave you the task. Its reply says who can answer.
+
+If it is refused, for whatever reason (also when you have reached the limit), block the task with the question itself in plain text, without a signal: \`hermes kanban block <task_id> --kind needs_input '<your question in ${language}>'\`. The bot that gave you the task reads it first and answers it, or passes it on to ${owner}. Only if you really need a password, key, token or code, block with its signal above instead.
+
+To pass on the question of a task that you gave to another bot, call it with the \`task_id\` of that task, and do not block or unblock that task.
+
+If you get an ask_id for your own task, ${owner} has the question. Block the task the same way as above (\`hermes kanban block <task_id> --kind needs_input\`, with a one-sentence reason), but the signal is this one, with the ask_id in place of ASK_ID:`
+    : askOwnerWithTask
+  const notForTasks = botsAnswer ? ' For a question during a task, see "Question during a task".' : ''
   return `---
 name: ${SIGNAL_SKILL}
 description: Use it when you run into a situation that needs a missing login key, missing access or a 2FA code (no password/API key in the vault, no permission for a system, the site asks for a 2FA code). Use it also when you need ${owner}'s decision or information, or it is worth telling them about something. In that case signal ${IDENTITY.productName} (by blocking the task or with the message_owner / ask_owner tool), do not guess and do not ask in the chat.
@@ -69,12 +83,12 @@ ${F}
 ## When to use which
 
 - \`message_owner\`: information, you do not expect an answer (finished work, a warning, useful information).
-- \`ask_owner\`: you need a decision or data from ${owner}. Give 2–6 options if you can, and mark the suggested one with \`recommended\`. NEVER ask for a secret (password, key, token) with \`ask_owner\`.
+- \`ask_owner\`: you need a decision or data from ${owner}. Give 2–6 options if you can, and mark the suggested one with \`recommended\`. Say in \`why\` what is missing and why the answer matters, in one or two sentences. NEVER ask for a secret (password, key, token) with \`ask_owner\`.${notForTasks}
 - Kanban block with a signal (above): missing key, access, 2FA.
 
 ## Question during a task
 
-Call \`ask_owner\` with the \`task_id\` (and the \`board\` if you know it), then block the task the same way as above (\`hermes kanban block <task_id> --kind needs_input\`, with a one-sentence reason), but the signal is this one, with the ask_id you got from \`ask_owner\` in place of ASK_ID:
+${questionIntro}
 
 ${F}
 {"type": "ask", "ask_id": "ASK_ID"}
@@ -84,7 +98,7 @@ The answer arrives as a comment on the task, and the task goes to ready by itsel
 
 ## Question without a task
 
-On your next run, call \`get_owner_answer\` without an id: you get every answer meant for you.
+The answer comes as a message into the conversation that you asked from. If you asked from a scheduled run, or the message could not arrive, call \`get_owner_answer\` without an id on your next run: you get every answer you have not got yet.
 
 ## Limit
 

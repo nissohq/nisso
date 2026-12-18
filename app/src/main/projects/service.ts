@@ -59,6 +59,8 @@ export interface ProjectsDeps {
   }
   /** The root home of the app's own engine, where its bots read of the projects; null for an engine that is not the app's. */
   engineHome?: () => string | null
+  /** Every project has a board then, so that the cards of what the bots work on get there; absent: false. */
+  kanban?: () => boolean
   /** `ProjectsState.projectContext`; absent: false. */
   projectContext?: () => boolean
 }
@@ -122,6 +124,8 @@ function validRef(ref: ItemRef): boolean {
 export class ProjectsService extends EventEmitter {
   /** Boards are made one after another, so that two projects never pick the same slug. */
   private boardQueue: Promise<unknown> = Promise.resolve()
+  /** Projects whose board was seen here since the start (`<project>/<board>`). */
+  private readonly boarded = new Set<string>()
   /** Conversations are moved one after another: the ids of each are read first, and the last move must win. */
   private moveQueue: Promise<unknown> = Promise.resolve()
   /** Two windows may ask for the import of the old folders at once. */
@@ -139,6 +143,7 @@ export class ProjectsService extends EventEmitter {
     this.conversations = new Conversations((path, query) => d.http.get(path, query), (key) => d.store.linkState({ kind: 'session', key }))
     d.store.on('changed', () => {
       this.writeIndex()
+      void this.ensureBoards()
       this.emit('changed')
     })
   }
@@ -171,6 +176,7 @@ export class ProjectsService extends EventEmitter {
       this.writeIndex()
       const home = this.d.engineHome?.()
       if (!home || !this.enabled()) return
+      void this.ensureBoards()
       await this.linkNewJobs(home)
     }).catch((e) => console.error('[projects] the jobs of the bots could not be read', e instanceof Error ? e.message : e))
     return this.engineQueue
@@ -590,6 +596,23 @@ export class ProjectsService extends EventEmitter {
     const run = this.boardQueue.then(() => this.makeBoard(id))
     this.boardQueue = run.catch(() => undefined)
     return run
+  }
+
+  /** With the kanban on: the missing board of each active project. One that cannot be made now waits for the next time. */
+  private async ensureBoards(): Promise<void> {
+    if (!this.enabled() || !this.d.kanban?.()) return
+    for (const p of this.d.store.list()) {
+      const board = p.board ?? ''
+      if (this.boarded.has(`${p.id}/${board}`)) continue
+      this.boarded.add(`${p.id}/${board}`)
+      try {
+        this.boarded.add(`${p.id}/${await this.ensureBoard(p.id)}`)
+      } catch (e) {
+        this.boarded.delete(`${p.id}/${board}`)
+        if (!(e instanceof LocalizedError)) console.error('[projects] a board could not be made', e instanceof Error ? e.message : e)
+        return
+      }
+    }
   }
 
   /** The absolute path of the project's documents folder, made now when it is missing; null without a documents root. */
@@ -1049,10 +1072,14 @@ export class ProjectsService extends EventEmitter {
       const { slug, name, board } = this.need(id)
       if (board) {
         // The project has the same board on both machines, so never another slug.
-        if (!inEngine.includes(board)) await this.d.home.createBoard(board, name)
+        if (!inEngine.includes(board)) {
+          await this.d.home.createBoard(board, name)
+          this.emit('board')
+        }
         return this.need(id).board ?? board
       }
       const made = await this.d.home.createBoard(projectSlug(slug, [...inEngine, ...this.all().flatMap((p) => p.board ?? [])]), name)
+      this.emit('board')
       // The owner may have picked a board for this project meanwhile (it stays), or given this one to another project.
       const now = this.need(id)
       if (now.board) return now.board

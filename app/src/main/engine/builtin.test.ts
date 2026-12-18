@@ -302,6 +302,59 @@ describe('createBuiltinEngine', () => {
     expect(hs.env.HINDSIGHT_API_RERANKER_FLASHRANK_CACHE_DIR).toBe(join(layout.hindsightHome, '.cache', 'flashrank'))
   })
 
+  it('a gateway that a worker started is stopped before ours starts, and again after a stop; another process is not', async () => {
+    vi.useFakeTimers()
+    corePack()
+    activate()
+    const kills: string[] = []
+    let cmd = `${layout.runtime('e-old')}/hermes/python/bin/python3 -m hermes_cli.main --profile default gateway run --quiet --idle-exit`
+    let up = true
+    const { engine, sp, nameOf } = setup({
+      extra: {
+        killPid: (pid: number, sig: NodeJS.Signals) => {
+          kills.push(`${pid} ${sig} ${sp.children.map(nameOf).join()}`)
+          up = false
+        },
+        procs: { commandOf: () => cmd, alive: (pid: number) => pid === 7777 && up, sleep: async () => undefined }
+      }
+    })
+    fs.mkdirSync(layout.home, { recursive: true })
+    fs.writeFileSync(join(layout.home, 'gateway.pid'), JSON.stringify({ pid: 7777 }))
+    await run(engine.start())
+    expect(kills).toEqual(['7777 SIGTERM '])
+    up = true
+    await run(engine.stop())
+    expect(kills).toHaveLength(2)
+    up = true
+    cmd = '/Users/x/.hermes/venv/bin/python3 -m hermes_cli.main gateway run'
+    await run(engine.start())
+    expect(kills).toHaveLength(2)
+  })
+
+  it('a gateway that took the home while ours was down is stopped before ours starts again', async () => {
+    vi.useFakeTimers()
+    corePack()
+    activate()
+    const order: string[] = []
+    let up = false
+    const { engine, sp, nameOf } = setup({
+      extra: {
+        killPid: (pid: number, sig: NodeJS.Signals) => {
+          order.push(`${pid} ${sig} after ${sp.children.map(nameOf).join()}`)
+          up = false
+        },
+        procs: { commandOf: () => `${layout.runtime(CORE)}/python3 -m hermes_cli.main gateway run --quiet`, alive: (pid: number) => pid === 7777 && up, sleep: async () => undefined }
+      }
+    })
+    await run(engine.start())
+    fs.writeFileSync(join(layout.home, 'gateway.pid'), JSON.stringify({ pid: 7777 }))
+    up = true
+    sp.children.find((c) => nameOf(c) === 'gateway')!.emit('exit', 75, null)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(order).toEqual(['7777 SIGTERM after serve,gateway'])
+    expect(sp.children.map(nameOf)).toEqual(['serve', 'gateway', 'gateway'])
+  })
+
   it('starts hindsight, then serve, then gateway with the isolated env', async () => {
     vi.useFakeTimers()
     corePack()

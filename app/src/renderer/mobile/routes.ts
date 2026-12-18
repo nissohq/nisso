@@ -104,6 +104,12 @@ export const projectsRoute = (...path: string[]): MobileRoute => ({ tab: 'more',
 /** History-state key that remembers the hash a pushed entry came from (see `pushRoute`/`backTo`). */
 const FROM = 'mFrom'
 
+/** The hash that the current entry was pushed from, where `history.back()` leads; null when that is not known. */
+export function cameFrom(): string | null {
+  const from = (window.history.state as Record<string, unknown> | null)?.[FROM]
+  return typeof from === 'string' ? from : null
+}
+
 /**
  * Forward navigation: pushes `r`'s hash and records on the new entry where it came from, so an in-app back to that
  * parent can pop this entry (as the iOS back swipe does) instead of pushing another one.

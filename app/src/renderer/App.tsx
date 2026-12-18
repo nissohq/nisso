@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { openSettings, setSettingsSection } from './settings/sectionStore'
+import { KeptDictation } from './dictation/KeptDictation'
 import { VpsSetupCard } from './homebase/VpsSetupCard'
 import { GuestStrip } from './homebase/GuestStrip'
 import { MachineStrip } from './machines/MachineStrip'
@@ -65,7 +66,7 @@ function localStore(): Storage | null {
 }
 
 export function App() {
-  const [nav, setNav] = useState<{ route: Route; bot?: string; botSection?: BotSection; project?: string; projectTab?: ProjectTab; reveal?: { path: string; n: number } }>(() => parseProjectHash(window.location.hash) ?? { route: 'home' })
+  const [nav, setNav] = useState<{ route: Route; bot?: string; botSection?: BotSection; project?: string; projectTab?: ProjectTab; reveal?: Nav['reveal'] }>(() => parseProjectHash(window.location.hash) ?? { route: 'home' })
   const route = nav.route
   const mainRef = useRef<HTMLElement>(null)
   const { conn, api } = useEngine()
@@ -175,7 +176,7 @@ export function App() {
     [openItem, store, activeTab, homeItem]
   )
 
-  const tabCtx = useMemo<TabContext>(() => ({ items, close: store.close, retitle: store.retitle, retarget: store.retarget }), [items, store])
+  const tabCtx = useMemo<TabContext>(() => ({ items, close: store.close, retitle: store.retitle, retarget: store.retarget, giveTo: store.giveTo }), [items, store])
 
   const navValue = useMemo<Nav>(
     () => ({
@@ -203,9 +204,9 @@ export function App() {
         setNav((n) => ({ ...n, route: 'project', project: id, projectTab: tab }))
       },
       consumeReveal: () => setNav((n) => (n.reveal ? { ...n, reveal: undefined } : n)),
-      openFile: (path) => {
+      openFile: (path, o) => {
         store.deselect()
-        setNav((n) => ({ ...n, route: 'files', reveal: { path, n: ++revealSeq } }))
+        setNav((n) => ({ ...n, route: 'files', reveal: { path, n: ++revealSeq, ...o } }))
       }
     }),
     [nav, navigate, store]
@@ -228,6 +229,18 @@ export function App() {
     openItem(key)
   }, [openItem])
   useEffect(() => api.onOpenItem(openFromMain), [api, openFromMain])
+  // The small windows at the side of the screen open what is too much for them here.
+  const openSessionFromMain = navValue.openSession
+  useEffect(
+    () =>
+      api.onEdgeTarget?.((x) => {
+        if (x.kind === 'item') openItem(x.key)
+        else if (x.kind === 'session') openSessionFromMain(x.id, x.profile)
+        else if (x.kind === 'task') host.openTask(x.board, x.taskId)
+        else host.open({ kind: 'file', path: x.path, title: x.path.split('/').filter(Boolean).pop() ?? x.path })
+      }),
+    [api, openItem, openSessionFromMain, host]
+  )
   useEffect(() => api.onOpenHome(() => navigate('home')), [api, navigate])
 
   const [wizard, setWizard] = useState<'loading' | 'open' | 'closed'>('loading')
@@ -324,6 +337,7 @@ export function App() {
         {!isMobile() && <ImportHost />}
         <GuestToolStack />
         {!isMobile() && <VpsSetupCard />}
+        <KeptDictation />
         <SessionSidebar route={route} onNavigate={navigate} badge={badgeCount(items)} items={items} />
         <div className="app-right">
           <TopTabs contentRef={mainRef} />

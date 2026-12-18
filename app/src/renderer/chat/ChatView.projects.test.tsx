@@ -88,6 +88,58 @@ describe('the project in the header', () => {
   })
 })
 
+describe('the project in the subtitle of the header', () => {
+  const meta = () => document.querySelector<HTMLElement>('.view-head-meta')!
+
+  test('stands next to the bot\'s name, as a menu trigger with its mark, name and arrow; nothing on the right', async () => {
+    mount({ displayName: 'Neo' }, { ...PROJECTS, sessions: { 'neo/s1': 'p_1' } })
+    const trigger = await within(meta()).findByRole('button', { name: 'Project: Webshop' })
+    const text = meta().textContent!
+    expect(text).toMatch(/^Neo\s*·/)
+    expect(text.indexOf('Webshop')).toBeLessThan(text.indexOf('message'))
+    expect(trigger.querySelector('.pj-in-name')).toHaveTextContent(/^Webshop$/)
+    expect(trigger.querySelector('.pj-mark')).not.toBeNull()
+    expect(trigger.querySelector('svg')).not.toBeNull()
+    expect(document.querySelector('.view-head-actions .pj-in, .view-head-actions .pj-chip')).toBeNull()
+  })
+
+  test('without a project only a folder icon stands there, named for what it does', async () => {
+    mount({ displayName: 'Neo' })
+    const trigger = await within(meta()).findByRole('button', { name: 'Move to project' })
+    expect(trigger).toHaveClass('is-empty')
+    expect(trigger.textContent?.replace('·', '').trim()).toBe('')
+    expect(trigger.querySelector('.pj-mark')).toBeNull()
+    expect(trigger.querySelector('svg')).not.toBeNull()
+  })
+
+  test('its menu: open, the projects with a check on the current one, a new one, and out', async () => {
+    mount({}, { ...PROJECTS, sessions: { 'neo/s1': 'p_1' } })
+    await userEvent.click(await within(meta()).findByRole('button', { name: 'Project: Webshop' }))
+    const menu = within(await screen.findByRole('menu'))
+    expect(menu.getAllByRole('menuitem').map((i) => i.querySelector('.pj-menu-name')?.textContent)).toEqual(['Open the project', 'Webshop', 'Office', 'New project…', 'Remove from project'])
+    expect(menu.getByText('Move to project')).toHaveClass('pj-menu-label')
+    expect(menu.getByRole('menuitem', { name: 'Webshop' }).querySelector('.lucide-check')).not.toBeNull()
+    expect(menu.getByRole('menuitem', { name: 'Office' }).querySelector('.lucide-check')).toBeNull()
+  })
+
+  test('the empty one\'s menu has neither open nor out', async () => {
+    mount()
+    await userEvent.click(await within(meta()).findByRole('button', { name: 'Move to project' }))
+    const menu = within(await screen.findByRole('menu'))
+    expect(menu.getAllByRole('menuitem').map((i) => i.querySelector('.pj-menu-name')?.textContent)).toEqual(['Webshop', 'Office', 'New project…'])
+  })
+
+  test('a guest\'s bot and the feature off leave the subtitle as it was', async () => {
+    const { view } = mount({ profile: 'share-0123456789abcdef' }, { ...PROJECTS, sessions: { 'share-0123456789abcdef/s1': 'p_1' } })
+    await screen.findByText('Sum up the report!')
+    expect(meta().querySelector('button')).toBeNull()
+    view.unmount()
+    mount({}, { enabled: false })
+    await screen.findByText('Sum up the report!')
+    expect(meta().querySelector('button')).toBeNull()
+  })
+})
+
 describe('a new conversation', () => {
   const send = async (text: string) => userEvent.type(screen.getByRole('textbox'), `${text}{Enter}`)
 

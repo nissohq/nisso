@@ -33,5 +33,11 @@
     "version": "26.12.1",
     "kind": "gpl-section",
     "reason": "Two build files of ICU4C (aclocal.m4's pkg.m4, config.guess) are GPL with the Autoconf exception, which allows them under the program's own terms. They are in Node's source only: the pack ships just the node program and its LICENSE (checked 2026-12-14)."
+  },
+  {
+    "name": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+    "version": "47ae16ffe8296c615b38407145d645adf5f9e8c0",
+    "kind": "model-license",
+    "reason": "CC-BY-4.0 allows sharing and changing the model, also commercially, with attribution: the notice names NVIDIA, the source, the licence and the changes (checked 2026-12-17)."
   }
 ]

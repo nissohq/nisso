@@ -253,6 +253,7 @@ build_core() {
   bundle_nisso_memory "$repo" "$py"
   bundle_nisso_jail "$repo" "$py"
   bundle_nisso_projects "$repo" "$py"
+  "$py" -I "$HERE/pack_helpers.py" patch-board "$repo"
   bundle_hindsight_plugin "$repo" "$py"
   bundle_tools "$src" "$repo" "$py" "$payload/tools"
 

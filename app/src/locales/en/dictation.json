@@ -1,0 +1,57 @@
+{
+  "dictation": {
+    "mic": {
+      "label": "Dictate",
+      "start": "Dictate: speak, and it is written down",
+      "stop": "Done, write it down",
+      "cancel": "Discard the recording (Esc)",
+      "elsewhere": "You are already dictating in another field",
+      "starting": "Starting…",
+      "recording": "Recording",
+      "working": "Writing…",
+      "failed": "Writing it down failed. Press to try again."
+    },
+    "card": {
+      "label": "Dictation",
+      "download": "Dictation needs a language model of about {{size}} MB, downloaded once. Your voice does not leave your machine.",
+      "downloadRemote": "Dictation needs a language model of about {{size}} MB, downloaded once to the machine where {{product}} runs. Your voice goes only to your own machine.",
+      "downloadButton": "Download",
+      "downloading": "Downloading: {{done}} / {{size}} MB",
+      "progress": "Progress of the download",
+      "later": "You can go on working meanwhile.",
+      "ready": "Dictation is ready. Press the microphone and speak.",
+      "onTheMac": "Turn it on on the computer: Settings › General › Dictation.",
+      "memory": "There is too little memory for dictation right now: it needs at least 2 GB of free memory.",
+      "disk": "There is not enough room on the disk: dictation needs a language model of about 670 MB.",
+      "nothing": "No speech was heard",
+      "refused": "{{product}} cannot use the microphone. System Settings › Privacy & Security › Microphone.",
+      "openSettings": "Open System Settings",
+      "refusedBrowser": "The browser does not give the microphone. Allow it for this page in the browser's settings.",
+      "refusedPhone": "{{product}} cannot use the microphone. Allow it in iPhone Settings › Apps › {{product}} › Microphone.",
+      "missing": "There is no microphone on this machine.",
+      "insecure": "The browser gives the microphone only to an address that begins with https. Open {{product}} there.",
+      "insecureApp": "The microphone works only at an address that begins with https, and the address of your VPS here does not.",
+      "broken": "The recording could not be started. Try again.",
+      "failed": "It could not be written down. The recording is kept.",
+      "retry": "Try again",
+      "drop": "Discard"
+    },
+    "kept": {
+      "title": "Dictated text",
+      "titleFailed": "A recording not written down",
+      "why": "It could not be put where you started it.",
+      "copy": "Copy",
+      "copied": "Copied"
+    },
+    "settings": {
+      "title": "Dictation",
+      "label": "Speak instead of typing",
+      "off": "Text fields have a microphone button: you speak, and the text goes to the cursor. It needs a download of about {{size}} MB, once. Your voice does not leave your machine.",
+      "offRemote": "Text fields have a microphone button: you speak, and the text goes to the cursor. It needs a download of about {{size}} MB, once. Your voice goes only to your own machine.",
+      "ready": "Ready. Turning it off deletes the downloaded language model from the machine.",
+      "system": "Dictation does not work on this machine.",
+      "bots": "Once you allow the microphone, a bot's command could record too, as bots work with {{product}}'s permissions. While the microphone is on, macOS shows an orange dot.",
+      "turnOff": "Turn off"
+    }
+  }
+}

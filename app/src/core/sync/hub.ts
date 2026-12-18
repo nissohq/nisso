@@ -10,6 +10,11 @@ import { MEMORY_BACKENDS, type MemoryBackend } from '../../shared/engine'
 import { hubCheckToken } from './pair'
 import { parseVersion, skewOf } from './version'
 
+export interface SyncDevice {
+  machineId: string | null
+  gone?(): boolean
+}
+
 /**
  * The sync hub on the VPS (spec 2026-12-12 §4, §5, §8): the one ordering point. Phase 1 serves the gateway owner
  * table. Its HTTP routes sit on the brain's bridge under `/api/sync/`: on the tailnet listener the bridge's gate 1 (the
@@ -22,9 +27,9 @@ export interface Hub {
   /**
    * Handles `/api/sync/*`; false when the path is not a sync route. `device` is the public listener's principal
    * (spec https pairing §6.7): given, the sync token's Mac must be that device's machine id. The tailnet listener passes
-   * nothing (its gate 1 and the sync token, as before).
+   * nothing (its gate 1 and the sync token, as before). `gone` is asked when the body is there: true, and nothing is done.
    */
-  handle(req: http.IncomingMessage, res: http.ServerResponse, pathname: string, device?: { machineId: string | null } | null): Promise<boolean>
+  handle(req: http.IncomingMessage, res: http.ServerResponse, pathname: string, device?: SyncDevice | null): Promise<boolean>
 }
 
 export interface HubOptions {
@@ -55,6 +60,7 @@ const NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/
 const PLATFORM = /^[a-z][a-z0-9_]{0,40}$/
 
 class BadRequest extends Error {}
+class Gone extends Error {}
 
 function send(res: http.ServerResponse, status: number, body: unknown): void {
   const data = JSON.stringify(body)
@@ -171,7 +177,7 @@ export function createHub(o: HubOptions): Hub {
     }
   }
 
-  async function handle(req: http.IncomingMessage, res: http.ServerResponse, pathname: string, device?: { machineId: string | null } | null): Promise<boolean> {
+  async function handle(req: http.IncomingMessage, res: http.ServerResponse, pathname: string, device?: SyncDevice | null): Promise<boolean> {
     if (pathname !== '/api/sync' && !pathname.startsWith('/api/sync/')) return false
     const token = req.headers['x-nisso-sync']
     const caller = typeof token === 'string' ? hubCheckToken(o.dataDir, token) : null
@@ -180,6 +186,11 @@ export function createHub(o: HubOptions): Hub {
     if (!caller || req.headers['x-nisso-machine'] !== caller || !deviceOk) {
       send(res, 401, { error: 'unauthorized' })
       return true
+    }
+    const read = async (max?: number): Promise<Record<string, unknown>> => {
+      const b = await body(req, max)
+      if (device?.gone?.()) throw new Gone()
+      return b
     }
     const time = now()
     o.store.seen(caller, 'mac', time)
@@ -220,7 +231,7 @@ export function createHub(o: HubOptions): Hub {
         return true
       }
       if (mem && req.method === 'POST' && pathname === '/api/sync/mem/push') {
-        const b = await body(req, MAX_PUSH_BODY)
+        const b = await read(MAX_PUSH_BODY)
         const bot = String(b.bot ?? '')
         if (!BOT_NAME.test(bot) || !Array.isArray(b.items)) throw new BadRequest('bad memory push')
         const backend = backendOf(b.backend)
@@ -229,7 +240,7 @@ export function createHub(o: HubOptions): Hub {
         return true
       }
       if (mem && req.method === 'POST' && pathname === '/api/sync/mem/file') {
-        const b = await body(req)
+        const b = await read()
         const bot = String(b.bot ?? '')
         const name = String(b.name ?? '')
         if (!BOT_NAME.test(bot) || !(MEM_FILES as readonly string[]).includes(name) || typeof b.text !== 'string' || typeof b.baseRev !== 'number') throw new BadRequest('bad memory file')
@@ -254,7 +265,7 @@ export function createHub(o: HubOptions): Hub {
         return true
       }
       if (docs && req.method === 'POST' && pathname === '/api/sync/push') {
-        const b = await body(req, MAX_PUSH_BODY)
+        const b = await read(MAX_PUSH_BODY)
         if (!Array.isArray(b.files) || !Array.isArray(b.ops ?? []) || typeof b.at !== 'number') throw new BadRequest('bad push')
         const files = (b.files as PushFile[]).filter((f) => f && typeof f.path === 'string' && parseDocPath(f.path) && typeof f.baseRev === 'number')
         const ops = ((b.ops ?? []) as PushOp[]).filter((x) => x && (x.kind === 'rename' || x.kind === 'delbot') && BOT_NAME.test(String(x.profile)) && (x.kind !== 'rename' || BOT_NAME.test(String(x.to))))
@@ -267,7 +278,7 @@ export function createHub(o: HubOptions): Hub {
         return true
       }
       if (pathname === '/api/sync/gateway/pairing' && req.method === 'POST') {
-        const t = target(await body(req))
+        const t = target(await read())
         send(res, 200, { time, pairing: await hub.pairing(t.profile, t.platform) })
         return true
       }
@@ -275,7 +286,7 @@ export function createHub(o: HubOptions): Hub {
         send(res, 405, { error: 'method' })
         return true
       }
-      const b = await body(req)
+      const b = await read()
       switch (pathname) {
         case '/api/sync/gateway/claim': {
           const t = target(b)
@@ -326,6 +337,7 @@ export function createHub(o: HubOptions): Hub {
       send(res, 404, { error: 'not found' })
     } catch (e) {
       if (e instanceof BadRequest) send(res, 400, { error: 'bad request' })
+      else if (e instanceof Gone) send(res, 401, { error: 'unauthorized' })
       else {
         log(`route ${pathname} failed: ${e instanceof Error ? e.message : String(e)}`)
         send(res, 500, { error: 'failed' })

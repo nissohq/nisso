@@ -1,5 +1,6 @@
 // @vitest-environment node
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -10,6 +11,7 @@ import { createDesktopInstaller, type DesktopInstaller } from './desktop'
 import { LEGACY_IDENTITY, type Identity } from '../../shared/identity'
 import { snapshotTree } from '../engine/fixtures'
 import { IDENTITY } from '../../shared/identity'
+import { APP_PORTS } from '../../shared/coexist'
 
 let tmp: string
 const noDesktop = (over: Partial<DesktopInstaller> = {}): DesktopInstaller => ({ appsDir: '', find: () => null, isInstalled: () => false, legacySlugs: () => [], install: vi.fn(async () => ''), uninstall: vi.fn(async () => false), reveal: () => false, ...over })
@@ -67,6 +69,33 @@ it('publishApp creates the inbox info item (app kind) and returns the local url'
     expect(r).toMatchObject({ slug: 'report', version: 1 })
     expect(r.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/apps\/report\/$/)
     expect(inbox.upsertExternal).toHaveBeenCalledWith(expect.objectContaining({ key: 'app:report:v1', kind: 'app', who: 'seo', title: 'Report', summary: 'first', app: { slug: 'report', title: 'Report', version: 1 } }))
+  } finally {
+    await svc.stop()
+  }
+})
+
+it('an app with a service reads it through its own address; each version has its own', async () => {
+  const { svc } = await botSetup()
+  const service = http.createServer((_req, res) => res.end('fresh'))
+  await new Promise<void>((r) => service.listen(0, '127.0.0.1', () => r()))
+  const { port } = service.address() as { port: number }
+  try {
+    const { url } = await svc.publishApp('seo', { path: 'site', title: 'Report', service: port })
+    expect(await (await fetch(`${url}_live/data`)).text()).toBe('fresh')
+    await svc.publishApp('seo', { path: 'site', title: 'Report' })
+    expect((await fetch(`${url}_live/data`)).status).toBe(404)
+    expect(await (await fetch(`${url}v1/_live/data`)).text()).toBe('fresh')
+  } finally {
+    service.close()
+    await svc.stop()
+  }
+})
+
+it("refuses a port that is no service of the bot's, the app's own ones first of all", async () => {
+  const { svc } = await botSetup()
+  try {
+    for (const service of [80, 70000, 1.5, APP_PORTS.mcp, APP_PORTS.mobile, APP_PORTS.apps]) await expect(svc.publishApp('seo', { path: 'site', title: 'Report', service })).rejects.toThrow(/apps\.badPort/)
+    expect(svc.listApps('seo')).toEqual([])
   } finally {
     await svc.stop()
   }

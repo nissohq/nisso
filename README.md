@@ -8,7 +8,7 @@ Nisso is a self-hosted AI agent app for macOS: a team of AI bots that works on y
 ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-only-black)
 [![Downloads](https://img.shields.io/github/downloads/nissohq/nisso-releases/total)](https://github.com/nissohq/nisso-releases/releases)
 
-**[Download Nisso 0.1.2 for Mac (.dmg, about 124 MB)](https://github.com/nissohq/nisso-releases/releases/latest)**
+**[Download Nisso 0.1.3 for Mac (.dmg, about 124 MB)](https://github.com/nissohq/nisso-releases/releases/latest)**
 macOS 13 or later, Apple silicon. [Install guide](https://nisso.app/install) · [Website](https://nisso.app)
 
 Free, open source, no account, no telemetry. The app checks GitHub for updates, and a few other background requests are listed under [Privacy](#privacy). You pay your model provider for what the bots use, never Nisso.

@@ -97,12 +97,70 @@ describe('a new conversation', () => {
   })
 })
 
+describe("the phone's composers: one row", () => {
+  const inOrder = (els: (Element | null)[]) => els.every((el, i) => i === 0 || !!(els[i - 1]!.compareDocumentPosition(el!) & Node.DOCUMENT_POSITION_FOLLOWING))
+
+  test('a new conversation: bot, project, plus, then send, all in the bar of the composer, no row above it', async () => {
+    await open('#/chat/default/new')
+    const project = await screen.findByRole('button', { name: 'Project: No project' })
+    const bar = document.querySelector<HTMLElement>('.m-conv .composer-bar')!
+    const bot = within(bar).getByRole('button', { name: 'Who gets the task: Nisso' })
+    expect(bar).toContainElement(project)
+    expect(document.querySelector('.m-conv-pick')).toBeNull()
+    expect(document.querySelector('.m-conv .composer')).toHaveClass('has-lead')
+    expect(inOrder([bot, project, within(bar).getByRole('button', { name: 'More options' }), bar.querySelector('.composer-send')])).toBe(true)
+  })
+
+  test('the project is an icon; a blue dot says that one is picked', async () => {
+    await open('#/chat/default/new')
+    const none = await screen.findByRole('button', { name: 'Project: No project' })
+    expect(none).toHaveClass('m-pick-icon')
+    expect(none.textContent).toBe('')
+    expect(none.querySelector('.m-pick-dot')).toBeNull()
+    await userEvent.click(none)
+    await userEvent.click(within(await sheet()).getByRole('radio', { name: 'Webshop' }))
+    await at('#/chat/default/new/p_1')
+    const picked = await screen.findByRole('button', { name: 'Project: Webshop' })
+    expect(picked.querySelector('.m-pick-dot')).not.toBeNull()
+  })
+
+  test('the bot is a text button: its picture is 20 px', async () => {
+    await open('#/chat/default/new')
+    const bot = await screen.findByRole('button', { name: 'Who gets the task: Nisso' })
+    expect(bot.querySelector<HTMLElement>('.bot-avatar')!.style.width).toBe('20px')
+  })
+
+  test('a stored conversation has no bot or project in its composer', async () => {
+    await open('#/chat/neo/s1')
+    await screen.findByPlaceholderText(/Write to Neo/)
+    expect(document.querySelector('.m-conv .composer')).not.toHaveClass('has-lead')
+    expect(document.querySelector('.m-conv .composer-bar .sc-bot, .m-conv .composer-bar .m-pick-icon')).toBeNull()
+  })
+
+  test("Home's composer: bot, project icon, plus, send in one bar; the project opens the sheet", async () => {
+    await open('#/home')
+    const bar = await vi.waitFor(() => document.querySelector<HTMLElement>('.start-composer .composer-bar')!)
+    const project = await within(bar).findByRole('button', { name: 'Project: No project' })
+    expect(project).toHaveClass('m-pick-icon')
+    expect(bar.querySelector('.pj-pill')).toBeNull()
+    const bot = bar.querySelector('.sc-bot')
+    expect(inOrder([bot, project, within(bar).getByRole('button', { name: 'More options' }), bar.querySelector('.composer-send')])).toBe(true)
+    await userEvent.click(project)
+    await userEvent.click(within(await sheet()).getByRole('radio', { name: 'Office' }))
+    expect((await within(bar).findByRole('button', { name: 'Project: Office' })).querySelector('.m-pick-dot')).not.toBeNull()
+  })
+})
+
 describe('the header of a conversation', () => {
   test('shows the project, and its menu moves the conversation', async () => {
     const { api } = await open('#/chat/neo/s1')
     // The computer's header is hidden on the phone: the project stands in the phone's own.
     const bar = () => within(document.querySelector<HTMLElement>('.m-conv > .m-bar')!)
-    await userEvent.click(await bar().findByRole('button', { name: 'Project: Webshop' }))
+    // In the line under the title, after the bot's name; nothing of it on the right of the bar.
+    const trigger = await bar().findByRole('button', { name: 'Project: Webshop' })
+    expect(trigger.closest('.m-conv-bot')).not.toBeNull()
+    expect(document.querySelector('.m-conv > .m-bar > .pj-chip, .m-conv > .m-bar > .pj-in')).toBeNull()
+    await userEvent.click(trigger)
     expect(screen.getByRole('menuitem', { name: 'Open the project' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('menuitem', { name: 'Office' }))
     expect(api.projectLink).toHaveBeenCalledWith({ kind: 'session', key: 'neo/s1' }, 'p_2')
@@ -250,15 +308,30 @@ describe('at 360 px nothing runs out sideways', () => {
   const css = rules(readCss('mobile/mobile.css'))
   const of = (selector: string) => decls(css.filter((r) => r.selector.split(',').map((s) => s.trim()).includes(selector)).map((r) => r.body).join(';'))
 
-  test('the picker row wraps, and a long name is cut, not pushed out', () => {
-    expect(of('.m-conv-pick')['flex-wrap']).toBe('wrap')
-    expect(of('.m-pick-btn')).toMatchObject({ 'max-width': '100%', 'min-height': '44px', 'min-width': '0' })
-    expect(of('.m-pick-name')).toMatchObject({ overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' })
+  test("the composers' controls stay in one row: the bot's name is cut, the project is a full touch target", () => {
+    expect(of('.m-shell .start-composer .composer-bar')['flex-wrap']).toBe('nowrap')
+    expect(of('.m-shell .composer .sc-bot')).toMatchObject({ 'min-width': '0', flex: '0 1 auto' })
+    expect(of('.m-shell .composer .sc-bot-name')).toMatchObject({ 'min-width': '3.2em', 'max-width': '90px', overflow: 'hidden', 'text-overflow': 'ellipsis' })
+    // A new conversation's composer wraps (its text has a line of its own): the chip leaves room for the four round buttons.
+    expect(of('.m-conv .composer.has-lead .sc-bot')['max-width']).toBe('calc(100% - 174px)')
+    expect(of('.m-pick-icon')).toMatchObject({ flex: 'none' })
+    expect(of('.m-pick-dot')).toMatchObject({ position: 'absolute', background: 'var(--accent-blue)' })
   })
 
-  test("the header's project gives way to the title, and is a full touch target", () => {
-    expect(of('.m-conv .pj-chip')).toMatchObject({ 'min-height': '44px', 'min-width': '0' })
-    expect(of('.m-conv .pj-chip')['max-width']).toMatch(/%$/)
+  test('compact composer: a bot without a pill, smaller buttons, each still a 44 px target', () => {
+    expect(of('.m-shell .composer .sc-bot')).toMatchObject({ background: 'transparent', height: '30px', 'font-size': '14px' })
+    for (const b of ['.m-shell .composer .composer-more', '.m-shell .composer .m-pick-icon', '.m-shell .composer .mic-btn', '.m-shell .composer .composer-attach'])
+      expect(of(b), b).toMatchObject({ width: '36px', height: '36px', 'min-height': '0' })
+    expect(of('.m-shell .composer .composer-send')).toMatchObject({ width: '32px', height: '32px', 'min-height': '0' })
+    for (const b of ['.sc-bot', '.composer-more', '.m-pick-icon', '.mic-btn', '.composer-attach', '.composer-send'])
+      expect(of(`.m-shell .composer ${b}::before`), b).toMatchObject({ position: 'absolute', width: 'max(100%, 44px)', height: 'max(100%, 44px)' })
+    for (const b of ['.composer-more', '.m-pick-icon', '.mic-btn', '.composer-attach']) expect(of(`.m-shell .composer ${b} > svg`), b).toMatchObject({ width: '20px', height: '20px' })
+  })
+
+  test("the header's project gives way to the title, and is bigger to a finger than it looks", () => {
+    expect(of('.m-conv-bot .pj-in')).toMatchObject({ 'min-width': '0', 'min-height': '0', position: 'relative' })
+    expect(of('.m-conv-bot .pj-in::after')).toMatchObject({ position: 'absolute', 'min-width': '44px' })
+    expect(of('.m-conv-bot .pj-in .pj-in-name')).toMatchObject({ overflow: 'hidden', 'text-overflow': 'ellipsis' })
   })
 
   test('the menu button of a row is a full touch target and never pushes the row wider', () => {

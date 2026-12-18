@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { DoorProblem, DoorView } from '../../../shared/sharing-host'
 import { useT } from '../../i18n/I18nProvider'
 import { errorText } from '../../ui/errorText'
@@ -37,15 +37,32 @@ const PAGE: Partial<Record<DoorProblem, { url: string; label: string }>> = {
 const open = (url: string) => void window.nisso.openExternal(url).catch(() => {})
 const retry = () => void window.nisso.sharingDoorRetry().catch(() => {})
 
-function useProblem(problem: DoorView['problem']): { title: string; what: ReactNode; page: { url: string; label: string } | null } | null {
+/** Words for another door than the guests': `ports` and `page` too, where they differ. */
+export interface DoorWords {
+  whatKey?: string
+  ports?: number[]
+  page?: { url: string; labelKey: string }
+}
+
+/** No port is free. Only those are named that the owner can free: those of the app's other door are not. `reservedKey`: when there are no others. */
+export function portWords(problem: NonNullable<DoorView['problem']>, whatKey: string, reservedKey: string): DoorWords {
+  const ports = (problem.ports ?? []).filter((p) => !problem.reserved?.includes(p))
+  if (ports.length > 0) return { whatKey, ports }
+  return { whatKey: reservedKey, page: { url: 'https://login.tailscale.com/admin/acls', labelKey: 'sharing.problem.https' } }
+}
+
+const guestWords = (problem: DoorView['problem']): DoorWords =>
+  problem?.code === 'noFreePort' ? portWords(problem, WHAT_KEY.noFreePort, 'sharing.door.problem.noFreePort.reserved') : {}
+
+function useProblem(problem: DoorView['problem'], words: DoorWords = guestWords(problem)): { title: string; what: ReactNode; page: { url: string; label: string } | null } | null {
   const { t } = useT()
   if (!problem) return null
-  const page = PAGE[problem.code]
+  const page = words.page ? { url: words.page.url, label: words.page.labelKey } : PAGE[problem.code]
   return {
     title: t(TITLE_KEY[problem.code]),
     what: (
       <>
-        {t(WHAT_KEY[problem.code], { ports: problem.ports?.join(', ') ?? '' })}
+        {t(words.whatKey ?? WHAT_KEY[problem.code], { ports: (words.ports ?? problem.ports)?.join(', ') ?? '' })}
         {problem.text && <span className="sh-details">{errorText(problem.text)}</span>}
       </>
     ),
@@ -54,19 +71,45 @@ function useProblem(problem: DoorView['problem']): { title: string; what: ReactN
   }
 }
 
+/** A row with a problem. When it goes while one of its buttons has the keyboard focus, the switch above it gets that. */
+export function ProblemRow({ label, desc, children }: { label: string; desc: ReactNode; children?: ReactNode }) {
+  const row = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = row.current
+    return () => {
+      if (!el?.contains(document.activeElement)) return
+      const switches = el.parentElement?.querySelectorAll<HTMLElement>('[role=switch]') ?? []
+      switches[switches.length - 1]?.focus()
+    }
+  }, [])
+  return (
+    <div ref={row} role="alert" className="sh-problem">
+      <Row label={label} desc={desc}>
+        {children}
+      </Row>
+    </div>
+  )
+}
+
+/** What is wrong with a door, with what can be done about it. */
+export function DoorProblemRow({ problem, words, onRetry, isBusy }: { problem: NonNullable<DoorView['problem']>; words?: DoorWords; onRetry: () => void; isBusy?: boolean }) {
+  const { t } = useT()
+  const bad = useProblem(problem, words)
+  if (!bad) return null
+  return (
+    <ProblemRow label={bad.title} desc={bad.what}>
+      {bad.page && <Btn onClick={() => open(bad.page!.url)}>{bad.page.label}</Btn>}
+      <Btn onClick={onRetry} isBusy={isBusy}>
+        {t('sharing.host.again')}
+      </Btn>
+    </ProblemRow>
+  )
+}
+
 /** Its line in the settings. */
 export function DoorRow({ door }: { door: DoorView }) {
   const { t } = useT()
-  const bad = useProblem(door.problem)
-  if (bad)
-    return (
-      <div role="alert" className="sh-problem">
-        <Row label={bad.title} desc={bad.what}>
-          {bad.page && <Btn onClick={() => open(bad.page!.url)}>{bad.page.label}</Btn>}
-          <Btn onClick={retry}>{t('sharing.host.again')}</Btn>
-        </Row>
-      </div>
-    )
+  if (door.problem) return <DoorProblemRow problem={door.problem} onRetry={retry} />
   const desc = door.state === 'open' ? t('sharing.door.open', { address: door.address ?? '' }) : t(door.state === 'closed' ? 'sharing.door.closed' : 'sharing.door.opening')
   return <Row label={t('sharing.door.title')} desc={desc} />
 }

@@ -137,6 +137,72 @@ describe('apps server', () => {
   })
 })
 
+describe('the live data of an app', () => {
+  let seen: { method?: string; url?: string; headers: http.IncomingHttpHeaders; body: string }[]
+  let service: http.Server
+  let live: AppsServer
+  const own = () => `http://127.0.0.1:${live.port}`
+
+  beforeEach(async () => {
+    seen = []
+    service = http.createServer((req, res) => {
+      let body = ''
+      req.on('data', (c) => (body += c))
+      req.on('end', () => {
+        seen.push({ method: req.method, url: req.url, headers: req.headers, body })
+        res.writeHead(req.url === '/bad' ? 500 : 200, { 'content-type': 'application/json', 'set-cookie': 'a=b', 'access-control-allow-origin': '*' }).end('{"ok":1}')
+      })
+    })
+    await new Promise<void>((r) => service.listen(0, '127.0.0.1', () => r()))
+    const at = (service.address() as { port: number }).port
+    live = await startAppsServer({ port0: true, resolve: (slug) => (slug === 'none' ? null : path.join(tmp, 'demo/v2')), service: (slug) => (slug === 'demo' || slug === 'none' ? at : null) })
+  })
+  afterEach(async () => {
+    await live.stop()
+    service.closeAllConnections()
+    service.close()
+  })
+
+  it('the page reads and refreshes it on its own address', async () => {
+    const r = await fetch(`${own()}/apps/demo/_live/refresh?full=1`, { method: 'POST', body: '{"a":1}', headers: { 'content-type': 'application/json', origin: own(), cookie: 'secret=1', authorization: 'Bearer x' } })
+    expect([r.status, await r.json()]).toEqual([200, { ok: 1 }])
+    expect(seen[0]).toMatchObject({ method: 'POST', url: '/refresh?full=1', body: '{"a":1}' })
+    expect(seen[0].headers).not.toHaveProperty('cookie')
+    expect(seen[0].headers).not.toHaveProperty('authorization')
+    expect(r.headers.get('set-cookie')).toBeNull()
+    expect(r.headers.get('access-control-allow-origin')).toBeNull()
+    expect(r.headers.get('content-security-policy')).toBe(APP_CSP)
+    expect(r.headers.get('cache-control')).toBe('no-store')
+    expect((await fetch(`${own()}/apps/demo/v2/_live/data.json`)).status).toBe(200)
+    expect(seen[1].url).toBe('/data.json')
+    expect((await fetch(`${own()}/apps/demo/_live/bad`)).status).toBe(500)
+  })
+
+  it('no other web page may ask, and an app without a service has none', async () => {
+    const ask = async (slug: string, headers: Record<string, string>, method = 'POST') => (await fetch(`${own()}/apps/${slug}/_live/refresh`, { method, headers })).status
+    expect(await ask('demo', { origin: 'https://evil.example' })).toBe(403)
+    expect(await ask('demo', { origin: 'null' })).toBe(403)
+    expect(await ask('demo', {}, 'DELETE')).toBe(405)
+    expect(await ask('other', { origin: own() })).toBe(404)
+    expect(await ask('none', { origin: own() })).toBe(404)
+    const cross = await new Promise<number>((resolve) => http.get({ host: '127.0.0.1', port: live.port, path: '/apps/demo/_live/refresh', headers: { 'sec-fetch-site': 'cross-site' } }, (r) => resolve(r.resume().statusCode!)))
+    expect(cross).toBe(403)
+    expect(seen).toEqual([])
+  })
+
+  it('says it when the service does not run', async () => {
+    service.closeAllConnections()
+    await new Promise((r) => service.close(r))
+    const r = await fetch(`${own()}/apps/demo/_live/refresh`, { method: 'POST' })
+    expect([r.status, await r.text()]).toEqual([502, tMain('errors.apps.serviceDown')])
+  })
+
+  it('a body that is too large does not get through', async () => {
+    await fetch(`${own()}/apps/demo/_live/refresh`, { method: 'POST', body: 'x'.repeat(1024 * 1024 + 1) }).then((r) => expect(r.status).toBe(413), () => undefined)
+    expect(seen).toEqual([])
+  })
+})
+
 describe('fixed port', () => {
   it('dev and packaged ports differ', () => {
     expect(DEFAULT_APPS_PORT).toBe(APP_PORTS.apps)

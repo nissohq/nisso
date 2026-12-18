@@ -1,10 +1,16 @@
 import { join } from 'node:path'
 import WebSocket from 'ws'
 import { readMachineId } from '../../core/homebase/machine-id'
-import { readHomeState, roleOf } from '../../core/homebase/state'
+import { readHomeState, readHomeStateDetailed, roleOf } from '../../core/homebase/state'
 import type { HomeAnswer } from '../../shared/homebase'
 import { createGuestProxy } from './proxy'
 import type { BridgeOpts } from './server'
+
+/** Whether another machine is the home, so that a phone pairs with that one; also when it cannot be told which one is. */
+export function guestOfAnother(dataDir: string): boolean {
+  const { state, corrupt } = readHomeStateDetailed(join(dataDir, 'homebase'))
+  return corrupt || roleOf(state, readMachineId(dataDir) ?? '') === 'guest'
+}
 
 /**
  * The bridge's homebase part for a data dir (the Mac's userData or the VPS's brain dir): `GET /api/home` reads

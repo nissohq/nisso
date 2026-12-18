@@ -30,7 +30,7 @@ test('while discussed, a resolved item keeps its snapshot (with the discussion) 
     inboxDiscussion: vi.fn(async () => ({ storedId: 'd1', profile: 'alfa' }))
   } as unknown as NissoApi
   const host = { openItem: vi.fn(), openTask: vi.fn(), open: vi.fn(), close: vi.fn(), selectedKey: null }
-  const blocked = item({ kind: 'blocked' })
+  const blocked = item({ kind: 'blocked', blockKind: 'capability' })
   const other = item({ key: 'kanban:main:t2', title: 'Second', taskId: 't2' })
   const view = (items: InboxItem[], key: string | null) => (
     <PaneHostProvider value={host}><InboxPage items={items} selectedKey={key} onSelect={() => {}} /></PaneHostProvider>
@@ -49,6 +49,40 @@ test('while discussed, a resolved item keeps its snapshot (with the discussion) 
   expect(screen.queryByTestId('chatview')).toBeNull()
   rerender(view([other], blocked.key))
   expect(screen.getByRole('heading', { name: 'Needs you' })).toBeInTheDocument()
+})
+
+test('a question stays open with its conversation after the bot recorded the decision', async () => {
+  window.nisso = {
+    bots: vi.fn(async () => []),
+    inboxTalk: vi.fn(async () => ({ storedId: 's1', profile: 'default' }))
+  } as unknown as NissoApi
+  const host = { openItem: vi.fn(), openTask: vi.fn(), open: vi.fn(), close: vi.fn(), selectedKey: null }
+  const ask = item({ key: 'ask:alfa:t1', kind: 'ask', title: 'Q?', ask: { askId: 'a', question: 'Q?', expectsAnswer: true, profile: 'alfa', taskId: 't1', options: [{ label: 'Yes' }] }, board: undefined, taskId: undefined })
+  const view = (items: InboxItem[]) => (
+    <PaneHostProvider value={host}><InboxPage items={items} selectedKey={ask.key} onSelect={() => {}} /></PaneHostProvider>
+  )
+  const { rerender } = render(view([ask]))
+  const chat = await screen.findByTestId('chatview')
+  rerender(view([{ ...ask, closed: { at: 200, reason: 'answered' } }]))
+  expect(screen.getByTestId('chatview')).toBe(chat)
+  expect(screen.getByText('You answered')).toBeInTheDocument()
+  rerender(view([]))
+  expect(screen.getByTestId('chatview')).toBe(chat)
+  expect(screen.queryByRole('button', { name: 'Yes' })).toBeNull()
+})
+
+test('a question that leaves the list while the owner types stays, with the words', async () => {
+  window.nisso = { bots: vi.fn(async () => []), taskDetail: vi.fn(async () => { throw new Error('x') }), inboxTalk: vi.fn(async () => null) } as unknown as NissoApi
+  const host = { openItem: vi.fn(), openTask: vi.fn(), open: vi.fn(), close: vi.fn(), selectedKey: null }
+  const q = item({ kind: 'blocked', question: true })
+  const view = (items: InboxItem[]) => (
+    <PaneHostProvider value={host}><InboxPage items={items} selectedKey={q.key} onSelect={() => {}} /></PaneHostProvider>
+  )
+  const { rerender } = render(view([q]))
+  await userEvent.type(await screen.findByRole('textbox'), 'Half a though')
+  rerender(view([]))
+  expect(screen.getByText('Half a though')).toBeInTheDocument()
+  expect(screen.getByText('Not sent:')).toBeInTheDocument()
 })
 
 test('without an open discussion a resolved item goes back to the list', async () => {
@@ -73,9 +107,9 @@ function Harness({ items, start = null, onItems }: { items: InboxItem[]; start?:
   return <PaneHostProvider value={host}><InboxPage items={items} selectedKey={key} onSelect={setKey} /></PaneHostProvider>
 }
 const three = [
-  item({ kind: 'blocked', key: 'kanban:main:t1', title: 'First', taskId: 't1', at: 300 }),
-  item({ kind: 'blocked', key: 'kanban:main:t2', title: 'Second', taskId: 't2', at: 200 }),
-  item({ kind: 'blocked', key: 'kanban:main:t3', title: 'Third', taskId: 't3', at: 100 })
+  item({ kind: 'blocked', blockKind: 'capability', key: 'kanban:main:t1', title: 'First', taskId: 't1', at: 300 }),
+  item({ kind: 'blocked', blockKind: 'capability', key: 'kanban:main:t2', title: 'Second', taskId: 't2', at: 200 }),
+  item({ kind: 'blocked', blockKind: 'capability', key: 'kanban:main:t3', title: 'Third', taskId: 't3', at: 100 })
 ]
 const detailApi = (extra: Record<string, unknown> = {}) => {
   window.nisso = {
@@ -172,6 +206,24 @@ test('the header menu holds the only "Close without answering" and closing advan
   await userEvent.click(screen.getByRole('button', { name: 'Yes, close it' }))
   expect(await screen.findByRole('status')).toHaveTextContent('Closed')
   expect(screen.queryByRole('heading', { name: 'Needs you' })).toBeNull()
+})
+
+test('the header menu closes the question it was asked about, and asks again when another one comes', async () => {
+  const inboxCloseNoAnswer = vi.fn(async () => {})
+  detailApi({ inboxCloseNoAnswer, inboxTalk: vi.fn(async () => null) })
+  const host = { openItem: vi.fn(), openTask: vi.fn(), open: vi.fn(), close: vi.fn(), selectedKey: null }
+  const view = (askId: string) => {
+    const ask = item({ key: 'ask:alfa:alfa', kind: 'ask', taskId: undefined, board: undefined, ask: { askId, question: `${askId}?`, expectsAnswer: true, profile: 'alfa' } })
+    return <PaneHostProvider value={host}><InboxPage items={[ask]} selectedKey={ask.key} onSelect={() => {}} /></PaneHostProvider>
+  }
+  const { rerender } = render(view('a1'))
+  await userEvent.click(await screen.findByRole('button', { name: 'More' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Close without answering' }))
+  rerender(view('a2'))
+  expect(screen.queryByRole('button', { name: 'Yes, close it' })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Close without answering' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Yes, close it' }))
+  expect(inboxCloseNoAnswer).toHaveBeenCalledExactlyOnceWith('ask:alfa:alfa', 'a2')
 })
 
 test('Esc with focus inside the ⋯ menu does not leave the item', async () => {

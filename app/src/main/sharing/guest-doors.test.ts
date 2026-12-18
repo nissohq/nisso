@@ -193,6 +193,45 @@ describe('two doors', () => {
     await server.closePublic()
   })
 
+  describe('closed while it opens', { timeout: 60_000 }, () => {
+    const answers = () => new Promise<boolean>((r) => {
+      const s = net.connect(port, '127.0.0.1')
+      s.on('connect', () => (s.destroy(), r(true)))
+      s.on('error', () => r(false))
+    })
+    /** What became of the opening; `open` is wrong. One that never ends runs into the test's time limit. */
+    const outcome = (opening: Promise<number>) => opening.then(() => 'open', (e: Error) => e.message)
+    beforeEach(() => server.closePublic())
+
+    it.each([0, 1, 2, 3])('closePublic %i moments later: nothing listens, and it opens again', async (moments) => {
+      const opening = outcome(server.openPublic(port))
+      for (let i = 0; i < moments; i++) await Promise.resolve()
+      await server.closePublic()
+      expect(await opening).toMatch(/closed while it opened/)
+      expect(await answers()).toBe(false)
+      expect(await server.openPublic(port)).toBe(port)
+      expect(await answers()).toBe(true)
+    })
+
+    it('also while it waits for the last one to end', async () => {
+      await server.openPublic(port)
+      void server.closePublic()
+      const opening = outcome(server.openPublic(port))
+      await server.closePublic()
+      expect(await opening).toMatch(/closed while it opened/)
+      expect(await answers()).toBe(false)
+    })
+
+    it.each([0, 1, 2])('close %i moments later: nothing listens', async (moments) => {
+      const opening = outcome(server.openPublic(port))
+      for (let i = 0; i < moments; i++) await Promise.resolve()
+      await server.close()
+      expect(await answers()).toBe(false)
+      expect(await opening).toMatch(/closed/)
+      expect(await answers()).toBe(false)
+    })
+  })
+
   it('strangers who fill the public door do not hold up the other', async () => {
     const tail = await tailnetGuest()
     for (let i = 0; i < 300; i++) {

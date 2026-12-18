@@ -6,6 +6,46 @@ All notable changes to Nisso are listed here, newest first. Dates are release da
 
 Nothing yet.
 
+## [0.1.3] - 2026-12-18
+
+### New features
+
+- Nisso and the starter team have faces of their own. Nisso has a new picture, and Dev, Writer and Researcher get their own character instead of an initial when you create them.
+- In a new conversation you can pick which bot you talk to, right below the message. Bots shared with you are there too, and what you have typed stays. Choose the default one in Settings › General.
+- Nisso is at the side of your screen, whichever app you work in. Write to your bots from the narrow tab, see which one needs you, and answer right there. Drag it anywhere; in Settings › Appearance you choose how clear its glass is, or turn it off.
+- Bots can ask each other when they get stuck on a task. The question goes first to the bot that gave the task, and to you only if that bot cannot decide or does not answer in 15 minutes. Turn it on in Settings › General.
+- Published apps can show fresh data. The refresh button of a dashboard now works in place when the bot gives its own service with it. Apps published earlier have to be published once more by the bot.
+- You can speak instead of typing. Conversations, documents, the window at the side of the screen and the bots' questions have a microphone button: what you say goes to the cursor as text, and is sent only when you send it. It works from the phone too. It needs a download of about 670 MB, once, under Settings › General › Dictation. Your voice does not go to another company's server: it becomes text on your own machine. A VPS needs at least 2 GB of free memory for it.
+- Every task that a bot works on in a conversation gets a kanban card by itself. The card is in Running during the work, then goes to Done, or says that it was stopped or interrupted. From a conversation of a project it goes to the project's own board, and the Information panel of the conversation shows it too. A mere question or a short answer gets no card.
+- The kanban can be turned on and off in Settings, under General. When off, Tasks disappears from the menu, the projects, the search and the phone, and bots add no new tasks. The existing tasks stay.
+- Reach Nisso from your phone without Tailscale on it. Turn it on in Settings › Phone and scan the QR code; nothing has to be installed on the phone. The Mac still needs Tailscale: it gives the Mac a public address, where only a phone that you paired can get in. The Mac has to be awake. Phones that are already paired go on working as before.
+- You can set on your phone when it tells you that something needs you: only when you are not at the computer, always or never. Each phone has its own setting, under Settings › This phone. On a VPS there are two: always or never.
+
+### Improvements
+
+- Questions for you wait. Nisso used to close them without an answer after three days; now they stay until you answer or close them.
+- You can ask back on a question in Needs you. The card says why the bot asks; decide with one button, or talk it over right there, in the conversation the question came from.
+- Bots in the sidebar start at the left edge. The arrow that opens their conversations is now on the right.
+- A document in a new tab can be edited, beside the other tabs, like a conversation. It used to open in a new column and could only be read.
+- You can attach files of up to 2 GB to a message, on the Mac and from the phone. On the phone you see how far the upload is, you can write the message meanwhile, and if the connection breaks it goes on from where it was. Keep Nisso open on it until it is done. A bot that somebody shared with you still takes files of up to 25 MB.
+- A conversation's project stands in its header, next to the bot's name, and opens the project or moves the conversation from there. Without a project a small folder icon shows where to put it in one. On the phone the message field is more compact and all its buttons are in one row: the bot's name, the project's folder (with a blue dot when one is picked), the plus, the microphone and send. On the phone the rows and cards of Needs you open with one tap, without a separate Review button.
+- The phone page loads faster. The Mac sends its files compressed and the phone keeps them, so it downloads about a fifth of what it did.
+
+### Bug fixes
+
+- A bot hears when a task it handed out is finished. The report comes to the conversation the task was started from, even if you closed or restarted Nisso meanwhile.
+- A restart, an update or a sleeping Mac no longer ruins running tasks. A task that was cut off starts again by itself and it does not count as a failure; after sleep the bot goes on where it was.
+- Tasks no longer get stuck on the board. A shortened bot name finds the right bot; if there is no such bot, the task stops and says why. Moving the Mac to another network does not hold a task up either.
+- An update goes through even while a bot is working. A process left behind in the background could keep Nisso's engine from starting.
+- The side panel of a conversation shows the tasks that were started from it. With a separate copy of Nisso's engine on your computer, bots made their tasks with that one, so a task did not know its conversation and its report never arrived.
+- To-do lists in documents stay lists. A pasted link or an empty item used to turn the whole list into raw text the next time you opened it.
+- The engine updates with a lot of data too. The backup before an update was cut off after a minute, and the app went on with the old engine without a word. Moving a larger Nisso to a VPS is fixed the same way.
+- The tasks of a new project appear at once. The app used to notice changes on a project's newly made board only within five minutes.
+- Attach a file that is too large and Nisso says so at once, with the size it takes. On the phone it used to send the file first and then show only an error code.
+- A message is no longer lost when the connection breaks while it is sent. If it did not go out, its text comes back to the message box; if it did, the conversation shows it.
+- A phone you unpair is out at once. Its requests under way end too, not only its new connections.
+- Pairing a phone tells you when Tailscale does not run on the Mac or its HTTPS is off. It used to give a QR code that the phone could not get in with; now it says what is missing.
+
 ## [0.1.2] - 2026-12-15
 
 ### New features
@@ -73,6 +113,7 @@ First public release.
 - There is no Slack or Gmail integration.
 
 [Unreleased]: https://github.com/nissohq/nisso-releases/releases
+[0.1.3]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.3
 [0.1.2]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.2
 [0.1.1]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.1
 [0.1.0]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.0

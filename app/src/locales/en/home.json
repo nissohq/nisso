@@ -19,7 +19,6 @@
       "writeOwn": "Write your own answer",
       "send": "Send",
       "sendLabel": "Send",
-      "ownAnswer": "Your own answer",
       "replyContinue": "Reply and continue",
       "sendContinue": "Send and continue",
       "addToVault": "Add to Vault",
@@ -157,6 +156,15 @@
     },
     "option": {
       "recommended": "Recommended"
+    },
+    "question": {
+      "why": "Why it asks",
+      "until": "Until you decide",
+      "waits": "The task waits.",
+      "options": "Your decision",
+      "write": "Write, or ask back…",
+      "sending": "Sending…",
+      "unsent": "Not sent:"
     },
     "row": {
       "newReply": "New reply",

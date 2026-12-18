@@ -10,7 +10,7 @@ import type { ConflictRow } from './doc-store'
 import { ownerOf } from './gateway'
 import { botDeleted, botRenamed } from './guard'
 import { looksMacOnly, parseDocPath, PROJECT_DOC, readMcpServers } from './docs'
-import { PROJECTS_BOT, PROJECTS_SWITCH, type ProjectSync } from './project-sync'
+import { KANBAN_SWITCH, PROJECTS_BOT, PROJECTS_SWITCH, QUESTIONS_SWITCH, type ProjectSync } from './project-sync'
 
 /** What a machine's engine offers the config sync: its home and the profile commands (create, rename). */
 export interface ConfigEngine {
@@ -47,7 +47,7 @@ export function engineConfigSync(o: {
   owners: () => GatewayOwner[]
   /** Phase 3: the cron job definitions travel as docs; `gate` follows the selection after each pass. */
   cron?: CronSync
-  /** The owner's projects travel as docs of the main bot. */
+  /** The owner's projects and switches travel as docs of the main bot. */
   projects?: ProjectSync
   /** Runs a pass, or gives null where none may run now: an import writes the same files. */
   between: <T>(pass: () => Promise<T>) => Promise<T | null>
@@ -106,7 +106,7 @@ export function engineConfigSync(o: {
         log(`conflict on ${c.path}: kept ${name(c.kept)}`)
         const rel = projectRel(c.path)
         if (rel) {
-          // Without a name it is the switch, or a project that is deleted here: the list in the settings shows those.
+          // Without a name it is a switch, or a project that is deleted here: the list in the settings shows those.
           const project = o.projects?.nameOf(rel)
           if (project) raiseSyncItem(o.inbox, 'projectConflict', rel, { project, machine: name(c.kept) })
           return
@@ -181,6 +181,8 @@ export function conflictViews(rows: ConflictRow[], syncDir: string, kindOf: (id:
     const rel = r.path.slice(`bot/${r.profile}/`.length)
     const id = PROJECT_DOC.exec(rel)?.[1]
     if (!id) return { file: rel.replace('#', ' › ') }
+    if (id === QUESTIONS_SWITCH) return { file: '', about: 'questionsSwitch' }
+    if (id === KANBAN_SWITCH) return { file: '', about: 'kanbanSwitch' }
     return id === PROJECTS_SWITCH ? { file: '', about: 'projectsSwitch' } : { file: projectName(id) ?? '', about: 'project' }
   }
   const done = new Set(readDone(syncDir))

@@ -14,7 +14,7 @@ import { askSeed, taskSeed } from './inbox/discussions'
 import { AskService, type AskKanban } from './inbox/asks'
 import { InboxActions } from './inbox/actions'
 import { inboxSignalsSkillMd } from './skills/inbox-signals-skill'
-import { RateLimiter, registerInboxTools, type AskToolsService } from './mcp/inbox-tools'
+import { RateLimiter, registerInboxTools, type AnswerRecorder, type AskToolsService } from './mcp/inbox-tools'
 import { registerAppTools, type AppToolsService } from './mcp/app-tools'
 import { registerDocTools, type DocToolsService } from './mcp/doc-tools'
 import { createHome } from './home'
@@ -46,7 +46,8 @@ const detail: TaskDetail = {
 /** Every prompt that starts a conversation with a bot. */
 const conversationPrompts = (): Record<string, string> => ({
   taskSeed: taskSeed(detail, 'main'),
-  askSeed: askSeed('Which colour?')
+  questionSeed: taskSeed(detail, 'main', { question: 'Which colour?', taskId: 't_42', board: 'main' }),
+  askSeed: askSeed({ question: 'Which colour?', why: 'The shop has two.', askId: 'ask_1' })
 })
 
 class MemFile {
@@ -56,9 +57,9 @@ class MemFile {
 }
 function askSetup() {
   const items: { key: string; closed?: boolean; kind: string }[] = []
-  const inbox = { upsertExternal: vi.fn(() => true), resolve: vi.fn(), close: vi.fn(), items: () => items as never }
+  const inbox = { upsertExternal: vi.fn(() => true), resolve: vi.fn(), close: vi.fn(), isHeld: vi.fn(() => false), dropHeld: vi.fn(() => false), blockedSince: vi.fn(() => null), items: () => items as never }
   const kanban = {
-    taskStatus: vi.fn(async () => 'blocked'),
+    task: vi.fn(async () => ({ status: 'blocked', assignee: null })),
     comment: vi.fn(async (_b: string, _t: string, _x: string) => {}),
     ready: vi.fn(async () => {}),
     boards: vi.fn(async () => ['b'])
@@ -69,7 +70,7 @@ function askSetup() {
 
 async function allToolTexts(): Promise<string[]> {
   const server = new McpServer({ name: 't', version: '1' })
-  registerInboxTools(server, {} as AskToolsService, 'seo', new RateLimiter())
+  registerInboxTools(server, {} as AskToolsService, 'seo', new RateLimiter(), {} as AnswerRecorder)
   registerAppTools(server, {} as AppToolsService, 'seo')
   registerDocTools(server, {} as DocToolsService, 'seo', '/home/x')
   registerTakeoverTools(server, {} as TakeoverToolsService, 'seo')
@@ -139,7 +140,7 @@ describe('owner text is relayed verbatim', () => {
   it('task comments and the ask seed', () => {
     const s = taskSeed({ ...detail, comments: [{ id: 2, task_id: 't_42', author: 'Anna', body: said, created_at: 2 }] } as unknown as TaskDetail, 'main')
     expect(s).toContain(`- Anna: ${said}`)
-    expect(askSeed(said)).toContain(`Your question: ${said}`)
+    expect(askSeed({ question: said, askId: 'ask_1' })).toContain(`Your question: ${said}`)
   })
 })
 

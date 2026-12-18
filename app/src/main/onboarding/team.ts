@@ -47,7 +47,7 @@ export async function createTeam(d: TeamDeps, ids: TeamTemplateId[], owner: stri
         role: t.role,
         blurb: '',
         source: { kind: 'empty' },
-        avatar: null,
+        avatar: t.avatar,
         soul: fill(t.soul, { name: name.displayName, owner }),
         model: null,
         reasoningEffort: null,

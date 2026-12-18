@@ -91,6 +91,12 @@ export default defineConfig({
       // The app version the sync tells the other machine (src/shared/app-version.ts).
       __NISSO_APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? JSON.parse(readFileSync(resolve("package.json"), "utf8")).version),
     },
+    build: {
+      rollupOptions: {
+        // The dictation worker is a process of its own, found beside index.js (src/core/dictation/node-fork.ts).
+        input: { index: resolve("src/main/index.ts"), "dictation-worker": resolve("src/core/dictation/worker.ts") },
+      },
+    },
   },
   preload: {
     build: {

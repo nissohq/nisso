@@ -257,6 +257,14 @@ describe('what could not be sent, while something else was written', () => {
     expect(m.api.chatSteer).toHaveBeenLastCalledWith(S1, 'quickly')
   })
 
+  test("a shared bot takes larger files than one's own, up to the limit of the sharing", async () => {
+    const m = await openIt()
+    const sized = (name: string, mb: number) => Object.defineProperty(new File(['x'], name), 'size', { value: mb * 1024 * 1024 })
+    await userEvent.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, [sized('a.mov', 25), sized('b.mov', 26)])
+    expect(await screen.findByText(/b\.mov.*25 MB at most/)).toBeInTheDocument()
+    expect(m.api.chatUpload.mock.calls.map((c: unknown[]) => c[1])).toEqual(['a.mov'])
+  })
+
   test('also when the conversation was closed meanwhile; with its files', async () => {
     const m = await openIt()
     m.api.chatUpload.mockResolvedValueOnce({ path: 'feltoltes/a.txt', size: 1 })

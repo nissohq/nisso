@@ -9,6 +9,7 @@ import {
   type DoorName, type GateFailure, type GuestAnswer, type GuestErrorCode, type GuestFailure, type GuestPush, type GuestRpc, type GuestToolCall, type GuestToolOutcome,
   type UploadAnswer
 } from '../../shared/sharing-protocol'
+import { Counter, PUBLIC_LIMITS } from '../public-limits'
 import { foreignRequest } from '../web-guard'
 import { clientOf, complainer, GuestCalls, GuestError, type BotCard, type Caller, type GuestChat, type GuestToolsOffer } from './guest-calls'
 import { markUpload, openFile, receive, saveUpload } from './guest-files'
@@ -37,18 +38,18 @@ const DEFAULTS = {
   /** How long what a guest has open stays so without a connection. */
   viewMs: 30_000,
   pushMs: 25,
-  headersMs: 10_000,
+  headersMs: PUBLIC_LIMITS.headersMs,
   bodyMs: 30_000,
   /** A whole request, an upload of 25 MB over a slow line included. */
   requestMs: 10 * 60_000,
   /** An answer that nobody reads. */
-  idleMs: 60_000,
+  idleMs: PUBLIC_LIMITS.idleMs,
   /** How long the rest of a body that is of no interest is still taken, so that the answer arrives. */
   drainMs: 5000,
   /** The same for who passed no gate. */
   refusedMs: 500,
   connections: 256,
-  sockets: 4,
+  sockets: PUBLIC_LIMITS.sockets,
   /** Sockets that have not said who they are: all, those of one login, and those of logins that are no guest's. */
   strangers: 32,
   strangersEach: 4,
@@ -62,7 +63,7 @@ const DEFAULTS = {
   /** Requests of nobody yet, to join. */
   joins: 32,
   joinsEach: 4,
-  joinMs: 5000,
+  joinMs: PUBLIC_LIMITS.strangerBodyMs,
   joinBody: 4 * 1024,
   rpcBody: 1024 * 1024,
   /** An answer of a guest's tool, from a guest with a call waiting: GUEST_MCP_LIMITS.result characters, as JSON. */
@@ -148,6 +149,8 @@ interface Door {
   name: DoorName
   gate: Gate
   server: http.Server
+  /** Settles when it listens, or cannot. */
+  opening: Promise<unknown>
   closing: Promise<void> | null
   sockets: Set<WebSocket>
   joins: Counter
@@ -232,35 +235,6 @@ const fail = <E extends GuestErrorCode>(error: E): GuestFailure<E> => ({ ok: fal
 /** Everything that is sent from here may be cut off by the other end at any time. */
 const ignore = (): void => undefined
 
-/** How many there are, all and of each. */
-class Counter {
-  total = 0
-  private readonly by = new Map<string, number>()
-
-  keys(): IterableIterator<string> {
-    return this.by.keys()
-  }
-
-  of(who: string): number {
-    return this.by.get(who) ?? 0
-  }
-
-  /** Gives what takes it back; that works once. */
-  add(who: string): () => void {
-    this.total++
-    this.by.set(who, this.of(who) + 1)
-    let done = false
-    return () => {
-      if (done) return
-      done = true
-      this.total--
-      const left = this.of(who) - 1
-      if (left > 0) this.by.set(who, left)
-      else this.by.delete(who)
-    }
-  }
-}
-
 /** The door on the tailnet: Tailscale says who it is, and a token, given once, that it is the machine that was let in. */
 function loginGate(o: Pick<GuestServerOptions, 'book' | 'log'>): Gate {
   const enter = (login: string | null, token: string): Entry =>
@@ -300,6 +274,8 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
   /** The bytes of the answers that each guest has not read. */
   const unread = new Map<string, number>()
   let publicDoor: Door | null = null
+  /** How often it was closed: what began to open before that must not stay open. */
+  let closes = 0
   const complain = complainer(o.now)
   let closing: Promise<void> | null = null
 
@@ -935,7 +911,7 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
       complain('what was sent could not be stored', e)
     }
     const doors = [tailnetDoor, ...(publicDoor ? [publicDoor] : [])]
-    const closed = Promise.all(doors.map(({ server }) => new Promise<void>((done) => server.close(() => done()))))
+    const closed = Promise.all(doors.map(stopListening))
     for (const t of transfers) t.abort()
     const guests = new Set([...[...clients].map((c) => c.guest), ...views.keys(), ...requests.keys()])
     for (const c of clients) offline(c.guest)
@@ -959,7 +935,7 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
         handle(door, req, res).catch((e) => sendError(res, e, GUEST_STATUS.ok))
       }
     )
-    const door: Door = { name, gate, server, closing: null, sockets: new Set(), joins: new Counter(), strangers: new Counter(), outside: new Counter() }
+    const door: Door = { name, gate, server, opening: Promise.resolve(), closing: null, sockets: new Set(), joins: new Counter(), strangers: new Counter(), outside: new Counter() }
     server.maxConnections = limits.connections
     server.on('upgrade', (req, socket, head) => upgrade(door, req, socket, head))
     return door
@@ -977,25 +953,43 @@ export function startGuestServer(o: GuestServerOptions): Promise<GuestServer> {
     })
   }
 
+  /** A `close` before the server listens ends that too, but tells nobody who waits for it. */
+  async function stopListening({ server, opening }: Door): Promise<void> {
+    if (!server.listening) await opening.catch(ignore)
+    await new Promise<void>((done) => server.close(() => done()))
+  }
+
   async function openPublic(port: number): Promise<number> {
     if (!o.publicGate) throw new Error('There is no gate for the public door')
-    await publicDoor?.closing
+    const before = closes
+    while (publicDoor?.closing) await publicDoor.closing
     if (closing) throw new Error('The server for guests is closed')
+    if (closes !== before) throw new Error('The public door was closed while it opened')
     if (publicDoor) throw new Error('The public door is open')
     const door = (publicDoor = doorOf('public', o.publicGate))
+    const opening = listen(door, port)
+    door.opening = opening
+    let at: number
     try {
-      return await listen(door, port)
+      at = await opening
     } catch (e) {
       if (publicDoor === door) publicDoor = null
       throw e
     }
+    const ended = door.closing ?? closing
+    if (ended) {
+      await ended
+      throw new Error('The public door was closed while it opened')
+    }
+    return at
   }
 
   async function closePublic(): Promise<void> {
+    closes++
     const door = publicDoor
     if (!door) return
     door.closing ??= (async () => {
-      const closed = new Promise<void>((done) => door.server.close(() => done()))
+      const closed = stopListening(door)
       for (const t of [...transfers]) if (t.door === door) t.abort()
       for (const c of [...clients]) if (c.door === door) end(c, 'off')
       for (const ws of door.sockets) shut(ws, CLOSE_AWAY)

@@ -7,7 +7,7 @@ import type { MemoryBackend } from '../../shared/engine'
 import { LocalizedError } from '../../shared/i18n/errors'
 import { SHARE_PROFILE } from '../../shared/sharing'
 import type { EngineAdmin } from '../admin/admin'
-import { NISSO_MEMORY_AUX_TASKS, pinMemoryAuxModels } from '../engine/builtin-config'
+import { NISSO_AUX_TASKS, pinMemoryAuxModels } from '../engine/builtin-config'
 import { childEnv } from '../engine/env'
 import { corePython, readPackManifest } from '../engine/pack-manifest'
 import { assertBuiltinPath, type BuiltinLayout } from '../engine/paths'
@@ -122,7 +122,7 @@ function configText(yaml: string): string {
   const config: unknown = parse(yaml, { version: '1.1', logLevel: 'error' })
   const aux = (config as { auxiliary?: unknown } | null)?.auxiliary
   if (typeof aux === 'object' && aux !== null) {
-    for (const task of NISSO_MEMORY_AUX_TASKS) delete (aux as Record<string, unknown>)[task]
+    for (const task of NISSO_AUX_TASKS) delete (aux as Record<string, unknown>)[task]
     if (!Object.keys(aux).length) delete (config as { auxiliary?: unknown }).auxiliary
   }
   return JSON.stringify(config)

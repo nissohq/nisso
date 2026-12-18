@@ -15,7 +15,8 @@ export interface ScreenIpcDeps {
 
 const PANES: Record<ScreenSettingsPane, string> = {
   screen: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
-  accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'
+  accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+  microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone'
 }
 
 const profileArg = (v: unknown): string => {
@@ -28,7 +29,7 @@ export function screenHandlers(deps: ScreenIpcDeps): Record<string, Handler> {
   return {
     [IPC.screenStatus]: (() => deps.status.get(undefined)) as Handler,
     [IPC.screenOpenSettings]: (async (pane: unknown) => {
-      if (pane !== 'screen' && pane !== 'accessibility') throw new LocalizedError('screen.unknownSetting')
+      if (pane !== 'screen' && pane !== 'accessibility' && pane !== 'microphone') throw new LocalizedError('screen.unknownSetting')
       await deps.openSettings(PANES[pane])
     }) as Handler,
     [IPC.screenGetPlace]: (async (profile: unknown) => deps.place.get(profileArg(profile))) as Handler,

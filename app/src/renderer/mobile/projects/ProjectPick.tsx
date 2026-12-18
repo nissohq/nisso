@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Folder, Plus } from 'lucide-react'
+import { Check, Folder, Plus } from 'lucide-react'
 import { useT } from '../../i18n/I18nProvider'
 import { openProjectDialog } from '../../projects/ProjectDialog'
 import { ProjectMark } from '../../projects/ProjectMark'
@@ -10,7 +10,10 @@ interface Props {
   onChange: (id: string | null) => void
 }
 
-/** The project of a new conversation, picked in a sheet of its own. Archived ones cannot be picked. Nothing while the feature is off. */
+/**
+ * The project of a new conversation, in the composer's row: a folder, with a dot while one is picked. It is picked in a
+ * sheet of its own; archived ones cannot be. Nothing while the feature is off.
+ */
 export function ProjectPick({ value, isLoading = false, onChange }: Props & { /** A project is named, but the projects are not known yet. */ isLoading?: boolean }) {
   const { t } = useT()
   const { openView } = useSheets()
@@ -21,15 +24,14 @@ export function ProjectPick({ value, isLoading = false, onChange }: Props & { /*
   return (
     <button
       type="button"
-      className="m-pick-btn"
+      className="m-pick-icon"
       disabled={isLoading}
       aria-busy={isLoading || undefined}
       aria-label={`${t('projects.pick')}: ${name}`}
       onClick={() => openView(t('projects.pick'), (view) => <PickList value={picked?.id ?? null} onChange={onChange} view={view} />)}
     >
-      {picked ? <ProjectMark project={picked} size={18} /> : <Folder size={16} strokeWidth={1.8} aria-hidden="true" />}
-      <span className="m-pick-name">{name}</span>
-      <ChevronDown size={14} strokeWidth={1.8} aria-hidden="true" />
+      <Folder size={20} strokeWidth={1.8} aria-hidden="true" />
+      {(picked || isLoading) && <span className="m-pick-dot" aria-hidden="true" />}
     </button>
   )
 }

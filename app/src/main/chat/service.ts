@@ -16,21 +16,24 @@ import {
   type SlashCommandInfo,
   type SlashResult,
   SECRET_METHODS,
-  SESSION_ID
+  SESSION_ID,
+  MAX_ATTACHED_BYTES
 } from '../../shared/chat'
+import { ATTACH_TIMEOUT_MS } from '../../shared/remote'
 import { SLASH_TIMEOUT_MS, num, toCommands, toDispatch, toUsage } from './slash'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import type { ChatRequestInfo, InboxItem } from '../../shared/inbox'
-import { dataUrl, originalName } from './staging'
+import { dataUrl, dropStaged, goneError, goneFrom, holdStaged, markSent, noRoom, originalName } from './staging'
 import { withMediaNote } from '../../shared/media'
 import { stripNotes } from '../../shared/projects'
 import { EngineHttpError, type EngineHttp } from '../engine-api/http'
 import { rowOrigin, wentOn, type LineageRow } from '../session-lineage'
 import { readSessionList, retryStoreOpen, sessionListError, type RetryOptions } from '../engine-api/session-store'
+import type { WakeResult } from '../inbox/report-waker'
 import type { InboxStore } from '../inbox/store'
 import type { ProjectsService } from '../projects/service'
 import { RpcError, SocketClosedError, type ChatEvent as WireEvent, type ChatSocketStatus } from './socket'
-import { LocalizedError, encodeError } from '../../shared/i18n/errors'
+import { LocalizedError, decodeError, encodeError } from '../../shared/i18n/errors'
 import { join } from 'node:path'
 import { tMain } from '../i18n'
 import { currentEngine } from '../engine/current'
@@ -53,6 +56,8 @@ const RESUME_TIMEOUT_MS = 90_000
 /** Session-less broadcasts (params.session_id '') that carry the runtime id in payload.session_id. */
 const BROADCAST = new Set(['approval.cancelled', 'session.reclaimed'])
 const AUTOMATIC = new Set<string>(AUTOMATIC_SOURCES)
+/** How long a conversation opened for its report waits for the turn to start (the engine looks every 5 s). */
+const WAKE_KEEP_MS = 2 * 60_000
 /** The engine takes a profile's name in any case. */
 const canonical = (profile: string): string => profile.trim().toLowerCase()
 const isShare = (profile: unknown): profile is string => typeof profile === 'string' && SHARE_PROFILE.test(canonical(profile))
@@ -125,7 +130,7 @@ export interface ChatServiceOptions {
   readyTimeoutMs?: number
   /**
    * Is the user looking at the app right now (some window visible, not minimized, focused)?
-   * When not, approval/clarify requests of OPEN sessions also become inbox items + notifications.
+   * When so, approval/clarify requests of OPEN sessions are notified as seen: only a phone that is always told hears of them.
    * Default: always attentive.
    */
   isRendererAttentive?: () => boolean
@@ -163,6 +168,8 @@ interface Rec {
   submitting?: boolean
   /** A message was handed to the engine, which may or may not have got it. */
   tried?: boolean
+  /** Opened for a report (`wake`): kept until the turn that it starts has ended. */
+  waking?: boolean
 }
 
 interface Pending {
@@ -253,8 +260,18 @@ export function chatError(e: unknown): Error {
 /** `notSent` on the error: the message surely did not arrive. */
 const unsent = (e: unknown): unknown => (e instanceof Error ? Object.assign(e, { notSent: true }) : e)
 
+/** The composer hears it too, which gets only the text of an error. */
+function mayBeSent(e: Error): Error {
+  const known = decodeError(e)
+  return known ? new LocalizedError(known.code, { ...known.params, mayBeSent: 1 }) : e
+}
+
 /** The engine answered, and it was no. Nisso's own codes are for calls that got no answer. */
-const refused = (e: unknown): boolean => e instanceof RpcError && e.code !== -32000 && e.code !== -32001
+const refused = (e: unknown): boolean => e instanceof RpcError && e.code !== -32000 && e.code !== -32001 && !isUnconfirmed(e)
+/** The engine handed the message on, and does not know whether it was taken. */
+const isUnconfirmed = (e: RpcError): boolean => reasonOf(e) === 'SESSION_OWNER_UNCONFIRMED'
+/** It said no before anything was done: its 4xxx, "reconnect" and "not saved". Not where something broke inside. */
+const isCertain = (e: unknown): boolean => e instanceof RpcError && !isUnconfirmed(e) && ((e.code >= 4000 && e.code < 5000) || [5035, 5070, 5071, 5072].includes(e.code))
 
 /** One legacy `open_requests` entry: `{id:'srq-…', method, params}`. Entries without a string id are skipped. */
 const toRequest = (x: any): ServerRequest | null => {
@@ -280,7 +297,7 @@ const toRequest = (x: any): ServerRequest | null => {
  */
 export class ChatService extends EventEmitter {
   private socket: ChatSocketLike | null = null
-  private notify: (items: InboxItem[]) => void = () => {}
+  private notify: (items: InboxItem[], seen: boolean) => void = () => {}
   private readonly records = new Map<string, Rec>()
 
   /** 29: how many stored sessions have a turn running (the update restart asks first while any does). */
@@ -349,8 +366,8 @@ export class ChatService extends EventEmitter {
 
   // ---- lifecycle (background wiring) ----
 
-  /** Binds a fresh socket (signed in). Call before socket.start() so no frame is missed. */
-  attach(socket: ChatSocketLike, notify: (items: InboxItem[]) => void): void {
+  /** Binds a fresh socket (signed in). Call before socket.start() so no frame is missed. `seen`: somebody has the conversation in front of them. */
+  attach(socket: ChatSocketLike, notify: (items: InboxItem[], seen: boolean) => void): void {
     if (this.socket) this.detach()
     this.socket = socket
     this.notify = notify
@@ -387,6 +404,20 @@ export class ChatService extends EventEmitter {
    */
   rendererGone(): void {
     this.clientGone('desktop')
+  }
+
+  /** Clients whose window is closed while its conversations go on (the edge chat): nobody looks at those. */
+  private away = new Set<string>()
+
+  setAway(client: string, away: boolean): void {
+    if (away) this.away.add(client)
+    else this.away.delete(client)
+  }
+
+  /** Some client shows the conversation in a window that is open. */
+  private shown(rec: Rec): boolean {
+    const clients = [...(this.openCounts.get(rec.key)?.keys() ?? [])]
+    return rec.open && !(clients.length > 0 && clients.every((c) => this.away.has(c)))
   }
 
   /** A client went away (desktop reload, phone disconnect): drop its views; sessions nobody else views close. */
@@ -509,6 +540,38 @@ export class ChatService extends EventEmitter {
     return this.snapshot(rec, page.rows, page.hasOlder)
   }
 
+  /**
+   * Opens a conversation in the engine that nobody views, so that it takes the report waiting for it (ReportWaker) and
+   * goes on. Its approvals reach the inbox like those of any closed conversation.
+   */
+  async wake(storedId: string, profile: string): Promise<WakeResult> {
+    if (isShare(profile) || isShare(this.records.get(storedId)?.profile)) return 'no'
+    if (this.opening.has(storedId)) return 'busy'
+    const known = this.records.get(storedId)
+    if (known && this.mapped(known)) return known.running || known.waking ? 'busy' : 'woken'
+    const sock = await this.ready()
+    const meta = await retryStoreOpen(() => this.http.get<SessionRowDto>(`/api/sessions/${encodeURIComponent(storedId)}`, { profile }), this.storeRetry)
+    if (AUTOMATIC.has(String(meta?.source ?? ''))) return 'no'
+    const res = await sock.call('session.resume', { session_id: storedId, profile, omit_messages: true }, RESUME_TIMEOUT_MS)
+    const runtime = String(res.session_id)
+    // Opened meanwhile, or open under an earlier id of the same conversation: that record goes on hearing of it.
+    if (this.socket !== sock || this.opening.has(storedId) || this.records.has(storedId) || this.byRuntime.has(runtime)) return 'woken'
+    const rec: Rec = {
+      key: storedId, serverId: storedId, profile, title: notelessPreview(meta?.title), open: false,
+      running: !!res?.running, readOnly: false, temp: false, waking: true
+    }
+    this.records.set(storedId, rec)
+    this.bind(rec, runtime)
+    this.raiseOpen(rec, res?.open_requests)
+    const timer = setTimeout(() => {
+      if (!rec.waking || rec.running) return
+      rec.waking = false
+      if (!rec.open && this.records.get(storedId) === rec) this.release(rec)
+    }, WAKE_KEEP_MS)
+    timer.unref?.()
+    return 'woken'
+  }
+
   async older(storedId: string, beforeOffset: number): Promise<OlderPage> {
     const rec = this.records.get(storedId)
     if (!rec) throw new Error(NOT_OPEN)
@@ -548,29 +611,36 @@ export class ChatService extends EventEmitter {
     return this.snapshot(rec, [], false)
   }
 
-  /** `{status:'readonly'}` when another process owns the session (a 'readonly' event goes out too). */
-  async submit(storedId: string, text: string, attachments?: string[], o: { guest?: string } = {}): Promise<{ status: string }> {
+  /** `{status:'readonly'}` when another process owns the session (a 'readonly' event goes out too).
+   * `o.queued`: never into a turn that runs; it waits for it. */
+  async submit(storedId: string, text: string, attachments?: string[], o: { guest?: string; queued?: boolean } = {}): Promise<{ status: string }> {
+    const files = Array.isArray(attachments) ? attachments.filter((a): a is string => typeof a === 'string' && a !== '') : []
+    if (!files.length) return this.submitWith(storedId, text, files, o)
+    const release = holdStaged(files)
+    try {
+      const gone = await goneFrom(files)
+      if (gone.length) throw unsent(goneError(gone))
+      return await this.submitWith(storedId, text, files, o)
+    } finally {
+      await release()
+    }
+  }
+
+  private async submitWith(storedId: string, text: string, files: string[], o: { guest?: string; queued?: boolean }): Promise<{ status: string }> {
     const { rec, sock } = await this.writable(storedId, o.guest)
     let isOut = false
+    let unmark = (): void => undefined
+    /** The engine has its own copy of these; else it works with the file where it is. */
+    const copied: string[] = []
     try {
-      const files = Array.isArray(attachments) ? attachments.filter((a): a is string => typeof a === 'string' && a !== '') : []
       let body = String(text)
       if (files.length) {
         // prompt.submit has no attachments param: each staged file is attached to the session and its `@file:` ref goes into the text.
         const refs: string[] = []
         for (const path of files) {
-          const name = originalName(path) || 'attachment'
-          let a: any
-          try {
-            a = await sock.call('file.attach', { session_id: rec.runtime, path, name })
-          } catch (e) {
-            // The gateway cannot see this machine's file (remote gateway): send the bytes instead.
-            if (!(e instanceof RpcError)) throw e
-            const bytes = await readFile(path).catch(() => null)
-            if (!bytes) throw e
-            a = await sock.call('file.attach', { session_id: rec.runtime, data_url: dataUrl(bytes, name), name })
-          }
+          const a = await this.attachFile(sock, rec.runtime!, path)
           if (typeof a?.ref_text === 'string' && a.ref_text) refs.push(a.ref_text)
+          if (a?.uploaded === true) copied.push(path)
         }
         body = [body, ...refs].filter((x) => x !== '').join('\n')
       }
@@ -579,27 +649,53 @@ export class ChatService extends EventEmitter {
       if (noted) body = withMediaNote(body)
       rec.submitting = !!o.guest // the guest may leave before the answer
       rec.tried = isOut = true
+      unmark = markSent(files)
       // A guest's message is never put into a turn that runs (the engine's default busy mode): it waits for it, and gets a
       // turn of its own, which the host ties to the message (Ruling R15).
-      const r = await sock.call('prompt.submit', { session_id: rec.runtime, text: body, ...(o.guest ? { queued: true } : {}) })
+      const r = await sock.call('prompt.submit', { session_id: rec.runtime, text: body, ...(o.guest || o.queued ? { queued: true } : {}) })
       rec.temp = false
       if (noted) rec.mediaNoted = true
+      // Not before: a message that did not go is sent again, with the same files.
+      await Promise.all(copied.map(dropStaged))
       // Queued in the gateway owner's FIFO: the reply runs there, nothing streams here.
       if (r?.status === 'queued' && r?.forwarded === true) this.emitEvent(rec.key, 'forwarded', {})
       return { status: String(r?.status ?? 'streaming') }
     } catch (e) {
+      if (isCertain(e)) unmark()
       if (e instanceof RpcError && e.code === 4090 && reasonOf(e) === 'SESSION_NOT_OWNED') {
         rec.readOnly = 'elsewhere'
         this.emitEvent(rec.key, 'readonly', { readOnly: 'elsewhere' })
         return { status: 'readonly' }
       }
-      throw isOut && !refused(e) ? chatError(e) : unsent(chatError(e))
+      throw isOut && !refused(e) ? mayBeSent(chatError(e)) : unsent(chatError(e))
     } finally {
       if (rec.submitting) {
         rec.submitting = false
         // Not even begun, and nobody is left.
         if (rec.temp && !rec.open && this.records.get(rec.key) === rec) this.release(rec)
       }
+    }
+  }
+
+  private async attachFile(sock: ChatSocketLike, runtime: string, path: string): Promise<any> {
+    const name = originalName(path) || 'attachment'
+    try {
+      return await sock.call('file.attach', { session_id: runtime, path, name }, ATTACH_TIMEOUT_MS)
+    } catch (e) {
+      if (!(e instanceof RpcError)) throw e
+      const s = await stat(path).catch(() => null)
+      if (!s) throw goneError([path])
+      if (s.size > MAX_ATTACHED_BYTES) {
+        const why = `${e.message} ${reasonOf(e)}`
+        if (/no space|storage_unavailable/i.test(why)) throw noRoom(s.size)
+        // What the two kinds of engine say of a path that they cannot see.
+        if (/not found on gateway|invalid_params/i.test(why)) throw new LocalizedError('chat.fileNotThere', { mb: MAX_ATTACHED_BYTES / 1024 / 1024 })
+        throw e
+      }
+      // The gateway cannot see this machine's file (remote gateway): send the bytes instead.
+      const bytes = await readFile(path).catch(() => null)
+      if (!bytes) throw e
+      return sock.call('file.attach', { session_id: runtime, data_url: dataUrl(bytes, name), name })
     }
   }
 
@@ -977,6 +1073,7 @@ export class ChatService extends EventEmitter {
   }
 
   private keeps(rec: Rec): boolean {
+    if (rec.waking) return true
     return isShare(rec.profile) && (!rec.temp || !!rec.submitting) && rec.readOnly !== 'automatic'
   }
 
@@ -1125,6 +1222,7 @@ export class ChatService extends EventEmitter {
         break
       case 'message.complete':
         rec.running = false
+        rec.waking = false
         break
       case 'session.title':
         if (typeof p.title === 'string') rec.title = stripNotes(p.title, true)
@@ -1222,7 +1320,7 @@ export class ChatService extends EventEmitter {
     if (this.pending.has(r.id)) return
     if (!HANDLED.has(r.method)) return this.refuseUnknown(r)
     const guest = this.guestOf(rec.profile)
-    if ((guest || !rec.open) && DECLINE_IN_BACKGROUND.has(r.method)) {
+    if ((guest || !this.shown(rec)) && DECLINE_IN_BACKGROUND.has(r.method)) {
       // Nobody can type a password into a closed session, and nobody may into a guest's: decline like the UI does.
       this.socket?.reply(r.id, { value: '' })
       return
@@ -1232,7 +1330,7 @@ export class ChatService extends EventEmitter {
     const p: Pending = { storedId: rec.key, profile: rec.profile, req: narrow ? narrowed(req, guest) : req, narrowed: narrow }
     // A guest's question is the guest's to answer.
     if (BACKGROUND_INBOX.has(r.method) && (!guest || narrow)) {
-      // Always listed in the inbox; only a pop-up notification depends on the user not looking at it.
+      // Always listed in the inbox; who is notified depends on whether somebody is looking at it.
       const item: InboxItem = {
         key: `chat:${rec.key}:${r.id}`,
         kind: 'chat-approval',
@@ -1246,15 +1344,19 @@ export class ChatService extends EventEmitter {
         ...(guest ? { guest } : {})
       }
       p.inboxKey = item.key
-      let tell = !!guest // always: the guest's bot waits for the owner
+      let tell = !!guest // always, and never as seen: the guest's bot waits for the owner
+      let seen = false
       try {
         const isNew = this.store.upsertExternal(item)
-        if (!guest) tell = isNew && (!rec.open || !this.attentive())
+        if (!guest) {
+          tell = isNew
+          seen = this.shown(rec) && this.attentive()
+        }
       } catch (e) {
         console.error('[chat] inbox item for a background request failed', e)
       }
       try {
-        if (tell) this.notify([item])
+        if (tell) this.notify([item], seen)
       } catch (e) {
         console.error('[chat] notification for a background request failed', e)
       }

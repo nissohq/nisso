@@ -104,3 +104,12 @@ test('a missing computer-use permission puts a red dot on Screen', async () => {
   await userEvent.click(await infoBtn())
   await waitFor(() => expect(screen.getByRole('tab', { name: /Screen/ }).querySelector('[data-live="perm"]')).not.toBeNull())
 })
+
+test('with the kanban off the panel has no tasks, and opens on the artifacts', async () => {
+  setup({ getAppPrefs: vi.fn(async () => ({ kanban: false })), sessionTasks: vi.fn(async () => [{ id: 't1', board: 'main', title: 'Old task', status: 'done' }]) })
+  render(<ChatView storedId="s1" profile="default" />)
+  await userEvent.click(await infoBtn())
+  await waitFor(() => expect(screen.getAllByRole('tab').map((t) => t.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Artifacts 0', 'Browser', 'Screen']))
+  expect(screen.getByRole('tab', { name: /Artifacts/ })).toHaveAttribute('aria-selected', 'true')
+  expect(await infoBtn()).toHaveTextContent(/0$/)
+})

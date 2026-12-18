@@ -410,3 +410,14 @@ test('a new app version shows the blue "New version" pill by the name; it opens 
   expect(await screen.findByRole('heading', { name: 'Updates' })).toBeInTheDocument()
   expect(localStorage.getItem('nisso.settingsSection')).toBe('updates')
 })
+
+test('with the kanban off Tasks is not among the tools, and comes back when it is turned on', async () => {
+  let push: (p: unknown) => void = () => {}
+  mount({ getAppPrefs: vi.fn(async () => ({ hiddenBots: [], kanban: false })), onAppPrefs: vi.fn((cb: (p: unknown) => void) => ((push = cb), () => {})) })
+  render(<App />)
+  await screen.findByRole('main')
+  await waitFor(() => expect(within(sidebar()).queryByRole('button', { name: 'Tasks' })).toBeNull())
+  expect(within(sidebar()).getByRole('button', { name: 'Scheduled jobs' })).toBeInTheDocument()
+  act(() => push({ hiddenBots: [], kanban: true }))
+  expect(within(sidebar()).getByRole('button', { name: 'Tasks' })).toBeInTheDocument()
+})

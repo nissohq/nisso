@@ -1,6 +1,8 @@
 import { ArrowUp, Settings } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { SessionListItem } from '../../../shared/chat'
+import { FieldMic } from '../../dictation/MicButton'
+import { useStartPlace } from '../../dictation/useChatPlace'
 import { useT } from '../../i18n/I18nProvider'
 import { previewLine, rowTime, sessionTitle } from '../../sessions/SessionList'
 import { useNav } from '../../shell/Nav'
@@ -16,6 +18,7 @@ export function BotHome({ name }: { name: string }) {
   const { map } = useLifecycleMap()
   const meta = useBotMeta(name, map)
   const [text, setText] = useState('')
+  const dictated = useStartPlace(`bot:${name}`)
   const [rows, setRows] = useState<SessionListItem[] | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -36,7 +39,8 @@ export function BotHome({ name }: { name: string }) {
     const msg = text.trim()
     if (!msg) return
     setText('')
-    nav.openSession('', name, msg, true)
+    const start = dictated.leave()
+    nav.openSession('', name, msg, true, ...(start.dictation ? [start] : []))
   }
 
   return (
@@ -54,7 +58,7 @@ export function BotHome({ name }: { name: string }) {
           </button>
         </header>
 
-        <div className="bh-box">
+        <div className="bh-box" data-dictate="">
           <textarea
             aria-label={t('bots.home.messageLabel', { name: meta.displayName })}
             className="bh-input"
@@ -71,6 +75,7 @@ export function BotHome({ name }: { name: string }) {
           />
           <div className="bh-box-foot">
             <span className="bh-hint">{t('bots.home.hint')}</span>
+            <FieldMic place={dictated.place} />
             <button type="button" className="bh-send" aria-label={t('bots.home.send')} disabled={!text.trim()} onClick={send}>
               <ArrowUp size={16} strokeWidth={2} aria-hidden="true" />
             </button>

@@ -19,7 +19,8 @@ import { openHubStore, type HubStore } from '../../core/sync/hub-store'
 import { newPairSecrets, writeClientPair, writeHubPair, type ClientPair } from '../../core/sync/pair'
 import { syncVersion } from '../../core/sync/version'
 import { makeSelfSigned } from '../../core/vps/selfsigned'
-import { createDeviceAuth, AuthRefusedError, type KeyStore, type StoredDevice } from '../../renderer/mobile/device-auth'
+import { webSigner, type WebDevice, type WebKeyStore } from '../../renderer/mobile/web-signer'
+import { createDeviceAuth, AuthRefusedError } from '../../shared/bridge/device-auth'
 import { decodeError } from '../../shared/i18n/errors'
 import { IPC } from '../../shared/ipc'
 import { createBridgeAuth, type BridgeAuth } from '../mobile/auth'
@@ -67,7 +68,7 @@ beforeEach(async () => {
     chat: { open: vi.fn(), close: vi.fn(), create: vi.fn(), clientGone: vi.fn(), pendingMethod: vi.fn() } as unknown as BridgeOpts['chat'],
     snapshot: () => ({ conn: {}, inbox: [] }),
     staticDir: www,
-    push: { publicKey: () => 'VAPID', subscribe: (id, sub) => void devices.setPush(id, sub), unsubscribe: (id) => void devices.setPush(id, null), test: async () => undefined },
+    push: { publicKey: () => 'VAPID', subscribe: (id, sub) => void devices.setPush(id, sub), unsubscribe: (id) => void devices.setPush(id, null), test: async () => undefined, when: () => ({ when: 'always', choices: ['always', 'never'] }), setWhen: () => undefined },
     ownerLogin: () => OWNER,
     devMode: false,
     port: 0,
@@ -151,10 +152,10 @@ describe('Mac ↔ hub over the public address', () => {
 })
 
 describe('the Mac pairs, lists and revokes devices; the phone proves its key', () => {
-  const memory = (): KeyStore & { v: StoredDevice | null } => ({
+  const memory = (): WebKeyStore & { v: WebDevice | null } => ({
     v: null,
     async get() { return this.v },
-    async put(d) { this.v = d },
+    async put(d, { privateKey }) { this.v = { ...d, privateKey } },
     async clear() { this.v = null }
   })
 
@@ -171,7 +172,7 @@ describe('the Mac pairs, lists and revokes devices; the phone proves its key', (
     }) as unknown as SubtleCrypto
     const keys = memory()
     const f = pinnedFetch(origin, pin)
-    const phone = createDeviceAuth({ base: origin, store: keys, fetch: f, subtle })
+    const phone = createDeviceAuth({ base: origin, store: keys, fetch: f, signerFor: webSigner(subtle) })
     await phone.load()
     expect(phone.paired()).toBe(false)
     await phone.pair(code.code.replace('-', ''), 'iPhone', 'phone')
@@ -179,6 +180,11 @@ describe('the Mac pairs, lists and revokes devices; the phone proves its key', (
     // Page code can never read the key out.
     expect(keys.v!.privateKey.extractable).toBe(false)
     const token = await phone.token()
+    // The page opened again: the stored key signs.
+    const reopened = createDeviceAuth({ base: origin, store: keys, fetch: f, signerFor: webSigner(subtle) })
+    await reopened.load()
+    expect(reopened.deviceId()).toBe(phone.deviceId())
+    expect(await reopened.token()).toBeTruthy()
     const rpc = (t: string) => f(`${origin}/api/rpc/inbox`, { method: 'POST', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json' }, body: '{"args":[]}' })
     expect((await rpc(token)).status).toBe(200)
     // Push on the VPS for a phone paired over https: the subscription hangs on its key device and goes with it.

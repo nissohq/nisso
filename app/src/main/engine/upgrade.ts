@@ -10,7 +10,7 @@ import { assertBuiltinPath, type BuiltinLayout } from './paths'
 import { ENGINE_RELEASE_PUBLIC_KEY } from './release-key'
 import { engineFetch } from './test-build'
 import { dropUnreferencedPack, readEngineState, writeEngineState, type EngineState } from './state'
-import type { Engine } from './types'
+import { BACKUP_TIMEOUT_MS, type Engine } from './types'
 
 const WAIT_RUNNING_MS = 120_000
 const KEEP_PREVIOUS_MS = 7 * 24 * 60 * 60 * 1000
@@ -241,7 +241,7 @@ export async function upgradeAtLaunch(o: UpgradeOptions): Promise<UpgradeResult>
   try {
     const out = join(assertBuiltinPath(layout.backups, layout), `${old}-${stamp}.zip`)
     fs.mkdirSync(layout.backups, { recursive: true })
-    const r = await engine.cli(['backup', BACKUP_OUTPUT_FLAG, out], { cwd: layout.backups })
+    const r = await engine.cli(['backup', BACKUP_OUTPUT_FLAG, out], { cwd: layout.backups, timeoutMs: BACKUP_TIMEOUT_MS })
     if (r.code !== 0 || !fs.existsSync(out)) {
       console.error(`Engine upgrade: backup failed (exit ${r.code}); staying on ${old}`)
       return 'skipped'

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { GUEST_TOOLS, GUEST_WAITING, SECRET_METHODS, type ChatEvent, type ChatStatus, type OpenedSession, type ServerRequest, type SlashResult } from '../../shared/chat'
+import { GUEST_TOOLS, GUEST_WAITING, SAID, SECRET_METHODS, type ChatEvent, type ChatStatus, type OpenedSession, type ServerRequest, type SlashResult } from '../../shared/chat'
 import { isMobile } from '../mobile/platform'
 import { decodeError } from '../../shared/i18n/errors'
 import { errorText } from '../ui/errorText'
-import { addSteerMessage, addUserMessage, applyEvent, joinPages, resumeTurn, rowsToMessages, type ChatMessage } from './model'
+import { addQueuedMessage, addSaid, addSteerMessage, addUserMessage, applyEvent, joinPages, resumeTurn, rowsToMessages, type ChatMessage } from './model'
 import { translateLive } from '../../shared/i18n/errors'
 import { stripNotes } from '../../shared/projects'
 import { isRemote } from '../../shared/sharing-guest'
@@ -13,7 +13,7 @@ export type ReadOnly = OpenedSession['readOnly']
 export const PASSWORD_NOTICE_KEY = 'chat.notice.password'
 export const FORWARDED_NOTICE_KEY = 'chat.notice.forwarded'
 /** Session events that are not message state. */
-const META = new Set(['readonly', 'session.title', 'request.cancel', 'approval.cancelled', 'forwarded', GUEST_WAITING, GUEST_TOOLS])
+const META = new Set(['readonly', 'session.title', 'request.cancel', 'approval.cancelled', 'forwarded', GUEST_WAITING, GUEST_TOOLS, SAID])
 
 /** Drops the empty pending reply placeholder (nothing will stream into it). */
 const dropEmptyPending = (m: ChatMessage[]): ChatMessage[] =>
@@ -29,8 +29,11 @@ export interface ChatSession {
   loadOlder: () => Promise<void>
   /** `display` = the bubble text when it differs from what is sent (a skill's full prompt). */
   send: (text: string, attachments?: string[], display?: string) => Promise<boolean>
+  /** Sends through the host's `onSend`, also while a turn runs: the message is then one of its own, after that turn. */
+  say: (text: string, attachments?: string[], display?: string) => Promise<boolean>
   /** Runs an engine `/command` (creates the session first in a new conversation). Output lands in `slashOutputs`. */
-  runSlash: (command: string) => Promise<SlashResult | null>
+  /** `unsent`: the message that it became did not reach the host's `onSend`; the view puts the command back. */
+  runSlash: (command: string) => Promise<(SlashResult & { unsent?: true }) | null>
   /** Results of `/commands` run here, oldest first. */
   slashOutputs: SlashOutput[]
   /** Text sent while a turn runs: it goes into that turn (or, if it just ended, as a normal prompt). */
@@ -50,6 +53,12 @@ export interface ChatSession {
   unanswered: boolean
   /** A lent bot's conversation in which the guest's own MCP servers were on offer. */
   guestTools: boolean
+  /** What is shown is what the last load brought, or a new conversation; false also after a load that failed. */
+  loaded: boolean
+  /** How many loads have failed since the last one that worked. */
+  failed: number
+  /** Loads the open conversation again; an error that is shown stays until that worked. */
+  reload: () => void
 }
 
 export interface SlashOutput {
@@ -60,14 +69,18 @@ export interface SlashOutput {
   error?: boolean
 }
 
-/** A message to a remote bot that is on its way, or that a load which began before it arrived may not show. */
+/** A message to a remote bot or through `onSend` that is on its way, or that a load which began before it arrived may not show. */
 interface Sending {
   text: string
+  /** The bubble's text, when it differs. */
+  display?: string
   files?: string[]
   /** How many messages of the same text were on screen before. */
   before: number
   /** It arrived: what loads from now on shows it. */
   arrived: boolean
+  /** It goes after the running turn, not into it. */
+  queued?: boolean
 }
 
 const userText = (m: ChatMessage): string | null => (m.role === 'user' ? m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('') : null)
@@ -79,7 +92,7 @@ function withSending(msgs: ChatMessage[], sending: Iterable<Sending>, running: b
   for (const s of sending) {
     const last = msgs.findLastIndex((m) => m.role === 'user')
     const arrived = timesSaid(msgs, s.text) > s.before || (last >= 0 && userText(msgs[last]) === s.text && (running || last === msgs.length - 1))
-    if (!arrived) msgs = s.files?.length ? addUserMessage(msgs, s.text, s.files) : addSteerMessage(msgs, s.text)
+    if (!arrived) msgs = s.queued ? addQueuedMessage(msgs, s.display ?? s.text, s.files) : s.files?.length ? addUserMessage(msgs, s.text, s.files) : addSteerMessage(msgs, s.text)
   }
   return msgs
 }
@@ -90,12 +103,33 @@ function withoutUnsent(msgs: ChatMessage[], text: string): ChatMessage[] {
   return at < 0 ? msgs : msgs.filter((m, i) => i !== at && !(i > at && m.role === 'assistant' && m.status === 'pending' && m.parts.length === 0))
 }
 
+/** The last bubble of this text is of a message that surely did not go out. */
+function refuse(msgs: ChatMessage[], text: string): ChatMessage[] {
+  const at = msgs.findLastIndex((m) => localId(m) && userText(m) === text)
+  return at < 0 ? msgs : msgs.map((m, i) => (i === at ? { ...m, isRefused: true } : m))
+}
+
+/** Which of this Mac's windows this is; the iPhone app, where there is no document, is none of them. */
+const thisWindow = (): string => (typeof document === 'undefined' ? 'phone' : document.documentElement.dataset.view === 'edge-chat' ? 'edge' : 'desktop')
+
 let slashSeq = 0
 
 const lastAssistant = (msgs: ChatMessage[]) => {
   for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i].role === 'assistant') return msgs[i]
   return undefined
 }
+
+/** The machine said that it does not know, or nothing was heard of it: not a refusal. */
+function isNotKnown(e: unknown): boolean {
+  const d = decodeError(e)
+  if (!d) return false
+  if (d.params.mayBeSent || ['mobile.macOffline', 'mobile.genericError', 'homebase.homeUnreachable'].includes(d.code)) return true
+  // An answer that broke off, or one of what stands in front of the machine.
+  const status = Number(d.params.status)
+  return d.code === 'mobile.httpError' && (status < 400 || status === 408 || status >= 500)
+}
+
+const NO_MESSAGE: ChatMessage = { id: '', role: 'assistant', parts: [], status: 'complete', createdAt: 0 }
 
 let runningSeq = 0
 
@@ -107,7 +141,17 @@ let runningSeq = 0
 export function useChatSession(
   storedId: string | null,
   profile: string,
-  opts: { onCreated?: (storedId: string) => void; getCreateModel?: () => string | undefined; getCreateProject?: () => string | undefined } = {}
+  opts: {
+    onCreated?: (storedId: string) => void
+    getCreateModel?: () => string | undefined
+    getCreateProject?: () => string | undefined
+    /** Sends the owner's messages in place of `chatSubmit` (see `say`). */
+    onSend?: (text: string, attachments?: string[]) => Promise<unknown>
+    /** A message did not go because the machine does not have these files any more: their names there. Before `send` or `say` ends. */
+    onFilesGone?: (files: string[]) => void
+    /** No answer came, so the message may have gone out all the same. Before `send` or `say` ends. */
+    onNotKnown?: (text: string, files: readonly string[]) => void
+  } = {}
 ): ChatSession {
   const api = window.nisso
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -120,6 +164,8 @@ export function useChatSession(
   const [slashOutputs, setSlashOutputs] = useState<SlashOutput[]>([])
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [loaded, setLoaded] = useState(storedId === null)
+  const [failed, setFailed] = useState(0)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [waiting, setWaiting] = useState(false)
   const [unanswered, setUnanswered] = useState(false)
@@ -150,6 +196,8 @@ export function useChatSession(
   onCreatedRef.current = opts.onCreated
   const getCreateModelRef = useRef(opts.getCreateModel)
   getCreateModelRef.current = opts.getCreateModel
+  const onSendRef = useRef(opts.onSend)
+  onSendRef.current = opts.onSend
   const getCreateProjectRef = useRef(opts.getCreateProject)
   getCreateProjectRef.current = opts.getCreateProject
 
@@ -179,7 +227,7 @@ export function useChatSession(
   }, [])
 
   const open = useCallback(
-    (id: string) => {
+    (id: string, isQuiet = false) => {
       const gen = ++genRef.current
       bufRef.current = { events: [], requests: [] }
       loadingRef.current = true
@@ -187,7 +235,7 @@ export function useChatSession(
       olderRef.current = false
       setLoadingOlder(false)
       setLoading(true)
-      setError(null)
+      if (!isQuiet) setError(null)
       const arrived = [...sendingRef.current].filter((s) => s.arrived)
       api
         .chatOpen(id, profile)
@@ -222,6 +270,9 @@ export function useChatSession(
           for (const e of rest) handleMetaRef.current(e)
           loadingRef.current = false
           setLoading(false)
+          setLoaded(true)
+          setFailed(0)
+          if (isQuiet) setError(null)
         })
         .catch((e: unknown) => {
           if (gen !== genRef.current) return
@@ -229,6 +280,8 @@ export function useChatSession(
           loadingRef.current = false
           failedRef.current = true
           setLoading(false)
+          setLoaded(false)
+          setFailed((n) => n + 1)
           setError(errorText(e))
         })
     },
@@ -259,6 +312,11 @@ export function useChatSession(
         return true
       case GUEST_TOOLS:
         setGuestTools(true)
+        return true
+      case SAID:
+        if (p.from !== thisWindow() && typeof p.text === 'string')
+          // What was loaded meanwhile may have it already.
+          setMessages((m) => (userText(m.findLast((x) => x.role === 'user') ?? m[0] ?? NO_MESSAGE) === p.text && loadingRef.current ? m : addSaid(m, p.text, p.files)))
         return true
       case 'forwarded':
         // The gateway owner runs the prompt; its reply streams there, not here.
@@ -354,6 +412,8 @@ export function useChatSession(
     setHasOlder(false)
     setTitle(null)
     setError(null)
+    setLoaded(storedId === null)
+    setFailed(0)
     if (storedId) open(storedId)
     else {
       genRef.current++
@@ -373,6 +433,17 @@ export function useChatSession(
     },
     [api]
   )
+
+  const onFilesGoneRef = useRef(opts.onFilesGone)
+  onFilesGoneRef.current = opts.onFilesGone
+  const tellGone = useCallback((e: unknown): boolean => {
+    const d = decodeError(e)
+    if (d?.code !== 'chat.attachedGone') return false
+    onFilesGoneRef.current?.(String(d.params.file).split('/'))
+    return true
+  }, [])
+  const onNotKnownRef = useRef(opts.onNotKnown)
+  onNotKnownRef.current = opts.onNotKnown
 
   /** The open session's id; a new conversation creates it (the caller reports `created` via onCreated). */
   const ensureSession = useCallback(async (): Promise<{ id: string; created: boolean }> => {
@@ -404,7 +475,7 @@ export function useChatSession(
         if (r?.status === 'readonly') {
           setReadOnly('elsewhere')
           // Nothing will stream: drop the empty placeholder reply.
-          setMessages(dropEmptyPending)
+          setMessages((m) => refuse(dropEmptyPending(m), display?.trim() || body))
           sendingRef.current.delete(sending)
           if (created) onCreatedRef.current?.(id)
           return false
@@ -415,17 +486,48 @@ export function useChatSession(
       } catch (e) {
         sendingRef.current.delete(sending)
         setError(errorText(e))
+        if (!isNotKnown(e)) setMessages((m) => refuse(m, display?.trim() || body))
+        else {
+          onNotKnownRef.current?.(body, attachments ?? [])
+          // It may be in there.
+          if (created && id) onCreatedRef.current?.(id)
+        }
         // The view puts the text back into the composer.
-        if (isRemote(profile)) setMessages((m) => withoutUnsent(m, body))
+        if (tellGone(e) || isRemote(profile)) setMessages((m) => withoutUnsent(m, body))
         else setMessages((m) => m.map((x) => (x.role === 'assistant' && x.status === 'pending' ? { ...x, status: 'error' } : x)))
         return false
       }
     },
-    [api, ensureSession, profile]
+    [api, ensureSession, profile, tellGone]
   )
 
+  const say = useCallback(async (text: string, attachments: string[] = [], display?: string) => {
+    const body = text.trim()
+    const bubble = display?.trim() || body
+    const via = onSendRef.current
+    if (!via || (!body && !attachments.length) || loadingRef.current) return false
+    setError(null)
+    const sending: Sending = { text: body, display: bubble, files: attachments, before: timesSaid(messagesRef.current, body), arrived: false, queued: true }
+    const all = sendingRef.current // another conversation has its own
+    all.add(sending)
+    setMessages((m) => addQueuedMessage(m, bubble, attachments))
+    try {
+      await via(body, attachments)
+      sending.arrived = true
+      return true
+    } catch (e) {
+      all.delete(sending)
+      setError(errorText(e))
+      tellGone(e)
+      if (isNotKnown(e)) onNotKnownRef.current?.(body, attachments)
+      // The view puts the text back into the composer.
+      setMessages((m) => withoutUnsent(m, bubble))
+      return false
+    }
+  }, [tellGone])
+
   const runSlash = useCallback(
-    async (command: string): Promise<SlashResult | null> => {
+    async (command: string): Promise<(SlashResult & { unsent?: true }) | null> => {
       const cmd = command.trim()
       if (!cmd || loadingRef.current) return null
       setError(null)
@@ -439,14 +541,16 @@ export function useChatSession(
         if (idRef.current !== id) return null
         if (r.kind === 'output') set({ text: r.text })
         else setSlashOutputs((o) => o.filter((x) => x.id !== entry))
-        if (r.kind === 'send') await send(r.message, undefined, r.display || cmd)
+        if (r.kind !== 'send') return r
+        if (!onSendRef.current) await send(r.message, undefined, r.display || cmd)
+        else if (!(await say(r.message, undefined, r.display || cmd))) return { ...r, unsent: true }
         return r
       } catch (e) {
         set({ text: errorText(e), error: true })
         return null
       }
     },
-    [api, ensureSession, send]
+    [api, ensureSession, send, say]
   )
 
   const steer = useCallback(
@@ -540,7 +644,11 @@ export function useChatSession(
     }
   }, [api])
 
+  const reload = useCallback(() => {
+    if (idRef.current && !loadingRef.current) open(idRef.current, true)
+  }, [open])
+
   const isRunning = useMemo(() => lastAssistant(messages)?.status === 'pending', [messages])
 
-  return { messages, isRunning, readOnly, pending, hasOlder, loadOlder, send, runSlash, slashOutputs, steer, stop, respond, status, title, notices, error, loading, loadingOlder, waiting, unanswered, guestTools }
+  return { messages, isRunning, readOnly, pending, hasOlder, loadOlder, send, say, runSlash, slashOutputs, steer, stop, respond, status, title, notices, error, loading, loadingOlder, waiting, unanswered, guestTools, loaded, failed, reload }
 }

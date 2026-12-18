@@ -1,14 +1,12 @@
-import { botLabel } from '../../shared/main-bot'
-import fs from 'node:fs'
 import os from 'node:os'
 import { join } from 'node:path'
-import { parse } from 'yaml'
 import { APP_PORTS, DEV_PORTS } from '../../shared/coexist'
 import type { MemoryBackend } from '../../shared/engine'
 import { decodeError } from '../../shared/i18n/errors'
 import { SHARE_PROFILE } from '../../shared/sharing'
 import type { SharingSource } from '../../shared/sharing-host'
 import { createAdmin } from '../admin/admin'
+import { botInfo, profileHome } from '../bots/bot-info'
 import { devSlot } from '../app-instance'
 import { builtinLayout } from '../engine/paths'
 import type { Engine } from '../engine/types'
@@ -17,6 +15,7 @@ import type { ChatService } from '../chat/service'
 import type { InboxStore } from '../inbox/store'
 import { coreRunCli } from '../memory/sink'
 import { appEnv } from '../app-env'
+import { holdQuit, type QuittingApp } from '../quit-hold'
 import { createFunnel, createLoopbackFunnel } from '../mobile/funnel'
 import { createLoopbackTailscale, createTailscale, execFileExec } from '../mobile/tailscale'
 import { listProfiles } from '../vault/service'
@@ -36,7 +35,7 @@ import { forgetMemories, guestMemories, ownersOf, type MemoryOwner } from './mem
 import { lendableMcp } from './profile-files'
 import { createKeyGate } from './key-gate'
 import { PublicDoor, type PublicDoorDeps } from './public-door'
-import { PublishedStore } from './published'
+import { PublishedStore, storedFunnelPorts } from './published'
 import { reachable } from './reach'
 import { memoryShareable, MIN_MACOS, ShareService } from './service'
 import { ShareStore } from './store'
@@ -124,22 +123,6 @@ export function createSharing(d: SharingDeps): ShareService {
 }
 
 // ---- the host
-
-/** A profile's folder in the built-in engine's home. */
-const profileHome = (home: string, profile: string): string => (profile === 'default' ? home : join(home, 'profiles', profile))
-
-/** What the engine's own list of the bots says of one, from its file: that list is there only while the engine runs. */
-export function botInfo(home: string, profile: string): { name: string; description: string } {
-  let o: Record<string, unknown> = {}
-  try {
-    const v: unknown = parse(fs.readFileSync(join(profileHome(home, profile), 'profile.yaml'), 'utf8'), { logLevel: 'error' })
-    if (v !== null && typeof v === 'object') o = v as Record<string, unknown>
-  } catch {
-    // it has none
-  }
-  const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
-  return { name: botLabel(profile, text(o.display_name)), description: text(o.description) }
-}
 
 /** The owner's bots, and why one cannot be lent. */
 export async function shareSources(deps: Pick<EngineOpsDeps, 'layout' | 'nissoCli' | 'engine' | 'memoryBackend'>): Promise<SharingSource[]> {
@@ -269,12 +252,12 @@ export function wayIn(isPackaged: boolean, env: NodeJS.ProcessEnv = process.env)
   return { port: APP_PORTS.sharing, tailscale: createTailscale(execFileExec(), undefined, undefined, APP_PORTS.sharingHttps, true) }
 }
 
-/** The door from the internet; `<prefix>PUBLIC_DOOR=0` leaves it out. A run from the sources has one on this machine alone,
+/** The door from the internet, the guests' or (`which`) the phone's; `<prefix>PUBLIC_DOOR=0` leaves both out. A run from the sources has one on this machine alone,
  * unless that is `funnel`. */
-export function publicWayIn(isPackaged: boolean, env: NodeJS.ProcessEnv = process.env): Pick<PublicDoorDeps, 'port' | 'funnel' | 'status' | 'reach'> | null {
+export function publicWayIn(isPackaged: boolean, env: NodeJS.ProcessEnv = process.env, which: 'sharingPublic' | 'mobilePublic' = 'sharingPublic'): Pick<PublicDoorDeps, 'port' | 'funnel' | 'status' | 'reach'> | null {
   const how = appEnv('PUBLIC_DOOR', env)
   if (how === '0') return null
-  const port = isPackaged ? APP_PORTS.sharingPublic : DEV_PORTS.sharingPublic + devSlot(env) * 10
+  const port = isPackaged ? APP_PORTS[which] : DEV_PORTS[which] + devSlot(env) * 10
   if (!isPackaged && how !== 'funnel') return { port, funnel: createLoopbackFunnel(), status: createLoopbackTailscale().status, reach: reachable }
   return { port, funnel: createFunnel(execFileExec()), status: createTailscale(execFileExec()).status, reach: reachable }
 }
@@ -310,7 +293,8 @@ export function createSharingHost(d: HostDeps): SharingHost {
   const marked = (profile: string, session: string): boolean => guestToolsMarked(layout, profile, session)
   const guestTools = guestToolsSwitch({ book, shares, slot: d.guestTools ?? new GuestToolsSlot(), marked })
   const doorWay = d.publicWay === undefined ? publicWayIn(d.isPackaged) : d.publicWay
-  const door: PublicDoor | undefined = doorWay ? new PublicDoor({ ...doorWay, book, published: new PublishedStore(userData, 'sharing-public-door.json'), changed: () => host.doorChanged(), closed: () => gate?.dropAll() }) : undefined
+  const phones = new PublishedStore(userData, 'mobile-public-door.json')
+  const door: PublicDoor | undefined = doorWay ? new PublicDoor({ ...doorWay, book, published: new PublishedStore(userData, 'sharing-public-door.json'), choice: () => ({ avoid: storedFunnelPorts(phones) }), name: 'sharing', changed: () => host.doorChanged(), closed: () => gate?.dropAll() }) : undefined
   const gate = door ? createKeyGate({ book, log, origin: () => door.origin() }) : undefined
   const server = async (o: Pick<GuestServerOptions, 'onConnected'>): Promise<GuestServer> => {
     const s = await startGuestServer({
@@ -358,30 +342,9 @@ export function createSharingHost(d: HostDeps): SharingHost {
 /** Only a Tailscale that hangs takes so long. What is not taken back by then stays on the internet, or on the tailnet, until the next start. */
 const QUIT_CAP_MS = 8000
 
-interface QuittingApp {
-  on(event: 'before-quit', cb: (e: { preventDefault(): void }) => void): unknown
-  quit(): void
-}
-
 /** Starts it, and holds the quit, if something is up then, until it is off the tailnet. */
 export function startSharing(app: QuittingApp, host: Pick<SharingHost, 'start' | 'stop' | 'isUp' | 'wake'>, power?: { on(event: 'resume', cb: () => void): unknown }): void {
-  let state: 'runs' | 'stops' | 'stopped' = 'runs'
-  app.on('before-quit', (e) => {
-    if (state === 'stopped') return
-    if (state === 'runs' && !host.isUp()) {
-      state = 'stopped'
-      void host.stop().catch(() => undefined)
-      return
-    }
-    e.preventDefault()
-    if (state === 'stops') return
-    state = 'stops'
-    const cap = new Promise<void>((resolve) => setTimeout(resolve, QUIT_CAP_MS).unref?.())
-    void Promise.race([host.stop().catch(() => undefined), cap]).finally(() => {
-      state = 'stopped'
-      setImmediate(() => app.quit()) // in the same tick the preventDefault above would overrule it
-    })
-  })
+  holdQuit(app, { stop: () => host.stop(), isUp: () => host.isUp(), capMs: QUIT_CAP_MS })
   power?.on('resume', () => host.wake())
   void host.start().catch((e) => console.error('Sharing:', e instanceof Error ? e.message : e))
 }

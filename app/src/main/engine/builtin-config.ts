@@ -392,9 +392,12 @@ export function applyEnginePolicy(layout: BuiltinLayout, o: { backend: MemoryBac
   }
 }
 
-/** The app's memory side tasks (the engine auxiliary task keys): nisso_memory's extraction and digest (nisso_memory/extract.py
- * and digest.py), and the built-in Hindsight's LLM through the bridge (nisso_memory/llm_bridge.py). */
-export const NISSO_MEMORY_AUX_TASKS = ['nisso_memory_extract', 'nisso_memory_digest', 'nisso_hindsight'] as const
+/** The app's side tasks (the engine auxiliary task keys): nisso_memory's extraction and digest (nisso_memory/extract.py and
+ * digest.py), the built-in Hindsight's LLM through the bridge (nisso_memory/llm_bridge.py), and what tells the tasks of a
+ * message apart (nisso_projects/cards.py). */
+export const NISSO_AUX_TASKS = ['nisso_memory_extract', 'nisso_memory_digest', 'nisso_hindsight', 'nisso_task_cards'] as const
+/** Pinned whatever the memory is. */
+const CARDS_AUX_TASK = 'nisso_task_cards'
 /** The bridge's task: pinned only in Hindsight mode (`hindsight: true`), the others only in nisso mode (`enabled`). */
 export const HINDSIGHT_AUX_TASK = 'nisso_hindsight'
 
@@ -423,7 +426,7 @@ const samePin = (a: AuxPin | null, b: AuxPin | null): boolean => !!a && !!b && a
  * Other keys and comments are kept; an unchanged file is not rewritten; a config that is not a mapping is refused
  * (`engine.configInvalid`), never overwritten. */
 export function pinMemoryAuxModels(layout: BuiltinLayout, o: { enabled?: boolean; hindsight?: boolean; profile?: string } = {}): void {
-  const on = (task: string): boolean => (task === HINDSIGHT_AUX_TASK ? o.hindsight === true : o.enabled !== false)
+  const on = (task: string): boolean => (task === CARDS_AUX_TASK || (task === HINDSIGHT_AUX_TASK ? o.hindsight === true : o.enabled !== false))
   const store = new StateFile(auxPinsFile(layout))
   const raw = store.read<unknown>({})
   const record: Record<string, Record<string, AuxPin>> = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, Record<string, AuxPin>>) : {}
@@ -448,7 +451,7 @@ export function pinMemoryAuxModels(layout: BuiltinLayout, o: { enabled?: boolean
     if (aux !== undefined && aux !== null && !isMap(aux)) throw new LocalizedError('engine.configInvalid')
     const mine = { ...(record[key] ?? {}) }
     let changed = false
-    for (const task of NISSO_MEMORY_AUX_TASKS) {
+    for (const task of NISSO_AUX_TASKS) {
       const node = doc.getIn(['auxiliary', task])
       if (node !== undefined && node !== null && !isMap(node)) throw new LocalizedError('engine.configInvalid')
       const cur = node ? pinOf({ provider: doc.getIn(['auxiliary', task, 'provider']), model: doc.getIn(['auxiliary', task, 'model']) }) : null

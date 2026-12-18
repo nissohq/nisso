@@ -135,19 +135,28 @@ export async function downloadResumable(o: DownloadOptions): Promise<void> {
     let received = append ? start : 0
 
     const out = fs.createWriteStream(part, { flags: append ? 'a' : 'w' })
-    const closed = once(out, 'close')
+    // Handled from the start: an error that comes while the line is silent must not be an unhandled rejection.
+    const closed = once(out, 'close').catch(() => undefined)
+    let writeError: Error | null = null
+    const broken = new Promise<never>((_, reject) => {
+      out.on('error', (e) => {
+        writeError ??= e
+        reject(e)
+      })
+    })
+    broken.catch(() => undefined)
     let error: unknown = null
     const reader = (res.body as unknown as NodeWebStream<Uint8Array>).getReader()
     try {
       for (;;) {
-        const r = await Promise.race([reader.read(), stall])
+        const r = await Promise.race([reader.read(), stall, broken])
         if (r.done) break
         arm()
         if (ctl.signal.aborted) throw failed()
         const buf = r.value
         received += buf.length
         if (received > o.size) throw new Oversize()
-        if (!out.write(buf)) await once(out, 'drain')
+        if (!out.write(buf)) await Promise.race([once(out, 'drain'), broken])
         o.onProgress?.(received, o.size)
       }
     } catch (e) {
@@ -155,12 +164,14 @@ export async function downloadResumable(o: DownloadOptions): Promise<void> {
       void reader.cancel().catch(() => undefined)
     }
     out.end()
-    await closed.catch(() => undefined)
+    await closed
 
     if (error instanceof Oversize) {
       fs.rmSync(part, { force: true })
       throw new LocalizedError('engine.downloadSize')
     }
+    // The cause tells a caller that cares (a full disk) what the write failed with.
+    if (writeError) throw Object.assign(failed(), { cause: writeError })
     if (error || received !== o.size) throw failed()
     fs.renameSync(part, o.dest)
   }

@@ -192,3 +192,12 @@ test('a reload does not overwrite a priority being typed', async () => {
   await new Promise((r) => setTimeout(r, 30))
   expect(pr).toHaveValue(7)
 })
+
+test('work of a conversation that did not end well says how it ended', async () => {
+  localStorage.setItem('nisso.kanban.board', 'main')
+  const runs = ['stopped', 'failed', 'interrupted'].map((outcome, i) => ({ id: i, profile: 'alfa', status: 'done', outcome, started_at: 1_700_000_000, summary: null }))
+  setup({ taskDetail: vi.fn(async () => ({ ...detail(), runs })) })
+  await userEvent.click(await screen.findByRole('button', { name: /First/ }))
+  const panel = await screen.findByLabelText('Task details')
+  for (const text of ['Stopped', 'Ended with an error', 'Interrupted']) expect((await within(panel).findByText(text)).closest('li')).toHaveTextContent('✗')
+})

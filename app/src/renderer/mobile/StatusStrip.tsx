@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { CronJob } from '../../shared/cron'
 import type { StuckTask } from '../../shared/home'
-import type { InboxItem } from '../../shared/inbox'
+import { taskOfQuestion, type InboxItem } from '../../shared/inbox'
 import { failedJobs } from '../cron/cronUtil'
 import { useT } from '../i18n/I18nProvider'
 import { useBotList } from '../hooks/useBotNames'
@@ -38,8 +38,11 @@ export function StatusStrip({ items }: { items: InboxItem[] }) {
   const { bots } = useBotList(BOT_POLL_MS)
   const stuck = usePolled<StuckTask[]>(async () => (await api.stuckTasks()) ?? [], STUCK_POLL_MS)
   const crons = usePolled<CronJob[]>(async () => failedJobs((await api.cronJobs('all')) ?? []), CRON_POLL_MS)
-  // Tasks already in the inbox are not counted twice (as on the desktop Home).
-  const inbox = new Set(items.map((i) => i.key))
+  // Tasks already in the inbox are not counted twice (as on the desktop Home), nor those that a question there is about.
+  const inbox = new Set(items.flatMap((i) => {
+    const q = taskOfQuestion(i)
+    return q ? [i.key, `kanban:${q.board}:${q.taskId}`] : [i.key]
+  }))
   const nStuck = (stuck ?? []).filter((t) => !inbox.has(`kanban:${t.board}:${t.id}`)).length
   const nCron = crons?.length ?? 0
   const nWorking = (bots ?? []).filter((b) => b.state === 'working').length

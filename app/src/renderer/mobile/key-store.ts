@@ -1,7 +1,7 @@
-import type { KeyStore, StoredDevice } from './device-auth'
+import type { WebDevice, WebKeyStore } from './web-signer'
 
 /** The device key in this origin's IndexedDB (spec https pairing §6.2): a `CryptoKey`, never its bytes. */
-export function idbKeyStore(name = 'nisso-auth'): KeyStore {
+export function idbKeyStore(name = 'nisso-auth'): WebKeyStore {
   const db = (): Promise<IDBDatabase> =>
     new Promise((resolve, reject) => {
       const r = indexedDB.open(name, 1)
@@ -24,8 +24,8 @@ export function idbKeyStore(name = 'nisso-auth'): KeyStore {
     }
   }
   return {
-    get: async () => ((await run('readonly', (s) => s.get('self'))) as StoredDevice | undefined) ?? null,
-    put: async (v) => void (await run('readwrite', (s) => s.put(v, 'self'))),
+    get: async () => ((await run('readonly', (s) => s.get('self'))) as WebDevice | undefined) ?? null,
+    put: async (d, { privateKey }) => void (await run('readwrite', (s) => s.put({ ...d, privateKey }, 'self'))),
     clear: async () => void (await run('readwrite', (s) => s.delete('self')))
   }
 }

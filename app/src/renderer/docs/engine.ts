@@ -20,9 +20,11 @@ import {
 } from '@milkdown/kit/preset/commonmark'
 import { gfm, insertTableCommand } from '@milkdown/kit/preset/gfm'
 import type { Node as PMNode, Schema } from '@milkdown/kit/prose/model'
-import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@milkdown/kit/prose/state'
+import { closeHistory } from '@milkdown/kit/prose/history'
+import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet, type EditorView, type NodeView } from '@milkdown/kit/prose/view'
 import { $node, $prose } from '@milkdown/kit/utils'
+import { spaced } from '../dictation/field'
 import { assemble, splitBody, type SplitBody } from './blocks'
 
 export interface SlashState {
@@ -351,7 +353,8 @@ export class DocEngine {
     const schema = this.schema
     const cur: PMNode[] = []
     view.state.doc.forEach((n) => {
-      if (n.type.name === 'paragraph' && n.content.size === 0) return
+      // An empty line is written only when the document had it.
+      if (n.type.name === 'paragraph' && n.content.size === 0 && !this.loaded.includes(n)) return
       cur.push(n)
     })
     return assemble(this.split, this.loaded, cur, (a, b) => a === b || a.eq(b), (n) => ser(schema.topNodeType.create(null, [n])))
@@ -380,6 +383,23 @@ export class DocEngine {
   clearHighlight(): void {
     const view = this.view
     if (view) view.dispatch(view.state.tr.setMeta(changedKey, 'clear').setMeta(LOAD, true))
+  }
+
+  /** Plain text at the cursor, in place of a selected text: an undo step of its own. */
+  insertText(text: string): void {
+    const view = this.view
+    if (!view || !this.editable) return
+    const tr = closeHistory(view.state.tr)
+    // A selected picture or block stays.
+    if (tr.selection instanceof NodeSelection) tr.setSelection(Selection.near(tr.selection.$to))
+    const { $from, $to, from } = tr.selection
+    const before = $from.parent.textBetween(0, $from.parentOffset, '\n', '\n')
+    const after = $to.parent.textBetween($to.parentOffset, $to.parent.content.size, '\n', '\n')
+    const put = spaced(before, text.replace(/\s+/g, ' '), after)
+    tr.insertText(put.text)
+    tr.setSelection(TextSelection.create(tr.doc, from + put.cursor))
+    view.dispatch(view.hasFocus() ? tr.scrollIntoView() : tr)
+    view.dispatch(closeHistory(view.state.tr))
   }
 
   focus(): void {

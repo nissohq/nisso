@@ -51,7 +51,13 @@
       "on": "Bekapcsolva ezen a telefonon.",
       "testSent": "Próba értesítés elküldve.",
       "test": "Próba értesítés",
-      "disable": "Kikapcsolás"
+      "disable": "Kikapcsolás",
+      "when": {
+        "label": "Mikor szóljon?",
+        "away": "Ha nem vagyok a gépnél",
+        "always": "Mindig",
+        "never": "Soha"
+      }
     },
     "strip": {
       "stuck_one": "{{count}} elakadt",
@@ -68,7 +74,7 @@
     },
     "unpair": {
       "title": "Ez a telefon",
-      "desc": "Eltávolítja ezt a telefont a VPS-ről. Később újra párosíthatod.",
+      "desc": "A {{product}} elfelejti ezt a telefont. Később újra párosíthatod.",
       "sure": "Az újracsatlakozáshoz új párosítási kód kell a Macről. Megszünteted a párosítást?",
       "go": "Párosítás megszüntetése",
       "confirm": "Igen, megszüntetem"
@@ -78,9 +84,6 @@
       "online": "Elérhető",
       "offline": "Nem elérhető",
       "search": "Keresés a beszélgetésekben"
-    },
-    "conv": {
-      "with": "Kinek szól?"
     },
     "all": {
       "noMatch": "Nincs találat.",

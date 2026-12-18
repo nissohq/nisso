@@ -168,7 +168,8 @@ export function units(appId: string, o: { hindsight?: boolean } = {}): Record<st
     [n('brain')]: unit({
       description: `${appId} brain (bridge, push, MCP)`,
       after: ['tailscaled.service'],
-      extraService: [`EnvironmentFile=${brainEnvFile(appId)}`, IS_HOME],
+      // The dictation worker is its child and may be killed for memory: systemd's default would stop the brain for that.
+      extraService: [`EnvironmentFile=${brainEnvFile(appId)}`, IS_HOME, 'OOMPolicy=continue'],
       env: {},
       exec: `${VPS_PATHS.node} ${VPS_PATHS.brainApp} serve`,
       install: true

@@ -4,7 +4,7 @@ import { SHARING_GUEST_METHODS } from './sharing-guest'
 import { SHARING_HOST_METHODS } from './sharing-host'
 import { LOCAL_ONLY_PUSH, PUSH_CHANNELS, REMOTE_POLICY, decodeArgs, encodeArgs, isRemoteChannel } from './remote'
 
-const WINDOW_ONLY = ['openItem', 'openHome', 'paneCloseRequest', 'mobileDevicesChanged', 'appsChanged', 'botCreateProgress', 'engineInfoChanged', 'engineProgress', 'onboardingStateChanged', 'updateStateChanged', 'homebaseMoveProgress', 'homebaseVpsSetupChanged', 'sharingChanged', 'guestChanged', 'guestToolAsk', 'guestToolDone', 'guestMcpChanged', 'importStateChanged', 'openImport']
+const WINDOW_ONLY = ['openItem', 'openHome', 'paneCloseRequest', 'mobileDevicesChanged', 'mobileStatusChanged', 'appsChanged', 'botCreateProgress', 'engineInfoChanged', 'engineProgress', 'onboardingStateChanged', 'updateStateChanged', 'homebaseMoveProgress', 'homebaseVpsSetupChanged', 'sharingChanged', 'guestChanged', 'guestToolAsk', 'guestToolDone', 'guestMcpChanged', 'importStateChanged', 'openImport', 'appPrefsChanged', 'edgeStateChanged', 'edgeTarget']
 
 describe('remote policy', () => {
   it('every IPC request key has a policy', () => {
@@ -33,7 +33,7 @@ describe('remote policy', () => {
   })
 
   it('the new inbox actions are remote', () => {
-    for (const k of ['inboxSnooze', 'inboxCloseNoAnswer', 'inboxAnswerBlocked', 'inboxAnswerAsk', 'inboxRestartStuck', 'inboxReleaseStuck'])
+    for (const k of ['inboxSnooze', 'inboxCloseNoAnswer', 'inboxAnswerBlocked', 'inboxAnswerAsk', 'inboxRestartStuck', 'inboxReleaseStuck', 'inboxTalk', 'inboxSay'])
       expect(REMOTE_POLICY[k], k).toBe('remote')
   })
 
@@ -54,6 +54,10 @@ describe('remote policy', () => {
   it('openExternal and copyText are client', () => {
     expect(REMOTE_POLICY.openExternal).toBe('client')
     expect(REMOTE_POLICY.copyText).toBe('client')
+  })
+
+  it('no call of the bridge copies a file by its path, also not on a machine without a screen', () => {
+    for (const k of ['chatUploadFile', 'chatForgetFile']) for (const headless of [true, false]) expect(isRemoteChannel(k, headless), k).toBe(false)
   })
 
   it('bot lifecycle writes are denied', () => {
@@ -84,6 +88,15 @@ describe('remote policy', () => {
     expect(Object.values(PUSH_CHANNELS)).not.toContain('homebaseVpsSetupChanged')
   })
 
+  it('phone access is denied to every remote device, on a machine without a screen too', () => {
+    for (const k of ['mobileStatus', 'mobileSetEnabled', 'mobileSetPublic', 'mobileDoorRetry', 'mobileAddressSeen', 'mobilePairStart', 'mobileDevices', 'mobileRevoke']) {
+      expect(REMOTE_POLICY[k], k).toBe('denied')
+      expect([isRemoteChannel(k), isRemoteChannel(k, true)], k).toEqual([false, false])
+    }
+    expect(LOCAL_ONLY_PUSH).toContain('onMobileStatus')
+    expect(Object.values(PUSH_CHANNELS)).not.toContain('mobileStatusChanged')
+  })
+
   it('onboarding methods are denied', () => {
     for (const k of ['onboardingState', 'onboardingAdvance', 'onboardingBack', 'onboardingProviders', 'onboardingSaveKey', 'onboardingFirstTask', 'onboardingRestart', 'onboardingCancel'])
       expect(REMOTE_POLICY[k], k).toBe('denied')
@@ -104,6 +117,16 @@ describe('remote policy', () => {
     for (const k of ['guestOwnMcp', 'guestLendMcp', 'guestForgetAlways', 'guestAnswerTool']) expect(SHARING_GUEST_METHODS, k).toContain(k)
   })
 
+  it('dictation: the phone may transcribe; the switch is the own matter of the machine, so only a machine without a screen takes it', () => {
+    for (const k of ['dictationState', 'dictationTranscribe', 'dictationMaySwitch']) expect(REMOTE_POLICY[k], k).toBe('remote')
+    expect(PUSH_CHANNELS.onDictation).toBe('dictationChanged')
+    expect(isRemoteChannel('dictationSetOn')).toBe(false)
+    expect(isRemoteChannel('dictationSetOn', true)).toBe(true)
+    // Nothing else opens up there.
+    const more = Object.keys(REMOTE_POLICY).filter((k) => isRemoteChannel(k, true) && !isRemoteChannel(k))
+    expect(more).toEqual(['dictationSetOn'])
+  })
+
   it('isRemoteChannel is true only for remote', () => {
     expect(isRemoteChannel('inbox')).toBe(true)
     expect(isRemoteChannel('login')).toBe(false)
@@ -119,4 +142,8 @@ describe('remote policy', () => {
 
 it('the update push is window-only (the phone has no update banner)', () => {
   expect(LOCAL_ONLY_PUSH).toContain('onUpdateState')
+})
+
+it('the edge windows are on the computer only', () => {
+  for (const k of ['edgeState', 'edgeToggle', 'edgeClose', 'edgeTabHeight', 'edgeDrag', 'edgeOpenInApp']) expect(REMOTE_POLICY[k], k).toBe('denied')
 })

@@ -160,7 +160,7 @@ test('a to-do row shows when it first arrived, mail style; an info row its lates
 })
 
 test('a blocked item shows what the bot is waiting for and sends the reply', async () => {
-  const { api } = await setup([item({ key: 'kanban:main:b1', kind: 'blocked', title: 'Blocked', taskId: 'b1' })])
+  const { api } = await setup([item({ key: 'kanban:main:b1', kind: 'blocked', blockKind: 'capability', title: 'Blocked', taskId: 'b1' })])
   ;(api.taskDetail as ReturnType<typeof vi.fn>).mockResolvedValue({
     task: { id: 'b1', title: 'Blocked', status: 'blocked' },
     comments: [],

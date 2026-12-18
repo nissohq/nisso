@@ -83,7 +83,9 @@ describe('the protocol', () => {
   it('lets through exactly the events the chat handles, but for approvals', () => {
     const chat = ['model.ts', 'useChatSession.ts'].map((f) => readFileSync(join(__dirname, '../renderer/chat', f), 'utf8')).join('\n')
     const handled = [...chat.matchAll(/case '([a-z.]+)':/g)].map((m) => m[1])
-    expect([...GUEST_EVENTS].sort()).toEqual([...handled.filter((t) => t !== 'approval.cancelled' && t !== GUEST_WAITING), 'resync'].sort())
+    // A status is what the engine tells the bot, about tasks of the owner's too.
+    const notForGuests = ['approval.cancelled', 'status.update', GUEST_WAITING]
+    expect([...GUEST_EVENTS].sort()).toEqual([...handled.filter((t) => !notForGuests.includes(t)), 'resync'].sort())
   })
 })
 

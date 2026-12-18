@@ -1,5 +1,6 @@
 import type { ChatEvent, OpenedSession, ServerRequest, StoredRow } from '../../shared/chat'
 import { stripNotes, stripProjectParts } from '../../shared/projects'
+import { questionNotices } from '../../shared/question-note'
 import type { GuestQuestion } from '../../shared/sharing-protocol'
 
 // What of the engine's own data a guest gets: only what the chat of their Nisso shows.
@@ -38,16 +39,19 @@ function callsOf(v: unknown): unknown {
 }
 
 export function rowForGuest(r: StoredRow): StoredRow {
-  const shown = ['user', 'assistant', 'tool'].includes(r.role) && r.display_kind !== 'hidden'
   const { id, timestamp } = r
+  const body = r.display_content ?? r.content
+  const raw = contentOf(r.role === 'user' ? stripProjectParts(body) : body)
+  const content = r.role === 'user' && raw !== null ? stripNotes(raw) : raw
+  // What the engine told the bot about another bot's question is no message of the guest's.
+  const onlyNotices = r.role === 'user' && !content?.trim() && questionNotices(raw ?? '').length > 0
+  const shown = ['user', 'assistant', 'tool'].includes(r.role) && r.display_kind !== 'hidden' && !onlyNotices
   // An empty one in place of what is not shown: the guest asks for older rows by how many it has.
   if (!shown) return { id, role: 'user', content: '', display_kind: 'hidden', tool_calls: null, tool_name: null, tool_call_id: null, timestamp }
-  const body = r.display_content ?? r.content
-  const content = contentOf(r.role === 'user' ? stripProjectParts(body) : body)
   return {
     id,
     role: r.role,
-    content: r.role === 'user' && content !== null ? stripNotes(content) : content,
+    content,
     tool_calls: callsOf(r.tool_calls),
     tool_name: str(r.tool_name),
     tool_call_id: str(r.tool_call_id),
@@ -69,7 +73,7 @@ const PAYLOADS: Record<string, (p: Fields) => Fields> = {
   'tool.start': (p) => pick(p, ['tool_id', 'name', 'args', 'context', 'summary']),
   'tool.complete': (p) => pick(p, ['tool_id', 'name', 'args', 'context', 'summary', 'result', 'result_text', 'is_error', 'duration_s']),
   error: () => ({ message: 'failed' }),
-  'session.title': (p) => ({ title: stripNotes(str(p.title) ?? '') }),
+  'session.title': (p) => ({ title: stripNotes(str(p.title) ?? '', true) }),
   resync: () => ({}),
   readonly: () => ({ readOnly: 'elsewhere' }),
   forwarded: () => ({})

@@ -113,9 +113,15 @@ describe('InboxScreen', () => {
     render(ui([...items, guest], { tab: 'inbox' }, onRoute))
     expect(screen.getAllByRole('button', { name: 'Approve' })).toHaveLength(1)
     expect(screen.queryByRole('button', { name: /Once|^Done$/ })).toBeNull()
-    expect(screen.getAllByRole('button', { name: 'Review' })).toHaveLength(5)
+    // No Review button: the whole card is one button that opens the item, with nothing nested in it.
+    expect(screen.queryByRole('button', { name: 'Review' })).toBeNull()
+    const row = screen.getByText('Chat request').closest('button')!
+    expect(row).toHaveClass('ir-main')
+    expect(row.querySelector('button')).toBeNull()
     fireEvent.click(screen.getByText('Chat request'))
     expect(onRoute).toHaveBeenLastCalledWith({ tab: 'inbox', item: 'chat:s1:r1' })
+    // a card that cannot be approved has no empty row of actions
+    expect(document.querySelectorAll('.m-card-actions')).toHaveLength(1)
   })
 
   describe('approving from the list', () => {
@@ -232,6 +238,15 @@ describe('InboxScreen', () => {
     expect(await screen.findByText('1 stuck')).toBeInTheDocument()
     expect(await screen.findByText('1 bot working')).toBeInTheDocument()
     expect(screen.queryByText(/failed job/)).toBeNull()
+  })
+
+  it('a task that a question in the inbox is about does not count as stuck', async () => {
+    const stuck = (board: string) => ({ board, id: 't7', title: 'x', assignee: null, status: 'blocked', kind: 'k', severity: 'warning' })
+    mock({ stuckTasks: vi.fn(async () => [stuck('main'), stuck('other')]) })
+    const ask: InboxItem = { key: 'ask:nim:t7', kind: 'ask', title: 'Q?', who: 'nim', at: 1, ask: { askId: 'a1', question: 'Q?', expectsAnswer: true, profile: 'nim', taskId: 't7', board: 'main' } }
+    render(ui([ask], { tab: 'inbox' }))
+    tab(/^Activity/)
+    expect(await screen.findByText('1 stuck')).toBeInTheDocument()
   })
 
   it('an unknown item shows "Loading…" until the inbox loads, then "Not found." with a back button', async () => {

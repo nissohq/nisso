@@ -60,4 +60,20 @@ describe('deriveFromKanban', () => {
     expect(deriveFromKanban(ev('blocked', { reason: 'waits for t_1', kind: 'dependency' }), 'T', null)).toBeNull()
     expect(deriveFromKanban(ev('blocked', { reason: 'no access', kind: 'needs_input' }), 'T', null)?.upsert?.kind).toBe('blocked')
   })
+  it('a marked question in triage is told apart, and is not held', () => {
+    expect(deriveFromKanban(ev('block_loop_detected', { reason: 'x', nisso_question: true }), 'T', 'a')?.upsert?.question).toBe(true)
+    expect(deriveFromKanban(ev('block_loop_detected', { reason: 'x' }), 'T', 'a')?.upsert?.question).toBeUndefined()
+  })
+  it('only a marked block is held', () => {
+    expect(deriveFromKanban(ev('blocked', { reason: 'which one?', kind: null, nisso_question: true }), 'T', 'a')).toMatchObject({ hold: true, upsert: { kind: 'blocked', question: true } })
+    for (const e of [
+      ev('blocked', { reason: 'x' }),
+      ev('blocked', { reason: 'x', nisso_question: 'true' }),
+      ev('block_loop_detected', { reason: 'x', nisso_question: true })
+    ]) {
+      const d = deriveFromKanban(e, 'T', 'a')
+      expect(d?.upsert?.kind).toBe('blocked')
+      expect(d?.hold).toBeUndefined()
+    }
+  })
 })

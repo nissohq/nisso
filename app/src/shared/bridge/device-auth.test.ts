@@ -1,8 +1,9 @@
+// @vitest-environment node
+// Not jsdom: like the iPhone app, which has no document or localStorage either.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { encodeError } from '../../shared/i18n/errors'
-import { createBridgeClient } from './bridge-client'
-import { AuthRefusedError, readPairLink, usesDeviceKeys, type DeviceAuth } from './device-auth'
-import { deviceName } from './PairScreen'
+import { encodeError } from '../i18n/errors'
+import { createBridgeClient } from './client'
+import { AuthRefusedError, createDeviceAuth, readPairLink, type DeviceAuth, type DeviceSigner, type KeyStore, type StoredDevice } from './device-auth'
 
 class FakeWS {
   static all: FakeWS[] = []
@@ -51,6 +52,7 @@ function setup(fetchImpl: (url: string, init: RequestInit) => Promise<Response>)
     storage: { getItem: () => null, setItem, removeItem: () => undefined } as unknown as Storage,
     fetch: f as unknown as typeof fetch,
     WebSocket: FakeWS as unknown as typeof WebSocket,
+    client: { openExternal: async () => {}, copyText: async () => {} },
     auth,
     onUnauthorized
   })
@@ -119,13 +121,82 @@ describe('the mobile client with a device key (spec https pairing §8.4)', () =>
   })
 })
 
-describe('where keys are used, and the pair link', () => {
-  it('a public https address uses keys; the tailnet and the dev bridge keep tokens', () => {
-    expect(usesDeviceKeys('https://203.0.113.7:47843')).toBe(true)
-    expect(usesDeviceKeys('https://nisso.example.com')).toBe(true)
-    for (const u of ['https://mac.tail1.ts.net', 'http://127.0.0.1:47802', 'https://localhost', 'nope']) expect(usesDeviceKeys(u), u).toBe(false)
+describe('a device with a signer of its own, as the iPhone app has it', () => {
+  const BASE = 'https://203.0.113.7:47843'
+  const signer = (over: Partial<DeviceSigner> = {}): DeviceSigner => ({ alg: 'p256', publicKey: async () => 'PUBLIC', sign: async (text) => `signed(${text})`, ...over })
+  function device(kept: StoredDevice | null, sig = signer(), answer: Record<string, () => [number, unknown]> = {}) {
+    const posts: [string, Record<string, unknown>][] = []
+    const f = vi.fn(async (url: string, init: RequestInit) => {
+      const path = new URL(url).pathname
+      posts.push([path, JSON.parse(init.body as string)])
+      const [status, body] = answer[path]?.() ?? { '/api/auth/pair': [200, { deviceId: 'd2' }], '/api/auth/challenge': [200, { nonce: 'n' }], '/api/auth/session': [200, { token: 'session' }] }[path]!
+      return res(status as number, body)
+    })
+    const store: KeyStore = { get: vi.fn(async () => kept), put: vi.fn(async () => undefined), clear: vi.fn(async () => undefined) }
+    const signerFor = vi.fn(async () => sig)
+    const auth = createDeviceAuth({ base: `${BASE}/`, store, signerFor, fetch: f as unknown as typeof fetch })
+    return { auth, f, posts, store, signerFor }
+  }
+  const KEPT: StoredDevice = { deviceId: 'd1', alg: 'p256', kind: 'phone' }
+
+  it('pairs with its public key, keeps no key in the store, and signs for a session', async () => {
+    const s = device(null)
+    await s.auth.load()
+    expect(s.auth.paired()).toBe(false)
+    await s.auth.pair('ABCD-EFGH', 'iPhone', 'phone')
+    expect(s.signerFor).toHaveBeenCalledExactlyOnceWith(null)
+    expect(s.store.put).toHaveBeenCalledWith({ deviceId: 'd2', alg: 'p256', kind: 'phone' }, expect.anything())
+    expect(s.auth.deviceId()).toBe('d2')
+    expect(await s.auth.token()).toBe('session')
+    expect(s.posts).toEqual([
+      ['/api/auth/pair', { code: 'ABCD-EFGH', name: 'iPhone', kind: 'phone', alg: 'p256', publicKey: 'PUBLIC' }],
+      ['/api/auth/challenge', { deviceId: 'd2' }],
+      ['/api/auth/session', { deviceId: 'd2', nonce: 'n', sig: `signed(nisso-auth-v1\n${BASE}\nd2\nn)`, origin: BASE }]
+    ])
   })
 
+  it('a stored device signs with its own signer', async () => {
+    const s = device(KEPT)
+    await s.auth.load()
+    expect(s.auth.paired()).toBe(true)
+    await Promise.all([s.auth.token(), s.auth.token()])
+    expect(s.signerFor).toHaveBeenCalledExactlyOnceWith(KEPT)
+    expect(s.posts).toHaveLength(2)
+  })
+
+  it('a signer that cannot sign now (a locked phone) is no refusal: the pairing stays', async () => {
+    const s = device(KEPT, signer({ sign: async () => Promise.reject(new Error('locked')) }))
+    await s.auth.load()
+    const onUnauthorized = vi.fn()
+    const client = createBridgeClient({
+      base: BASE, auth: s.auth, fetch: s.f as unknown as typeof fetch, WebSocket: FakeWS as unknown as typeof WebSocket, onUnauthorized,
+      client: { openExternal: async () => {}, copyText: async () => {} }
+    })
+    await expect(client.api.inbox()).rejects.toThrow(encodeError('mobile.macOffline'))
+    expect(onUnauthorized).not.toHaveBeenCalled()
+    expect(client.paired()).toBe(true)
+  })
+
+  it('a machine that does not answer in 20 s is offline', async () => {
+    const s = device(KEPT)
+    s.f.mockImplementation((_u, init) => new Promise((_ok, no) => init.signal!.addEventListener('abort', () => no(new Error('aborted')))))
+    await s.auth.load()
+    const late = expect(s.auth.token()).rejects.toThrow(encodeError('mobile.macOffline'))
+    await vi.advanceTimersByTimeAsync(20_000)
+    await late
+  })
+
+  it('a session that comes after the device was forgotten does not revive it', async () => {
+    const s = device(KEPT)
+    await s.auth.load()
+    const late = expect(s.auth.token()).rejects.toThrow(AuthRefusedError)
+    await s.auth.forget()
+    await late
+    expect(s.auth.paired()).toBe(false)
+  })
+})
+
+describe('the pair link', () => {
   it('reads the code from the fragment only', () => {
     expect(readPairLink({ pathname: '/pair', hash: '#code=abcd-efgh' })).toEqual({ code: 'ABCD-EFGH', kind: 'phone', name: '' })
     expect(readPairLink({ pathname: '/pair', hash: '#code=ABCD-EFGH&kind=view&name=Anna%20Mac%20(view)' })).toEqual({ code: 'ABCD-EFGH', kind: 'view', name: 'Anna Mac (view)' })
@@ -133,8 +204,4 @@ describe('where keys are used, and the pair link', () => {
     expect(readPairLink({ pathname: '/', hash: '#code=ABCD-EFGH' })).toBeNull()
   })
 
-  it('names the device for the list', () => {
-    expect(deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)')).toBe('iPhone')
-    expect(deviceName('Mozilla/5.0 (Linux; Android 15)')).toBe('Android')
-  })
 })

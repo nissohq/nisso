@@ -5,6 +5,7 @@ import { useProjects } from '../projects/useProjects'
 import { SubscriptionUsage } from '../shell/SubscriptionUsage'
 import { BackBar } from './BackBar'
 import { goBack, pushRoute, type MobileRoute, type MoreSection } from './routes'
+import { useKanban } from '../hooks/useKanban'
 
 type MoreRoute = Extract<MobileRoute, { tab: 'more' }>
 interface Row {
@@ -25,6 +26,7 @@ const SETTINGS: Row[] = [{ section: 'settings', labelKey: 'shell.routes.settings
 export function MoreScreen({ route, renderSection }: { route: MoreRoute; renderSection?: (route: MoreRoute) => ReactNode }) {
   const { t } = useT()
   const { enabled } = useProjects()
+  const kanban = useKanban()
   if (route.section) {
     // A section's screen brings its own header: some of them have screens of their own below.
     const own = renderSection?.(route)
@@ -54,7 +56,7 @@ export function MoreScreen({ route, renderSection }: { route: MoreRoute; renderS
   return (
     <>
       <h1 className="m-title">{t('mobile.tabs.tools')}</h1>
-      {rows(enabled ? [PROJECTS, ...TOOLS] : TOOLS)}
+      {rows([...(enabled ? [PROJECTS] : []), ...TOOLS.filter((r) => kanban || r.section !== 'kanban')])}
       {rows(SETTINGS)}
       <SubscriptionUsage />
     </>

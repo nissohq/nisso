@@ -191,7 +191,39 @@
       "devices": "Párosított eszközök",
       "pushOn": "értesítések be",
       "revoke": "Visszavonás",
-      "since": "{{date}} óta"
+      "since": "{{date}} óta",
+      "turningOn": "Bekapcsolás…",
+      "turningOff": "Kikapcsolás…",
+      "via": {
+        "tailscale": "Tailscale",
+        "key": "kulccsal"
+      },
+      "public": {
+        "title": "Elérés Tailscale nélkül",
+        "desc": "A telefonra semmit nem kell telepíteni. A Mac nyilvános címet kap, de csak az általad párosított telefon léphet be. A Mac Tailscale-neve nyilvánosan látható lesz.",
+        "opening": "Cím előkészítése… Első alkalommal ez akár 10 perc is lehet.",
+        "closing": "Cím megszüntetése… A telefon ezen át már nem tud belépni.",
+        "open": "Él: {{address}}",
+        "fresh": "Új cím: ha a telefon még nem találja, várj pár percet, és próbáld újra.",
+        "wentOff": "Az app kikapcsolta, mert nem biztos, hogy ezen a Macen kapcsoltad be. Ha itt is kell, kapcsold be újra.",
+        "unchecked": "A cím még zárva van. Az app előbb megnézi, hogy ezen a Macen kapcsoltad-e be; ez most nem sikerült, de magától újra próbálja.",
+        "changed": "Megváltozott a nyilvános cím",
+        "changedWhat": "Amelyik telefont a régi címen párosítottad, az most nem tud belépni. Párosítsd újra.",
+        "changedOk": "Rendben",
+        "pairWait": "Akkor tudsz párosítani, ha kész a nyilvános cím.",
+        "pairTailnet": "A nyilvános cím most nem él, ezért csak olyan telefont tudsz párosítani, amin fut a Tailscale.",
+        "pairNeedsTailscale": "Párosítani csak akkor tudsz, ha ezen a Macen fut a Tailscale.",
+        "pairNeedsHttps": "Párosítani csak akkor tudsz, ha a HTTPS be van kapcsolva a Tailscale-nél.",
+        "owner": "A párosított telefon teljesen irányíthatja ezt a Nissót. Csak a sajátodat párosítsd. Ha elveszik, itt vond vissza.",
+        "left": "A nyilvános cím még nyitva lehet",
+        "problem": {
+          "noTailscale": "A nyilvános címet ez adja. Csak erre a Macre kell, a telefonra nem. Telepítsd, jelentkezz be, aztán próbáld újra.",
+          "notAllowed": "Ezt egyszer kell megtenned, a Tailscale oldalán, a gomb odavisz. Ha kész, ez itt egy percen belül magától folytatódik. Ha a hálózatodat más kezeli, őt kérd meg rá.",
+          "noFreePort": "Az internetről csak néhány porton lehet bejutni, és ezeket más program foglalja: {{ports}}. Szabadítsd fel az egyiket, aztán próbáld újra.",
+          "allReserved": "Az internetről csak néhány porton lehet bejutni, és a nálad engedélyezetteket a botjaid megosztása használja. Engedélyezz még egyet a Tailscale oldalán (443, 8443 vagy 10000), aztán próbáld újra.",
+          "portTaken": "A telefonod címét ezen a porton más program foglalta el: {{ports}}. Állítsd le, és a cím magától visszajön."
+        }
+      }
     },
     "model": {
       "title": "Modell",

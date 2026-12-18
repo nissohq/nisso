@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { translateLive } from '../../shared/i18n/errors'
 import { MAIN_BOT } from '../../shared/main-bot'
-import nissoTile from '../../../brand/public/svg/nisso-tile.svg'
+import nissoAvatar from './nisso-avatar.png'
 
 // One cache for every place that shows a bot (Bots list, settings, Home): a change in the
 // settings shows everywhere at once. undefined = not loaded yet, null = the bot has no avatar.
@@ -47,12 +47,9 @@ export function useBotAvatar(profile: string): string | null {
   return cache.get(profile) ?? null
 }
 
-/** The Nisso icon's own ground: behind it, so the round crop has no coloured rim. undefined = the bot's colour. */
-export const avatarGround = (url: string | null): string | undefined => (url === nissoTile ? '#15171d' : undefined)
-
-/** The picture a view shows: the bot's own avatar, else the Nisso icon for the main assistant; null = initials. */
+/** The picture a view shows: the bot's own avatar, else the Nisso avatar for the main assistant; null = initials. */
 export function useShownAvatar(profile: string): string | null {
-  return useBotAvatar(profile) ?? (profile === MAIN_BOT ? nissoTile : null)
+  return useBotAvatar(profile) ?? (profile === MAIN_BOT ? nissoAvatar : null)
 }
 
 /** Avatars of several bots at once (profile -> data URL or null), e.g. for a canvas. */
@@ -104,7 +101,7 @@ export function BotAvatar({ profile, label, size = 28, state, className }: Props
   useEffect(() => setBroken(false), [url])
   const cls = ['bot-avatar', state ? `bot-avatar-${state}` : '', className ?? ''].filter(Boolean).join(' ')
   return (
-    <span className={cls} style={{ width: size, height: size, background: broken ? undefined : avatarGround(url), ['--avatar-hue' as string]: hueOf(profile) }} aria-hidden="true">
+    <span className={cls} style={{ width: size, height: size, ['--avatar-hue' as string]: hueOf(profile) }} aria-hidden="true">
       {url && !broken ? (
         <img src={url} alt="" draggable={false} onError={() => setBroken(true)} />
       ) : (

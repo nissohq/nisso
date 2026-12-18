@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 
 const LOCK = 'app/engine.lock.json'
 const SYNC = 'app/src/shared/sync.ts'
+const IDENTITY = 'app/src/shared/identity.json'
 /** Pack content that both the core and the memory pack take. */
 const SHARED = ['app/scripts/engine/build-pack.sh', 'app/scripts/engine/pack_helpers.py']
 
@@ -38,7 +39,7 @@ const PACKS = [
   }
 ]
 /** Server code in the pack; an older pack still works with a newer app while the sync protocol is the same. */
-const SERVER_CODE = ['app/src/server', 'app/src/core/vps', 'app/src/renderer/mobile', 'app/vite.server.config.ts']
+const SERVER_CODE = ['app/src/server', 'app/src/core/vps', 'app/src/core/dictation', 'app/src/renderer/mobile', 'app/vite.server.config.ts']
 
 const isTest = (p) => /\.test\.[a-z]+$|(^|\/)(tests?|fixtures|__pycache__)\//.test(p)
 
@@ -71,12 +72,28 @@ export function syncProtocol(git, ref) {
   return Number(m[1])
 }
 
+/** What the server pack holds besides the files of its own. */
+const inServerPack = (git, ref) => ({
+  "the dictation model's pin": JSON.stringify(lockAt(git, ref).dictation ?? null),
+  'the version of sherpa-onnx-node': JSON.parse(git('show', `${ref}:app/package.json`)).dependencies?.['sherpa-onnx-node'] ?? null
+})
+
+/** The dictation model's addresses at a commit that are not on this project's own releases repository; `home` is its name. */
+function foreignModel(git, ref) {
+  const { owner, repo } = JSON.parse(git('show', `${ref}:${IDENTITY}`)).github
+  const home = `${owner}/${repo}`
+  const urls = modelFiles(lockAt(git, ref)).map((f) => f.url)
+  return { home, urls: urls.filter((u) => !u.startsWith(`https://github.com/${home}/releases/download/`)) }
+}
+
 /** `problems`: this commit needs a new pack. `broken`: without a new pack the release would break users, whatever the
  * maintainer thinks of the change. `warnings`: a pack is older than the code but still works. */
 export function packReport(git, ref) {
   const problems = []
   const broken = []
   const warnings = []
+  const model = foreignModel(git, ref)
+  if (model.urls.length) broken.push(`dictation model: not on ${model.home}; publish its files there and pin them in ${LOCK}: ${model.urls.join(', ')}`)
   for (const p of PACKS) {
     const pins = pinCommits(git, ref, p.sha)
     if (!pins.length) {
@@ -87,6 +104,12 @@ export function packReport(git, ref) {
     const files = since(p.paths)
     if (files.length) problems.push(`${p.name}: changed after it was pinned (${pins.map((c) => c.slice(0, 7)).join(', ')}): ${files.join(', ')}`)
     if (!p.server) continue
+    const now = inServerPack(git, ref)
+    const old = Object.keys(now).filter((k) => pins.some((pin) => inServerPack(git, pin)[k] !== now[k]))
+    if (old.length) problems.push(`${p.name}: changed after it was pinned: ${old.join(', ')}`)
+    // The lock is built into the pack, so it keeps the addresses of its own day.
+    const far = [...new Set(pins.flatMap((pin) => foreignModel(git, pin).urls))]
+    if (far.length) broken.push(`${p.name}: downloads the dictation model from elsewhere than ${model.home}: ${far.join(', ')}`)
     const is = syncProtocol(git, ref)
     const was = pins.map((pin) => syncProtocol(git, pin)).find((n) => n !== is)
     if (was !== undefined) broken.push(`${p.name}: speaks sync protocol ${was}, the app speaks ${is}; the app alone would stop the Mac and VPS sync`)
@@ -96,11 +119,13 @@ export function packReport(git, ref) {
   return { problems, broken, warnings }
 }
 
+const modelFiles = (lock) => lock.dictation?.files ?? []
+
 /** Every pinned file as `{ url, size }`. */
-export const pinnedFiles = (lock) => [...Object.values(lock.packs).flatMap((p) => Object.values(p)), ...Object.values(lock.server ?? {})].map(({ url, size }) => ({ url, size }))
+export const pinnedFiles = (lock) => [...Object.values(lock.packs).flatMap((p) => Object.values(p)), ...Object.values(lock.server ?? {}), ...modelFiles(lock)].map(({ url, size }) => ({ url, size }))
 
 /** What the app is made of, for withoutNote. */
-const APP_CODE = ['app/src', 'app/engine', 'app/scripts/engine', 'app/scripts/server']
+const APP_CODE = ['app/src', 'app/native', 'app/engine', 'app/scripts/engine', 'app/scripts/server']
 
 /** Features and fixes since `from` that brought no line to the waiting notes themselves, as `<hash> <subject>`. A line may
  * cover several commits, so this is for a person to read, not a fault. */

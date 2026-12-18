@@ -1,6 +1,9 @@
+// @vitest-environment node
+// Not jsdom: like the iPhone app, which has no document or localStorage either.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createBridgeClient } from './bridge-client'
+import { createBridgeClient } from './client'
 import { createDeviceAuth } from './device-auth'
+import { ATTACH_TIMEOUT_MS } from '../remote'
 
 class FakeWS {
   static instances: FakeWS[] = []
@@ -40,6 +43,8 @@ class FakeWS {
 const json = (status: number, body: unknown) =>
   Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) } as Response)
 
+const ownCalls = () => ({ openExternal: vi.fn(async () => {}), copyText: vi.fn(async () => {}) })
+
 function setup(fetchImpl = vi.fn(() => json(200, { ok: true, value: 1 }))) {
   const store = new Map<string, string>()
   const storage = {
@@ -48,14 +53,16 @@ function setup(fetchImpl = vi.fn(() => json(200, { ok: true, value: 1 }))) {
     removeItem: (k: string) => void store.delete(k)
   } as unknown as Storage
   const onUnauthorized = vi.fn()
+  const own = ownCalls()
   const client = createBridgeClient({
     base: 'https://mac.ts.net:8443',
     storage,
     fetch: fetchImpl as unknown as typeof fetch,
     WebSocket: FakeWS as unknown as typeof WebSocket,
+    client: own,
     onUnauthorized
   })
-  return { client, store, fetchImpl, onUnauthorized }
+  return { client, store, fetchImpl, onUnauthorized, own }
 }
 
 beforeEach(() => {
@@ -65,6 +72,15 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('bridge client', () => {
+  it('opening a link and copying are this device\'s own: they never reach the Mac', async () => {
+    const { client, fetchImpl, own } = setup()
+    await client.api.openExternal('https://example.com')
+    await client.api.copyText('text')
+    expect(own.openExternal).toHaveBeenCalledExactlyOnceWith('https://example.com')
+    expect(own.copyText).toHaveBeenCalledExactlyOnceWith('text')
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
   it('remote method posts encoded args to /api/rpc/<name> with bearer', async () => {
     const { client, store, fetchImpl } = setup()
     store.set('nisso.mobile.token', 'tok')
@@ -153,6 +169,26 @@ describe('bridge client', () => {
     expect(client.paired()).toBe(false)
   })
 
+  it('a message with files waits as long as the Mac may take for them, one without does not', async () => {
+    const { client, store } = setup(vi.fn(() => new Promise<never>(() => undefined)) as never)
+    store.set('nisso.mobile.token', 'tok')
+    const ended: string[] = []
+    const send = (name: 'chatSubmit' | 'inboxSay', files?: string[]) => void client.api[name]('s', 'Hi', files).catch(() => ended.push(`${name} ${files?.length ?? 0}`))
+    send('chatSubmit')
+    send('chatSubmit', [])
+    send('chatSubmit', ['/a'])
+    send('inboxSay')
+    send('inboxSay', ['/a', '/b'])
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(ended).toEqual(['chatSubmit 0', 'chatSubmit 0'])
+    await vi.advanceTimersByTimeAsync(ATTACH_TIMEOUT_MS)
+    expect(ended).toEqual(['chatSubmit 0', 'chatSubmit 0', 'inboxSay 0'])
+    await vi.advanceTimersByTimeAsync(ATTACH_TIMEOUT_MS - 20_000)
+    expect(ended).toEqual(['chatSubmit 0', 'chatSubmit 0', 'inboxSay 0', 'chatSubmit 1'])
+    await vi.advanceTimersByTimeAsync(ATTACH_TIMEOUT_MS)
+    expect(ended.at(-1)).toBe('inboxSay 2')
+  })
+
   it('ws reconnects with backoff and resends hello', () => {
     const { client, store } = setup()
     store.set('nisso.mobile.token', 'tok')
@@ -227,6 +263,13 @@ describe('bridge client', () => {
     await expect((b.client.api as any).inbox()).rejects.toThrow('⟦mobile.macOffline⟧{}')
   })
 
+  it('a 413 without its text says that it is too large, not a number', async () => {
+    const { client, store } = setup(vi.fn(() => Promise.resolve(new Response('', { status: 413 }))))
+    store.set('nisso.mobile.token', 'tok')
+    await expect((client.api as any).chatUpload(new Uint8Array(1), 'a', 'default')).rejects.toThrow('⟦mobile.tooLarge⟧{}')
+    await expect(client.pushTest()).rejects.toThrow('⟦mobile.tooLarge⟧{}')
+  })
+
   it('setVisible(false) sends a visibility message; setVisible(true) reconnects at once when closed', () => {
     const { client, store } = setup()
     store.set('nisso.mobile.token', 'tok')
@@ -281,7 +324,7 @@ describe('bridge client liveness', () => {
     let token = 's1'
     const client = createBridgeClient({
       base: 'https://vps.example', storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } as unknown as Storage,
-      fetch: vi.fn() as unknown as typeof fetch, WebSocket: FakeWS as unknown as typeof WebSocket, onUnauthorized: vi.fn(),
+      fetch: vi.fn() as unknown as typeof fetch, WebSocket: FakeWS as unknown as typeof WebSocket, onUnauthorized: vi.fn(), client: ownCalls(),
       auth: { load: async () => {}, paired: () => true, deviceId: () => 'd', pair: async () => {}, token: async () => token, invalidate: () => {}, forget: async () => {} }
     })
     ;(client.api as any).onInbox(() => {})
@@ -305,13 +348,13 @@ describe('bridge client liveness', () => {
     const answers: Record<string, () => unknown> = { '/api/auth/challenge': () => ({ nonce: 'n' }), '/api/auth/session': () => ({ token: `s${++n}` }) }
     const f = vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => answers[new URL(url).pathname]() }) as Response) as unknown as typeof fetch
     const auth = createDeviceAuth({
-      base: 'https://203.0.113.7', fetch: f, subtle: { sign: async () => new ArrayBuffer(64) } as unknown as SubtleCrypto,
-      store: { get: async () => ({ deviceId: 'd', alg: 'ed25519', kind: 'phone', privateKey: {} as CryptoKey }), put: async () => {}, clear: async () => {} }
+      base: 'https://203.0.113.7', fetch: f, signerFor: async () => ({ alg: 'ed25519' as const, publicKey: async () => '', sign: async () => 'sig' }),
+      store: { get: async () => ({ deviceId: 'd', alg: 'ed25519', kind: 'phone' }), put: async () => {}, clear: async () => {} }
     })
     await auth.load()
     const client = createBridgeClient({
       base: 'https://203.0.113.7', storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } as unknown as Storage,
-      fetch: f, WebSocket: FakeWS as unknown as typeof WebSocket, onUnauthorized: vi.fn(), auth
+      fetch: f, WebSocket: FakeWS as unknown as typeof WebSocket, onUnauthorized: vi.fn(), client: ownCalls(), auth
     })
     ;(client.api as any).onInbox(() => {})
     await vi.advanceTimersByTimeAsync(0)
@@ -413,6 +456,45 @@ describe('bridge client liveness', () => {
     await expect(p).rejects.toThrow('⟦mobile.macOffline⟧{}')
   })
 
+  it.each(['inboxTalk', 'inboxSay', 'inboxAnswerAsk'])('%s may take long: 120 s', async (method) => {
+    const { client, store } = setup(vi.fn(() => new Promise<Response>(() => {})) as any)
+    store.set('nisso.mobile.token', 'tok')
+    const settled = vi.fn()
+    ;(client.api as any)[method]('k', 'x').catch(settled)
+    await vi.advanceTimersByTimeAsync(119_000)
+    expect(settled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(settled).toHaveBeenCalled()
+  })
+
+  it.each([[5, 130_000], [300, 720_000]])('%i seconds of dictated sound may take %i ms, and then it is the time that was too short, not the Mac that is away', async (seconds, ms) => {
+    const fetchImpl = vi.fn((_url: string, _init: RequestInit) => new Promise<Response>(() => {}))
+    const { client, store } = setup(fetchImpl as any)
+    store.set('nisso.mobile.token', 'tok')
+    const p = (client.api as any).dictationTranscribe(new Uint8Array(seconds * 32_000))
+    const settled = vi.fn()
+    p.catch(settled)
+    await vi.advanceTimersByTimeAsync(ms - 1)
+    expect(settled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(p).rejects.toThrow('⟦dictation.tooSlow⟧{}')
+    expect(fetchImpl.mock.calls[0][1].signal!.aborted).toBe(true)
+  })
+
+  it('a dictation that finds no Mac still says so', async () => {
+    const { client, store } = setup(vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))) as any)
+    store.set('nisso.mobile.token', 'tok')
+    await expect((client.api as any).dictationTranscribe(new Uint8Array(2))).rejects.toThrow('⟦mobile.macOffline⟧{}')
+  })
+
+  it('the switch of dictation is asked of the machine, which refuses it where it has a screen of its own', async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ error: '⟦mobile.macOnly⟧{}' }), { status: 403 }))
+    const { client, store } = setup(fetchImpl as any)
+    store.set('nisso.mobile.token', 'tok')
+    await expect((client.api as any).dictationSetOn(true)).rejects.toThrow('⟦mobile.macOnly⟧{}')
+    expect(fetchImpl).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/api/rpc/dictationSetOn'), expect.anything())
+  })
+
   it('chatUpload gets 120 s; pair gets 20 s', async () => {
     const fetchImpl = vi.fn(() => new Promise<Response>(() => {}))
     const { client, store } = setup(fetchImpl as any)
@@ -465,6 +547,28 @@ describe('bridge client liveness', () => {
       const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit]
       expect(url).toBe('https://mac.ts.net:8443/api/push/subscription')
       expect(init.method).toBe('DELETE')
+    })
+
+    it('pushWhen GETs the choice, setPushWhen PUTs it', async () => {
+      const state = { when: 'never', choices: ['away', 'always', 'never'] }
+      const f = vi.fn(() => json(200, state))
+      const { client } = paired(f)
+      await expect(client.pushWhen()).resolves.toEqual(state)
+      await expect(client.setPushWhen('never')).resolves.toEqual(state)
+      const calls = f.mock.calls as unknown as [string, RequestInit][]
+      expect(calls.map(([url, i]) => [url, i.method, i.body])).toEqual([
+        ['https://mac.ts.net:8443/api/push/when', 'GET', undefined],
+        ['https://mac.ts.net:8443/api/push/when', 'PUT', '{"when":"never"}']
+      ])
+    })
+
+    it('pushWhen is null from a machine that does not know it, and leaves out choices this page does not know', async () => {
+      await expect(paired(vi.fn(() => json(404, { error: 'Not found' }))).client.pushWhen()).resolves.toBeNull()
+      await expect(paired(vi.fn(() => json(200, { ok: true }))).client.pushWhen()).resolves.toBeNull()
+      const newer = paired(vi.fn(() => json(200, { when: 'always', choices: ['always', 'weekdays', 'never'] }))).client
+      await expect(newer.pushWhen()).resolves.toEqual({ when: 'always', choices: ['always', 'never'] })
+      await expect(paired(vi.fn(() => json(500, { error: 'x' }))).client.pushWhen()).rejects.toThrow('x')
+      await expect(paired(vi.fn(() => json(404, { error: 'Not found' }))).client.setPushWhen('never')).rejects.toThrow('Not found')
     })
 
     it('a 401 on a push call clears the token and calls onUnauthorized', async () => {

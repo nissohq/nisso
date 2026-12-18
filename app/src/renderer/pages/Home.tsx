@@ -1,4 +1,4 @@
-import { Bell, ChevronDown, Clock, MessageSquare } from 'lucide-react'
+import { Bell, ChevronDown, ChevronRight, Clock, MessageSquare } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { SessionListItem } from '../../shared/chat'
 import { liveLang } from '../../shared/i18n/errors'
@@ -132,6 +132,15 @@ export function Home({ items, server = 'up', onSelect }: Props) {
     .filter(Boolean)
     .join(' ')
 
+  const waitText = (i: (typeof waiting)[number]) => (
+    <span className="ht-wait-text">
+      <span className="ht-wait-title">{subjectOf(i)}</span>
+      <span className="ht-wait-meta">
+        {nameOf(i.cronProfile ?? i.who)}, {hhmm(i.firstAt ?? i.at)}
+      </span>
+    </span>
+  )
+
   const waitingCard = (
     <section className="ht-card" aria-labelledby="ht-wait-h">
       <div className="ht-card-head">
@@ -144,17 +153,23 @@ export function Home({ items, server = 'up', onSelect }: Props) {
       ) : (
         <ul className="ht-list">
           {waiting.slice(0, MAX_WAITING).map((i) => (
-            <li key={i.key} className="ht-wait" style={{ ['--hue' as string]: hueOf(i.cronProfile ?? i.who) }}>
-              <span className="ht-wait-text">
-                <span className="ht-wait-title">{subjectOf(i)}</span>
-                <span className="ht-wait-meta">
-                  {nameOf(i.cronProfile ?? i.who)}, {hhmm(i.firstAt ?? i.at)}
-                </span>
-              </span>
-              {tag(ofItem(i))}
-              <button type="button" className="ht-review" onClick={() => openItem(i.key)}>
-                {t('home.today.review')}
-              </button>
+            <li key={i.key} className={mobile ? 'ht-wait is-tap' : 'ht-wait'} style={{ ['--hue' as string]: hueOf(i.cronProfile ?? i.who) }}>
+              {mobile ? (
+                // On the phone the whole row opens the item.
+                <button type="button" className="ht-wait-open" onClick={() => openItem(i.key)}>
+                  {waitText(i)}
+                  {tag(ofItem(i))}
+                  <ChevronRight className="ht-wait-go" size={18} strokeWidth={1.8} aria-hidden="true" />
+                </button>
+              ) : (
+                <>
+                  {waitText(i)}
+                  {tag(ofItem(i))}
+                  <button type="button" className="ht-review" onClick={() => openItem(i.key)}>
+                    {t('home.today.review')}
+                  </button>
+                </>
+              )}
             </li>
           ))}
         </ul>

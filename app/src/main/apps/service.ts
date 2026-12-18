@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import type { InboxItem } from '../../shared/inbox'
 import type { InboxStore } from '../inbox/store'
 import type { AppToolsService, BotApp } from '../mcp/app-tools'
-import { PublishedAppsStore, PublishError, type PublishInput } from './store'
+import { isServicePort, PublishedAppsStore, PublishError, type PublishInput } from './store'
 import { createAppWindows, type AppWindowsDeps } from './windows'
 import type { DesktopInstaller } from './desktop'
 import { currentEngine } from '../engine/current'
@@ -93,6 +93,11 @@ export class AppsService extends EventEmitter implements AppToolsService {
         if (!a) return null
         const n = v ?? a.currentVersion
         return a.versions.some((x) => x.n === n) ? this.store.versionDir(slug, n) : null
+      },
+      service: (slug, v) => {
+        const a = this.store.get(slug)
+        const port = a?.versions.find((x) => x.n === (v ?? a.currentVersion))?.service
+        return isServicePort(port) ? port : null
       }
     })
   }
@@ -130,7 +135,7 @@ export class AppsService extends EventEmitter implements AppToolsService {
 
   // ---- bot tools (AppToolsService) ----
 
-  async publishApp(profile: string, input: { path: string; title: string; slug?: string; note?: string }): Promise<{ slug: string; title: string; version: number; url: string | null }> {
+  async publishApp(profile: string, input: { path: string; title: string; slug?: string; note?: string; service?: number }): Promise<{ slug: string; title: string; version: number; url: string | null }> {
     if (profile === 'unknown') throw new PublishError('apps.unknownBot')
     const { app, version } = await this.store.publish({ profile, ...input })
     const item: InboxItem = {

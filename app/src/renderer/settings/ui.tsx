@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { avatarGround, initials, useShownAvatar } from '../bots/BotAvatar'
+import { initials, useShownAvatar } from '../bots/BotAvatar'
 import { botColor } from '../ui/botColor'
 
 /** A titled block: a heading line (title, optional note, optional blue action) over a rounded card of rows. */
@@ -22,7 +22,7 @@ export function Group({ title, desc, action, children, label }: { title: string;
 export function Avatar({ profile, label, small }: { profile: string; label: string; small?: boolean }) {
   const url = useShownAvatar(profile)
   return (
-    <span className={small ? 'st-avatar st-avatar-sm' : 'st-avatar'} style={{ background: avatarGround(url) ?? botColor(profile) }} aria-hidden="true">
+    <span className={small ? 'st-avatar st-avatar-sm' : 'st-avatar'} style={{ background: url ? undefined : botColor(profile) }} aria-hidden="true">
       {url ? <img src={url} alt="" draggable={false} /> : initials(label).slice(0, 1)}
     </span>
   )
@@ -66,17 +66,19 @@ export function Row({
   )
 }
 
-export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: () => void; label: string; disabled?: boolean }) {
+/** `isBusy`: pressed, and not answered yet. Not `disabled`, which would take the keyboard focus from it. */
+export function Switch({ checked, onChange, label, disabled, isBusy }: { checked: boolean; onChange: () => void; label: string; disabled?: boolean; isBusy?: boolean }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} className="st-switch" onClick={onChange}>
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} aria-disabled={isBusy || undefined} className="st-switch" onClick={isBusy ? undefined : onChange}>
       <span className="st-switch-knob" />
     </button>
   )
 }
 
-export function Btn({ children, onClick, danger, disabled, label }: { children: ReactNode; onClick?: () => void; danger?: boolean; disabled?: boolean; label?: string }) {
+/** `isBusy`: as with the switch. */
+export function Btn({ children, onClick, danger, disabled, isBusy, label }: { children: ReactNode; onClick?: () => void; danger?: boolean; disabled?: boolean; isBusy?: boolean; label?: string }) {
   return (
-    <button type="button" className={danger ? 'st-btn st-btn-danger' : 'st-btn'} onClick={onClick} disabled={disabled} aria-label={label}>
+    <button type="button" className={danger ? 'st-btn st-btn-danger' : 'st-btn'} onClick={isBusy ? undefined : onClick} disabled={disabled} aria-disabled={isBusy || undefined} aria-label={label}>
       {children}
     </button>
   )

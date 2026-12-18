@@ -1,9 +1,12 @@
-// Web implementation of `window.nisso`: HTTP for requests, one WebSocket for pushes.
-import { encodeError } from '../../shared/i18n/errors'
-import type { NissoApi } from '../../shared/ipc'
-import type { PushSubscriptionData } from '../../shared/mobile'
+// The phone's implementation of `window.nisso`: HTTP for requests, one WebSocket for pushes. A copy of this file is part of
+// the iPhone app: nothing of the browser's own in here.
+import { encodeError } from '../i18n/errors'
+import type { NissoApi } from '../ipc'
+import { isPushWhen, type PushSubscriptionData, type PushWhen, type PushWhenState } from '../mobile'
 import { AuthRefusedError, type DeviceAuth } from './device-auth'
-import { LOCAL_ONLY_PUSH, PUSH_CHANNELS, REMOTE_POLICY, decodeArgs, encodeArgs } from '../../shared/remote'
+import { createUploader, NoAnswerError, type UploadAnswer, type UploadSource } from './upload'
+import { transcribeLimitMs } from '../dictation'
+import { LOCAL_ONLY_PUSH, PUSH_CHANNELS, REMOTE_POLICY, SLOW_RPCS, SLOW_RPC_TIMEOUT_MS, decodeArgs, encodeArgs, filesLimitMs } from '../remote'
 
 const TOKEN_KEY = 'nisso.mobile.token'
 const BACKOFF_MS = [500, 1000, 2000, 5000, 10000]
@@ -15,21 +18,31 @@ const OFFLINE = encodeError('mobile.macOffline')
 /** The Mac sends an app-level ping every 20 s; this long without any message means the link is dead. */
 const WATCHDOG_MS = 45_000
 const RPC_TIMEOUT_MS = 20_000
-/** Uploads carry up to 25 MB over a phone link. */
-const UPLOAD_TIMEOUT_MS = 120_000
-const SLOW_RPCS = new Set(['chatUpload'])
+
+/** Where the long-lived token is: the page's localStorage. */
+export type TokenStore = { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }
 
 export interface BridgeClientOpts {
   base: string
-  storage: Storage
+  /** None where `auth` is always given. */
+  storage?: TokenStore | null
+  /** The calls that this device answers itself. */
+  client: {
+    openExternal(url: string): Promise<void>
+    copyText(text: string): Promise<void>
+    /** How a picked file is read here, piece by piece; without it none can be sent. */
+    readFile?(file: File): UploadSource
+  }
   fetch?: typeof fetch
   WebSocket?: typeof WebSocket
   onUnauthorized: () => void
   /**
-   * Spec https pairing §8.4: on a VPS's public address the device's own key and short sessions instead of the
-   * long-lived token. Absent on the tailnet (the token flow stays).
+   * Spec https pairing §8.4: on a public address the device's own key and short sessions instead of the
+   * long-lived token. Absent where the token flow stays (`usesDeviceKeys`).
    */
   auth?: DeviceAuth | null
+  /** Without `auth`: asked once the token is refused and gone, as only that may have kept this page from a key. */
+  authAfter?: () => DeviceAuth | null
   /** Overrides for tests. */
   watchdogMs?: number
   rpcTimeoutMs?: number
@@ -49,32 +62,57 @@ export interface BridgeClient {
   pushUnsubscribe(): Promise<void>
   /** Sends a test push to this device only. */
   pushTest(): Promise<void>
+  /** When this phone is told; null from a machine that does not know the choice yet. */
+  pushWhen(): Promise<PushWhenState | null>
+  setPushWhen(when: PushWhen): Promise<PushWhenState>
   /** Calls `cb` with the current state at once, then on every change. */
   onLink(cb: (s: 'up' | 'down') => void): () => void
 }
 
 const TIMED_OUT = Symbol('timed out')
 
-/** An abort signal that fires after `ms`, plus a promise that rejects with TIMED_OUT at the same time. */
-function deadline(ms: number): { signal: AbortSignal; timedOut: Promise<never>; done: () => void } {
+/** An abort signal that fires after `ms`, or with `outer`, plus a promise that rejects with TIMED_OUT at the same time. */
+function deadline(ms: number, outer?: AbortSignal): { signal: AbortSignal; timedOut: Promise<never>; done: () => void } {
   const ctrl = new AbortController()
   let fail: (e: unknown) => void = () => {}
   const timedOut = new Promise<never>((_, reject) => (fail = reject))
   timedOut.catch(() => {})
-  const t = setTimeout(() => {
+  const end = (): void => {
     fail(TIMED_OUT)
     ctrl.abort()
-  }, ms)
-  return { signal: ctrl.signal, timedOut, done: () => clearTimeout(t) }
+  }
+  const t = setTimeout(end, ms)
+  if (outer?.aborted) end()
+  else outer?.addEventListener('abort', end)
+  return {
+    signal: ctrl.signal,
+    timedOut,
+    done: () => {
+      clearTimeout(t)
+      outer?.removeEventListener('abort', end)
+    }
+  }
 }
 
 /** The abort usually ends a hung request on its own; the race covers fetch implementations that ignore the signal. */
 const raceDeadline = <T>(p: Promise<T>, timedOut: Promise<never>): Promise<T> => Promise.race([p, timedOut])
 
+function tokenIn(storage: TokenStore | null): string | null {
+  try {
+    return storage?.getItem(TOKEN_KEY) ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Whether this phone was paired here without a key. */
+export const hasToken = (storage: TokenStore | null): boolean => !!tokenIn(storage)
+
 const own = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k)
 
 export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
   const base = o.base.replace(/\/+$/, '')
+  let auth = o.auth ?? null
   const doFetch: typeof fetch = o.fetch ?? ((...a) => globalThis.fetch(...a))
   const WS = o.WebSocket ?? globalThis.WebSocket
   const wsUrl = base.replace(/^http/, 'ws') + '/api/events'
@@ -91,43 +129,38 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
   let watchdog: ReturnType<typeof setTimeout> | null = null
   const watchdogMs = o.watchdogMs ?? WATCHDOG_MS
   const rpcTimeoutMs = o.rpcTimeoutMs ?? RPC_TIMEOUT_MS
-  const uploadTimeoutMs = o.uploadTimeoutMs ?? UPLOAD_TIMEOUT_MS
+  const uploadTimeoutMs = o.uploadTimeoutMs ?? SLOW_RPC_TIMEOUT_MS
 
-  const getToken = (): string | null => {
-    try {
-      return o.storage.getItem(TOKEN_KEY)
-    } catch {
-      return null
-    }
-  }
+  const getToken = (): string | null => tokenIn(o.storage ?? null)
   const setToken = (t: string): void => {
     try {
-      o.storage.setItem(TOKEN_KEY, t)
+      o.storage?.setItem(TOKEN_KEY, t)
     } catch {
       /* no storage */
     }
   }
 
-  const isPaired = (): boolean => (o.auth ? o.auth.paired() : !!getToken())
+  const isPaired = (): boolean => (auth ? auth.paired() : !!getToken())
   /** The bearer for a call; null = not paired (or the key was refused: revoked). Throws OFFLINE. */
   async function bearer(): Promise<string | null> {
-    if (!o.auth) return getToken()
-    if (!o.auth.paired()) return null
+    if (!auth) return getToken()
+    if (!auth.paired()) return null
     try {
-      return await o.auth.token()
+      return await auth.token()
     } catch (e) {
       if (e instanceof AuthRefusedError) return null
-      throw new Error(OFFLINE)
+      throw new NoAnswerError(OFFLINE)
     }
   }
 
   function unauthorized(): void {
-    void o.auth?.forget()
+    void auth?.forget()
     try {
-      o.storage.removeItem(TOKEN_KEY)
+      o.storage?.removeItem(TOKEN_KEY)
     } catch {
       /* no storage */
     }
+    auth ??= o.authAfter?.() ?? null
     stopWs()
     o.onUnauthorized()
   }
@@ -180,7 +213,7 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
     if (ws || !isPaired()) return
     if (timer) clearTimeout(timer)
     timer = null
-    if (!o.auth) return open(getToken())
+    if (!auth) return open(getToken())
     // The session first (a round trip); only the newest connect may open a socket.
     const mine = ++connecting
     bearer().then(
@@ -226,10 +259,10 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
       } catch {
         return
       }
-      if (m.type === 'ping' && o.auth) {
+      if (m.type === 'ping' && auth) {
         // The server ends a socket whose session ran out: say the renewed one (made at 80 % of its life) on this socket,
         // so the chats it holds go on.
-        o.auth.token().then(
+        auth.token().then(
           (fresh) => {
             if (ws !== sock || fresh === sent) return
             sent = fresh
@@ -253,9 +286,9 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
       clearWatchdog()
       setLink('down')
       if (e.code === CLOSE_UNAUTHORIZED) {
-        if (!o.auth) return unauthorized()
+        if (!auth) return unauthorized()
         // A restarted VPS forgot the session, or this device was revoked: a new session tells which.
-        o.auth.invalidate()
+        auth.invalidate()
       }
       retry()
     }
@@ -264,12 +297,15 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
     }
   }
 
-  /** One authenticated call to the Mac: token, timeout, 401 handling. Shared by rpc and the push routes. */
+  /** One authenticated call to the Mac: token, timeout, 401 handling. Shared by rpc, the push routes and the files, whose pieces go as they are. */
   async function request(
     method: string,
     path: string,
     payload: unknown,
     timeoutMs: number,
+    /** The error when `timeoutMs` passes. */
+    late = OFFLINE,
+    more: { signal?: AbortSignal; keepalive?: boolean } = {},
     again = false
   ): Promise<{ res: Response; body: { ok?: boolean; value?: unknown; error?: string; publicKey?: string } | null }> {
     const token = await bearer()
@@ -277,7 +313,8 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
       unauthorized()
       throw new Error(encodeError('mobile.notPaired'))
     }
-    const { signal, timedOut, done } = deadline(timeoutMs)
+    const { signal, timedOut, done } = deadline(timeoutMs, more.signal)
+    const isRaw = payload instanceof Uint8Array || (typeof Blob !== 'undefined' && payload instanceof Blob)
     let res: Response
     let body: { ok?: boolean; value?: unknown; error?: string; publicKey?: string } | null = null
     try {
@@ -286,30 +323,31 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
           doFetch(`${base}${path}`, {
             method,
             headers: {
-              ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }),
+              ...(payload === undefined ? {} : { 'Content-Type': isRaw ? 'application/octet-stream' : 'application/json' }),
               Authorization: `Bearer ${token}`
             },
-            ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
+            ...(payload === undefined ? {} : { body: isRaw ? (payload as RequestInit['body']) : JSON.stringify(payload) }),
+            ...(more.keepalive ? { keepalive: true } : {}),
             signal
           }),
           timedOut
         )
-      } catch {
-        throw new Error(OFFLINE)
+      } catch (e) {
+        throw new NoAnswerError(e === TIMED_OUT ? late : OFFLINE)
       }
       if (res.status === 401) {
-        if (o.auth && !again) {
+        if (auth && !again) {
           // §6.4: one refresh on a 401; a refused key unpairs (in `bearer`), a second 401 only reports.
-          o.auth.invalidate()
-          return await request(method, path, payload, timeoutMs, true)
+          auth.invalidate()
+          return await request(method, path, payload, timeoutMs, late, more, true)
         }
-        if (!o.auth) unauthorized()
+        if (!auth) unauthorized()
         throw new Error(encodeError('mobile.noPermissionShort'))
       }
       try {
-        body = await raceDeadline(res.json(), timedOut)
+        body = await raceDeadline<any>(res.json(), timedOut)
       } catch (e) {
-        if (e === TIMED_OUT) throw new Error(OFFLINE)
+        if (e === TIMED_OUT) throw new NoAnswerError(late)
         /* not JSON */
       }
     } finally {
@@ -318,30 +356,42 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
     return { res, body }
   }
 
+  /** An answer without its text. That of a 413 may get lost: the machine says it while the request is still on its way. */
+  const statusText = (status: number): string => (status === 413 ? encodeError('mobile.tooLarge') : encodeError('mobile.httpError', { status }))
+
   async function rpc(name: string, args: unknown[]): Promise<unknown> {
-    const { res, body } = await request(
-      'POST',
-      `/api/rpc/${name}`,
-      { args: encodeArgs(args) },
-      SLOW_RPCS.has(name) ? uploadTimeoutMs : rpcTimeoutMs
-    )
+    const path = `/api/rpc/${name}`
+    const payload = { args: encodeArgs(args) }
+    const { res, body } =
+      name === 'dictationTranscribe'
+        ? await request('POST', path, payload, transcribeLimitMs((args[0] as Uint8Array).byteLength), encodeError('dictation.tooSlow'))
+        : await request('POST', path, payload, filesLimitMs(name, args) ?? (SLOW_RPCS.has(name) ? uploadTimeoutMs : rpcTimeoutMs))
     const message = typeof body?.error === 'string' && body.error ? body.error : null
     if (res.status === 403) throw new Error(message ?? FORBIDDEN)
     if (message && (!res.ok || body?.ok === false)) throw new Error(message)
-    if (!res.ok || !body || typeof body.ok !== 'boolean') throw new Error(encodeError('mobile.httpError', { status: res.status }))
+    if (!res.ok || !body || typeof body.ok !== 'boolean') throw new Error(statusText(res.status))
     if (!body.ok) throw new Error(encodeError('mobile.genericError'))
     return decodeArgs(body.value)
   }
 
   /** A push route: `{ok:false,error}` and non-2xx responses reject with the Mac's message. */
   async function pushCall(method: string, path: string, payload?: unknown): Promise<{ publicKey?: string }> {
-    const { res, body } = await request(method, path, payload, rpcTimeoutMs)
+    return pushAnswer(await request(method, path, payload, rpcTimeoutMs))
+  }
+
+  function pushAnswer({ res, body }: Awaited<ReturnType<typeof request>>): { publicKey?: string } {
     const message = typeof body?.error === 'string' && body.error ? body.error : null
     if (res.status === 403) throw new Error(message ?? FORBIDDEN)
     if (message && (!res.ok || body?.ok === false)) throw new Error(message)
-    if (!res.ok || !body) throw new Error(encodeError('mobile.httpError', { status: res.status }))
+    if (!res.ok || !body) throw new Error(statusText(res.status))
     if (body.ok === false) throw new Error(encodeError('mobile.genericError'))
     return body
+  }
+
+  /** Only the choices that this page has words for; null when the answer is none. */
+  function whenState(v: unknown): PushWhenState | null {
+    const { when, choices } = v as { when?: unknown; choices?: unknown }
+    return isPushWhen(when) && Array.isArray(choices) ? { when, choices: choices.filter(isPushWhen) } : null
   }
 
   /**
@@ -369,12 +419,25 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
     return () => void set!.delete(cb)
   }
 
-  const clientMethods: Record<string, (...a: any[]) => unknown> = {
-    openExternal: (url: string) => {
-      window.open(url, '_blank', 'noopener')
-      return Promise.resolve()
+  const uploader = createUploader({
+    call: async (method, path, payload, { timeoutMs = rpcTimeoutMs, signal }) => {
+      // Told also by a page that is being closed.
+      const { res, body } = await request(method, path, payload, timeoutMs, OFFLINE, { signal, keepalive: method === 'DELETE' })
+      return { status: res.status, body: body as UploadAnswer['body'] }
     },
-    copyText: (text: string) => navigator.clipboard.writeText(text)
+    paired: isPaired,
+    statusText
+  })
+
+  const clientMethods: Record<string, (...a: any[]) => unknown> = {
+    openExternal: (url: string) => o.client.openExternal(url),
+    copyText: (text: string) => o.client.copyText(text),
+    chatUploadFile: ((file, profile, how) => {
+      if (!o.client.readFile) return Promise.reject(new Error(DENIED))
+      const src = o.client.readFile(file)
+      return uploader.send(src, how, (bytes) => rpc('chatUpload', [bytes, src.name, profile]) as ReturnType<NissoApi['chatUpload']>)
+    }) satisfies NissoApi['chatUploadFile'],
+    chatForgetFile: (path: string) => uploader.forget(path)
   }
 
   const api = new Proxy({} as Record<string, unknown>, {
@@ -384,6 +447,8 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
       if (LOCAL_ONLY_PUSH.includes(prop)) return () => () => {}
       if (!own(REMOTE_POLICY, prop)) return undefined
       switch (REMOTE_POLICY[prop]) {
+        // This page does not know what machine it talks to: the machine refuses it where it has a screen.
+        case 'headless':
         case 'remote':
           if (prop === 'chatOpen' || prop === 'chatClose') return (...args: unknown[]) => inSessionOrder(String(args[0]), () => rpc(prop, args))
           return (...args: unknown[]) => rpc(prop, args)
@@ -399,8 +464,8 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
   return {
     api,
     async pair(code, name, kind = 'phone') {
-      if (o.auth) {
-        await o.auth.pair(code, name, kind)
+      if (auth) {
+        await auth.pair(code, name, kind)
         stopWs()
         attempt = 0
         connect()
@@ -424,7 +489,7 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
           throw new Error(OFFLINE)
         }
         try {
-          body = await raceDeadline(res.json(), timedOut)
+          body = await raceDeadline<any>(res.json(), timedOut)
         } catch (e) {
           if (e === TIMED_OUT) throw new Error(OFFLINE)
           /* not JSON */
@@ -439,15 +504,15 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
       connect()
     },
     paired: isPaired,
-    ...(o.auth
-      ? {
-          async unpair() {
-            const id = o.auth!.deviceId()
-            if (id) await pushCall('POST', '/api/auth/devices/revoke', { id })
-            unauthorized()
-          }
-        }
-      : {}),
+    get unpair() {
+      const keys = auth
+      if (!keys) return undefined
+      return async () => {
+        const id = keys.deviceId()
+        if (id) await pushCall('POST', '/api/auth/devices/revoke', { id })
+        unauthorized()
+      }
+    },
     async pushKey() {
       const b = await pushCall('GET', '/api/push/key')
       if (typeof b.publicKey !== 'string' || !b.publicKey) throw new Error(encodeError('mobile.genericError'))
@@ -461,6 +526,15 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
     },
     async pushTest() {
       await pushCall('POST', '/api/push/test', {})
+    },
+    async pushWhen() {
+      const r = await request('GET', '/api/push/when', undefined, rpcTimeoutMs)
+      return r.res.status === 404 ? null : whenState(pushAnswer(r))
+    },
+    async setPushWhen(when) {
+      const s = whenState(await pushCall('PUT', '/api/push/when', { when }))
+      if (!s) throw new Error(encodeError('mobile.genericError'))
+      return s
     },
     setVisible(v) {
       visible = v

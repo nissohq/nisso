@@ -1,0 +1,59 @@
+/* The tab at the side of the screen and the small window next to it. Both windows are see-through: the page draws its own shape. */
+html[data-view] body { overflow: hidden; background: transparent; }
+
+.edge-tab { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 46px; height: 100%; padding: 35px 0 27px; box-sizing: border-box; cursor: grab; user-select: none; touch-action: none; }
+.edge-tab:active { cursor: grabbing; }
+.edge-shape { position: absolute; inset: 0; pointer-events: none; }
+.edge-shape path { fill: color-mix(in srgb, var(--background) var(--edge-fill, 100%), transparent); stroke: var(--edge); stroke-width: 1; }
+/* Over macOS's Liquid Glass: only a tint, the glass has its own rim. */
+.edge-tab[data-glass] .edge-shape path { stroke: none; }
+.edge-tab[data-glass] .edge-grip { background: color-mix(in srgb, var(--foreground) 35%, transparent); }
+.edge-tab[data-glass] .edge-btn:hover, .edge-tab[data-glass] .edge-btn[aria-pressed='true'] { background: color-mix(in srgb, var(--foreground) 14%, transparent); }
+@media (prefers-reduced-transparency: reduce) { .edge-tab { --edge-fill: 100% !important; } }
+.edge-tab[data-side='left'] .edge-shape { transform: scaleX(-1); }
+.edge-grip { position: absolute; top: 26px; left: 16px; width: 14px; height: 3px; border-radius: var(--r-full); background: var(--border); }
+.edge-bots { position: relative; display: flex; flex: 0 1 auto; flex-direction: column; gap: 4px; width: 46px; min-height: 0; align-items: center; overflow-y: auto; scrollbar-width: none; }
+.edge-bots::-webkit-scrollbar { display: none; }
+.edge-bots:empty { display: none; }
+.edge-btn { position: relative; display: grid; flex: none; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-xl); background: transparent; color: var(--foreground); cursor: pointer; }
+.edge-btn:hover, .edge-btn[aria-pressed='true'] { background: var(--hover); }
+.edge-btn:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: -1.5px; }
+.edge-btn img { -webkit-user-drag: none; }
+.edge-badge { position: absolute; top: 0; right: 0; min-width: 15px; height: 15px; padding: 0 4px; box-sizing: border-box; border-radius: var(--r-full); background: #ff9800; color: #1a1100; font: var(--fw-semibold) 10px/15px var(--font); text-align: center; pointer-events: none; }
+
+.edge-window { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; overflow: hidden; border-radius: var(--r-card); background: var(--background); box-shadow: inset 0 0 0 1px var(--edge); }
+.edge-chat { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.edge-head { display: flex; flex: none; align-items: center; gap: 4px; padding: 14px 12px 8px 16px; -webkit-app-region: drag; user-select: none; }
+.edge-head-text { flex: 1; min-width: 0; margin-left: 6px; }
+.edge-head-text:first-child { margin-left: 0; }
+.edge-head h1 { margin: 0; overflow: hidden; font: var(--fw-semibold) 15px/1.3 var(--font); text-overflow: ellipsis; white-space: nowrap; }
+.edge-head p { margin: 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.3; }
+.edge-icon { display: grid; flex: none; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--r-lg); background: transparent; color: var(--muted-foreground); cursor: pointer; -webkit-app-region: no-drag; }
+.edge-icon:hover { background: var(--hover); color: var(--foreground); }
+.edge-icon:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: -1.5px; }
+.edge-more { flex: none; margin: 0 16px 6px; padding: 7px 12px; border: 0; border-radius: var(--r-lg); background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--foreground); font: var(--fw-medium) 12px/1.4 var(--font); text-align: left; cursor: pointer; }
+.edge-more:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 1px; }
+
+/* The conversation, 372 px wide. */
+.edge-chat .chat { flex: 1; height: auto; min-height: 0; }
+.edge-chat .chat-viewport { padding-top: 6px; }
+.edge-chat .chat-col { padding-inline: 16px; }
+.edge-chat .chat-bottom { padding-bottom: 14px; }
+.edge-chat .msg-user .bubble { max-width: 88%; }
+/* The model stays; what is left of the context and where it works are in Nisso's own window. */
+.edge-chat .composer-ctx, .edge-chat .composer-place { display: none; }
+.edge-chat .composer-pop { max-width: calc(100vw - 32px); }
+
+.edge-cards { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; margin: 0; padding: 4px 16px 16px; overflow-y: auto; list-style: none; }
+.edge-card { display: flex; flex: none; gap: 12px; padding: 13px 14px; border-radius: var(--r-card); background: var(--card); box-shadow: var(--ring-edge); }
+.edge-card .ia-actions { gap: 6px; }
+.edge-card .ia-actions > button { padding-inline: 10px; }
+.edge-card-body { display: flex; flex: 1; flex-direction: column; gap: 9px; min-width: 0; }
+.edge-card-text { display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; background: none; color: var(--foreground); font: inherit; line-height: 1.4; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.edge-card-text:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: 3px; border-radius: var(--r-xs); }
+.edge-card-who { font-weight: var(--fw-semibold); }
+.edge-card-why { color: var(--muted-foreground); font-weight: var(--fw-regular); }
+.edge-card-more { display: -webkit-box; overflow: hidden; color: var(--muted-foreground); -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.edge-none { padding: 12px 16px; color: var(--muted-foreground); }
+.edge-none p { margin: 0; }
+.edge-none .edge-none-title { margin-bottom: 4px; color: var(--foreground); font-weight: var(--fw-medium); }

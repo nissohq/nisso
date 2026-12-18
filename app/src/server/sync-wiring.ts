@@ -23,6 +23,7 @@ import { corePackId, syncVersion } from '../core/sync/version'
 import { nissoProfileHome } from '../core/move/nisso'
 import { builtinLayout } from '../main/engine/paths'
 import type { Engine } from '../main/engine/types'
+import { kanbanSwitch, questionsSwitch } from '../main/prefs'
 import { listProfiles } from '../main/vault/service'
 import { APP_VERSION } from '../shared/app-version'
 import { homeMode } from '../shared/homebase'
@@ -85,7 +86,7 @@ export function hubSide(o: { dataDir: string; core: CoreServices; engine: Engine
         kindOf,
         owners: () => loop.state().owners,
         cron,
-        projects: cron && projectSync({ store: o.core.projectStore, cron }),
+        projects: cron && projectSync({ store: o.core.projectStore, cron, questions: questionsSwitch(o.core.prefs), kanban: kanbanSwitch(o.core.prefs) }),
         // An import runs on the Mac only.
         between: (fn) => fn(),
         bots: null

@@ -1,8 +1,13 @@
 // @vitest-environment node
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
+import fs from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
+import { dropStaged, forgetStaged, setStagingDir, stageFile, STAGING_DIR } from './staging'
 import type { InboxItem } from '../../shared/inbox'
 import type { ChatEvent } from '../../shared/chat'
+import { decodeError } from '../../shared/i18n/errors'
 import { EngineHttpError } from '../engine-api/http'
 import { withMediaNote } from '../../shared/media'
 import { ChatService, CHAT_UNAVAILABLE, chatError, type ChatSocketLike } from './service'
@@ -106,6 +111,38 @@ function setup(sessions = { s1: { source: 'gui', title: 'First' } } as Record<st
 
 const ev = (sock: FakeSocket, type: string, session_id: string, payload: any = {}, seq?: number) =>
   sock.emit('event', { type, session_id, payload, seq })
+
+describe('a client whose window is closed but goes on (the edge chat)', () => {
+  const ask = (id: string, method = 'approval') => ({ id, method, params: { session_id: 'rt1', command: 'rm x', description: 'Delete it', choices: ['once', 'deny'] } })
+
+  it('does not keep a question quiet', async () => {
+    const { svc, sock, notify } = setup(undefined, () => true)
+    await svc.open('s1', 'default', 'edge')
+    sock.emit('request', ask('r1'))
+    svc.setAway('edge', true)
+    sock.emit('request', ask('r2'))
+    svc.setAway('edge', false)
+    sock.emit('request', ask('r3'))
+    expect(notify.mock.calls.map((c) => c[1])).toEqual([true, false, true])
+  })
+
+  it('does not count when another window shows the conversation', async () => {
+    const { svc, sock, notify } = setup(undefined, () => true)
+    await svc.open('s1', 'default', 'edge')
+    await svc.open('s1', 'default')
+    svc.setAway('edge', true)
+    sock.emit('request', ask('r1'))
+    expect(notify.mock.calls.map((c) => c[1])).toEqual([true])
+  })
+
+  it('cannot type a password: declined at once', async () => {
+    const { svc, sock } = setup()
+    await svc.open('s1', 'default', 'edge')
+    svc.setAway('edge', true)
+    sock.emit('request', ask('r1', 'sudo'))
+    expect(sock.reply).toHaveBeenCalledWith('r1', { value: '' })
+  })
+})
 
 describe('ChatService', () => {
   it('open resumes with omit_messages and loads the latest page in chronological order', async () => {
@@ -356,6 +393,193 @@ describe('ChatService', () => {
     expect(sock.calls.at(-1)?.params).toEqual({ session_id: 'rt1', text: 'Look\n@file:notes.md' })
   })
 
+  describe('a staged file', () => {
+    let dir: string
+    const stage = async (size = 4, name = 'video.mov') => {
+      const { path } = await stageFile(new Uint8Array(1), name, dir)
+      fs.truncateSync(path, size)
+      return path
+    }
+    beforeEach(() => setStagingDir((dir = fs.mkdtempSync(join(tmpdir(), 'svc-stage-')))))
+    afterEach(() => {
+      setStagingDir(STAGING_DIR)
+      fs.rmSync(dir, { recursive: true, force: true })
+    })
+
+    it('goes once the message is in and the engine has its own copy, and only then', async () => {
+      const path = await stage()
+      const { svc, sock } = setup()
+      await svc.open('s1', 'default')
+      sock.handlers['file.attach'] = () => ({ ref_text: '@file:x', uploaded: true })
+      sock.handlers['prompt.submit'] = () => {
+        expect(fs.existsSync(path)).toBe(true)
+        throw new RpcError(4009, 'busy')
+      }
+      // The message did not go: it is sent again with the same file.
+      await expect(svc.submit('s1', 'Cut it', [path])).rejects.toThrow()
+      expect(fs.existsSync(path)).toBe(true)
+      // The engine works with the file where it is.
+      sock.handlers['prompt.submit'] = () => ({ status: 'streaming' })
+      sock.handlers['file.attach'] = () => ({ ref_text: '@file:x', uploaded: false })
+      await svc.submit('s1', 'Cut it', [path])
+      expect(fs.existsSync(path)).toBe(true)
+      sock.handlers['file.attach'] = () => ({ ref_text: '@file:x', uploaded: true })
+      await svc.submit('s1', 'Cut it', [path])
+      expect(fs.existsSync(path)).toBe(false)
+    })
+
+    it("never deletes the owner's own file", async () => {
+      const own = join(dir, 'own.mov')
+      fs.writeFileSync(own, 'x')
+      const { svc, sock } = setup()
+      sock.handlers['file.attach'] = () => ({ ref_text: '@file:x', uploaded: true })
+      await svc.open('s1', 'default')
+      await svc.submit('s1', 'Look', [own])
+      expect(fs.existsSync(own)).toBe(true)
+    })
+
+    it('a big one has time to be copied, and is never sent as bytes', async () => {
+      const path = await stage(17 * 1024 * 1024)
+      const { svc, sock } = setup()
+      sock.handlers['file.attach'] = () => {
+        throw new RpcError(5028, 'file not found on gateway and no data_url provided')
+      }
+      await svc.open('s1', 'default')
+      await expect(svc.submit('s1', 'Cut it', [path])).rejects.toThrow('⟦chat.fileNotThere⟧{"mb":16}')
+      const attach = sock.call.mock.calls.filter(([m]) => m === 'file.attach') as unknown[][]
+      expect(attach).toEqual([['file.attach', { session_id: 'rt1', path, name: 'video.mov' }, 600_000]])
+      expect(sock.calls.some((c) => c.method === 'prompt.submit')).toBe(false)
+      // An engine that is slow or has no room is not one that cannot see the file.
+      sock.handlers['file.attach'] = () => {
+        throw new RpcError(-32000, 'timeout')
+      }
+      await expect(svc.submit('s1', 'Cut it', [path])).rejects.toThrow('⟦chat.unavailable⟧')
+      sock.handlers['file.attach'] = () => {
+        throw new RpcError(5028, '[Errno 28] No space left on device')
+      }
+      await expect(svc.submit('s1', 'Cut it', [path])).rejects.toThrow('⟦chat.noRoomFile⟧')
+    })
+
+    it('a refusal that has nothing to do with the file keeps its own reason', async () => {
+      const path = await stage(17 * 1024 * 1024)
+      const { svc, sock } = setup()
+      await svc.open('s1', 'default')
+      const refuse = (code: number, message: string, data?: unknown) => {
+        sock.handlers['file.attach'] = () => {
+          throw new RpcError(code, message, data)
+        }
+        return svc.submit('s1', 'Cut it', [path])
+      }
+      await expect(refuse(4090, 'refused', { reason: 'invalid_params' })).rejects.toThrow('⟦chat.fileNotThere⟧')
+      await expect(refuse(5028, '[Errno 13] Permission denied')).rejects.toThrow('⟦chat.engineRpc⟧')
+      await expect(refuse(4009, 'settling')).rejects.toThrow('⟦chat.sessionSettling⟧')
+      await expect(refuse(4007, 'session not found')).rejects.toThrow(chatError(new RpcError(4007, '')).message)
+      expect(await refuse(4090, 'owned', { reason: 'SESSION_NOT_OWNED' })).toEqual({ status: 'readonly' })
+    })
+
+    it('never goes while a message is being sent with it, not even by another message that took it along', async () => {
+      const path = await stage()
+      const { svc, sock } = setup()
+      await svc.open('s1', 'default')
+      sock.handlers['file.attach'] = () => ({ ref_text: '@file:x', uploaded: true })
+      sock.handlers['prompt.submit'] = async () => {
+        await dropStaged(path)
+        expect(fs.existsSync(path)).toBe(true)
+        return { status: 'streaming' }
+      }
+      await svc.submit('s1', 'Cut it', [path])
+      expect(fs.existsSync(path)).toBe(false)
+    })
+
+    it.each([
+      ['it was taken', () => ({ status: 'streaming' }), undefined],
+      ['the connection broke', () => { throw new SocketClosedError() }, 1],
+      ['no answer came', () => { throw new RpcError(-32000, 'timeout') }, 1],
+      ['it broke inside', () => { throw new RpcError(-32603, 'error') }, undefined],
+      ['it may be queued with the owner', () => { throw new RpcError(4090, 'check', { reason: 'SESSION_OWNER_UNCONFIRMED' }) }, undefined]
+    ])('that was handed to the engine is not deleted on request: %s', async (_n, how, mayBeSent) => {
+      const path = await stage()
+      const { svc, sock } = setup()
+      await svc.open('s1', 'default')
+      sock.handlers['file.attach'] = () => ({ ref_text: '@file:x', uploaded: false })
+      await forgetStaged(await stage())
+      sock.handlers['prompt.submit'] = how
+      const e = await svc.submit('s1', 'Cut it', [path]).then(() => null, (x) => x)
+      // The composer hears whether it is known that the message did not go.
+      expect(decodeError(e)?.params.mayBeSent).toBe(mayBeSent)
+      await forgetStaged(path)
+      expect(fs.existsSync(path)).toBe(true)
+    })
+
+    it.each([
+      ['busy', new RpcError(4009, 'busy')],
+      ['not ours', new RpcError(4090, 'not owned', { reason: 'SESSION_NOT_OWNED' })],
+      ['not saved', new RpcError(5070, 'disk full')]
+    ])('that the engine clearly refused can be deleted again: %s', async (_n, no) => {
+      const path = await stage()
+      const { svc, sock } = setup()
+      await svc.open('s1', 'default')
+      sock.handlers['file.attach'] = () => ({ ref_text: '@file:x', uploaded: false })
+      sock.handlers['prompt.submit'] = () => {
+        throw no
+      }
+      await svc.submit('s1', 'Cut it', [path]).catch(() => null)
+      await forgetStaged(path)
+      expect(fs.existsSync(path)).toBe(false)
+    })
+
+    it('that may have gone out before stays, though the next try was refused', async () => {
+      const path = await stage()
+      const { svc, sock } = setup()
+      await svc.open('s1', 'default')
+      sock.handlers['file.attach'] = () => ({ ref_text: '@file:x', uploaded: false })
+      for (const no of [new SocketClosedError(), new RpcError(4009, 'busy')]) {
+        sock.handlers['prompt.submit'] = () => {
+          throw no
+        }
+        await svc.submit('s1', 'Cut it', [path]).catch(() => null)
+      }
+      await forgetStaged(path)
+      expect(fs.existsSync(path)).toBe(true)
+    })
+
+    it('that the engine never got can still be deleted', async () => {
+      const path = await stage()
+      const { svc, sock } = setup()
+      await svc.open('s1', 'default')
+      sock.handlers['file.attach'] = () => {
+        throw new SocketClosedError()
+      }
+      const e = await svc.submit('s1', 'Cut it', [path]).catch((x) => x)
+      expect(decodeError(e)).toEqual({ code: 'chat.unavailable', params: {} })
+      await forgetStaged(path)
+      expect(fs.existsSync(path)).toBe(false)
+    })
+
+    it('that is gone says so', async () => {
+      const path = await stage()
+      fs.rmSync(path)
+      const { svc, sock } = setup()
+      sock.handlers['file.attach'] = () => {
+        throw new RpcError(5028, 'file not found on gateway and no data_url provided')
+      }
+      await svc.open('s1', 'default')
+      await expect(svc.submit('s1', 'Cut it', [path])).rejects.toThrow('⟦chat.attachedGone⟧')
+    })
+
+    it('those that are gone are named, before anything of the message goes', async () => {
+      const [a, b, c] = [await stage(), await stage(), await stage()]
+      fs.rmSync(a)
+      fs.rmSync(c)
+      const { svc, sock } = setup()
+      await svc.open('s1', 'default')
+      const e = await svc.submit('s1', 'Cut it', [a, b, c]).catch((x) => x)
+      expect(decodeError(e)).toEqual({ code: 'chat.attachedGone', params: { name: 'video.mov, video.mov', file: `${basename(a)}/${basename(c)}` } })
+      expect(sock.calls.some((x) => x.method === 'file.attach' || x.method === 'prompt.submit')).toBe(false)
+      expect(fs.existsSync(b)).toBe(true)
+    })
+  })
+
   it('submit with only attachments sends the refs alone', async () => {
     const { svc, sock } = setup()
     sock.handlers['file.attach'] = () => ({ ref_text: '@file:x' })
@@ -391,6 +615,13 @@ describe('ChatService', () => {
     expect(sock.calls.at(-1)).toEqual({ method: 'prompt.submit', params: { session_id: 'rt1', text: 'Hello', queued: true } })
   })
 
+  it('the owner\'s message can be made to wait for the turn that runs as well', async () => {
+    const { svc, sock } = setup()
+    await svc.open('s1', 'default')
+    await svc.submit('s1', 'Hello', [], { queued: true })
+    expect(sock.calls.at(-1)).toEqual({ method: 'prompt.submit', params: { session_id: 'rt1', text: 'Hello', queued: true } })
+  })
+
   it('submit sends prompt.submit with the runtime id; other errors are readable', async () => {
     const { svc, sock } = setup()
     await svc.open('s1', 'default')
@@ -413,6 +644,69 @@ describe('ChatService', () => {
     // running is tracked from the stream
     ev(sock, 'message.start', 'rt1')
     expect((await svc.open('s1', 'default')).running).toBe(true)
+  })
+
+  describe('wake: a conversation opened for a report', () => {
+    const resumes = (sock: FakeSocket) => sock.calls.filter((c) => c.method === 'session.resume').length
+    const approval = { id: 'srq-1', method: 'approval', params: { session_id: 'rt1', command: 'ls', choices: ['once', 'deny'] } }
+
+    it('is opened once, and an approval of the turn it starts reaches the inbox', async () => {
+      const { svc, sock, store, notify } = setup()
+      expect(await svc.wake('s1', 'default')).toBe('woken')
+      expect(await svc.wake('s1', 'default')).toBe('busy')
+      expect(resumes(sock)).toBe(1)
+      ev(sock, 'message.start', 'rt1')
+      sock.emit('request', approval)
+      expect(store.items().map((i) => [i.sessionId, i.title])).toEqual([['s1', 'First']])
+      expect(notify).toHaveBeenCalledTimes(1)
+      ev(sock, 'message.complete', 'rt1')
+      expect(await svc.wake('s1', 'default')).toBe('woken') // let go of after its turn, so it is opened again
+      expect(resumes(sock)).toBe(2)
+    })
+
+    it('one that the user has open is left as it is', async () => {
+      const { svc, sock, events } = setup()
+      await svc.open('s1', 'default')
+      expect(await svc.wake('s1', 'default')).toBe('woken')
+      ev(sock, 'message.start', 'rt1')
+      expect(await svc.wake('s1', 'default')).toBe('busy')
+      expect(resumes(sock)).toBe(1)
+      expect(events.map((e) => e.storedId)).toEqual(['s1'])
+    })
+
+    it('one open under an earlier id keeps its events', async () => {
+      const { svc, sock, events } = setup({ s1: { source: 'gui' }, s2: { source: 'gui' } })
+      sock.handlers['session.resume'] = () => ({ session_id: 'rt1', running: false, open_requests: [] })
+      await svc.open('s1', 'default')
+      expect(await svc.wake('s2', 'default')).toBe('woken')
+      ev(sock, 'message.start', 'rt1')
+      expect(events.map((e) => e.storedId)).toEqual(['s1'])
+    })
+
+    it('the user can open it meanwhile, and a turn that never starts lets go of it', async () => {
+      vi.useFakeTimers()
+      try {
+        const { svc, sock } = setup({ s1: { source: 'gui' }, s2: { source: 'gui' } })
+        await svc.wake('s1', 'default')
+        await svc.wake('s2', 'default')
+        await svc.open('s1', 'default')
+        expect(resumes(sock)).toBe(2)
+        await vi.advanceTimersByTimeAsync(3 * 60_000)
+        await svc.wake('s1', 'default')
+        expect(resumes(sock)).toBe(2)
+        await svc.wake('s2', 'default')
+        expect(resumes(sock)).toBe(3)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("never a guest's, nor an automatic run", async () => {
+      const { svc, sock } = setup({ s1: { source: 'cron' } })
+      expect(await svc.wake('g1', 'share-0123456789abcdef')).toBe('no')
+      expect(await svc.wake('s1', 'default')).toBe('no')
+      expect(resumes(sock)).toBe(0)
+    })
   })
 
   it('reconnect resumes sessions and replays from last seq', async () => {
@@ -449,7 +743,7 @@ describe('ChatService', () => {
     expect(store.upsertExternal).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'chat:s1:srq-1', kind: 'chat-approval', title: 'First', who: 'default', sessionId: 's1' })
     )
-    expect(notify).toHaveBeenCalledWith([expect.objectContaining({ key: 'chat:s1:srq-1' })])
+    expect(notify).toHaveBeenCalledWith([expect.objectContaining({ key: 'chat:s1:srq-1' })], false)
     expect(requests).toEqual([['s1', { id: 'srq-1', method: 'approval', params: expect.objectContaining({ command: 'rm -rf x' }) }]])
     // answered from the app: reply + inbox item resolved
     svc.respond('srq-1', { choice: 'once' })
@@ -491,13 +785,13 @@ describe('ChatService', () => {
     )
   })
 
-  it('server request for an open, attentive session reaches the renderer and the inbox, without a notification', async () => {
+  it('server request for an open, attentive session reaches the renderer and the inbox, and is notified as seen', async () => {
     const { svc, sock, store, notify, requests } = setup()
     const o = await svc.open('s1', 'default')
     sock.emit('request', { id: 'srq-2', method: 'clarify', params: { session_id: 'rt1', questions: [] } })
     expect(requests).toHaveLength(1)
     expect(store.upsertExternal).toHaveBeenCalledWith(expect.objectContaining({ key: 'chat:s1:srq-2', kind: 'chat-approval' }))
-    expect(notify).not.toHaveBeenCalled()
+    expect(notify.mock.calls).toEqual([[[expect.objectContaining({ key: 'chat:s1:srq-2' })], true]])
     expect(o.pending).toEqual([])
     // still pending when the session is opened again
     expect((await svc.open('s1', 'default')).pending.map((r) => r.id)).toEqual(['srq-2'])
@@ -920,7 +1214,7 @@ describe('ChatService', () => {
       ev(sock, 'message.start', 'rt1')
       svc.clientGone('desktop')
       backgroundApproval(sock)
-      expect(notify).not.toHaveBeenCalled()
+      expect(notify.mock.calls.map((c) => c[1])).toEqual([true])
     })
 
     it('the last client leaving closes the session and approvals reach the inbox', async () => {
@@ -940,10 +1234,9 @@ describe('ChatService', () => {
       ev(sock, 'message.start', 'rt1')
       svc.close('s1', 'device:a')
       backgroundApproval(sock)
-      expect(notify).not.toHaveBeenCalled()
       svc.close('s1')
       backgroundApproval(sock)
-      expect(notify).toHaveBeenCalledTimes(1)
+      expect(notify.mock.calls.map((c) => c[1])).toEqual([true, false])
     })
 
     it("a failed open rolls back only that client's count", async () => {
@@ -957,10 +1250,9 @@ describe('ChatService', () => {
       })
       await svc.open('s1', 'default', 'device:a').catch(() => {})
       backgroundApproval(sock)
-      expect(notify).not.toHaveBeenCalled() // desktop still views it
       svc.close('s1') // desktop was the only viewer left: the session closes
       backgroundApproval(sock)
-      expect(notify).toHaveBeenCalledTimes(1)
+      expect(notify.mock.calls.map((c) => c[1])).toEqual([true, false]) // the first while the desktop still viewed it
     })
 
     it('a failed open on an otherwise unviewed session leaves it closed', async () => {
@@ -1032,7 +1324,7 @@ describe('ChatService', () => {
     expect(store.resolve).not.toHaveBeenCalledWith('chat:s1:srq-1')
     expect(store.resolve).toHaveBeenCalledWith('chat:s1:srq-2')
     expect(notify).toHaveBeenCalledTimes(1)
-    expect(notify).toHaveBeenCalledWith([expect.objectContaining({ key: 'chat:s1:srq-5' })])
+    expect(notify).toHaveBeenCalledWith([expect.objectContaining({ key: 'chat:s1:srq-5' })], false)
     expect(requests.map(([, r]) => r.id)).toEqual(['srq-5'])
     expect(events).toContainEqual(expect.objectContaining({ storedId: 's1', type: 'request.cancel', payload: expect.objectContaining({ id: 'srq-2' }) }))
     expect(events.filter((e) => e.type === 'request.cancel').map((e) => e.payload.id)).toEqual(['srq-2'])
@@ -1071,7 +1363,7 @@ describe('ChatService', () => {
 
   // ---- fix round 2: attention ----
 
-  it('open session + attentive renderer: renderer AND inbox item, no notification', async () => {
+  it('open session + attentive renderer: renderer AND inbox item, notified as seen', async () => {
     const attentive = vi.fn(() => true)
     const { svc, sock, store, notify, requests } = setup(undefined, attentive)
     await svc.open('s1', 'default')
@@ -1079,7 +1371,7 @@ describe('ChatService', () => {
     expect(requests.map(([k, r]) => [k, r.id])).toEqual([['s1', 'srq-1']])
     expect(attentive).toHaveBeenCalled()
     expect(store.upsertExternal).toHaveBeenCalledWith(expect.objectContaining({ key: 'chat:s1:srq-1', kind: 'chat-approval' }))
-    expect(notify).not.toHaveBeenCalled()
+    expect(notify.mock.calls).toEqual([[[expect.objectContaining({ key: 'chat:s1:srq-1' })], true]])
   })
 
   it('open session + inattentive renderer: renderer AND inbox item + notify; respond resolves it', async () => {
@@ -1828,7 +2120,7 @@ describe("ChatService and a guest's conversation", () => {
       t.svc.close('s1')
       expect((t.svc as any).records.size).toBe(0)
     }
-    expect(t.notify).not.toHaveBeenCalled()
+    expect(t.notify.mock.calls.map((c) => c[1])).toEqual([true, true])
     t.sock.calls.length = 0
     t.sock.emit('reconnected')
     await flush()

@@ -178,6 +178,8 @@ export function makeAdmin() {
 }
 
 export const applySettingsDemo = () => {}
+/** Only `--projects-into` uses them; the pictures have no projects. */
+export const makeProjects = () => ({})
 
 /** Rows of the demo memory database: [days ago, tier, keywords, text]. */
 export const MEMORIES = [

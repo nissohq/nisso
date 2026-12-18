@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { ServerRequest } from '../../../shared/chat'
+import { WithMic } from '../../dictation/MicButton'
 import { useT } from '../../i18n/I18nProvider'
 
 interface Question {
@@ -55,13 +56,15 @@ export function ClarifyCard({ request, onRespond }: { request: ServerRequest; on
               ))}
             </div>
           ) : (
-            <input
-              className="request-input"
-              aria-label={q.question}
-              value={answers[q.qid] ?? ''}
-              disabled={busy}
-              onChange={(e) => set(q.qid, e.target.value)}
-            />
+            <WithMic place={`clarify:${request.id}:${q.qid}`}>
+              <input
+                className="request-input"
+                aria-label={q.question}
+                value={answers[q.qid] ?? ''}
+                disabled={busy}
+                onChange={(e) => set(q.qid, e.target.value)}
+              />
+            </WithMic>
           )}
         </div>
       ))}

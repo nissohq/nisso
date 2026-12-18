@@ -71,6 +71,11 @@
       "successor": "követő",
       "runs_one": "Futások ({{count}})",
       "runs_other": "Futások ({{count}})",
+      "ended": {
+        "stopped": "Leállítva",
+        "failed": "Hibával ért véget",
+        "interrupted": "Félbeszakadt"
+      },
       "eventLog_one": "Eseménynapló ({{count}})",
       "eventLog_other": "Eseménynapló ({{count}})",
       "commentsCount_one": "Kommentek ({{count}})",

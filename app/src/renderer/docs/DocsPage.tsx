@@ -226,12 +226,12 @@ export function DocsPage() {
     if (!rv || rv.n === lastReveal.current || !places) return
     lastReveal.current = rv.n
     nav.consumeReveal()
-    setDoc(rv.path)
-    const hit = places.filter((p) => rv.path.startsWith(p.path + '/')).sort((a, b) => b.path.length - a.path.length)[0]
+    setDoc(rv.folder ? undefined : rv.path)
+    const hit = places.filter((p) => within(rv.path, p.path)).sort((a, b) => b.path.length - a.path.length)[0]
     if (!hit) return
     setPlacePath(hit.path)
-    setFolder(parentOf(rv.path))
-    setCursor(rv.path)
+    setFolder(rv.folder ? rv.path : parentOf(rv.path))
+    if (!rv.folder) setCursor(rv.path)
   }, [nav, places])
 
   // ---- search (file names under the current place) ----
@@ -406,7 +406,7 @@ export function DocsPage() {
     const fav = favorites.includes(e.path)
     const items: MenuEntry[] = [
       { label: t('docs.menu.open'), ico: '↵', keys: '↵', onSelect: () => openEntry(e) },
-      ...(mobile || e.isDir ? [] : [{ label: t('docs.menu.openNewTab'), ico: '⫽', onSelect: () => host.open({ kind: 'file', path: e.path, title: e.name }, { newColumn: true }) }])
+      ...(mobile || e.isDir ? [] : [{ label: t('docs.menu.openNewTab'), ico: '⫽', onSelect: () => host.open({ kind: 'file', path: e.path, title: e.name, ...(isDocPath(e.name) ? { edit: true } : {}) }) }])
     ]
     if (!mobile) {
       items.push(

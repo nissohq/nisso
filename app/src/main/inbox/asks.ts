@@ -8,18 +8,29 @@ import type { StateFile } from '../state-file'
 import { LocalizedError } from '../../shared/i18n/errors'
 import { currentOwnerName } from '../prefs'
 import { tMain } from '../i18n'
-import { withReplyLanguage } from '../reply-language'
+import { currentReplyLanguageLine, withReplyLanguage } from '../reply-language'
+import { withAnswerNote } from '../../shared/question-note'
 
+/** `expired`: closed by itself, as older versions did after 3 days, or its card is lost (see `prune`). */
 export type AskStatus = 'waiting' | 'answered' | 'expired' | 'superseded'
+/** The conversation that a question was asked in. */
+export interface AskOrigin { storedId: string; profile: string }
 export interface AskRecord {
   askId: string
   key: string
   profile: string
   question: string
+  why?: string
+  origin?: AskOrigin
   options?: { label: string; description?: string; recommended?: boolean }[]
   multiSelect?: boolean
   taskId?: string
   board?: string
+  /**
+   * The attempt at the task whose worker asked: the block that ends it belongs to this question. 'none': somebody else
+   * asked. Absent: not known (an older engine, or asked with an older version of the app).
+   */
+  attempt?: number | 'none'
   createdAt: number
   status: AskStatus
   answer?: string
@@ -29,6 +40,8 @@ export interface AskRecord {
 }
 export interface AskInput {
   question: string
+  why?: string
+  origin?: AskOrigin
   options?: AskRecord['options']
   multiSelect?: boolean
   taskId?: string
@@ -43,25 +56,44 @@ export interface AskAnswer {
   no_answer?: boolean
   answered_at?: string
 }
+/** `runId`: the attempt that runs now. */
+export interface AskTask { status: string; assignee: string | null; runId?: number | null }
 export interface AskKanban {
   /** Throws EngineHttpError 404 when the task is absent. */
-  taskStatus(board: string, taskId: string): Promise<string>
+  task(board: string, taskId: string): Promise<AskTask>
   comment(board: string, taskId: string, text: string): Promise<void>
   ready(board: string, taskId: string): Promise<void>
   /** Non-archived board slugs. */
   boards(): Promise<string[]>
 }
+/** The questions that workers ask by blocking their task, for the bot that gave it. */
+export interface AskQuestions {
+  /** `giver`: a bot's conversation gave the task and can answer. Null while the switch is off, or when the engine does not know such questions. */
+  look(board: string, taskId: string): Promise<{ giver: boolean; open: boolean; withOwner: boolean } | null>
+  /** From now on only the owner's answer moves the task. */
+  toOwner(board: string, taskId: string): Promise<void>
+  /** Counts one that a bot passed on. */
+  passedOn(): void
+}
 export interface AskDeps {
   file: StateFile
-  inbox: Pick<InboxStore, 'upsertExternal' | 'resolve' | 'close' | 'items'>
+  inbox: Pick<InboxStore, 'upsertExternal' | 'resolve' | 'close' | 'items' | 'isHeld' | 'dropHeld' | 'blockedSince'>
   kanban: AskKanban
+  questions?: AskQuestions
+  /** Puts an answer into the conversation that asked. Rejects when it did not get there. */
+  tell?(origin: AskOrigin, text: string): Promise<void>
   now?: () => number
   newId?: () => string
 }
 
+/** What tells whether a block of the task is the question's own. */
+type Asked = Pick<AskRecord, 'askId' | 'question' | 'taskId' | 'board' | 'attempt' | 'createdAt'>
 interface State { v: 1; asks: AskRecord[] }
 
 const KEEP_MS = 7 * 24 * 3600 * 1000
+const askTheGiver = (taskId: string): string =>
+  `The owner was not asked: the bot that gave you the task can answer. Block task ${taskId} with the question itself instead: kanban_block with kind "needs_input" and your whole question in plain text as the reason, without a signal ` +
+  `(on the command line: hermes kanban block ${taskId} --kind needs_input '<your question>'). That bot reads it first, and the owner gets it if that bot cannot answer.`
 const gone = (e: unknown): boolean => e instanceof EngineHttpError && e.status === 404
 const titleOf = (text: string): string => {
   const line = text.trim().split(/\r?\n/)[0]
@@ -98,8 +130,21 @@ export class AskService extends EventEmitter {
     return { messageId }
   }
 
-  async ask(profile: string, input: AskInput): Promise<{ askId: string; supersededAskId?: string }> {
-    const board = input.taskId ? await this.findBoard(input.taskId, input.board) : undefined
+  /** `passedOn`: the task already waits with this question, so it needs no block. */
+  async ask(profile: string, input: AskInput): Promise<{ askId: string; supersededAskId?: string; passedOn?: true }> {
+    const found = input.taskId ? await this.findTask(input.taskId, input.board) : undefined
+    const board = found?.board
+    const look = found && input.taskId ? await this.look(found.board, input.taskId) : null
+    if (look?.giver && input.taskId && found?.task.status === 'running' && found.task.assignee === profile) throw new Error(askTheGiver(input.taskId))
+    // The app's own question of the task ends here too, whatever the switch says by now.
+    const held = !!found && this.deps.inbox.isHeld(`kanban:${found.board}:${input.taskId}`)
+    const shown = !!found && this.showsQuestion(found.board, input.taskId)
+    const before = found ? this.passedOnAsks(found.board, input.taskId) : []
+    const open = look ? look.open : found?.task.status === 'blocked' && (held || shown || before.length > 0)
+    // The engine calls no question open in triage, where a task may also be just an idea, or put there by hand. One that is
+    // held never came from there.
+    const triage = found?.task.status === 'triage' && (shown || before.some((i) => i.ask?.triage))
+    const passedOn = open || triage
     const askId = this.newId()
     // Legacy path (profile 'unknown'): every bot shares it, so a task-less question gets its own thread instead of superseding another bot's.
     const key = `ask:${profile}:${input.taskId ?? (profile === 'unknown' ? askId : profile)}`
@@ -112,9 +157,11 @@ export class AskService extends EventEmitter {
     }
     // Always a fresh item: a closed predecessor (answered in the last 24 h) must not swallow the new question.
     this.deps.inbox.resolve(key)
+    const now = this.now()
     const rec: AskRecord = {
-      askId, key, profile, question: input.question, options: input.options, multiSelect: input.multiSelect,
-      taskId: input.taskId, board, createdAt: this.now(), status: 'waiting'
+      askId, key, profile, question: input.question, why: input.why, origin: input.origin, options: input.options, multiSelect: input.multiSelect,
+      taskId: input.taskId, board, createdAt: now, status: 'waiting',
+      ...(found ? { attempt: this.attemptOf(profile, input, found.task) } : {})
     }
     this.asks.push(rec)
     this.save()
@@ -124,38 +171,123 @@ export class AskService extends EventEmitter {
       title: titleOf(input.question),
       summary: input.question,
       who: this.who(profile),
-      at: this.nowS(),
-      ask: { askId, question: input.question, options: input.options, multiSelect: input.multiSelect, expectsAnswer: true, profile, taskId: input.taskId, board }
+      at: Math.floor(now / 1000),
+      ask: { askId, question: input.question, why: input.why, options: input.options, multiSelect: input.multiSelect, expectsAnswer: true, profile, taskId: input.taskId, board, ...(triage ? { triage } : {}) },
+      ...(passedOn ? { question: true } : {})
     } as InboxItem
     if (this.deps.inbox.upsertExternal(item)) this.emit('items', [item])
-    return supersededAskId ? { askId, supersededAskId } : { askId }
+    if (passedOn && board && input.taskId) await this.passOn(board, input.taskId, open, look?.withOwner || before.length > 0)
+    return { askId, ...(supersededAskId ? { supersededAskId } : {}), ...(passedOn ? { passedOn } : {}) }
   }
 
-  async answer(key: string, text: string): Promise<void> {
+  /** A worker has no conversation that it asks from; the bot that gave the task may be the same one, and has. */
+  private attemptOf(profile: string, { origin }: AskInput, { status, assignee, runId }: AskTask): AskRecord['attempt'] {
+    const isWorker = status === 'running' && !origin && (assignee === profile || profile === 'unknown')
+    return isWorker ? (runId ?? undefined) : 'none'
+  }
+
+  /** A failure only means that the question goes its usual way. */
+  private async look(board: string, taskId: string): ReturnType<AskQuestions['look']> {
+    try {
+      return (await this.deps.questions?.look(board, taskId)) ?? null
+    } catch (e) {
+      console.error(`[inbox] the engine did not say whether ${taskId} has a question`, e)
+      return null
+    }
+  }
+
+  /** The owner sees a worker's question of the task. */
+  private showsQuestion(board: string, taskId: string | undefined): boolean {
+    const key = `kanban:${board}:${taskId}`
+    return this.deps.inbox.items().some((i) => i.key === key && i.question && !i.closed)
+  }
+
+  /** The open questions to the owner that took the place of a worker's question of the task. */
+  private passedOnAsks(board: string, taskId: string | undefined): InboxItem[] {
+    return this.deps.inbox.items().filter((i) => i.question && !i.closed && i.ask?.board === board && i.ask.taskId === taskId)
+  }
+
+  /** The bot's question takes the place of the one that the task is blocked with. */
+  private async passOn(board: string, taskId: string, open: boolean, ownerHasIt: boolean): Promise<void> {
+    const { inbox, questions } = this.deps
+    const key = `kanban:${board}:${taskId}`
+    const held = inbox.dropHeld(key)
+    const shown = inbox.items().some((i) => i.key === key && !i.closed)
+    inbox.resolve(key)
+    // In triage the owner had it from the start, and the engine lets no bot answer it.
+    if (!open) return
+    // One that the owner has seen is counted already, also when the engine could not be told of it.
+    if (held || (!shown && !ownerHasIt)) questions?.passedOn()
+    try {
+      await questions?.toOwner(board, taskId)
+    } catch (e) {
+      console.error(`[inbox] the engine was not told that the owner has the question of ${taskId}`, e)
+    }
+  }
+
+  /** What the task of an open question has been blocked with since, when that is not the question's own block. */
+  newerBlock(askId: string): InboxItem | null {
+    const rec = this.asks.find((a) => a.askId === askId)
+    return rec ? this.newer(rec) : null
+  }
+
+  private newer({ taskId, board, attempt, createdAt }: Asked): InboxItem | null {
+    const block = taskId && board ? this.deps.inbox.blockedSince(board, taskId, Math.floor(createdAt / 1000)) : null
+    if (!block || attempt === 'none') return block
+    // The worker asked, then blocked its task for it without naming the question. A block of a later attempt is another one;
+    // when it cannot be told, the answer is taken to be what the task waits for.
+    return attempt !== undefined && block.attempt !== undefined && block.attempt !== attempt ? block : null
+  }
+
+  /** The conversation that the question was asked in. */
+  originOf(askId: string): AskOrigin | undefined {
+    return this.asks.find((a) => a.askId === askId)?.origin
+  }
+
+  /** `tell: false`: the bot wrote the answer down itself. It can still be fetched, as a later run of the bot may wait for it. */
+  async answer(key: string, text: string, o: { tell?: boolean } = {}): Promise<void> {
     const t = text.trim()
     if (!t) throw new LocalizedError('inbox.emptyAnswerDot')
     const rec = this.asks.find((a) => a.key === key && a.status === 'waiting')
     if (!rec) throw new LocalizedError('inbox.questionClosed')
-    await this.deliver(rec.askId, rec.taskId, rec.board, withReplyLanguage(`${currentOwnerName()}'s answer to your question (${rec.askId}): ${t}`))
+    // Without a task there is nothing to wait for before it counts as answered, so a second click cannot send it again.
+    if (rec.taskId) await this.deliver(rec, withReplyLanguage(`${currentOwnerName()}'s answer to your question (${rec.askId}): ${t}`))
     rec.status = 'answered'
     rec.answer = t
     rec.resolvedAt = this.now()
     this.save()
-    this.deps.inbox.close(key, 'answered')
+    // Another question may have come under this key while the answer was delivered.
+    const now = this.deps.inbox.items().find((i) => i.key === key)
+    if (!now || now.ask?.askId === rec.askId) this.deps.inbox.close(key, 'answered')
+    // The question is named there: in a conversation whose helper asked, nobody has seen the id. The owner sees their answer.
+    if (!rec.taskId && rec.origin && o.tell !== false) {
+      const message = withAnswerNote(t, { question: titleOf(rec.question), askId: rec.askId }, currentOwnerName(), currentReplyLanguageLine())
+      await this.tell(rec, rec.origin, message)
+    }
   }
 
-  async closeAsk(item: InboxItem, reason: 'no-answer' | 'expired'): Promise<void> {
+  /** The bot need not fetch an answer that reached its conversation; after a failure it still can. */
+  private async tell(rec: AskRecord, origin: AskOrigin, message: string): Promise<void> {
+    if (!this.deps.tell) return
+    try {
+      await this.deps.tell(origin, message)
+    } catch (e) {
+      console.error(`[inbox] the answer to ${rec.askId} did not reach the conversation that asked`, e)
+      return
+    }
+    rec.fetchedAt = this.now()
+    this.save()
+  }
+
+  async closeAsk(item: InboxItem): Promise<void> {
     const ask = item.ask
     if (!ask) return
     const rec = this.asks.find((a) => a.askId === ask.askId)
     if (rec && rec.status !== 'waiting') return
-    await this.deliver(ask.askId, rec?.taskId ?? ask.taskId, rec?.board ?? ask.board, InboxActions.NO_ANSWER_TEXT)
+    await this.deliver(rec ?? { ...ask, attempt: 'none', createdAt: item.at * 1000 }, InboxActions.NO_ANSWER_TEXT)
     if (!rec || rec.status !== 'waiting') return
-    if (reason === 'expired') rec.status = 'expired'
-    else {
-      rec.status = 'answered'
-      rec.noAnswer = true
-    }
+    rec.status = 'answered'
+    rec.noAnswer = true
     rec.resolvedAt = this.now()
     this.save()
   }
@@ -195,42 +327,49 @@ export class AskService extends EventEmitter {
     return Math.floor(this.now() / 1000)
   }
 
-  /** Comment (and ready when blocked) on the asked-about task; a vanished task is skipped. */
-  private async deliver(askId: string, taskId: string | undefined, board: string | undefined, text: string): Promise<void> {
+  /**
+   * Comment (and ready when it waits for the answer) on the asked-about task; a vanished task is skipped. A task that was
+   * blocked with something else since the question was asked does not wait for this answer: it gets the comment only.
+   */
+  private async deliver(q: Asked, text: string): Promise<void> {
+    const { askId, taskId, board } = q
     if (!taskId || !board) return
     const k = this.deps.kanban
+    const isEarlier = () => this.newer(q) !== null
     try {
       let status: string
       try {
-        status = await k.taskStatus(board, taskId)
+        status = (await k.task(board, taskId)).status
       } catch (e) {
         if (gone(e)) return
         throw e
       }
-      await k.comment(board, taskId, text)
-      if (status === 'blocked') await k.ready(board, taskId)
+      const about = isEarlier() ? `About an earlier question of this task (${askId}: "${titleOf(q.question)}"), not about what the task waits for now.\n` : ''
+      await k.comment(board, taskId, about + text)
+      // Again: it may have come while the comment was written.
+      if (isEarlier()) return
+      const fromTriage = this.deps.inbox.items().some((i) => i.ask?.askId === askId && i.ask.triage)
+      if (status === 'blocked' || (fromTriage && status === 'triage')) await k.ready(board, taskId)
     } catch {
       throw new LocalizedError('inbox.deliverFailed')
     }
   }
 
-  private async findBoard(taskId: string, board?: string): Promise<string> {
+  private async findTask(taskId: string, board?: string): Promise<{ board: string; task: AskTask }> {
     const k = this.deps.kanban
     if (board) {
       try {
-        await k.taskStatus(board, taskId)
-        return board
+        return { board, task: await k.task(board, taskId) }
       } catch (e) {
         if (gone(e)) throw new LocalizedError('inbox.noTaskOnBoard', { board, taskId })
         throw new LocalizedError('inbox.taskLookupFailed')
       }
     }
-    const hits: string[] = []
+    const hits: { board: string; task: AskTask }[] = []
     try {
       for (const b of await k.boards()) {
         try {
-          await k.taskStatus(b, taskId)
-          hits.push(b)
+          hits.push({ board: b, task: await k.task(b, taskId) })
         } catch (e) {
           if (!gone(e)) throw e
         }
@@ -239,13 +378,13 @@ export class AskService extends EventEmitter {
       throw new LocalizedError('inbox.taskLookupFailed')
     }
     if (hits.length === 0) throw new LocalizedError('inbox.noTaskAny', { taskId })
-    if (hits.length > 1) throw new LocalizedError('inbox.taskOnManyBoards', { taskId, boards: hits.join(', ') })
+    if (hits.length > 1) throw new LocalizedError('inbox.taskOnManyBoards', { taskId, boards: hits.map((h) => h.board).join(', ') })
     return hits[0]
   }
 
   private prune(): void {
     const cutoff = this.now() - KEEP_MS
-    // A question whose card is still open never expires here (the timer or the owner decides).
+    // A question whose card is still open waits for the owner, however long. Without one nobody can answer it any more.
     const open = new Set(this.deps.inbox.items().filter((i) => i.kind === 'ask' && !i.closed).map((i) => i.ask?.askId))
     for (const a of this.asks) if (a.status === 'waiting' && a.createdAt < cutoff && !open.has(a.askId)) {
       a.status = 'expired'

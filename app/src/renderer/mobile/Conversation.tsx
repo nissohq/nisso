@@ -1,15 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { SHARE_PROFILE } from '../../shared/sharing'
 import { BotAvatar } from '../bots/BotAvatar'
 import { ChatView } from '../chat/ChatView'
+import { keepComposer } from '../chat/shelf'
 import { BotPicker } from '../chat/StartComposer'
+import { freshPlace } from '../dictation/takes'
 import { useBotNames, useBots } from '../hooks/useBotNames'
 import { useT } from '../i18n/I18nProvider'
-import { ProjectChip } from '../projects/ProjectChip'
+import { HeadProject } from '../projects/HeadProject'
 import { useProjects } from '../projects/useProjects'
 import { BackBar } from './BackBar'
 import { peekFirstMessage, setFirstMessage } from './firstMessage'
 import { useKeyboardInset } from './keyboard'
+import { isHosted } from './platform'
 import { ProjectPick } from './projects/ProjectPick'
 
 interface Props {
@@ -53,6 +56,12 @@ export function Conversation({ profile, session, resumeKey, backLabel, onBack, o
     if (session === undefined && !onProject) setOwnProject(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session])
+  // Kept here: the view is built again with every reconnect, also while it is being dictated into.
+  const given = useRef(first?.start?.dictation)
+  const dictation = useMemo(() => (session ? undefined : (given.current ?? freshPlace())), [session])
+  useEffect(() => {
+    if (session) given.current = undefined
+  }, [session])
   const firstKey = useRef(resumeKey)
   useEffect(() => setFirstMessage(null), [])
   const sends = !!first?.send && resumeKey === firstKey.current
@@ -64,6 +73,9 @@ export function Conversation({ profile, session, resumeKey, backLabel, onBack, o
   const isPending = !!wanted && !projectsLoaded && !isMissing
   const picked = wanted && (isPending || byId(wanted)?.archived === false) ? wanted : null
   const keyId = session && adopted.current !== session ? session : 'new'
+  // An upload goes on through a break of the connection, which builds the view again. It ends with the conversation.
+  const kept = useMemo(keepComposer, [keyId])
+  useEffect(() => kept.files.use(), [kept])
   const isFresh = !session && !started && !first?.send
   const canPickProject = isFresh && (hasProjects || isPending) && !SHARE_PROFILE.test(profile)
   const canPickBot = isFresh && !!onPickBot
@@ -77,24 +89,14 @@ export function Conversation({ profile, session, resumeKey, backLabel, onBack, o
             <BotAvatar profile={profile} label={name} size={30} />
             <span className="m-conv-head">
               <span className="m-conv-title">{title || t('shell.newChat')}</span>
-              <span className="m-conv-bot">{name}</span>
+              <span className="m-conv-bot">
+                <span className="m-conv-bot-name">{name}</span>
+                {session && <HeadProject profile={profile} id={session} />}
+              </span>
             </span>
           </>
         }
-      >
-        {session && <ProjectChip profile={profile} id={session} />}
-      </BackBar>
-      {(canPickBot || canPickProject) && (
-        <div className="m-conv-pick">
-          {canPickBot && (
-            <span className="m-conv-pick-bot">
-              <span>{t('mobile.conv.with')}</span>
-              <BotPicker bots={bots} value={profile} onPick={onPickBot} />
-            </span>
-          )}
-          {canPickProject && <ProjectPick value={picked} isLoading={isPending} onChange={onProject ?? setOwnProject} />}
-        </div>
-      )}
+      />
       <ChatView
         key={`${keyId}:${resumeKey}`}
         storedId={session ?? null}
@@ -104,6 +106,19 @@ export function Conversation({ profile, session, resumeKey, backLabel, onBack, o
         sendDraft={sends}
         start={sends ? first?.start : picked ? { project: picked } : undefined}
         newProject={session ? undefined : picked}
+        // Who and where a new conversation goes stand first in the composer's one row of buttons.
+        composerLead={
+          canPickBot || canPickProject ? (
+            <>
+              {canPickBot && <BotPicker bots={bots} value={profile} onPick={onPickBot} />}
+              {canPickProject && <ProjectPick value={picked} isLoading={isPending} onChange={onProject ?? setOwnProject} />}
+            </>
+          ) : undefined
+        }
+        dictation={dictation}
+        kept={kept}
+        // In the app a focus brings up the keyboard, over what there is to read.
+        autoFocus={!session || !isHosted()}
         onStarted={() => setStarted(true)}
         onTitle={setTitle}
         onCreated={(id) => {

@@ -25,7 +25,7 @@ import type { InboxStore } from '../inbox/store'
 import { builtinLayout } from '../engine/paths'
 import type { Engine } from '../engine/types'
 import type { EngineHttp } from '../engine-api/http'
-import type { Prefs } from '../prefs'
+import type { Prefs, SyncedSwitch } from '../prefs'
 import type { Importer } from '../importer/wiring'
 import type { ProjectStore } from '../projects/store'
 import { listProfiles } from '../vault/service'
@@ -57,7 +57,7 @@ export interface MacSync extends GatewayControl {
  * The Mac's part of "Nisso on two machines" (spec 2026-12-12), phase 1: the gateway owners (§8) and the version check
  * (§12) against the hub on the VPS. Null unless home.json is in shared mode and the pairing can be opened.
  */
-export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp; engine: Engine; inbox: Pick<InboxStore, 'items' | 'upsertExternal' | 'resolve'>; projects: ProjectStore; importer: Pick<Importer, 'run' | 'map'> | null; prefs: Pick<Prefs, 'botRenamed' | 'botDeleted'>; fetch?: typeof fetch; certNotAfter?: (origin: string) => Promise<number | null> }): MacSync | null {
+export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp; engine: Engine; inbox: Pick<InboxStore, 'items' | 'upsertExternal' | 'resolve'>; projects: ProjectStore; importer: Pick<Importer, 'run' | 'map'> | null; prefs: Pick<Prefs, 'botRenamed' | 'botDeleted'>; questions: SyncedSwitch; kanban: SyncedSwitch; fetch?: typeof fetch; certNotAfter?: (origin: string) => Promise<number | null> }): MacSync | null {
   const st = readHomeState(join(o.userData, 'homebase'))
   if (homeMode(st) !== 'shared') return null
   const pair = readClientPair(o.userData, o.box)
@@ -111,7 +111,7 @@ export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp;
       o.importer?.map.remove(bot)
     }
   }
-  const config = engineConfigSync({ between, bots, syncDir, self, isVps: false, key: Buffer.from(pair.key, 'base64'), hub: client, engine: o.engine, profiles, inbox: o.inbox, kindOf, owners: () => loop.state().owners, cron, projects: projectSync({ store: o.projects, cron }) })
+  const config = engineConfigSync({ between, bots, syncDir, self, isVps: false, key: Buffer.from(pair.key, 'base64'), hub: client, engine: o.engine, profiles, inbox: o.inbox, kindOf, owners: () => loop.state().owners, cron, projects: projectSync({ store: o.projects, cron, questions: o.questions, kanban: o.kanban }) })
   setBotRenamedListener((from, to) => config.renamed(from, to))
   // Phase 4 (§7): the bots' memory, both ways; the VPS's copy is the reference.
   const memory = engineMemorySync({ syncDir, self, isVps: false, hub: client, home: () => o.engine.home(), profiles, layout: builtinLayout(o.userData), dataDir: o.userData, inbox: o.inbox })

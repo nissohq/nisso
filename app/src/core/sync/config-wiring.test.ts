@@ -200,10 +200,10 @@ describe('conflicts for the screens (§5.6)', () => {
     await expect(settleConflict({ syncDir: dir, rows, id: 9, restore: false, doRestore: restore })).rejects.toThrow(/sync\.conflictGone/)
   })
 
-  it('a project goes by its name, not by its file; the switch and a deleted project have none', () => {
-    const rows = ['p_1', 'p_2', 'settings'].map((id, i) => row({ id: i, profile: 'default', path: `bot/default/projects/${id}.json` }))
+  it('a project goes by its name, not by its file; the switches and a deleted project have none', () => {
+    const rows = ['p_1', 'p_2', 'settings', 'questions'].map((id, i) => row({ id: i, profile: 'default', path: `bot/default/projects/${id}.json` }))
     const views = conflictViews(rows, tmp(), kindOf, (id) => (id === 'p_1' ? 'Webshop' : null))
-    expect(views.map((v) => [v.file, v.about])).toEqual([['', 'projectsSwitch'], ['', 'project'], ['Webshop', 'project']])
+    expect(views.map((v) => [v.file, v.about])).toEqual([['', 'questionsSwitch'], ['', 'projectsSwitch'], ['', 'project'], ['Webshop', 'project']])
   })
 
   it('the channels: lists, settles, places; nothing without a control', async () => {

@@ -84,6 +84,8 @@
       "checkTailscale": "Nézd meg, hogy ezen a gépen be van-e kapcsolva a Tailscale, és hogy a gazda ott megosztotta-e veled a gépét."
     },
     "short": {
+      "stopped": "most nem elérhető",
+      "quota": "mára elfogyott",
       "joining": "csatlakozás",
       "connecting": "kapcsolódás",
       "live": "csatlakozva",

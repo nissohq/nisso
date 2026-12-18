@@ -7,6 +7,7 @@ import WebSocket from 'ws'
 import { createBroadcaster } from '../broadcast'
 import type { StateFile } from '../state-file'
 import { IPC } from '../../shared/ipc'
+import { ATTACH_TIMEOUT_MS, encodeArgs, filesLimitMs } from '../../shared/remote'
 import { encodeError } from '../../shared/i18n/errors'
 import { DeviceStore } from './devices'
 import { createGuestProxy } from './proxy'
@@ -50,6 +51,83 @@ async function bridge(devices: DeviceStore, over: Partial<BridgeOpts>, inbox: un
 const tsHeader = { 'Tailscale-User-Login': OWNER }
 
 describe('guest proxy', () => {
+  /** The time limits of the calls through a guest to its home. */
+  async function waits() {
+    const limit = vi.spyOn(AbortSignal, 'timeout')
+    const home = await bridge(new DeviceStore(memFile()), { devMode: true }, [])
+    const guest = await bridge(new DeviceStore(memFile()), { proxy: createGuestProxy({ homeUrl: () => `http://127.0.0.1:${home.port}`, fetch, wsConnect: (url, headers) => new WebSocket(url, { headers }) }) }, [])
+    const call = (key: string, body = '{"args":[]}') => fetch(`http://127.0.0.1:${guest.port}/api/rpc/${key}`, { method: 'POST', headers: { ...tsHeader }, body })
+    return { call, limit }
+  }
+
+  it('a call that may take long gets as long as the phone waits for it', async () => {
+    const { call, limit } = await waits()
+    for (const key of ['inbox', 'inboxTalk']) await call(key)
+    for (const seconds of [5, 300]) await call('dictationTranscribe', JSON.stringify({ args: encodeArgs([new Uint8Array(seconds * 32_000)]) }))
+    expect(limit.mock.calls).toEqual([[30_000], [120_000], [130_000], [720_000]])
+    limit.mockRestore()
+  })
+
+  it('a message waits for its files as long as the home may take, and only with files', async () => {
+    const { call, limit } = await waits()
+    for (const [name, args] of [['chatSubmit', ['s', 'Hi']], ['chatSubmit', ['s', 'Hi', []]], ['inboxSay', ['k', 'Hi']], ['chatSubmit', ['s', 'Hi', ['/a']]], ['inboxSay', ['k', 'Hi', ['/a', '/b']]]] as const) await call(name, JSON.stringify({ args }))
+    await call('chatSubmit', 'nonsense')
+    const ms = limit.mock.calls.map(([n]) => n)
+    expect(ms).toEqual([30_000, 30_000, 120_000, filesLimitMs('chatSubmit', ['s', 'Hi', ['/a']]), filesLimitMs('inboxSay', ['k', 'Hi', ['/a', '/b']]), 30_000])
+    expect(ms[3]).toBeGreaterThan(ATTACH_TIMEOUT_MS)
+    expect(ms[4]).toBeGreaterThan(2 * ATTACH_TIMEOUT_MS)
+    // Whatever a caller writes there.
+    expect(filesLimitMs('chatSubmit', ['s', 'Hi', Array(1e6).fill('')])).toBeLessThan(2 ** 31)
+    limit.mockRestore()
+  })
+
+  describe('a dictation', () => {
+    const sound = JSON.stringify({ args: [{ $bytes: 'AAA=' }] })
+    async function link(transcribe: (pcm: Uint8Array, gone: AbortSignal) => Promise<string>, f: typeof fetch = fetch) {
+      const devices = new DeviceStore(memFile())
+      const { token } = devices.exchange(devices.startPairing().code, 'iPhone')!
+      const home = await bridge(devices, { devMode: true, handlers: { [IPC.dictationTranscribe]: transcribe } }, [])
+      const guest = await bridge(new DeviceStore(memFile()), { proxy: createGuestProxy({ homeUrl: () => `http://127.0.0.1:${home.port}`, fetch: f, wsConnect: (url, headers) => new WebSocket(url, { headers }) }) }, [])
+      return (signal?: AbortSignal) => fetch(`http://127.0.0.1:${guest.port}/api/rpc/dictationTranscribe`, { method: 'POST', headers: { ...tsHeader, Authorization: `Bearer ${token}` }, body: sound, signal })
+    }
+
+    it("goes to the home and back, not through fetch, which waits 5 minutes at most for an answer's start", async () => {
+      const call = await link(async (pcm) => `${pcm.length} bytes`, vi.fn(async () => Promise.reject(new Error('fetch'))) as unknown as typeof fetch)
+      const r = await call()
+      expect([r.status, r.headers.get('content-type'), await r.json()]).toEqual([200, 'application/json; charset=utf-8', { ok: true, value: '2 bytes' }])
+    })
+
+    it('ends at the home when the phone stops waiting', async () => {
+      const signals: AbortSignal[] = []
+      const call = await link((_pcm, gone) => (signals.push(gone), new Promise(() => undefined)))
+      const off = new AbortController()
+      call(off.signal).catch(() => undefined)
+      await vi.waitFor(() => expect(signals).toHaveLength(1))
+      expect(signals[0].aborted).toBe(false)
+      off.abort()
+      await vi.waitFor(() => expect(signals[0].aborted).toBe(true))
+    })
+
+    it('that takes too long says so, not that the home is unreachable', async () => {
+      const signals: AbortSignal[] = []
+      const call = await link((_pcm, gone) => (signals.push(gone), new Promise(() => undefined)))
+      const limit = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.any([late.signal]))
+      const late = new AbortController()
+      const answer = call()
+      await vi.waitFor(() => expect(signals).toHaveLength(1))
+      late.abort()
+      expect(await (await answer).json()).toEqual({ error: encodeError('dictation.tooSlow') })
+      await vi.waitFor(() => expect(signals[0].aborted).toBe(true))
+      limit.mockRestore()
+    })
+
+    it('with no home to reach says that', async () => {
+      const guest = await bridge(new DeviceStore(memFile()), { proxy: createGuestProxy({ homeUrl: () => 'http://127.0.0.1:9', fetch, wsConnect: (url) => new WebSocket(url) }) }, [])
+      const r = await fetch(`http://127.0.0.1:${guest.port}/api/rpc/dictationTranscribe`, { method: 'POST', headers: tsHeader, body: sound })
+      expect([r.status, await r.json()]).toEqual([503, { error: encodeError('homebase.homeUnreachable') }])
+    })
+  })
+
   it('guest proxies rpc and events to the home', async () => {
     const homeDevices = new DeviceStore(memFile())
     const { code } = homeDevices.startPairing()

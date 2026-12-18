@@ -2,6 +2,10 @@
 
 import type { EngineMode, EngineStatus, EngineVersion } from '../../shared/engine'
 
+/** A backup (or its restore) of a 4 GB home takes about a minute on an idle Mac, longer right after a start. Cut off at the
+ * usual limit of a command, it would keep the old engine for good. */
+export const BACKUP_TIMEOUT_MS = 20 * 60_000
+
 export type { EngineMode, EngineStatus, EngineVersion }
 
 export interface HindsightConfig {

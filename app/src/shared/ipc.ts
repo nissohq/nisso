@@ -1,3 +1,4 @@
+import type { EdgeState, EdgeTarget, EdgeView } from './edge'
 import type { UpdateState } from './updates'
 import type { MobileDevice, MobilePairing, MobileStatus } from './mobile'
 import type { HsBank, HsBucket, HsEntity, HsGraph, HsMemoryPage, HsStats } from './hindsight'
@@ -38,6 +39,7 @@ import type { CuaStatus, ScreenHoldInfo, ScreenSettingsPane, WorkPlace } from '.
 import type { BotLifecycle, CreateBotInput, CreateBotResult, CreateProgress, DeleteBotPreview, DeleteBotResult, PauseOutcome } from './bots'
 import type { PublishedAppView } from './apps'
 import type { FolderState, ItemRef, LeftItem, Project, ProjectDecision, ProjectInput, ProjectItems, ProjectPatch, ProjectProposal, ProjectsState, ProjectTaskInput } from './projects'
+import type { DictationState } from './dictation'
 import type { VaultKey, VaultLoginInput, VaultSource } from './vault'
 import type { Lang } from './i18n/lang'
 import type { SharingHostApi, SharingOverview } from './sharing-host'
@@ -53,6 +55,13 @@ export type ConnState = { server: 'up' | 'down'; auth: AuthState; version?: stri
 // The shape of `window.nisso`.
 /** unix s; `since` = last seen before this focus. */
 export interface PresenceInfo { at: number; returned: boolean; since: number | null }
+
+export interface UploadOpts {
+  /** From 0 to 1; nothing for a file that is there at once. It goes back to 0 when the machine has to be sent all of it again. */
+  onProgress(share: number): void
+  /** Gets, at once, what ends the upload; it then rejects. Not an AbortSignal: one has no methods left behind the preload. */
+  onStop(stop: () => void): void
+}
 
 export interface NissoApi extends SharingHostApi, SharingGuestApi {
   getConn(): Promise<ConnState>
@@ -71,16 +80,21 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   markRead(key: string): Promise<void>
   /** Hide a to-do until `until` (unix seconds) or until its next real change. */
   inboxSnooze(key: string, until: number | 'activity'): Promise<void>
-  /** Close a question / chat approval without an answer (the bot is told). */
-  inboxCloseNoAnswer(key: string): Promise<void>
+  /** Close a question / chat approval without an answer (the bot is told). `seen`: as in `inboxAnswerAsk`, for a question only. */
+  inboxCloseNoAnswer(key: string, seen?: string): Promise<void>
   /** Answer a blocked task: comment, then the task goes back to `ready`. */
   inboxAnswerBlocked(key: string, text: string): Promise<void>
   inboxRestartStuck(key: string): Promise<void>
   inboxReleaseStuck(key: string): Promise<void>
-  /** Answer an `ask` item (a bot's question): delivered as a kanban comment or kept for `get_owner_answer`. */
-  inboxAnswerAsk(key: string, text: string): Promise<void>
+  /** Answer an `ask` item (a bot's question): delivered as a kanban comment, or into the conversation that asked (else kept for `get_owner_answer`).
+   * `seen` (`questionId`): the question that the owner saw; refused when another one has its key by now. Older clients send none. */
+  inboxAnswerAsk(key: string, text: string, seen?: string): Promise<void>
   /** The seeded discussion session for a task/goal item (created on first use), or a chat approval's own session. */
   inboxDiscussion(key: string): Promise<{ storedId: string; profile: string }>
+  /** The conversation that an open question is talked over in; null: there is none yet. Creates nothing. */
+  inboxTalk(key: string): Promise<{ storedId: string; profile: string } | null>
+  /** The owner writes about an open question, which decides nothing by itself. Where it went: a new conversation when there was none to write in. `seen`: as above. */
+  inboxSay(key: string, text: string, attachments?: string[], seen?: string): Promise<{ storedId: string; profile: string }>
   bots(): Promise<BotStatus[]>
   /** Names only (one dashboard request): fills pickers before the slower bots() status list. */
   botProfiles(): Promise<BotName[]>
@@ -134,6 +148,10 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   chatSubmit(storedId: string, text: string, attachments?: string[]): Promise<{ status: string }>
   /** Stage a picked file on the host; resolves to the host path to send as an attachment. */
   chatUpload(bytes: Uint8Array, filename: string, profile: string): Promise<{ path: string; size: number }>
+  /** The same for a file of up to 2 GB that is never in memory whole: copied on this Mac, sent in pieces from a phone. */
+  chatUploadFile(file: File, profile: string, o: UploadOpts): Promise<{ path: string; size: number }>
+  /** Deletes a file that was staged and is not sent after all. */
+  chatForgetFile(path: string): Promise<void>
   /** Mid-turn message into the running turn. `{status:'rejected'}`: no turn runs, send it with chatSubmit. */
   chatSteer(storedId: string, text: string): Promise<{ status: string }>
   /** `{status:'not_interrupted'}` when no turn was running. */
@@ -300,6 +318,16 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   projectsImportFolders(s: FolderState): Promise<void>
   /** The list, a link, a proposal or the switch changed: read `projects` again. */
   onProjects(cb: () => void): () => void
+  // ---- dictation (of the machine that answers; each has its own switch) ----
+  dictationState(): Promise<DictationState>
+  /** `pcm`: 16-bit little-endian, mono, 16 kHz, at most 5 minutes. Silence gives an empty text. */
+  dictationTranscribe(pcm: Uint8Array): Promise<string>
+  /** Turning it on starts the download and resolves with the state then; off deletes the model. The Mac refuses it from
+   * the phone; a VPS, which has no window of its own, takes it from its page. */
+  dictationSetOn(on: boolean): Promise<DictationState>
+  /** Whether `dictationSetOn` works from this page. */
+  dictationMaySwitch(): Promise<boolean>
+  onDictation(cb: (s: DictationState) => void): () => void
   // ---- settings ----
   signOut(): Promise<void>
   /** Full name of the signed-in OS account (falls back to the login name). */
@@ -309,11 +337,19 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   // ---- phone ----
   mobileStatus(): Promise<MobileStatus>
   mobileSetEnabled(on: boolean): Promise<MobileStatus>
+  /** Phone access without Tailscale on the phone: a public address of this Mac, open only while phone access is on too. */
+  mobileSetPublic(on: boolean): Promise<MobileStatus>
+  /** Tries again now to open it, or to take back what is left of it. How that goes comes with `onMobileStatus`. */
+  mobileDoorRetry(): Promise<void>
+  /** The owner knows that the public address has changed. */
+  mobileAddressSeen(): Promise<void>
   mobilePairStart(): Promise<MobilePairing>
   mobileDevices(): Promise<MobileDevice[]>
   mobileRevoke(id: string): Promise<void>
   /** Mac only: the paired-device list changed (pair, revoke, push on/off). */
   onMobileDevicesChanged(cb: () => void): () => void
+  /** Mac only: what `mobileStatus` gives has changed. */
+  onMobileStatus(cb: (s: MobileStatus) => void): () => void
   // ---- published apps ----
   /** Opens the published app in its own window (a given version, or the current one). */
   appsOpen(slug: string, version?: number): Promise<void>
@@ -355,6 +391,20 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   pickFolder(): Promise<string | null>
   /** The resolved UI language changed (Settings > Language); pushed to windows and phones. */
   onLanguage(cb: (lang: Lang) => void): () => void
+  // ---- the edge tab (main/edge): its two windows call these, the app's own window gets `onEdgeTarget` ----
+  edgeState(): Promise<EdgeState>
+  onEdgeState(cb: (s: EdgeState) => void): () => void
+  /** Opens that view next to the tab, or closes it when it is the open one. */
+  edgeToggle(view: EdgeView): Promise<void>
+  edgeClose(): Promise<void>
+  /** How high the tab's content is (px). */
+  edgeTabHeight(px: number): Promise<void>
+  edgeDrag(phase: 'start' | 'move' | 'end'): Promise<void>
+  /** Closes the small chat and opens this in the app's own window. */
+  edgeOpenInApp(target: EdgeTarget): Promise<void>
+  onEdgeTarget(cb: (target: EdgeTarget) => void): () => void
+  /** The app settings were saved, from whichever window. */
+  onAppPrefs(cb: (prefs: AppPrefs) => void): () => void
   // ---- documents (writes are denied for the phone, see shared/remote.ts) ----
   /** The Documents places (the document folders, Downloads, home folder). */
   docsPlaces(): Promise<Place[]>
@@ -604,6 +654,8 @@ export const IPC = {
   inboxRestartStuck: 'nisso:inboxRestartStuck',
   inboxReleaseStuck: 'nisso:inboxReleaseStuck',
   inboxDiscussion: 'nisso:inboxDiscussion',
+  inboxTalk: 'nisso:inboxTalk',
+  inboxSay: 'nisso:inboxSay',
   inboxChanged: 'nisso:inboxChanged',
   bots: 'nisso:bots',
   botProfiles: 'nisso:botProfiles',
@@ -633,6 +685,8 @@ export const IPC = {
   chatCreate: 'nisso:chatCreate',
   chatSubmit: 'nisso:chatSubmit',
   chatUpload: 'nisso:chatUpload',
+  chatUploadFile: 'nisso:chatUploadFile',
+  chatForgetFile: 'nisso:chatForgetFile',
   chatSteer: 'nisso:chatSteer',
   chatInterrupt: 'nisso:chatInterrupt',
   chatRespond: 'nisso:chatRespond',
@@ -737,16 +791,25 @@ export const IPC = {
   projectsSetEnabled: 'nisso:projectsSetEnabled',
   projectsImportFolders: 'nisso:projectsImportFolders',
   projectsChanged: 'nisso:projectsChanged',
+  dictationState: 'nisso:dictationState',
+  dictationTranscribe: 'nisso:dictationTranscribe',
+  dictationSetOn: 'nisso:dictationSetOn',
+  dictationMaySwitch: 'nisso:dictationMaySwitch',
+  dictationChanged: 'nisso:dictationChanged',
   signOut: 'nisso:signOut',
   userName: 'nisso:userName',
   getAppPrefs: 'nisso:getAppPrefs',
   setAppPrefs: 'nisso:setAppPrefs',
   mobileStatus: 'nisso:mobileStatus',
   mobileSetEnabled: 'nisso:mobileSetEnabled',
+  mobileSetPublic: 'nisso:mobileSetPublic',
+  mobileDoorRetry: 'nisso:mobileDoorRetry',
+  mobileAddressSeen: 'nisso:mobileAddressSeen',
   mobilePairStart: 'nisso:mobilePairStart',
   mobileDevices: 'nisso:mobileDevices',
   mobileRevoke: 'nisso:mobileRevoke',
   mobileDevicesChanged: 'nisso:mobileDevicesChanged',
+  mobileStatusChanged: 'nisso:mobileStatusChanged',
   appsOpen: 'nisso:appsOpen',
   appsChanged: 'nisso:appsChanged',
   appsSetVersion: 'nisso:appsSetVersion',
@@ -768,6 +831,15 @@ export const IPC = {
   updateStateChanged: 'nisso:updateStateChanged',
   pickFolder: 'nisso:pickFolder',
   language: 'nisso:language',
+  appPrefsChanged: 'nisso:appPrefsChanged',
+  edgeState: 'nisso:edgeState',
+  edgeStateChanged: 'nisso:edgeStateChanged',
+  edgeToggle: 'nisso:edgeToggle',
+  edgeClose: 'nisso:edgeClose',
+  edgeTabHeight: 'nisso:edgeTabHeight',
+  edgeDrag: 'nisso:edgeDrag',
+  edgeOpenInApp: 'nisso:edgeOpenInApp',
+  edgeTarget: 'nisso:edgeTarget',
   docsPlaces: 'nisso:docsPlaces',
   docsList: 'nisso:docsList',
   docOpen: 'nisso:docOpen',

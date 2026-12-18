@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { actionsForItem, badgeCount, canCloseWithoutAnswer, groupInbox, isTodo, type InboxItem } from '../../shared/inbox'
+import { actionsForItem, badgeCount, canCloseWithoutAnswer, groupInbox, isTodo, seenQuestion, type InboxItem } from '../../shared/inbox'
 import { InboxList, isTyping } from '../home/InboxList'
 import { ItemDetail, SENT_MS } from '../home/ItemDetail'
 import { SnoozeMenu } from '../home/SnoozeMenu'
@@ -25,7 +25,8 @@ function MoreMenu({ item, live, onDone, onSent }: { item: InboxItem; live: boole
   const { t } = useT()
   const nav = useNav()
   const [open, setOpen] = useState(false)
-  const [confirm, setConfirm] = useState(false)
+  /** What the owner is asked about closing: a later question under the same key is asked about again. */
+  const [confirm, setConfirm] = useState<{ question?: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const root = useRef<HTMLSpanElement>(null)
   useEffect(() => {
@@ -45,6 +46,8 @@ function MoreMenu({ item, live, onDone, onSent }: { item: InboxItem; live: boole
   }, [open])
   const closable = live && canCloseWithoutAnswer(item) && actionsForItem(item).includes('close')
   const snoozable = live && isTodo(item)
+  const question = seenQuestion(item)
+  const isAsked = !!confirm && confirm.question === question
   if (!closable && !snoozable && !item.sessionId) return null
   return (
     <span className="rmv-more" ref={root}>
@@ -59,20 +62,20 @@ function MoreMenu({ item, live, onDone, onSent }: { item: InboxItem; live: boole
               {t('pages.inbox.openInChat')}
             </button>
           )}
-          {closable && !confirm && (
-            <button type="button" className="btn-ghost" onClick={() => setConfirm(true)}>{t('pages.inbox.closeNoAnswer')}</button>
+          {closable && !isAsked && (
+            <button type="button" className="btn-ghost" onClick={() => setConfirm({ question })}>{t('pages.inbox.closeNoAnswer')}</button>
           )}
-          {closable && confirm && (
+          {closable && isAsked && (
             <span className="rmv-confirm">
               <span>{t('pages.inbox.confirmClose')}</span>
               <button
                 type="button"
                 className="btn-outline"
-                onClick={() => void window.nisso.inboxCloseNoAnswer(item.key).then(() => onSent(t('pages.inbox.closed')), (e) => setError(errorText(e)))}
+                onClick={() => void window.nisso.inboxCloseNoAnswer(item.key, question).then(() => onSent(t('pages.inbox.closed')), (e) => setError(errorText(e)))}
               >
                 {t('pages.inbox.confirmCloseYes')}
               </button>
-              <button type="button" className="btn-ghost" onClick={() => setConfirm(false)}>{t('common.cancel')}</button>
+              <button type="button" className="btn-ghost" onClick={() => setConfirm(null)}>{t('common.cancel')}</button>
             </span>
           )}
           {error && <span className="login-error" role="alert">{error}</span>}

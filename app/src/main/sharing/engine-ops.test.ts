@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { disableExternalLogins, NISSO_MEMORY_AUX_TASKS, pinMemoryAuxModels } from '../engine/builtin-config'
+import { disableExternalLogins, NISSO_AUX_TASKS, pinMemoryAuxModels } from '../engine/builtin-config'
 import { isolateHome, tempUserData } from '../engine/fixtures'
 import { builtinLayout, type BuiltinLayout } from '../engine/paths'
 import { defaultEngineState, writeEngineState } from '../engine/state'
@@ -277,7 +277,7 @@ describe('configIntact', () => {
     const f = await ready()
     pinMemoryAuxModels(layout, { enabled: true, hindsight: true })
     disableExternalLogins(layout)
-    for (const t of NISSO_MEMORY_AUX_TASKS) expect(fs.readFileSync(f, 'utf8')).toContain(t)
+    for (const t of NISSO_AUX_TASKS) expect(fs.readFileSync(f, 'utf8')).toContain(t)
     expect(await ops().configIntact(NAME)).toBe(true)
   })
   it('also when the config has no such section', async () => {

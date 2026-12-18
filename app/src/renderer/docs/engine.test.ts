@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { undo } from '@milkdown/kit/prose/history'
+import { NodeSelection, TextSelection } from '@milkdown/kit/prose/state'
 import { DocEngine, filterSlash, SLASH_ITEMS } from './engine'
 
 const BODY = `## Goals
@@ -50,6 +52,33 @@ function make() {
   engines.push(e)
   return e
 }
+
+describe('a to-do list with links and an empty item', () => {
+  const TODO = '* [ ] Rewrite the website\n* [ ] Articles, as on <https://openbot.run/>\\\n  **Compare**\n\n  * [One](https://openbot.run/one)\n* [ ] <br />\n\n* [ ] Newsletter\n'
+
+  it('stays a list after it is saved and opened again', async () => {
+    const e = make()
+    await e.load(TODO)
+    expect(e.view!.dom.querySelector('.doc-raw')).toBeNull()
+    expect(e.view!.dom.querySelectorAll("li[data-item-type='task']")).toHaveLength(4)
+    expect(e.markdown()).toBe(TODO)
+
+    e.view!.dispatch(e.view!.state.tr.insertText('!', 3))
+    const saved = e.markdown()
+    const again = make()
+    await again.load(saved)
+    expect(again.view!.dom.querySelector('.doc-raw')).toBeNull()
+    expect(again.view!.dom.querySelectorAll("li[data-item-type='task']")).toHaveLength(4)
+    expect(again.view!.dom.querySelector('a[href="https://openbot.run/"]')).not.toBeNull()
+  })
+
+  it('an empty line between two paragraphs does not turn into raw text', async () => {
+    const e = make()
+    await e.load('one\n\n<br />\n\ntwo\n')
+    expect(e.view!.dom.querySelector('.doc-raw')).toBeNull()
+    expect(e.markdown()).toBe('one\n\n<br />\n\ntwo\n')
+  })
+})
 
 describe('DocEngine round trip', () => {
   it('an untouched document is written back byte for byte (unknown syntax included)', async () => {
@@ -199,12 +228,29 @@ describe('markdown probe cases', () => {
     expect(e.markdown()).toBe(PROBE.codeMeta.replace('Text', 'TextZ'))
   })
 
-  it('wikilinks and bare URLs survive an edit of their paragraph (they stay raw)', async () => {
-    for (const k of ['wikiLink', 'autolink']) {
+  it('bare URLs survive an edit of their paragraph as they are written', async () => {
+    for (const body of [PROBE.autolink, 'See <https://x.hu> and me@x.hu, [www.x.hu](http://www.x.hu/a) too']) {
       const e = make()
-      await e.load(PROBE[k])
-      expect(kinds(e), k).toEqual(['md_raw'])
+      await e.load(body)
+      expect(kinds(e)).toEqual(['paragraph'])
+      e.view!.dispatch(e.view!.state.tr.insertText('Z', 1))
+      expect(e.markdown().trimEnd()).toBe(`Z${body}`)
     }
+  })
+
+  it('text typed right behind a bare URL does not become a part of it', async () => {
+    const e = make()
+    await e.load('See https://x.hu/a')
+    const view = e.view!
+    const end = view.state.doc.content.size - 1
+    view.dispatch(view.state.tr.insert(end, view.state.schema.text('bc')))
+    expect(e.markdown()).toBe('See <https://x.hu/a>bc\n')
+  })
+
+  it('wikilinks survive an edit of their paragraph (they stay raw)', async () => {
+    const k = make()
+    await k.load(PROBE.wikiLink)
+    expect(kinds(k)).toEqual(['md_raw'])
     const w = make()
     await w.load('First\n\nSee [[Other document]] and <https://x.hu>')
     editBlock(w, 0)
@@ -245,5 +291,63 @@ describe('markdown probe cases', () => {
       expect(out.startsWith(first), k).toBe(true)
       expect(out.includes('Z'), k).toBe(true)
     }
+  })
+})
+
+describe('insertText', () => {
+  const at = (e: DocEngine, text: string): number => {
+    let pos = -1
+    e.view!.state.doc.descendants((n, p) => void (n.isText && n.text!.includes(text) && (pos = p + n.text!.indexOf(text) + text.length)))
+    return pos
+  }
+  const select = (e: DocEngine, from: number, to = from) => e.view!.dispatch(e.view!.state.tr.setSelection(TextSelection.create(e.view!.state.doc, from, to)))
+
+  it('puts plain text at the cursor, with the spaces it needs, and the cursor behind it', async () => {
+    const e = make()
+    await e.load('One two\n\nThree\n')
+    select(e, at(e, 'One'))
+    e.insertText('and *a* half')
+    expect(e.view!.state.doc.firstChild!.textContent).toBe('One and *a* half two')
+    expect(e.markdown()).toBe('One and \\*a\\* half two\n\nThree\n')
+    expect(e.view!.state.selection.from).toBe(at(e, 'half'))
+  })
+
+  it('is one undo step, apart from what was typed before and after it', async () => {
+    const e = make()
+    await e.load('One\n')
+    const v = e.view!
+    const type = (text: string) => v.dispatch(v.state.tr.insertText(text))
+    select(e, at(e, 'One'))
+    type(' typed')
+    e.insertText('said this')
+    type(' more')
+    const text = () => v.state.doc.textContent
+    expect(text()).toBe('One typed said this more')
+    undo(v.state, v.dispatch.bind(v))
+    expect(text()).toBe('One typed said this')
+    undo(v.state, v.dispatch.bind(v))
+    expect(text()).toBe('One typed')
+  })
+
+  it('replaces selected text, but never a picture', async () => {
+    const e = make()
+    await e.load('One two ![a](b.png)\n')
+    select(e, at(e, 'One '), at(e, 'two'))
+    e.insertText('2')
+    expect(e.view!.state.doc.textContent).toBe('One 2 ')
+    let image = -1
+    e.view!.state.doc.descendants((n, p) => void (n.type.name === 'image' && (image = p)))
+    e.view!.dispatch(e.view!.state.tr.setSelection(NodeSelection.create(e.view!.state.doc, image)))
+    e.insertText('3')
+    expect(e.markdown()).toContain('![a](b.png)')
+    expect(e.view!.state.doc.textContent).toBe('One 2 3')
+  })
+
+  it('does nothing in a document that is only read', async () => {
+    const e = make()
+    await e.load('One\n')
+    e.setEditable(false)
+    e.insertText('x')
+    expect(e.markdown()).toBe('One\n')
   })
 })

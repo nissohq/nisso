@@ -533,10 +533,13 @@ def test_events_are_not_written_through_a_link(home, tmp_path):
 
 def test_register():
     import nisso_projects
+    from nisso_projects import cards
 
     hooks = []
     nisso_projects.register(type("Ctx", (), {"register_hook": lambda self, name, f: hooks.append((name, f))})())
-    assert hooks == [("pre_llm_call", project_context), ("pre_tool_call", stamp_tool), ("post_tool_call", note_job)]
+    assert hooks == [("pre_llm_call", project_context), ("pre_tool_call", stamp_tool), ("post_tool_call", note_job),
+                     ("pre_llm_call", cards.turn_started), ("pre_tool_call", cards.tool_used),
+                     ("post_llm_call", cards.turn_answered), ("on_session_end", cards.turn_ended)]
 
 
 def test_selftest_runs_alone():
