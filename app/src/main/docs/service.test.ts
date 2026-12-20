@@ -212,6 +212,63 @@ describe('watch', () => {
   })
 })
 
+describe('a save to a document that is no longer there', () => {
+  it('a phone-strict write with a base hash writes nothing and throws docs.gone', async () => {
+    const f = await svc.open(doc())
+    await rm(doc())
+    await expect(svc.write(doc(), 'typed', f.hash, undefined, 'edit', undefined, true, true)).rejects.toThrow(/docs\.gone/)
+    await expect(readFile(doc())).rejects.toThrow(/ENOENT/)
+  })
+
+  it('the desktop\'s strict write still makes it again, as before', async () => {
+    const f = await svc.open(doc())
+    await rm(doc())
+    expect((await svc.write(doc(), 'typed', f.hash, undefined, 'edit', undefined, true)).ok).toBe(true)
+    expect(await readFile(doc(), 'utf8')).toBe('typed')
+    // Through the Mac's own IPC handler too.
+    await rm(doc())
+    const h = docsHandlers(svc, { places: async () => [] })
+    expect(await (h[IPC.docWrite] as (...a: unknown[]) => Promise<{ ok: boolean }>)(doc(), 'again', f.hash)).toMatchObject({ ok: true })
+  })
+})
+
+describe('whether this machine has documents', () => {
+  it("the Mac's documents table says yes, also before the service is made", async () => {
+    const h = docsHandlers(svc, { places: async () => [] }) as unknown as Record<string, () => Promise<unknown>>
+    expect(await h[IPC.docsAvailable]()).toBe(true)
+  })
+})
+
+describe('an open document that leaves its place', () => {
+  it('its editors are told the new path when the app moves or renames it, and that it is gone when it is trashed', async () => {
+    await svc.watch(doc())
+    const moved = await svc.move([doc()], join(docs, 'acme'))
+    expect(changes).toEqual([expect.objectContaining({ path: doc(), movedTo: moved[0], text: '', hash: '' })])
+    await svc.watch(moved[0])
+    const renamed = await svc.rename(moved[0], 'q1.md')
+    expect(changes.at(-1)).toMatchObject({ path: moved[0], movedTo: renamed })
+    await svc.watch(renamed)
+    await svc.trash([renamed])
+    expect(changes.at(-1)).toMatchObject({ path: renamed, movedTo: null })
+    // Told once: the watcher's own look afterwards says nothing more.
+    await new Promise((r) => setTimeout(r, 400))
+    expect(changes).toHaveLength(3)
+  })
+
+  it('a watched folder moved by the app takes its documents along', async () => {
+    await svc.watch(doc())
+    await mkdir(join(docs, 'old'))
+    const [to] = await svc.move([join(docs, 'acme')], join(docs, 'old'))
+    expect(changes).toEqual([expect.objectContaining({ path: doc(), movedTo: join(to, 'marketing', 'plan.md') })])
+  })
+
+  it('deleted by another program: its editors are told that it is gone', async () => {
+    await svc.watch(doc())
+    await rm(doc())
+    await vi.waitFor(() => expect(changes).toEqual([expect.objectContaining({ path: doc(), movedTo: null })]), { timeout: 3000 })
+  })
+})
+
 describe('review fixes', () => {
   const latin2 = () => Buffer.from([0x23, 0x20, 0xe1, 0x72, 0x76, 0xed, 0x7a, 0x0a]) // "# árvíz" in Latin-2/1250
 

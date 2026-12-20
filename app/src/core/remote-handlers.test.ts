@@ -37,6 +37,12 @@ describe('remoteHandlers', () => {
     for (const ch of Object.keys(table)) expect(REMOTE_POLICY[byChannel.get(ch) ?? ''], ch).toBe('remote')
   })
 
+  it('a machine without the document service (a VPS) says it has no documents', async () => {
+    const table = remoteHandlers(fakeCore())
+    expect(REMOTE_POLICY.docsAvailable).toBe('remote')
+    expect(await table[IPC.docsAvailable]()).toBe(false)
+  })
+
   it('what only a machine without a screen takes over the bridge is in a table of its own', async () => {
     const setOn = vi.fn(async () => ({ state: 'off', bytes: 1 }))
     const table = headlessHandlers(fakeCore({ dictation: { setOn } as never }))
@@ -125,6 +131,15 @@ describe('remoteHandlers', () => {
     proposals.decide.mockClear()
     for (const a of [[], ['pp_1'], ['pp_1', true], ['pp_1', {}], ['pp_1', { create: 'true' }], ['pp_1', { create: 1 }], ['', { create: true }], ['pp_1', { create: true, input: { name: 5 } }]]) await expect(decide(...a)).rejects.toThrow()
     expect(proposals.decide).not.toHaveBeenCalled()
+  })
+
+  it('a job is moved to a machine by its name only', async () => {
+    const cron = { cronMove: vi.fn(async () => undefined) }
+    const table = remoteHandlers(fakeCore({ cron } as never))
+    await table[IPC.cronMove]('j1', 'vps', 'neo')
+    expect(cron.cronMove.mock.calls).toEqual([['j1', 'vps', 'neo']])
+    for (const to of ['pc', '', undefined, { mac: 1 }]) await expect(table[IPC.cronMove]('j1', to, 'neo') as Promise<unknown>).rejects.toThrow()
+    expect(cron.cronMove).toHaveBeenCalledTimes(1)
   })
 
   it('what is made in a project is linked, and what is deleted is not any more', async () => {

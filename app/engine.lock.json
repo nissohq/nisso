@@ -20,20 +20,20 @@
   "packs": {
     "darwin-arm64": {
       "core": {
-        "id": "e-0.23.6-0.9.1-core-8",
-        "url": "https://github.com/nissohq/nisso-releases/releases/download/engine-v0.23.6-8/engine-darwin-arm64-core.tar.xz",
-        "sha256": "1eee6f029710e404a023c88122185f41de409e2ab33c46975a2ffe9b6e1df437",
-        "size": 254000520
+        "id": "e-0.23.6-0.9.1-core-9",
+        "url": "https://github.com/nissohq/nisso-releases/releases/download/engine-v0.23.6-9/engine-darwin-arm64-core.tar.xz",
+        "sha256": "27cbfea4c44cc56dcfb2af34f8629d56237fcf91f9ac9a62b871785e9492fa15",
+        "size": 228712732
       },
       "memory": {
         "id": "e-0.23.6-0.9.1-memory-2",
-        "url": "https://github.com/nissohq/nisso-releases/releases/download/engine-v0.23.6-8/engine-darwin-arm64-memory.tar.xz",
+        "url": "https://github.com/nissohq/nisso-releases/releases/download/engine-v0.23.6-9/engine-darwin-arm64-memory.tar.xz",
         "sha256": "386c04e5b3c3f582501709d5abeffff0b8668d262f03ac23a9ed63079a87d132",
         "size": 468942416
       },
       "memory-local": {
         "id": "e-0.23.6-0.9.1-memory-local-1",
-        "url": "https://github.com/nissohq/nisso-releases/releases/download/engine-v0.23.6-8/engine-darwin-arm64-memory-local.tar.xz",
+        "url": "https://github.com/nissohq/nisso-releases/releases/download/engine-v0.23.6-9/engine-darwin-arm64-memory-local.tar.xz",
         "sha256": "54a5640ee5850c83ace0359dfe5e0e42249dfdcbb8bbee9b27b5636c69117363",
         "size": 90175948
       }
@@ -41,16 +41,16 @@
   },
   "server": {
     "linux-x64": {
-      "url": "https://github.com/nissohq/nisso-releases/releases/download/server-v0.23.6-10/server-linux-x64.tar.zst",
-      "sha256": "c104635e0942e757525d6bf7e95db3f0f0dfd9669604438e1951868088e64915",
-      "size": 390447995,
-      "coreId": "e-0.23.6-0.9.1-core-8"
+      "url": "https://github.com/nissohq/nisso-releases/releases/download/server-v0.23.6-11/server-linux-x64.tar.zst",
+      "sha256": "992cfe282b19cf50aa933849916ce4c64692beba33673ca38a1cb3df2a263e5f",
+      "size": 361789240,
+      "coreId": "e-0.23.6-0.9.1-core-9"
     },
     "linux-arm64": {
-      "url": "https://github.com/nissohq/nisso-releases/releases/download/server-v0.23.6-10/server-linux-arm64.tar.zst",
-      "sha256": "c6c82b49cc6942b17bfdb49a226ed4c2f88edd403c29996764ff9f69da053942",
-      "size": 374317487,
-      "coreId": "e-0.23.6-0.9.1-core-8"
+      "url": "https://github.com/nissohq/nisso-releases/releases/download/server-v0.23.6-11/server-linux-arm64.tar.zst",
+      "sha256": "a37fbd2fb21d2b7ad5def667f9adbbd677bdb0e6fc9cc3b578632eae4a0774cd",
+      "size": 346448213,
+      "coreId": "e-0.23.6-0.9.1-core-9"
     }
   },
   "dictation": {

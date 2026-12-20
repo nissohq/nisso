@@ -22,7 +22,7 @@ describe('notificationFor', () => {
   })
 
   it('maps each kind to Hungarian title and who · title body', () => {
-    const titles: Record<Exclude<InboxKind, 'skill' | 'app'>, string> = {
+    const titles: Record<Exclude<InboxKind, 'skill' | 'app' | 'notice'>, string> = {
       approval: 'Waiting for approval',
       blocked: 'Stuck',
       failed: 'Failed',
@@ -35,7 +35,8 @@ describe('notificationFor', () => {
       engine: 'The engine stopped',
       homebase: 'Home: a decision is needed',
       'guest-join': 'A guest wants to join',
-      project: 'A bot proposes a project'
+      project: 'A bot proposes a project',
+      cronMissed: 'A scheduled run was missed'
     }
     for (const [kind, title] of Object.entries(titles) as [InboxKind, string][]) {
       expect(notificationFor(it_(kind))).toEqual({ title, body: 'vesper · Write the article' })
@@ -48,6 +49,10 @@ describe('notificationFor', () => {
 
   it('a learned skill never notifies', () => {
     expect(notificationFor(it_('skill'))).toBeNull()
+  })
+
+  it('a notice of the app never notifies (it waits in the inbox)', () => {
+    expect(notificationFor(it_('notice'))).toBeNull()
   })
 
   it('ask question and ask message have their own titles', () => {

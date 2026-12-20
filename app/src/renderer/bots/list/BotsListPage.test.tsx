@@ -31,7 +31,6 @@ function mount(over: Record<string, unknown> = {}, prefs: string[] = ['nim']) {
     adminProfiles: vi.fn(async () => BOTS.map((b) => ({ name: b.name, displayName: b.displayName, isDefault: b.name === 'default', model: 'claude-x', provider: 'a', skillCount: 1, description: `${b.displayName} role. A longer description.` }))),
     usage: vi.fn(async () => []),
     cronJobs: vi.fn(async () => []),
-    adminMessagingPlatforms: vi.fn(async () => []),
     adminSkills: vi.fn(async () => []),
     adminMcpServers: vi.fn(async () => []),
     adminToolsets: vi.fn(async () => []),
@@ -139,11 +138,10 @@ test('New bot opens the dialog hook, a row opens the panel, Bot page › opens t
   expect(screen.queryByRole('complementary', { name: 'Bot overview' })).toBeNull()
 })
 
-test('the row meta line shows model, channels, routines and the weekly cost', async () => {
+test('the row meta line shows model, routines and the weekly cost, no channel', async () => {
   mount({
     usage: vi.fn(async () => [{ profile: 'vesper', sessions: 1, toolCalls: 1, tokens: 1, costUsd: 5.8, daily: [] }]),
-    cronJobs: vi.fn(async () => [{ id: 'j', name: 'J', profile: 'vesper', prompt: '', schedule: { kind: '', expr: '', display: '' }, schedule_display: '', enabled: true }]),
-    adminMessagingPlatforms: vi.fn(async () => [{ id: 't', name: 'Telegram', enabled: true, configured: true, gatewayRunning: true, state: 'connected', errorMessage: null, envVars: [], description: '', docsUrl: null }])
+    cronJobs: vi.fn(async () => [{ id: 'j', name: 'J', profile: 'vesper', prompt: '', schedule: { kind: '', expr: '', display: '' }, schedule_display: '', enabled: true }])
   })
-  expect(await screen.findByText('claude-x · Telegram · 1 scheduled · $5.80 this week')).toBeInTheDocument()
+  expect(await screen.findByText('claude-x · 1 scheduled · $5.80 this week')).toBeInTheDocument()
 })

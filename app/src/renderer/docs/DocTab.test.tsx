@@ -7,19 +7,20 @@ import { NavProvider, type Nav } from '../shell/Nav'
 import { PaneHostProvider, type PaneHost } from '../shell/PaneHost'
 
 vi.mock('./DocEditor', () => ({
-  DocEditor: (p: { path: string; place: { path: string } | null; onCrumb(p: string): void; onOpenDoc(p: string): void; onFavorite(on: boolean): void; favorite: boolean }) => (
+  DocEditor: (p: { path: string; place: { path: string } | null; onCrumb(p: string): void; onOpenDoc(p: string): void; onFavorite(on: boolean): void; onMoved?(p: string): void; favorite: boolean }) => (
     <div data-testid="editor">
       {p.path} in {p.place?.path}
       <button onClick={() => p.onCrumb('/h/Docs/a')}>crumb</button>
       <button onClick={() => p.onOpenDoc('/h/Docs/b.md')}>doc</button>
       <button onClick={() => p.onOpenDoc('/h/Docs/b.png')}>picture</button>
       <button aria-pressed={p.favorite} onClick={() => p.onFavorite(true)}>star</button>
+      <button onClick={() => p.onMoved?.('/h/Docs/moved.md')}>moved</button>
     </div>
   )
 }))
 vi.mock('../viewers/FileViewer', () => ({ FileViewer: (p: { path: string }) => <div data-testid="viewer">{p.path}</div> }))
 
-function setup(path: string, edit = true) {
+function setup(path: string, edit = true, repath?: (id: string, p: string) => void) {
   window.nisso = {
     docsPlaces: vi.fn(async () => [{ label: 'Home', path: '/h' }, { label: 'Docs', path: '/h/Docs' }]),
     docsPrefs: vi.fn(async () => ({ favorites: [] })),
@@ -31,7 +32,7 @@ function setup(path: string, edit = true) {
   render(
     <PaneHostProvider value={host}>
       <NavProvider value={{ route: 'files', navigate() {}, openSession() {}, openBot() {}, openFile, consumeReveal() {} } as Nav}>
-        {renderTab({ id: 't', kind: 'file', path, title: 'a.md', ...(edit ? { edit } : {}) }, { items: [], close: store.close, retitle: store.retitle, retarget: store.retarget })}
+        {renderTab({ id: 't', kind: 'file', path, title: 'a.md', ...(edit ? { edit } : {}) }, { items: [], close: store.close, retitle: store.retitle, retarget: store.retarget, repath })}
       </NavProvider>
     </PaneHostProvider>
   )
@@ -63,4 +64,11 @@ test('the raw view of a document that is open in the editor is another tab', () 
   store.open({ kind: 'file', path: '/h/a.md', title: 'a.md', edit: true })
   expect(store.getState().tabs).toHaveLength(2)
   expect(store.getState().columns).toHaveLength(1)
+})
+
+test('a document moved elsewhere takes its tab along', async () => {
+  const repath = vi.fn()
+  setup('/h/Docs/a/x.md', true, repath)
+  await userEvent.click(await screen.findByText('moved'))
+  expect(repath).toHaveBeenCalledWith('t', '/h/Docs/moved.md')
 })

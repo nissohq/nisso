@@ -1,4 +1,4 @@
-import { backTo, goBack, isRoot, parseHash, pushRoute, replaceRoute, toHash, type MobileRoute } from './routes'
+import { backTo, docEmbedHash, docOf, docRoute, goBack, isRoot, parseDocEmbed, parseHash, pushRoute, replaceRoute, toHash, type MobileRoute } from './routes'
 
 describe('mobile routes', () => {
   const routes: MobileRoute[] = [
@@ -34,6 +34,18 @@ describe('mobile routes', () => {
       expect(toHash(parseHash(h))).toBe(h)
     }
   )
+  it('the route survives a reload with accents and spaces in the path', () => {
+    const path = '/Users/anna/Documents/Nisso/Façade plan/à la ñ #1 & 50%.md'
+    const r = docRoute(path)
+    expect(r).toEqual({ tab: 'more', section: 'files', path: ['doc', path] })
+    // A reload reads the address back as the browser keeps it.
+    const kept = new URL(`https://mac.ts.net/${toHash(r)}`).hash
+    expect(docOf(parseHash(kept))).toBe(path)
+    expect(parseHash(kept)).toEqual(r)
+    expect(parseDocEmbed(new URL(`https://mac.ts.net/${docEmbedHash(path)}`).hash)).toBe(path)
+    expect(docOf({ tab: 'more', section: 'files' })).toBeNull()
+    expect(parseDocEmbed('#/more/files')).toBeNull()
+  })
   it('falls back to the tab root on unknown values', () => {
     expect(parseHash('#/bots/a/zzz')).toEqual({ tab: 'bots', bot: 'a' })
     expect(parseHash('#/more/nope')).toEqual({ tab: 'more' })

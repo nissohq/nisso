@@ -27,17 +27,14 @@ export function goneLines(p: DeleteBotPreview | null, name: string, tr: Relative
   out.push({ t: tr('bots.delete.gone.memory') })
   out.push({ t: p?.skills === null || !p ? tr('bots.delete.gone.skillsUnknown') : tr('bots.delete.gone.skills', { count: p.skills }) })
   if (p && p.cronJobs.length) out.push({ t: tr('bots.delete.gone.cronJobs', { count: p.cronJobs.length }), d: p.cronJobs.map((j) => j.name).join(', ') })
-  for (const c of p?.channels ?? []) out.push({ t: tr('bots.delete.gone.channel', { label: c.label }), d: tr('bots.delete.gone.channelDesc') })
   if (p?.alias) out.push({ t: tr('bots.delete.gone.alias', { name }), d: `~/.local/bin/${name}` })
   return out
 }
 
 export function keptLines(p: DeleteBotPreview | null, tr: RelativeT = translateLive): Line[] {
-  const tg = p?.channels.some((c) => c.platform === 'telegram')
   return [
     { t: tr('bots.delete.kept.docs'), d: tr('bots.delete.kept.docsDesc', { docsDir: `~/Documents/${APP_NAMES.documentsFolder}` }) },
     { t: tr('bots.delete.kept.kanban'), d: p?.kanbanTasks ? tr('bots.delete.kept.kanbanCount', { count: p.kanbanTasks }) : tr('bots.delete.kept.kanbanDesc') },
-    ...(tg ? [{ t: tr('bots.delete.kept.telegram'), d: tr('bots.delete.kept.telegramDesc') }] : []),
     { t: tr('bots.delete.kept.others'), d: tr('bots.delete.kept.othersDesc') }
   ]
 }

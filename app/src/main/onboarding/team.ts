@@ -55,7 +55,6 @@ export async function createTeam(d: TeamDeps, ids: TeamTemplateId[], owner: stri
         keepSkills: null,
         mcpEnabled: {},
         appMcp: true,
-        telegram: null,
         routine: null,
         shareKeys: true
       }

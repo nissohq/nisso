@@ -22,7 +22,7 @@ const TREE: Record<string, DirEntry[]> = {
   [`${R}/finance`]: []
 }
 
-function setup(over: Partial<NissoApi> = {}, nav: Partial<Nav> = {}) {
+function setup(over: Partial<NissoApi> = {}, nav: Partial<Nav> = {}, props: { onOpenDoc?(path: string): void } = {}) {
   const docsList = vi.fn(async (path: string): Promise<DocListing> => ({ entries: LIST[path] ?? [] }))
   const docMove = vi.fn(async (paths: string[], dest: string) => paths.map((p) => `${dest}/${p.split('/').pop()}`))
   const docSetFavorite = vi.fn(async (path: string, on: boolean) => ({ favorites: on ? [path] : [] }))
@@ -55,7 +55,7 @@ function setup(over: Partial<NissoApi> = {}, nav: Partial<Nav> = {}) {
   const view = render(
     <PaneHostProvider value={host}>
       <NavProvider value={navValue}>
-        <Files />
+        <Files {...props} />
       </NavProvider>
     </PaneHostProvider>
   )
@@ -224,17 +224,28 @@ test('+ New folder names the folder inline', async () => {
   expect(window.nisso.docMkdir).toHaveBeenCalledWith(R, 'research')
 })
 
-test('on the phone it is read-only: no checkboxes, no new/move/delete', async () => {
+test('on the phone: no checkboxes; a long press on a row opens its menu', async () => {
   ;(window as unknown as { __NISSO_MOBILE__?: boolean }).__NISSO_MOBILE__ = true
+  vi.useFakeTimers({ shouldAdvanceTime: true })
   try {
     setup()
     await screen.findByText('Q1 plan')
     expect(screen.queryByRole('checkbox')).toBeNull()
+    // The phone's own buttons, not the desktop's.
+    expect(screen.getByRole('button', { name: 'New document' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '+ New document' })).toBeNull()
-    fireEvent.contextMenu(row('Q1 plan'))
-    const items = within(screen.getByRole('menu')).getAllByRole('menuitem').map((m) => m.textContent)
-    expect(items.some((t) => t?.includes('Delete') || t?.includes('Move') || t?.includes('Rename'))).toBe(false)
+    // A short touch is a tap.
+    fireEvent.touchStart(row('Q1 plan'), { touches: [{ clientX: 10, clientY: 10 }] })
+    fireEvent.touchEnd(row('Q1 plan'))
+    act(() => void vi.advanceTimersByTime(600))
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.touchStart(row('Q1 plan'), { touches: [{ clientX: 10, clientY: 10 }] })
+    act(() => void vi.advanceTimersByTime(500))
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitem').map((m) => m.textContent ?? '')
+    for (const want of ['Rename', 'Move', 'Add to favorites', 'Share with a bot', 'Delete']) expect(items.some((t) => t.includes(want))).toBe(true)
+    expect(items.some((t) => t.includes('Show in Finder'))).toBe(false)
   } finally {
+    vi.useRealTimers()
     delete (window as unknown as { __NISSO_MOBILE__?: boolean }).__NISSO_MOBILE__
   }
 })
@@ -268,4 +279,77 @@ test('on the phone: places as chips, and the search narrows the open folder by n
   } finally {
     delete (window as unknown as { __NISSO_MOBILE__?: boolean }).__NISSO_MOBILE__
   }
+})
+
+describe('on the phone', () => {
+  beforeEach(() => void ((window as unknown as { __NISSO_MOBILE__?: boolean }).__NISSO_MOBILE__ = true))
+  afterEach(() => void delete (window as unknown as { __NISSO_MOBILE__?: boolean }).__NISSO_MOBILE__)
+
+  test('a Markdown file opens the document screen; new document, new folder and rename are there', async () => {
+    const onOpenDoc = vi.fn()
+    const open = setup({}, {}, { onOpenDoc })
+    fireEvent.click(await screen.findByText('Q1 plan'))
+    expect(onOpenDoc).toHaveBeenCalledWith(`${R}/q1.md`)
+    // Other files still open in the sheet.
+    fireEvent.click(screen.getByText('logo'))
+    expect(open.open).toHaveBeenCalledWith(expect.objectContaining({ kind: 'file', path: `${R}/logo.png` }), expect.anything())
+    fireEvent.click(screen.getByRole('button', { name: /New document/ }))
+    await waitFor(() => expect(onOpenDoc).toHaveBeenLastCalledWith(`${R}/untitled-document.md`))
+    fireEvent.click(screen.getByRole('button', { name: /New folder/ }))
+    expect(screen.getByRole('textbox', { name: 'New folder name' })).toBeInTheDocument()
+    fireEvent.click(within(row('Q1 plan')).getByRole('button', { name: 'More' }))
+    expect(screen.getByRole('menuitem', { name: /Rename/ })).toBeInTheDocument()
+  })
+
+  test('delete asks, names the Trash, and only then deletes', async () => {
+    setup()
+    await screen.findByText('Q1 plan')
+    fireEvent.click(within(row('Q1 plan')).getByRole('button', { name: 'More' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }))
+    const ask = screen.getByRole('alertdialog')
+    expect(ask).toHaveTextContent("Delete q1.md? It goes to the Mac's Trash")
+    expect(window.nisso.docTrash).not.toHaveBeenCalled()
+    fireEvent.click(within(ask).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(window.nisso.docTrash).toHaveBeenCalledWith([`${R}/q1.md`]))
+  })
+
+  test('outside the document folders a row offers no favourite and no share (the Mac would refuse them)', async () => {
+    setup({
+      docsPlaces: vi.fn(async () => [
+        { label: 'DEV', path: '/h/DEV', docs: false },
+        { label: DOCS_PLACE_LABEL, path: R, docs: true },
+        { label: 'Home', path: '/h', docs: false }
+      ])
+    } as unknown as Partial<NissoApi>)
+    await screen.findByText('Q1 plan')
+    fireEvent.click(within(row('Q1 plan')).getByRole('button', { name: 'More' }))
+    expect(screen.getByRole('menuitem', { name: /Add to favorites/ })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: /Share with a bot/ })).toBeInTheDocument()
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: 'DEV' }))
+    await waitFor(() => expect(row('readme')).toBeDefined())
+    fireEvent.click(within(row('readme')).getByRole('button', { name: 'More' }))
+    const items = screen.getAllByRole('menuitem').map((m) => m.textContent ?? '')
+    expect(items.some((t) => t.includes('Rename'))).toBe(true)
+    expect(items.some((t) => /favorites/.test(t))).toBe(false)
+    expect(items.some((t) => t.includes('Share with a bot'))).toBe(false)
+  })
+
+  test('move, favourite and share from the row menu', async () => {
+    const { docMove, docSetFavorite } = setup()
+    await screen.findByText('Q1 plan')
+    const more = () => fireEvent.click(within(row('Q1 plan')).getByRole('button', { name: 'More' }))
+    more()
+    fireEvent.click(screen.getByRole('menuitem', { name: /Move/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'acme' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Move here' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Move here' }))
+    await waitFor(() => expect(docMove).toHaveBeenCalledWith([`${R}/q1.md`], `${R}/acme`))
+    more()
+    fireEvent.click(screen.getByRole('menuitem', { name: /Add to favorites/ }))
+    await waitFor(() => expect(docSetFavorite).toHaveBeenCalledWith(`${R}/q1.md`, true))
+    more()
+    fireEvent.click(screen.getByRole('menuitem', { name: /Share with a bot/ }))
+    expect(screen.getByText('Which bot should work on it?')).toBeInTheDocument()
+  })
 })

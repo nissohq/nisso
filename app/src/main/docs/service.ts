@@ -217,8 +217,10 @@ export function createDocsService(o: DocsServiceOptions) {
   /**
    * Writes `text` if the file still has `baseHash` (null: a new or blindly overwritten file); records the version.
    * `strict` (the editor's saves): a null base never overwrites an existing file, it is a conflict.
+   * `goneIfMissing` (the phone's saves): a base hash names a file that was there; if it is not any more (moved or
+   * trashed on the Mac), nothing is written and it throws docs.gone, instead of making the file again where it was.
    */
-  async function write(path: string, text: string, baseHash: string | null, author: string = USER_AUTHOR, kind: DocVersion['kind'] = 'edit', note?: string, strict = false): Promise<DocWriteResult> {
+  async function write(path: string, text: string, baseHash: string | null, author: string = USER_AUTHOR, kind: DocVersion['kind'] = 'edit', note?: string, strict = false, goneIfMissing = false): Promise<DocWriteResult> {
     const p = await guard.check(path)
     if (!isDocPath(p)) throw new DocsError('docs.mdOnlyWrite')
     if (typeof text !== 'string' || Buffer.byteLength(text) > MAX_DOC) throw new DocsError('docs.tooLarge')
@@ -228,6 +230,7 @@ export function createDocsService(o: DocsServiceOptions) {
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
     }
+    if (disk === null && baseHash !== null && goneIfMissing) throw new DocsError('docs.gone')
     if (disk !== null && (baseHash !== null || strict) && hashText(disk) !== baseHash) {
       const dh = hashText(disk)
       const last = history.lastSaved(p)
@@ -318,6 +321,7 @@ export function createDocsService(o: DocsServiceOptions) {
       if ((e as NodeJS.ErrnoException).code === 'EXDEV') throw new DocsError('docs.crossDevice')
       throw e
     }
+    left(from, to)
     const pairs: [string, string][] = isDir ? history.moveTree(from, to, inside) : isDocPath(from) ? [[from, to]] : []
     if (!isDir && pairs.length) history.move(from, to)
     for (const [d, nd] of pairs) if (known.has(d)) known.set(nd, known.get(d)!)
@@ -353,6 +357,7 @@ export function createDocsService(o: DocsServiceOptions) {
     for (const raw of Array.isArray(paths) ? paths : []) {
       const p = await guard.check(raw, { mustExist: true })
       await o.trash(p)
+      left(p, null)
     }
   }
 
@@ -468,13 +473,28 @@ export function createDocsService(o: DocsServiceOptions) {
 
   const watchers = new Map<string, { w: fs.FSWatcher; refs: number; timer: NodeJS.Timeout | null }>()
 
+  /** Watched documents that are known to have left their place (told once). */
+  const gone = new Set<string>()
+
+  /** Tells the editors of the watched documents at or under `from` where they went (`to`), or that they are gone. */
+  function left(from: string, to: string | null): void {
+    for (const w of [...watchers.keys()]) {
+      if (!inside(w, from) || gone.has(w)) continue
+      gone.add(w)
+      o.onChange?.({ path: w, text: '', hash: '', at: now(), movedTo: to === null ? null : w === from ? to : join(to, relative(from, w)) })
+    }
+  }
+
   async function onDisk(p: string): Promise<void> {
     let text: string
     try {
       text = await readText(p)
-    } catch {
-      return // deleted / moved away: the editor keeps its text
+    } catch (e) {
+      // Deleted or moved away by another program: the editor keeps its text, and is told that the file is gone.
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT' && !(await exists(p))) left(p, null)
+      return
     }
+    gone.delete(p)
     const hash = hashText(text)
     if (known.get(p) === hash) return
     const before = history.lastSaved(p)
@@ -490,6 +510,7 @@ export function createDocsService(o: DocsServiceOptions) {
 
   async function watch(path: string): Promise<void> {
     const p = await guard.check(path, { mustExist: true })
+    gone.delete(p)
     const cur = watchers.get(p)
     if (cur) {
       cur.refs++
@@ -515,6 +536,7 @@ export function createDocsService(o: DocsServiceOptions) {
     const cur = watchers.get(p)
     if (!cur) return
     if (--cur.refs > 0) return
+    gone.delete(p)
     if (cur.timer) clearTimeout(cur.timer)
     cur.w.close()
     watchers.delete(p)

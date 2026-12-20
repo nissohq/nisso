@@ -14,7 +14,8 @@
       "engine": "The engine stopped",
       "homebase": "Home: a decision is needed",
       "guestJoin": "A guest wants to join",
-      "project": "A bot proposes a project"
+      "project": "A bot proposes a project",
+      "cronMissed": "A scheduled run was missed"
     },
     "reminder": "Still waiting for your answer",
     "morning": {

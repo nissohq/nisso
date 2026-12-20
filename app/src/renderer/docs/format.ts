@@ -1,6 +1,6 @@
 // Small display helpers of the Documents page.
 import type { TFunction } from 'i18next'
-import { USER_AUTHOR } from '../../shared/docs'
+import { DOC_COVERS, USER_AUTHOR } from '../../shared/docs'
 import type { Lang } from '../../shared/i18n'
 import { formatDate, formatTime } from '../../shared/i18n/format'
 import { hueOf } from '../bots/BotAvatar'
@@ -87,7 +87,7 @@ const COVERS: Record<string, [number, number, number]> = {
   gold: [36, 38, 40],
   lilac: [262, 250, 300]
 }
-export const COVER_NAMES = Object.keys(COVERS)
+export const COVER_NAMES: string[] = [...DOC_COVERS]
 
 /** The Hungarian cover names that versions up to 0.4.0 wrote into the documents: read for ever, never written again. */
 const OLD_COVERS: Record<string, string> = { kek: 'blue', zold: 'green', rozsa: 'rose', ejjel: 'night', arany: 'gold', lila: 'lilac' }
@@ -158,3 +158,8 @@ export function rememberMeta(entries: { path: string; title?: string; icon?: str
     /* no storage */
   }
 }
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+
+/** The page a document is printed from (PDF): its title line and the editor's own HTML of the body. */
+export { printableDoc } from '../../shared/docs'

@@ -185,8 +185,9 @@ def test_scan_lists_main_and_named_agents_not_hidden_ones(scan):
 
 def test_scan_counts_the_rest(scan):
     main, dev = scan()
-    assert main["memories"] == {"files": 3, "nisso": 2} and main["schedules"] == 1 and main["telegram"] is True
-    assert dev["memories"] == {"files": 0, "nisso": 0} and dev["schedules"] == 0 and dev["telegram"] is False
+    assert main["memories"] == {"files": 3, "nisso": 2} and main["schedules"] == 1 and main["channels"] == ["telegram"]
+    assert dev["memories"] == {"files": 0, "nisso": 0} and dev["schedules"] == 0 and dev["channels"] == []
+    assert "telegram" not in main
     assert dev["sessions"] == {"people": 0, "automatic": 0, "people_90d": 0} and dev["sessions_error"] is None
 
 
@@ -220,7 +221,7 @@ def test_a_recent_conversation_counts_with_its_compressed_parts(scan, home):
     assert scan()[0]["sessions"] == {"people": 11, "automatic": 3, "people_90d": 8}
 
 
-def test_channels_other_than_telegram_are_named(scan, home):
+def test_channels_are_named_telegram_too(scan, home):
     write(home / ".env", "TELEGRAM_BOT_TOKEN=s3cret\nDISCORD_BOT_TOKEN=s3cret\nMATRIX_PASSWORD=s3cret\nLINE_CHANNEL_SECRET=s3cret\n"
                          "WHATSAPP_ENABLED=false\nSLACK_BOT_TOKEN=\nMY_TOKEN=s3cret\n")
     write(home / "config.yaml", """
@@ -231,7 +232,7 @@ discord: {require_mention: true}
 email: {require_mention: true}
 """)
     main, dev = scan()
-    assert main["channels"] == ["discord", "irc", "matrix", "mattermost", "slack"]
+    assert main["channels"] == ["discord", "irc", "matrix", "mattermost", "slack", "telegram"]
     assert dev["channels"] == []
 
 
@@ -294,11 +295,11 @@ def test_a_config_that_never_ends_damages_itself_only(scan, stage, home, config,
     write(home / "config.yaml", config)
     main, dev = scan()
     assert [m["name"] for m in main["mcp"]] == servers
-    assert main["telegram"] is True and main["sessions"]["people"] == 2 and len(main["skills"]) == 3
+    assert "telegram" in main["channels"] and main["sessions"]["people"] == 2 and len(main["skills"]) == 3
     assert dev["problems"] == []
     out, problems = stage()
     assert list(load(out / "config.json")["mcp_servers"]) == servers
-    assert load(out / "telegram.json")["missing_keys"] == ["TELEGRAM_BOT_TOKEN"]
+    assert not (out / "telegram.json").exists()
     if "*l" in config:
         assert main["problems"] == ["config"]
     if "loop" in config:
@@ -379,8 +380,7 @@ def test_stage_without_keys_holds_no_secret(stage):
     assert config["toolsets"] == ["web", "file"]
     assert config["mcp_servers"]["github"]["env"] == {"GITHUB_PERSONAL_ACCESS_TOKEN": None, "LOG": "info"}
     assert config["missing_keys"] == {"github": ["env.GITHUB_PERSONAL_ACCESS_TOKEN"], "notion": ["headers.Authorization"]}
-    assert load(out / "telegram.json") == {
-        "env": {"TELEGRAM_BOT_TOKEN": None, "TELEGRAM_ALLOWED_USERS": "42,43"}, "missing_keys": ["TELEGRAM_BOT_TOKEN"]}
+    assert not (out / "telegram.json").exists()
     assert load(out / "hindsight.json") == {
         "api_url": "http://127.0.0.1:8888", "bank_id": "anna", "api_key": None, "missing_keys": ["api_key"]}
     cron = load(out / "cron.json")
@@ -394,9 +394,10 @@ def test_stage_with_keys_fills_references_but_never_brings_provider_keys(stage):
     assert config["secret_places"] == {"github": ["env.GITHUB_PERSONAL_ACCESS_TOKEN"], "notion": ["headers.Authorization"]}
     assert config["mcp_servers"]["github"]["env"]["GITHUB_PERSONAL_ACCESS_TOKEN"] == "s3cret"
     assert config["mcp_servers"]["notion"]["headers"]["Authorization"] == "Bearer notion-s3cret"
-    assert load(out / "telegram.json")["env"]["TELEGRAM_BOT_TOKEN"] == "123456:tg-s3cret"
     everything = b"".join(p.read_bytes() for p in out.rglob("*") if p.is_file())
     assert b"sk-provider" not in everything and b"s3cret-model" not in everything
+    # Messaging channels are not part of Nisso: their tokens never come, not even with the keys.
+    assert not (out / "telegram.json").exists() and b"tg-s3cret" not in everything and b"TELEGRAM" not in everything
 
 
 def test_scripts_of_jobs_come_along(stage, home, tmp_path):
@@ -422,21 +423,20 @@ def test_scripts_of_jobs_come_along(stage, home, tmp_path):
     ] + [{"id": "m", "name": "Mon", "script": "sub/none.py"}]
 
 
-def test_telegram_from_the_config_file(scan, stage, home):
+def test_telegram_in_the_config_file_is_only_named(scan, stage, home):
     write(home / ".env", "")
-    write(home / "config.yaml", "platforms: {telegram: {token: s3cret, allow_from: [7, 8], home_channel: {chat_id: 7, name: Me}}}")
-    assert scan()[0]["telegram"] is True
-    out, _ = stage()
-    assert load(out / "telegram.json")["env"] == {
-        "TELEGRAM_BOT_TOKEN": None, "TELEGRAM_ALLOWED_USERS": "7,8", "TELEGRAM_HOME_CHANNEL": "7",
-        "TELEGRAM_HOME_CHANNEL_NAME": "Me"}
+    write(home / "config.yaml", "platforms: {telegram: {token: tg-own-s3cret, allow_from: [7, 8], home_channel: {chat_id: 7, name: Me}}}")
+    assert scan()[0]["channels"] == ["telegram"]
+    out, _ = stage("--with-keys")
+    assert not (out / "telegram.json").exists()
+    assert all(not p.is_file() or b"tg-own-s3cret" not in p.read_bytes() for p in out.rglob("*"))
 
 
 def test_a_named_agent_without_anything(stage, home):
     (home / "hindsight/config.json").unlink()
     out, problems = stage(agent="dev")
     assert problems == []
-    assert load(out / "telegram.json") == {"env": {}, "missing_keys": []}
+    assert not (out / "telegram.json").exists()
     assert load(out / "cron.json") == {"jobs": [], "missing_keys": {}, "missing_scripts": []}
     assert (out / "memories/entries.jsonl").read_text() == ""
     assert not any((out / n).exists() for n in ("SOUL.md", "nisso_memory.db", "hindsight.json", "memories/MEMORY.md"))

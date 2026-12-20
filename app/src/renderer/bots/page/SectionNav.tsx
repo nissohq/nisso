@@ -1,4 +1,4 @@
-import { BookKey, Brain, CircleDollarSign, Clock, Diamond, MessageSquareQuote, Pencil, Plug, RotateCw, Send, Sparkles, SquareTerminal, Target, type LucideIcon } from 'lucide-react'
+import { BookKey, Brain, CircleDollarSign, Clock, Diamond, MessageSquareQuote, Pencil, Plug, RotateCw, Sparkles, SquareTerminal, Target, type LucideIcon } from 'lucide-react'
 import { BOT_SECTIONS, BOT_SECTION_LABEL_KEYS, SETTINGS_SECTIONS, type BotSection } from '../../../shared/bots'
 import { useT } from '../../i18n/I18nProvider'
 
@@ -12,7 +12,6 @@ const ICONS: Record<BotSection, LucideIcon> = {
   tools: SquareTerminal,
   skills: Sparkles,
   mcp: Plug,
-  messaging: Send,
   cron: Clock,
   keys: BookKey,
   memory: Brain

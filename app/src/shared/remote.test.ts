@@ -13,6 +13,11 @@ describe('remote policy', () => {
     expect(missing).toEqual([])
   })
 
+  it('no messaging channel calls: nothing named *Platform* or delivery targets, in IPC or the remote policy', () => {
+    const names = [...Object.keys(IPC), ...Object.values(IPC), ...Object.keys(REMOTE_POLICY)]
+    expect(names.filter((k) => /Platform|DeliveryTargets/.test(k))).toEqual([])
+  })
+
   it('the language push reaches windows and phones', () => {
     expect(PUSH_CHANNELS.onLanguage).toBe('language')
     expect(IPC).toHaveProperty('language')
@@ -33,13 +38,18 @@ describe('remote policy', () => {
   })
 
   it('the new inbox actions are remote', () => {
-    for (const k of ['inboxSnooze', 'inboxCloseNoAnswer', 'inboxAnswerBlocked', 'inboxAnswerAsk', 'inboxRestartStuck', 'inboxReleaseStuck', 'inboxTalk', 'inboxSay'])
+    for (const k of ['inboxSnooze', 'inboxCloseNoAnswer', 'inboxAnswerBlocked', 'inboxAnswerAsk', 'inboxRestartStuck', 'inboxReleaseStuck', 'inboxRunHere', 'inboxMoveHere', 'inboxTalk', 'inboxSay'])
       expect(REMOTE_POLICY[k], k).toBe('remote')
   })
 
   it('Mac-only is denied', () => {
     for (const k of ['revealInFinder', 'openExternalPath', 'pickFolder', 'paneCloseResult', 'skillCopy', 'skillArchive'])
       expect(REMOTE_POLICY[k], k).toBe('denied')
+  })
+
+  it('appsList is remote, the other apps calls stay denied', () => {
+    expect(REMOTE_POLICY.appsList).toBe('remote')
+    for (const k of Object.keys(REMOTE_POLICY).filter((k) => k.startsWith('apps') && k !== 'appsList')) expect(REMOTE_POLICY[k], k).toBe('denied')
   })
 
   it('projects are for the phone too', () => {
@@ -49,6 +59,11 @@ describe('remote policy', () => {
     expect(REMOTE_POLICY.projectsImportFolders).toBe('denied')
     // They write to the documents.
     for (const k of ['projectFolder', 'projectTakeDoc']) expect(REMOTE_POLICY[k], k).toBe('denied')
+  })
+
+  it('the phone may move a job to the other machine', () => {
+    expect(REMOTE_POLICY.cronMove).toBe('remote')
+    expect(IPC.cronMove).toBe('nisso:cronMove')
   })
 
   it('openExternal and copyText are client', () => {

@@ -69,7 +69,7 @@ describe('ipc', () => {
     const item = { key: 'k1', kind: 'blocked', title: 't', who: 'w', at: 1, board: 'main', taskId: 't1' }
     const inboxActions = {
       closeWithoutAnswer: vi.fn(async () => {}), snooze: vi.fn(async () => {}), answerBlocked: vi.fn(async () => {}),
-      restartStuck: vi.fn(async () => {}), releaseStuck: vi.fn(async () => {})
+      restartStuck: vi.fn(async () => {}), releaseStuck: vi.fn(async () => {}), runHere: vi.fn(async () => {}), moveHere: vi.fn(async () => {})
     }
     registerIpc({ connection: { on: vi.fn(), getState: vi.fn() }, inbox: { on: vi.fn(), items: () => [item] }, http: {}, inboxActions } as never)
     await handlers.get(IPC.inboxCloseNoAnswer)!({}, 'k1')
@@ -83,6 +83,10 @@ describe('ipc', () => {
     await handlers.get(IPC.inboxReleaseStuck)!({}, 'k1')
     expect(inboxActions.restartStuck).toHaveBeenCalledWith(item)
     expect(inboxActions.releaseStuck).toHaveBeenCalledWith(item)
+    await handlers.get(IPC.inboxRunHere)!({}, 'k1')
+    await handlers.get(IPC.inboxMoveHere)!({}, 'k1')
+    expect(inboxActions.runHere).toHaveBeenCalledWith(item)
+    expect(inboxActions.moveHere).toHaveBeenCalledWith(item)
     await expect(handlers.get(IPC.inboxCloseNoAnswer)!({}, 'nope')).rejects.toThrow('⟦inbox.unknownItem⟧{}')
   })
 

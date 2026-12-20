@@ -4,7 +4,7 @@ import type { Signal } from './signals'
 import type { TakeoverRequest } from './browser'
 import type { ProjectProposal } from './projects'
 
-export type InboxKind = 'approval' | 'blocked' | 'failed' | 'done' | 'cron' | 'chat-approval' | 'stuck' | 'ask' | 'skill' | 'app' | 'takeover' | 'engine' | 'homebase' | 'guest-join' | 'project'
+export type InboxKind = 'approval' | 'blocked' | 'failed' | 'done' | 'cron' | 'chat-approval' | 'stuck' | 'ask' | 'skill' | 'app' | 'takeover' | 'engine' | 'homebase' | 'guest-join' | 'project' | 'cronMissed' | 'notice'
 
 export interface ChatRequestInfo {
   /** 'approval' | 'clarify' */
@@ -122,7 +122,15 @@ export interface InboxItem {
   joinRequest?: string
   /** project: the id of the ProjectProposal that waits for the owner; `who` is the bot that proposes it */
   proposal?: string
+  /**
+   * cronMissed (spec 2026-12-18 decision 3): a job held here for its home on the other machine missed a run there. One
+   * item per job (`cron-missed:<profile>/<uid>`); `due` (ms) is its latest missed run time, `home` the job's machine.
+   */
+  cronMissed?: { profile: string; uid: string; due: number; home: 'mac' | 'vps' }
 }
+
+/** notice (info item, never a to-do): something the app itself tells the owner once; `who` is NOTICE_WHO. */
+export const NOTICE_WHO = 'nisso'
 
 export const GUEST_JOIN_TITLE = 'inbox.guestJoin'
 export const PROJECT_PROPOSAL_TITLE = 'inbox.projectProposal'
@@ -152,7 +160,7 @@ export function proposalItem(p: Pick<ProjectProposal, 'id' | 'name' | 'profile' 
 /** The proposal whose item `key` is; null for any other item. */
 export const proposalOfKey = (key: string): string | null => (key.startsWith(PROPOSAL_KEY) && key.length > PROPOSAL_KEY.length ? key.slice(PROPOSAL_KEY.length) : null)
 
-export type InboxAction = 'approve' | 'changes' | 'reject' | 'read' | 'snooze' | 'close' | 'restart' | 'release' | 'answer'
+export type InboxAction = 'approve' | 'changes' | 'reject' | 'read' | 'snooze' | 'close' | 'restart' | 'release' | 'answer' | 'runHere' | 'moveHere'
 export type InboxFilter = 'all' | 'question' | 'approval' | 'stuck' | 'failed' | 'snoozed'
 export type Priority = 1 | 2 | 3 | 4 | 5 | 6
 
@@ -250,6 +258,7 @@ export function isTodo(item: InboxItem): boolean {
     case 'homebase':
     case 'guest-join':
     case 'project':
+    case 'cronMissed':
       return true
     case 'ask':
       return isAskQuestion(item)
@@ -303,6 +312,8 @@ export function priorityOf(item: InboxItem): Priority | null {
     case 'takeover':
     case 'chat-approval':
     case 'guest-join':
+    // A run that did not happen: its time is gone already.
+    case 'cronMissed':
       return 2
     case 'ask':
       return 3
@@ -350,6 +361,9 @@ export function actionsForItem(item: InboxItem): InboxAction[] {
     // Resolved in Settings › Home (choose the real home); it leaves when the conflict is gone.
     case 'homebase':
       return []
+    // Nothing runs without the owner's tap; it leaves by itself once the home runs the job again.
+    case 'cronMissed':
+      return ['runHere', 'moveHere', 'snooze']
     default:
       return ['read']
   }
@@ -377,7 +391,8 @@ export function groupInbox(items: InboxItem[], nowS: number): InboxGroups {
   return {
     todo: todos.filter((i) => !isSnoozed(i, nowS)).sort(byPriority),
     snoozed: todos.filter((i) => isSnoozed(i, nowS)).sort(byPriority),
-    info: items.filter((i) => !i.closed && !isTodo(i) && i.at >= startS).sort((a, b) => b.at - a.at),
+    // A notice is said once: it stays until it is read, also after the day it came.
+    info: items.filter((i) => !i.closed && !isTodo(i) && (i.at >= startS || i.kind === 'notice')).sort((a, b) => b.at - a.at),
     doneToday: items.filter((i) => !!i.closed && i.closed.at >= startS).sort((a, b) => (b.closed?.at ?? 0) - (a.closed?.at ?? 0))
   }
 }

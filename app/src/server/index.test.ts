@@ -238,6 +238,8 @@ describe('startServer', () => {
     const off = { state: 'off', bytes: 671_607_391 }
     expect(await call('dictationState')).toEqual({ ok: true, value: off })
     expect(await call('dictationMaySwitch')).toEqual({ ok: true, value: true })
+    // Its documents are on the Mac.
+    expect(await call('docsAvailable')).toEqual({ ok: true, value: false })
     expect(await call('dictationSetOn', false)).toEqual({ ok: true, value: off })
     await vi.waitFor(() => expect(pushed).toContainEqual({ channel: 'dictationChanged', args: [off] }))
     expect(await call('dictationTranscribe', { $bytes: 'AAA=' })).toEqual({ ok: false, error: '⟦dictation.notReady⟧{}' })

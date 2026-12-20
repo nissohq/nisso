@@ -36,7 +36,11 @@
       "closeNoAnswer": "Close without answering",
       "confirmClose": "Sure? The bot will carry on without an answer.",
       "confirmCloseYes": "Yes, close it",
-      "confirmGroup": "Confirmation"
+      "confirmGroup": "Confirmation",
+      "runHere": "Run here once",
+      "moveHere": "Move here",
+      "ranHere": "Started here.",
+      "movedHere": "Moving here: it runs on this machine from now on."
     },
     "brief": {
       "title": "Today's summary",
@@ -185,7 +189,9 @@
       "newSkill": "New skill",
       "publishedApp": "Published app",
       "running": "Running",
-      "awaitingTakeover": "Waiting for you to take over"
+      "awaitingTakeover": "Waiting for you to take over",
+      "missedRun": "Missed run",
+      "notice": "Notice"
     },
     "thread": {
       "you": "You",

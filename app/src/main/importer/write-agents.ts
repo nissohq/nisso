@@ -139,7 +139,6 @@ const newBot = (id: string, displayName: string, soul: string | null): CreateBot
   keepSkills: null,
   mcpEnabled: {},
   appMcp: true,
-  telegram: null,
   routine: null,
   shareKeys: true
 })

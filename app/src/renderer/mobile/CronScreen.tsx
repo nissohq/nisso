@@ -73,6 +73,7 @@ export function CronScreen({ path }: { path?: string[] }) {
             onTrigger={(j) => void cron.trigger(j)}
             onEdit={(j) => setDialog({ job: j })}
             onDelete={(j) => void cron.remove(j).then((gone) => gone && back())}
+            onMove={(j, to) => cron.move(j, to)}
             onOpenRun={(r) => go({ at: 'run', id: r.id })}
           />
         ) : (

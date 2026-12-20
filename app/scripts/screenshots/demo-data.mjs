@@ -81,7 +81,7 @@ export function makeSessions() {
   const sessions = [
     row('20261201_090000_aa0001', 'gui', 'Weekly sales summary', 'Sales were up 8% on the week before.', 'default', 10 * 60, 6, 2),
     row('20261201_080000_aa0002', 'gui', 'Gift box page', 'The page is live on the test address.', 'neo', 2 * H, 2),
-    row('20261130_160000_aa0003', 'telegram', 'Newsletter subject lines', 'I would take the second one.', 'mira', 17 * H, 2),
+    row('20261130_160000_aa0003', 'gui', 'Newsletter subject lines', 'I would take the second one.', 'mira', 17 * H, 2),
     row('20261130_110000_aa0004', 'gui', 'Which grinder for the shop?', 'Three grinders fit the budget.', 'scout', 22 * H, 2),
     row('20261129_140000_aa0005', 'gui', 'November invoices', 'Five invoices are still open.', 'abacus', 2 * 24 * H, 2),
     row('20261128_140000_aa0006', 'gui', 'Holiday opening hours', 'I added them to the website and the newsletter.', 'default', 3 * 24 * H, 2),

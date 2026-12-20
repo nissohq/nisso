@@ -22,15 +22,13 @@ export interface HomeView {
   /** Shared mode: the VPS's open inbox items at its last answer (§10), or null. */
   vpsWaiting: number | null
   /**
-   * Shared mode: the selected own machine, where every messaging bot and scheduled job runs (owner decision
-   * 2026-12-12). Picking a guest host does not change it.
+   * Shared mode: the selected own machine, the one shown (owner decision 2026-12-18): nothing runs or moves by it.
+   * Picking a guest host does not change it.
    */
   active: 'mac' | 'vps' | null
-  /** Picking the Mac while the VPS (running the bots) does not answer: the owner is asked before the Mac takes over. */
-  askBack: boolean
 }
 
-const NONE: HomeView = { info: null, vps: null, vpsUp: null, wantVps: false, shared: false, vpsShown: false, vpsWaiting: null, active: null, askBack: false }
+const NONE: HomeView = { info: null, vps: null, vpsUp: null, wantVps: false, shared: false, vpsShown: false, vpsWaiting: null, active: null }
 
 /** How often the VPS is asked: often while it is down (the strip says "Retrying…"), rarely while it answers. */
 export const POLL_DOWN_MS = 15_000
@@ -42,8 +40,7 @@ interface Store {
   refresh(): void
   setWantVps(on: boolean): void
   showVps(on: boolean): void
-  select(to: 'mac' | 'vps', force?: boolean): void
-  cancelBack(): void
+  select(to: 'mac' | 'vps'): void
 }
 
 function makeStore(api: NissoApi): Store {
@@ -113,29 +110,24 @@ function makeStore(api: NissoApi): Store {
       void Promise.resolve(api.homebaseGuestView(on)).catch(() => undefined)
       if (on) select('vps')
     },
-    select,
-    cancelBack: () => set({ ...now, askBack: false })
+    select
   }
 
-  /** The owner's machine changed (shared mode only): the bots and scheduled jobs follow, through the hub's handover. */
-  function select(to: 'mac' | 'vps', force = false): void {
+  /**
+   * The owner picked one of their machines (shared mode only): it is the one shown, at once, also while the other one
+   * does not answer. Nothing is asked, paused, resumed or moved (spec 2026-12-18); the hub notes it when it can.
+   */
+  function select(to: 'mac' | 'vps'): void {
     if (!now.shared || !now.vps || !api.syncSetActive) return
-    set({ ...now, askBack: false })
-    Promise.resolve()
-      .then(() => api.syncSetActive(to, force))
-      .then((r) => {
-        if (r === 'unreachable') {
-          if (to === 'mac') set({ ...now, askBack: true })
-          return
-        }
-        set({ ...now, active: to })
-      })
+    set({ ...now, active: to })
+    void Promise.resolve()
+      .then(() => api.syncSetActive(to))
       .catch(() => undefined)
   }
 }
 
 const stores = new WeakMap<object, Store>()
-const NO_STORE: Store = { get: () => NONE, subscribe: () => () => {}, refresh: () => {}, setWantVps: () => {}, showVps: () => {}, select: () => {}, cancelBack: () => {} }
+const NO_STORE: Store = { get: () => NONE, subscribe: () => () => {}, refresh: () => {}, setWantVps: () => {}, showVps: () => {}, select: () => {} }
 
 function store(): Store {
   const api = window.nisso as NissoApi | undefined
@@ -148,7 +140,7 @@ function store(): Store {
 export function useHomeView(): HomeView & Omit<Store, 'get' | 'subscribe'> {
   const s = store()
   const v = useSyncExternalStore(s.subscribe, s.get)
-  return { ...v, refresh: s.refresh, setWantVps: s.setWantVps, showVps: s.showVps, select: s.select, cancelBack: s.cancelBack }
+  return { ...v, refresh: s.refresh, setWantVps: s.setWantVps, showVps: s.showVps, select: s.select }
 }
 
 /** Where the home is, from this Mac's point of view (shared mode: both run, so always this Mac). */

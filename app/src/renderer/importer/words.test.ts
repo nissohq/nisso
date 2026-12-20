@@ -26,8 +26,8 @@ const WARNINGS = [...codesOf('ItemWarningCode'), ...Object.keys(CREATE_STEP_LABE
 
 it.each(['hu', 'en'] as const)('every reason and warning of the shared types has its own text (%s)', (lang) => {
   const t = tOf(lang)
-  expect(REASONS).toHaveLength(15)
-  expect(WARNINGS.length).toBeGreaterThan(25)
+  expect(REASONS).toHaveLength(16)
+  expect(WARNINGS.length).toBeGreaterThanOrEqual(25)
   const other = reasonText({ phase: 'skills', name: 'x', reason: 'nope' as never }, 'Anna', t)
   expect(other).toBeTruthy()
   for (const reason of REASONS) {
@@ -67,8 +67,8 @@ const CODES = found(main, /code: '(\w+)'/g, /warn\('(\w+)'/g, /warnings\.add\('(
 it('finds the codes in the sources', () => {
   expect([...new Set(WAITING)].sort()).toEqual(['conversationsFailed', 'diskFull', 'engineAway', 'engineMissing', 'memoriesFailed', 'memoryNotReady', 'moving'].map((c) => `importer.${c}`))
   expect(PROBLEMS).toEqual(['config', 'cron', 'env', 'hindsight', 'memories', 'nisso_memory', 'persona', 'profile', 'skills', 'soul', 'tasks', 'workspace'])
-  expect(NOT_BROUGHT).toEqual(['extra_skills', 'mcp_fields', 'mcp_oauth', 'personal_skills', 'session_store', 'telegram_allowed_by_name', 'telegram_groups', 'telegram_second_bot'])
-  expect(FIELDS).toEqual(expect.arrayContaining(['workdir', 'deliver', 'origin', 'context_from', 'monitor_url', 'attach_to_session']))
+  expect(NOT_BROUGHT).toEqual(['extra_skills', 'mcp_fields', 'mcp_oauth', 'personal_skills', 'session_store'])
+  expect(FIELDS).toEqual(expect.arrayContaining(['workdir', 'deliver', 'failure_deliver', 'context_from', 'monitor_url', 'attach_to_session']))
   expect(LEFT).toEqual(['daily_logs', 'guests', 'retracted'])
   expect(CODES).toEqual(expect.arrayContaining(['usesSourcePath', 'notPaused', 'mainToolsKept', 'toolset', 'mcpLimit', 'soul', 'partial', 'renamed', 'labelsDropped']))
 })
@@ -104,7 +104,8 @@ it('names that are codes of ours are put in words, names of the user stay', () =
   const t = tOf('en')
   const name = (phase: string, n: string, reason = 'noCounterpart') => nameText({ phase: phase as never, name: n, reason: reason as never }, 'Anna', t)
   expect(name('agents', 'mcp_oauth:crm')).toBe('crm: sign-in in the browser')
-  expect(name('agents', 'telegram_second_bot')).toBe('the second Telegram bot')
+  expect(name('agents', 'telegram', 'channels')).toBe('Telegram')
+  expect(name('agents', 'google_chat', 'channels')).toBe('Google Chat')
   expect(name('agents', 'TOOLS.md')).toBe('TOOLS.md')
   expect(name('agents', 'some_new_code')).toBe('another part')
   expect(name('agents', 'Anna', 'exists')).toBe('Anna')
@@ -112,7 +113,6 @@ it('names that are codes of ours are put in words, names of the user stay', () =
   expect(name('memories', 'MEMORY.md', 'tooBig')).toBe('MEMORY.md')
   expect(name('memories', 'team', 'unreadable')).toBe('Hindsight: team')
   expect(name('schedules', 'cron.json', 'unreadable')).toBe('scheduled jobs')
-  expect(name('telegram', 'TELEGRAM_REPLY_MODE')).toBe('Telegram setting: reply mode')
   // A skill or a server may have any name, also one that is a code elsewhere.
   expect(name('skills', 'env', 'exists')).toBe('env')
   expect(name('mcp', 'memories', 'exists')).toBe('memories')

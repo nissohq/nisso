@@ -9,7 +9,6 @@ import { WaitDialog } from '../guest/JoinPage'
 import { hostOf, neverJoined } from '../guest/useGuest'
 import { SHORT_KEY } from '../guest/words'
 import { AddMachineDialog } from './AddMachineDialog'
-import { SwitchBackDialog } from '../homebase/GatewayPlaces'
 import { homeWhere, useHomeView } from './store'
 import { useCurrentMachine, useJoinedHosts, type MachineId, type Tone } from './useMachines'
 import './machines.css'
@@ -30,8 +29,8 @@ interface Row {
  * The sidebar head's chip (in place of the old wordmark + engine dot): the machine's colour with the Nisso mark, a
  * status dot, its short name. The menu below it: which Nisso is in use. "My own Nissos" (this Mac; the VPS when there
  * is one) and "Where I joined" (each host this machine joined as a guest). Spec 2026-12-12 §10: both own machines
- * run. Picking one of them also picks where the messaging bots and scheduled jobs run (owner decision 2026-12-12);
- * picking a guest host changes nothing about that.
+ * run. Picking one of them only picks which one you see (owner decision 2026-12-18): nothing is paused, resumed or
+ * moved by it, and nothing is asked, also while the other one does not answer.
  */
 export function MachineSwitcher({ user = '' }: { user?: string }) {
   const { t } = useT()
@@ -210,6 +209,7 @@ export function MachineSwitcher({ user = '' }: { user?: string }) {
               {t('machines.own')}
             </span>
             {own.map(item)}
+            {shared && vps && <span className="mc-hint">{t('machines.viewOnly')}</span>}
           </div>
           {joined.length > 0 && (
             <>
@@ -251,7 +251,6 @@ export function MachineSwitcher({ user = '' }: { user?: string }) {
           }}
         />
       )}
-      {home.askBack && <SwitchBackDialog onConfirm={() => home.select('mac', true)} onCancel={home.cancelBack} />}
       {waiting && <WaitDialog id={waiting} onClose={() => setWaiting(null)} />}
     </div>
   )

@@ -1,13 +1,13 @@
 import fs from 'node:fs'
 import { join } from 'node:path'
 import { LocalizedError } from '../../shared/i18n/errors'
-import type { ConflictView, GatewayOwner, McpPlaceView } from '../../shared/sync'
-import { clearSyncItem, raiseSyncItem } from '../homebase/items'
+import type { ConflictView, McpPlaceView } from '../../shared/sync'
+import { clearSyncItem, raiseSyncItem, syncCronMissed } from '../homebase/items'
 import type { InboxStore } from '../../main/inbox/store'
 import type { CronSync, CronSyncEvents } from './cron-sync'
+import type { MissedWatch } from './cron-missed'
 import { configSync, sweepTrash, type ConfigHub, type ConfigSync } from './config-sync'
 import type { ConflictRow } from './doc-store'
-import { ownerOf } from './gateway'
 import { botDeleted, botRenamed } from './guard'
 import { looksMacOnly, parseDocPath, PROJECT_DOC, readMcpServers } from './docs'
 import { KANBAN_SWITCH, PROJECTS_BOT, PROJECTS_SWITCH, QUESTIONS_SWITCH, type ProjectSync } from './project-sync'
@@ -25,7 +25,9 @@ const CONFLICT_DAYS = 7
 /** One item per job that this machine cannot hold. It names the machine: the two lists are read from either one. */
 export const cronItems = (inbox: Pick<InboxStore, 'items' | 'upsertExternal' | 'resolve'>, machine: 'Mac' | 'VPS'): CronSyncEvents => ({
   refused: (bot, uid, job) => void raiseSyncItem(inbox, 'cronRefused', `${bot}/${uid}`, { bot, job, machine }),
-  settled: (bot, uid) => clearSyncItem(inbox, 'cronRefused', `${bot}/${uid}`)
+  settled: (bot, uid) => clearSyncItem(inbox, 'cronRefused', `${bot}/${uid}`),
+  // Task 8: a move to this machine that it cannot hold; the job went back. Told once; the owner dismisses it.
+  moveFailed: (bot, uid, job) => void raiseSyncItem(inbox, 'cronMoveFailed', `${bot}/${uid}`, { bot, job, machine })
 })
 
 /**
@@ -43,18 +45,26 @@ export function engineConfigSync(o: {
   profiles: () => string[]
   inbox: Pick<InboxStore, 'items' | 'upsertExternal' | 'resolve'>
   kindOf: (id: string) => 'mac' | 'vps' | null
-  /** The machines' messaging platforms as they are now (§8). */
-  owners: () => GatewayOwner[]
-  /** Phase 3: the cron job definitions travel as docs; `gate` follows the selection after each pass. */
+  /** Phase 3: the cron job definitions travel as docs; `gate` runs each job on its home after each pass. */
   cron?: CronSync
   /** The owner's projects and switches travel as docs of the main bot. */
   projects?: ProjectSync
   /** Runs a pass, or gives null where none may run now: an import writes the same files. */
   between: <T>(pass: () => Promise<T>) => Promise<T | null>
+  /**
+   * When the other machine was last seen (spec 2026-12-18 decision 3): the hub's `lastSeen` on the VPS, the last contact
+   * with the hub on the Mac. Unset or null: not known now (the cron sync keeps the last one it heard).
+   */
+  homeSeenAt?: () => number | null
+  /**
+   * Asked once per gate: whether this pass reached the other machine, and since when this machine is online. Without it
+   * a missed run is raised by the home's last-seen time alone (see `missedRuns`).
+   */
+  watch?: () => MissedWatch
   /** Told after the other machine renamed or deleted a bot (null: nobody here needs to know). */
   bots: { renamed(from: string, to: string): void; deleted(bot: string): void } | null
   log?: (m: string) => void
-}): ConfigSync & { sweep(): void; gate(): Promise<void> } {
+}): ConfigSync & { sweep(): void; gate(g?: { push?: boolean }): Promise<void> } {
   const log = o.log ?? ((m: string) => console.info(`[sync] ${m}`))
   const name = (id: string) => (o.kindOf(id) === 'vps' ? 'VPS' : 'Mac')
   const projectRel = (path: string): string | null => {
@@ -69,8 +79,6 @@ export function engineConfigSync(o: {
     isVps: o.isVps,
     key: o.key,
     hub: o.hub,
-    isOwned: (profile, platform) => !!ownerOf(o.owners(), profile, platform),
-    runsHere: (profile, platform) => ownerOf(o.owners(), profile, platform)?.owner === o.self,
     local: {
       home: o.engine.home,
       profiles: o.profiles,
@@ -145,13 +153,19 @@ export function engineConfigSync(o: {
       s.renamed(from, to)
     },
     sweep: () => void sweepTrash(o.syncDir),
-    gate: async () => {
+    gate: async (g = {}) => {
       if (!o.cron) return
       try {
-        // A new last-run note goes out with this pass, not 30 s later.
-        if (await o.cron.gate(o.profiles())) await pass()
+        // A new last-run note goes out with this pass, not 30 s later (`push: false`: the sync is paused).
+        if ((await o.cron.gate(o.profiles())) && g.push !== false) await pass()
       } catch (e) {
         log(`cron gate failed: ${e instanceof Error ? e.message : String(e)}`)
+      }
+      try {
+        // The jobs held here for the other machine: a run missed there is a inbox item here (decision 3).
+        syncCronMissed(o.inbox, await o.cron.missed(o.profiles(), o.homeSeenAt?.() ?? null, o.watch?.()), o.isVps ? 'mac' : 'vps')
+      } catch (e) {
+        log(`missed runs failed: ${e instanceof Error ? e.message : String(e)}`)
       }
     }
   }

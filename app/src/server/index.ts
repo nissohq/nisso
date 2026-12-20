@@ -55,6 +55,10 @@ import { homeKanban, startHandsWatch } from './hands'
 import { bridgeHomebase } from '../main/mobile/home-route'
 import { serverHost } from './host'
 import { hubSide } from './sync-wiring'
+import { backHoldRelease } from './back-hold-release'
+import { cronFlock } from './flock'
+import { cronSyncOn } from './cron-sync-on'
+import { startChannelsCleanup } from '../core/channels-cleanup'
 
 export interface ServerOptions {
   /** The brain's state dir (on the VPS `~VPS_USER/brain`); the engine lives in `<data>/engine` like the Mac's. */
@@ -160,6 +164,14 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     packDir: o.env[SERVER_ENV.ENGINE] === 'systemd' ? VPS_PATHS.enginePack : undefined
   })
   syncConflictItem(core.inbox, plan.conflict)
+  // Nisso has no messaging channels: once per machine their tokens, platforms and pairings go before the engine starts,
+  // and the jobs' channel deliveries once its API answers.
+  let channelsCleanup: { stop(): void } | null = null
+  try {
+    channelsCleanup = startChannelsCleanup({ engine, dataDir, http: core.http, inbox: core.inbox })
+  } catch (e) {
+    console.error('Channels cleanup failed:', e instanceof Error ? e.message : e)
+  }
   // Spec 2026-12-12: shared mode with a paired Mac: the sync hub, and this machine's own gateway loop.
   let shared: ReturnType<typeof hubSide> = null
   try {
@@ -172,9 +184,18 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   if (restingDueNow) raiseHomebaseItem(core.inbox, 'resting')
 
   const stops: (() => void | Promise<void>)[] = []
+  if (channelsCleanup) stops.push(() => channelsCleanup.stop())
   if (shared) {
     const sh = shared
     stops.push(() => sh.stop())
+  }
+  if (!cronSyncOn(dataDir)) {
+    // B7 (M-B7e): no cron sync (no sync side, or one whose key does not open), so nobody releases what the gateway's
+    // start step held: resumed here under the engine's lock (a try a minute while a lock is held elsewhere, for an hour
+    // at most). N-R8: never where the cron sync runs, also when its setup failed (the homes are not known here; the next
+    // start's step decides with the sync's state).
+    const release = backHoldRelease({ home: engine.home(), profiles: () => listProfiles(join(engine.home(), 'profiles')), lock: cronFlock })
+    stops.push(() => release.stop())
   }
   const devices = new DeviceStore(new StateFile(join(dataDir, 'mobile-devices.json')))
   const origins = publicOrigins(o.env)
@@ -315,12 +336,6 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     }
 
     if (plan.engine) {
-      // §8 start gate: the platforms the Mac owns are off before the gateway (re)starts.
-      try {
-        shared?.gate()
-      } catch (e) {
-        console.error('Sync start gate failed:', e instanceof Error ? e.message : e)
-      }
       void engine.start().catch((e) => console.error('Engine start failed:', e instanceof Error ? e.message : e))
       // Under systemd the engine units outlive a brain restart (a restart must not bounce the gateway); go-guest stops them.
       if (o.env[SERVER_ENV.ENGINE] !== 'systemd') stops.push(() => engine.stop())

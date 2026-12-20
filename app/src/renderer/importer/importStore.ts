@@ -137,9 +137,7 @@ export function openImport(dialog: 'panel' | 'result'): void {
 export const closeImport = (): void => set({ dialog: null })
 export const hideEnded = (): void => set({ ended: null })
 export const setPicks = (picks: Picks): void => set({ picks })
-/** Telegram cannot come without its key. */
-export const setKeys = (keys: boolean): void =>
-  set({ keys, ...(!keys && { picks: Object.fromEntries(Object.entries(view.picks).map(([id, p]) => [id, { ...p, telegram: false }])) }) })
+export const setKeys = (keys: boolean): void => set({ keys })
 
 /** The source to offer next: one that nothing was brought from yet. */
 export const nextSource = (v: ImportView): ImportSource | null => v.sources?.find((s) => !v.brought.includes(s.path)) ?? null

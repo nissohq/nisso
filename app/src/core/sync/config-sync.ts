@@ -11,7 +11,6 @@ import {
   envDelta,
   envKeys,
   HELD_AT,
-  HELD_IN_USE_AT,
   openWith,
   parseDocPath,
   readBotDocs,
@@ -157,10 +156,6 @@ export function configSync(o: {
   key: Buffer
   hub: ConfigHub
   local: ConfigLocal
-  /** Whether one of the machines runs this messaging platform of the bot (§8). */
-  isOwned?: (profile: string, platform: string) => boolean
-  /** Whether that is this one. */
-  runsHere?: (profile: string, platform: string) => boolean
   events?: ConfigSyncEvents
   now?: () => number
 }): ConfigSync {
@@ -191,11 +186,10 @@ export function configSync(o: {
   }
 
   /**
-   * The keys of messaging platforms that are switched off here and run on no machine. They stay here until one owns the
-   * platform: a token arrives without the switch (§5.3), which means on, so the other machine would start it.
+   * The keys of messaging platforms that are switched off here. They stay here: a token arrives without the switch (§5.3), which means on, so the other machine would start it.
    */
   function heldBack(bot: string, keys: Iterable<string>): string[] {
-    const off = switchedOff(readText(join(ph(bot), 'config.yaml')) ?? '').filter((p) => !o.isOwned?.(bot, p))
+    const off = switchedOff(readText(join(ph(bot), 'config.yaml')) ?? '')
     const sent = st.env[bot]?.keys ?? {}
     return [...keys].filter((k) => !Object.hasOwn(sent, k) && off.some((p) => k.startsWith(`${p.toUpperCase()}_`)))
   }
@@ -214,7 +208,7 @@ export function configSync(o: {
       if (w) next[k] = { h, at: w.h === h || (w.mac ?? mac) !== mac ? w.at : o.hub.now(), mac }
       // Without the memory a key may have waited for months: it is taken for old. With it, it came after the last look.
       else if (back.includes(k) || (!held && CHANNEL_ENV.test(k))) next[k] = { h, at: held ? o.hub.now() : HELD_AT, mac }
-      if (next[k]) out.set(k, next[k].at || (o.runsHere?.(bot, k.slice(0, k.indexOf('_')).toLowerCase()) ? HELD_IN_USE_AT : HELD_AT))
+      if (next[k]) out.set(k, next[k].at || HELD_AT)
     }
     // A key stays in here until it was sent: a push that fails must not make it new.
     ;(st.held ??= {})[bot] = next
@@ -330,9 +324,13 @@ export function configSync(o: {
       return 0
     }
     let n = 0
+    // B8: the queued saves of one file are a chain: each one's base is the rev the one before it got here.
+    const chained = new Map<string, number>()
     for (const name of names) {
       const q = JSON.parse(fs.readFileSync(join(dir, name), 'utf8')) as { at: number; files: PushFile[]; ops: PushOp[]; envBase: Record<string, Record<string, string>> }
+      q.files = q.files.map((f) => (chained.has(f.path) ? { ...f, baseRev: chained.get(f.path)! } : f))
       const r = await o.hub.push(q.at, q.files, q.ops)
+      for (const f of q.files) if (typeof r.revs[f.path] === 'number') chained.set(f.path, r.revs[f.path])
       recordPushed(q.files, r.revs, q.envBase)
       report(r)
       fs.rmSync(join(dir, name), { force: true })

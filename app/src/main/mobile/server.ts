@@ -17,6 +17,7 @@ import { foreignRequest } from '../web-guard'
 import type { InboxItem } from '../../shared/inbox'
 import { botLabel } from '../../shared/main-bot'
 import type { ProjectItems } from '../../shared/projects'
+import type { PublishedAppView } from '../../shared/apps'
 import { PUSH_CHANNELS, WITH_FILES, decodeArgs, encodeArgs, isRemoteChannel } from '../../shared/remote'
 import { UPLOAD_PIECE, type PushTarget, type PushWhen, type PushWhenState } from '../../shared/mobile'
 import type { DeviceStore } from './devices'
@@ -36,6 +37,9 @@ import { NET_MEMORY_TIMEOUT_MS, NetMemory } from './net-memory'
 import { execFileExec, type Exec } from './tailscale'
 import { Counter } from '../public-limits'
 import { legacyAuthenticator, legacyPrincipal, sessionAuthenticator, tokenPrincipal, type BridgeAuth } from './auth'
+import { inside, realish } from '../docs/guard'
+import { createAppTickets, type AppTicket } from './appTickets'
+import { createDeadTicketMemory, type DeadTicketMemory } from './dead-tickets'
 
 /** Who asks the sync hub on the public listener. `gone`, to ask after every wait for a body: the device was revoked, or the listener closed. */
 export type SyncCaller = Principal & { gone(): boolean }
@@ -95,9 +99,28 @@ export interface BridgeOpts {
    * device then proves its key). Default true: 0.3.0 installs are unchanged.
    */
   legacyTokens?: boolean
+  /**
+   * The owner's document folders (absolute). A phone writes only inside them, though the Mac's window may write anywhere
+   * in the Documents places (Downloads and the home folder too). Without it the phone writes no document at all.
+   */
+  docFolders?: () => readonly string[]
   /** Files that come in pieces; without it the /api/upload routes are 404. */
   uploads?: Uploads
   /** Notifications for the phone (Web Push, or the iPhone app's); without it the /api/push routes are 404. */
+  /**
+   * Published apps, for a phone that opens one (`appTicket`, `/api/app/<ticket>/…`): an app's current version (null: no
+   * such app) and the loopback port of the apps server (null: it is not up). Without it there is neither.
+   */
+  apps?: { currentVersion(slug: string): number | null; port(): number | null } | null
+  /**
+   * The scheme the phone reaches this bridge by, for the app page's connect-src: 'https' (default: tailscale serve,
+   * Funnel and Caddy end TLS in front of every listener), 'http' for the plain loopback dev listener.
+   */
+  appScheme?: 'http' | 'https'
+  /** The app tickets' clock (tests). */
+  appTicketClock?: () => number
+  /** The memory of unknown tickets per source (tests, to read its size); default: a new one on the tickets' clock. */
+  deadTickets?: DeadTicketMemory
   push?: {
     publicKey(): string
     subscribe(deviceId: string, target: PushTarget): void
@@ -235,15 +258,74 @@ function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
+// A published app's address is this machine's own loopback: it opens on the Mac only.
+const withoutUrls = <T extends { url: string | null }>(apps: T[]): T[] => apps.map((a) => ({ ...a, url: null }))
+
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined)
 
 const DENIED = encodeError('mobile.macOnly')
+/** Published apps live in a Mac's app: a machine without them (the VPS) says so, not "not found" (as if it were too old). */
+const APPS_MAC_ONLY = encodeError('apps.macOnly')
 
-/** The phone may toggle a messaging platform, never write or clear its env keys. */
-function remoteUpdatePlatformOk(args: unknown[]): boolean {
-  const u = args[1]
-  if (!u || typeof u !== 'object') return true
-  return !('env' in u) && !('clearEnv' in u)
+/**
+ * The page's policy. The sandbox gives bot-made code an opaque origin (no storage, no cookies, nothing shared with the
+ * phone page or this API); it may open a window (the phone's viewer asks the owner first), never one that escapes the
+ * sandbox. An opaque origin matches no `'self'` in WebKit's connect-src, so that names the ticket's own address:
+ * `<scheme>://<host>/api/app/<ticket>/`, or `'none'` where there is no valid one.
+ */
+export function appPageCsp(connect: string): string {
+  return `sandbox allow-scripts allow-forms allow-popups; default-src 'self' 'unsafe-inline' data: blob:; connect-src ${connect}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`
+}
+/** A Host that may be written into a policy: a name or address, a port, nothing else. */
+const POLICY_HOST = /^[A-Za-z0-9.:[\]-]{1,255}$/
+
+/**
+ * Every answer under `/api/app/` has these, whatever the apps server or anybody before it says (a ticket that stands
+ * then gets its own connect-src, see `appPageCsp`). The page's `_live` fetches are cross-origin from its opaque origin,
+ * so they may read their answer; no credentials ever travel.
+ */
+export const APP_PAGE_HEADERS: Readonly<Record<string, string>> = {
+  'Content-Security-Policy': appPageCsp("'none'"),
+  'Referrer-Policy': 'no-referrer',
+  'X-Content-Type-Options': 'nosniff',
+  'Cache-Control': 'no-store',
+  'Access-Control-Allow-Origin': '*'
+}
+const APP_ROUTE = /^\/api\/app(\/|$)/
+/** `/api/app/<ticket>/<rest>`, from the raw (not decoded) pathname. */
+const APP_PATH = /^\/api\/app\/([^/]+)\/(.*)$/
+/** The ticket of an `/api/app/<ticket>…` path, slash or not. */
+const APP_TICKET_OF = /^\/api\/app\/([^/]+)/
+const APP_SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
+/** The answer to a CORS preflight of the page (a `_live` POST with a JSON body asks one first). */
+const APP_PREFLIGHT_HEADERS: Readonly<Record<string, string>> = {
+  'Access-Control-Allow-Methods': 'GET, HEAD, POST',
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Max-Age': '600'
+}
+
+/**
+ * The rest of an app's path, each piece decoded and encoded again; null for one that could lead anywhere else (`.`,
+ * `..`, an empty piece, a slash or backslash or NUL inside one, a bad escape). The apps server checks its files too.
+ */
+export function appRest(raw: string): string | null {
+  const parts = raw.split('/')
+  const out: string[] = []
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i] === '' && i === parts.length - 1) {
+      out.push('')
+      break
+    }
+    let s: string
+    try {
+      s = decodeURIComponent(parts[i])
+    } catch {
+      return null
+    }
+    if (s === '' || s === '.' || s === '..' || /[/\\\0]/.test(s)) return null
+    out.push(encodeURIComponent(s))
+  }
+  return out.join('/')
 }
 
 /**
@@ -258,6 +340,58 @@ function remotePatchOk(args: unknown[], macOnly: readonly string[]): boolean {
   return !macOnly.some((k) => k in p)
 }
 const remoteSetAppPrefsOk = (args: unknown[]): boolean => remotePatchOk(args, MAC_ONLY_PREFS)
+
+/**
+ * The paths a phone's document write touches, by call: `below` must lie inside a document folder (the document, what is
+ * renamed, moved or trashed, and where it goes), `within` may also be a folder itself (where a new one is made, where a
+ * move goes). null: not a write of a document.
+ */
+export function phoneDocWritePaths(key: string, args: unknown[]): { below: unknown[]; within: unknown[] } | null {
+  const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [v])
+  switch (key) {
+    case 'docWrite':
+    case 'docSaveImage':
+    case 'docRestore':
+    case 'docStash':
+    case 'docSetFavorite':
+    case 'docShare':
+      return { below: [args[0]], within: [] }
+    case 'docCreate':
+    case 'docMkdir':
+      return { below: [], within: [args[0]] }
+    case 'docRename':
+      return { below: [args[0], typeof args[0] === 'string' && typeof args[1] === 'string' ? path.join(path.dirname(args[0]), args[1]) : args[1]], within: [] }
+    case 'docTrash':
+      return { below: list(args[0]), within: [] }
+    case 'docMove': {
+      const from = list(args[0])
+      const dest = args[1]
+      return { below: [...from, ...from.map((p) => (typeof p === 'string' && typeof dest === 'string' ? path.join(dest, path.basename(p)) : dest))], within: [dest] }
+    }
+    default:
+      return null
+  }
+}
+
+/** Whether every path is an absolute one inside a document folder (or, for `within`, one itself), both as given and after its symlinks. */
+async function insideDocFolders(want: { below: unknown[]; within: unknown[] }, folders: readonly string[]): Promise<boolean> {
+  const roots = folders.filter((r) => typeof r === 'string' && path.isAbsolute(r)).map((r) => path.resolve(r))
+  if (!roots.length || !(want.below.length + want.within.length)) return false
+  // A folder that cannot be resolved counts as given; a path that cannot (ENOTDIR, EACCES...) is outside.
+  const real = (p: string): Promise<string | null> => realish(p).catch(() => null)
+  const all = [...new Set([...roots, ...(await Promise.all(roots.map(async (r) => (await real(r)) ?? r)))])]
+  const check = async (raw: unknown, mayBeFolder: boolean): Promise<boolean> => {
+    if (typeof raw !== 'string' || !path.isAbsolute(raw) || raw.includes('\0') || raw.split(/[\\/]/).includes('..')) return false
+    const abs = path.resolve(raw)
+    const r = await real(abs)
+    // Inside some folder; and what is written, renamed, moved or trashed is no folder itself, nor holds one (folders may nest).
+    const ok = (p: string) => all.some((f) => inside(p, f)) && (mayBeFolder || !all.some((f) => inside(f, p)))
+    return r !== null && ok(abs) && ok(r)
+  }
+  for (const p of want.below) if (!(await check(p, false))) return false
+  for (const p of want.within) if (!(await check(p, true))) return false
+  return true
+}
 
 /** The public listener, from the moment it begins to open until it is closed. */
 interface PublicDoor {
@@ -372,6 +506,50 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     return body
   }
 
+  // ---- document watches, per device ----
+
+  /**
+   * What each paired device watches, and how often (a phone may have a document open in two places). The service counts
+   * the watches of the Mac's window and of the phones together; the bridge gives back what a device took when its last
+   * socket goes, when it is revoked, and when the bridge closes. A document's text goes only to the devices watching it.
+   */
+  const docWatches = new Map<string, Map<string, number>>()
+  /** Devices with watches but no socket at the last heartbeat: their watches end at the next one. */
+  const docOrphans = new Set<string>()
+  /** As the service keys its watches (`guard.check` gives the resolved path). */
+  const docKey = (p: unknown): string => path.resolve(String(p ?? ''))
+  function watchDoc(deviceId: string, p: unknown): void {
+    const mine = docWatches.get(deviceId) ?? new Map<string, number>()
+    const k = docKey(p)
+    mine.set(k, (mine.get(k) ?? 0) + 1)
+    docWatches.set(deviceId, mine)
+  }
+  /** False when the device does not watch it: then nothing is given back. */
+  function unwatchDoc(deviceId: string, p: unknown): boolean {
+    const mine = docWatches.get(deviceId)
+    const k = docKey(p)
+    const n = mine?.get(k) ?? 0
+    if (!mine || n <= 0) return false
+    if (n > 1) mine.set(k, n - 1)
+    else mine.delete(k)
+    if (!mine.size) docWatches.delete(deviceId)
+    return true
+  }
+  /** Gives back the device's watches (all it holds, or the ones named), as many times as it took each. */
+  function endDocWatches(deviceId: string, which?: Map<string, number>): void {
+    if (!which) {
+      which = docWatches.get(deviceId)
+      docWatches.delete(deviceId)
+      docOrphans.delete(deviceId)
+    }
+    const unwatch = o.handlers[IPC.docUnwatch]
+    if (!which || !unwatch) return
+    for (const [p, n] of which)
+      for (let i = 0; i < n; i++)
+        safe('doc unwatch', () => void Promise.resolve(unwatch(p)).catch((e) => console.error('[mobile] doc unwatch:', errorMessage(e))))
+  }
+  const watchesDoc = (deviceId: string | null, p: unknown): boolean => !!deviceId && (docWatches.get(deviceId)?.get(docKey(p)) ?? 0) > 0
+
   async function handlePair(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const body = (await readBody(req, MAX_PAIR_BODY)) as { code?: unknown; name?: unknown } | null
     const code = body && typeof body.code === 'string' ? body.code : ''
@@ -385,9 +563,12 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     // Gate 2 (the device principal with the remote scope) already ran.
     // Gate 3: remote policy.
     if (!isRemoteChannel(key, o.headless)) return sendJson(res, 403, { error: DENIED })
+    // Answered here: the ticket is tied to the device that asks.
+    if (key === 'appTicket') return o.apps ? handleAppTicket(req, res, device, o.apps) : sendJson(res, 403, { error: APPS_MAC_ONLY })
     // Gate 4: a handler exists.
     const channel = own(IPC, key) ? (IPC as Record<string, string>)[key] : undefined
     const handler = channel && own(o.handlers, channel) ? o.handlers[channel] : undefined
+    if (!handler && key === 'appsList') return sendJson(res, 403, { error: APPS_MAC_ONLY })
     if (!handler) return sendJson(res, 404, { error: 'Not found' })
 
     const body = still(req, await readBody(req, MAX_RPC_BODY), device.id) as { args?: unknown } | null
@@ -395,12 +576,14 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     if (!rawArgs) return sendJson(res, 400, { error: encodeError('mobile.badRequest') })
     const args = decodeArgs(rawArgs) as unknown[]
     const client = `device:${device.id}`
-    // Env-key writes stay on the Mac (the renderer hides them; this closes the bridge path). Toggling `enabled` is fine.
-    if (key === 'adminUpdatePlatform' && !remoteUpdatePlatformOk(args)) return sendJson(res, 403, { error: DENIED })
     // Language, owner name and folders stay on the Mac (the phone shows them read-only; this closes the bridge path).
     if (key === 'setAppPrefs' && !remoteSetAppPrefsOk(args)) return sendJson(res, 403, { error: DENIED })
     // Passwords stay on the Mac: the phone may not answer a sudo/secret prompt (not even with a decline).
     if (key === 'chatRespond' && SECRET_METHODS.has(o.chat.pendingMethod(String(args[0])) ?? '')) return sendJson(res, 403, { error: DENIED })
+
+    // A phone writes documents only inside the document folders (the Mac's window keeps its wider reach).
+    const docPaths = phoneDocWritePaths(key, args)
+    if (docPaths && !(await insideDocFolders(docPaths, o.docFolders?.() ?? []))) return sendJson(res, 200, { ok: false, error: encodeError('docs.outside') })
 
     // A path is not just any path: with a message goes what this device has sent here before.
     const files = WITH_FILES.has(key) ? args[2] : null
@@ -417,14 +600,43 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
       else if (key === 'chatCreate')
         value = await o.chat.create(str(args[0]) ?? 'default', str(args[1]), str(args[2]), str(args[3]), client, ...(str(args[4]) ? [{ projectId: str(args[4]) }] : []))
       else if (key === 'dictationMaySwitch') value = isRemoteChannel('dictationSetOn', o.headless)
+      // A server without a screen keeps no documents, whatever its table says.
+      else if (key === 'docsAvailable') value = !o.headless && (await handler()) === true
       else if (key === 'dictationTranscribe') value = await handler(args[0], whenClosed(res))
       else if (key === 'chatClose') value = await o.chat.close(String(args[0]), client)
-      else value = await handler(...args)
+      else if (key === 'docsPlaces') {
+        // Which places are document folders: the phone offers writes (favourite, share...) only inside those.
+        const ps = await handler(...args)
+        value = Array.isArray(ps)
+          ? await Promise.all(
+              ps.map(async (p: unknown) =>
+                p && typeof p === 'object' ? { ...p, docs: await insideDocFolders({ below: [], within: [(p as { path?: unknown }).path] }, o.docFolders?.() ?? []) } : p
+              )
+            )
+          : ps
+      } else if (key === 'docOpen') {
+        value = await handler(...args)
+        // Outside the document folders the phone may not write: it opens the file read-only, saying why.
+        const f = value as { error?: unknown } | null
+        if (f && typeof f === 'object' && !f.error && !(await insideDocFolders({ below: [args[0]], within: [] }, o.docFolders?.() ?? [])))
+          value = { ...f, readOnly: true, notice: encodeError('docs.outside') }
+      } else if (key === 'docWrite') {
+        // A phone's save never makes a document again where it was moved or trashed from (its push may be missed).
+        value = await handler(args[0], args[1], args[2], true)
+      } else if (key === 'docWatch') {
+        value = await handler(...args)
+        // Counted once the service took it. A device revoked meanwhile gives it back at once.
+        if (o.devices.get(device.id)) watchDoc(device.id, args[0])
+        else endDocWatches(device.id, new Map([[docKey(args[0]), 1]]))
+      } else if (key === 'docUnwatch') {
+        // A phone ends only what it watches itself: never the desktop's watch, nor another phone's.
+        value = unwatchDoc(device.id, args[0]) ? await handler(...args) : undefined
+      } else value = await handler(...args)
       // A published app's address is this machine's own loopback: it opens on the Mac only.
       if (key === 'projectItems') {
         const items = value as ProjectItems
-        value = { ...items, apps: items.apps.map((a) => ({ ...a, url: null })) }
-      }
+        value = { ...items, apps: withoutUrls(items.apps) }
+      } else if (key === 'appsList') value = withoutUrls(value as PublishedAppView[])
     } catch (e) {
       return sendJson(res, 200, { ok: false, error: errorMessage(e) })
     } finally {
@@ -673,6 +885,81 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     sendJson(res, 404, { error: 'Not found' })
   }
 
+  // ---- published apps on the phone ----
+
+  const tickets = createAppTickets({ now: o.appTicketClock })
+  /** One dead ticket counts once per source and hour; 30 different ones still block the source (dead-tickets.ts). */
+  const deadTickets = o.deadTickets ?? createDeadTicketMemory({ now: o.appTicketClock })
+
+  /** `appTicket(slug)`: a ticket for the app's current version, for this device (not one session: the phone renews those). */
+  async function handleAppTicket(req: http.IncomingMessage, res: http.ServerResponse, device: { id: string }, apps: NonNullable<BridgeOpts['apps']>): Promise<void> {
+    const body = still(req, await readBody(req, MAX_PAIR_BODY), device.id) as { args?: unknown } | null
+    const args = body && Array.isArray(body.args) ? (decodeArgs(body.args) as unknown[]) : null
+    if (!args) return sendJson(res, 400, { error: encodeError('mobile.badRequest') })
+    const slug = typeof args[0] === 'string' && APP_SLUG.test(args[0]) ? args[0] : null
+    const version = slug ? apps.currentVersion(slug) : null
+    if (!slug || version === null) return sendJson(res, 200, { ok: false, error: encodeError('apps.gone') })
+    const { ticket, expiresAt } = tickets.issue(device.id, slug, version)
+    sendJson(res, 200, { ok: true, value: encodeArgs({ path: `/api/app/${ticket}/`, expiresAt }) })
+  }
+
+  /**
+   * Whether the ticket's device may still sign in, asked at every use (not only through the `revoked` event): it is
+   * paired, and has a key, or a 0.3.0 token while those still work. If not, its tickets end.
+   */
+  function ticketStands(t: AppTicket): boolean {
+    const d = o.devices.get(t.deviceId)
+    if (d && ((auth && o.devices.keyInfo(t.deviceId)) || (legacy && d.tokenHash))) return true
+    tickets.endDevice(t.deviceId)
+    return false
+  }
+
+  /**
+   * `GET|HEAD|POST /api/app/<ticket>/<rest>` -> the apps server's `/apps/<slug>/v<version>/<rest>`: files and `_live`. The
+   * ticket is the only authority (no bearer, no address, no header counts). What goes on is only what a request is made of.
+   */
+  function handleApp(req: http.IncomingMessage, res: http.ServerResponse, pathname: string, via: Via, ip: string | null, apps: NonNullable<BridgeOpts['apps']>): void {
+    const answer = (status: number, headers: Record<string, string> = {}): void => void res.writeHead(status, status === 204 ? headers : { ...headers, 'Content-Length': 0 }).end()
+    const preflight = req.method === 'OPTIONS'
+    if (!preflight && req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'POST') return answer(405, { Allow: 'GET, HEAD, POST' })
+    const m = APP_PATH.exec(pathname)
+    const t = m ? tickets.check(m[1]) : null
+    if (!m || !t || !ticketStands(t)) {
+      // A ticket never issued here counts like a refused sign-in: a source that keeps guessing is blocked. One that was
+      // (a page open past its ticket, a revoked phone's) is only refused: else it would lock its phone out of every app.
+      const asked = APP_TICKET_OF.exec(pathname)?.[1] ?? ''
+      if (via === 'public' && auth && ip && !tickets.wasIssued(asked) && deadTickets.newGuess(ipKey(ip), asked) && auth.limiter.failed(ip)) auth.noteLimited(ip, 'too many app tickets')
+      return answer(404)
+    }
+    // The page may connect to its own ticket's address, by the Host it was asked with (when that is a valid one). The
+    // ticket passed `check`, so it is 43 base64url characters.
+    const host = req.headers.host
+    if (typeof host === 'string' && POLICY_HOST.test(host)) res.setHeader('Content-Security-Policy', appPageCsp(`${o.appScheme ?? 'https'}://${host}/api/app/${m[1]}/`))
+    // Answered here, never passed on.
+    if (preflight) return answer(204, APP_PREFLIGHT_HEADERS)
+    const rest = appRest(m[2])
+    const q = (req.url ?? '').indexOf('?')
+    const search = q < 0 ? '' : (req.url ?? '').slice(q)
+    if (rest === null || !/^(\?[\x21-\x7e]*)?$/.test(search)) return answer(404)
+    const port = apps.port()
+    if (port === null) return answer(503)
+    const asked = { device: t.deviceId, res }
+    underWay.add(asked)
+    finished(res, () => underWay.delete(asked))
+    const headers: http.OutgoingHttpHeaders = { host: `${HOST}:${port}` }
+    for (const name of ['accept', 'content-type', 'content-length'] as const) if (req.headers[name]) headers[name] = req.headers[name]
+    const up = http.request({ host: HOST, port, path: `/apps/${t.slug}/v${t.version}/${rest}${search}`, method: req.method, headers }, (r) => {
+      // Only the status, the type and the length come back; the bridge's own headers (set before) go with them.
+      const out: http.OutgoingHttpHeaders = { 'Content-Type': r.headers['content-type'] ?? 'application/octet-stream' }
+      if (r.headers['content-length'] !== undefined) out['Content-Length'] = r.headers['content-length']
+      res.writeHead(r.statusCode ?? 502, out)
+      r.on('error', () => res.destroy()).pipe(res)
+    })
+    up.on('error', () => (res.headersSent || res.destroyed ? res.destroy() : answer(502)))
+    res.on('close', () => up.destroy())
+    req.pipe(up)
+  }
+
   /** What paired devices ask for at the moment (the RPCs and the push routes): it ends when they are revoked. */
   const underWay = new Set<{ device: string; res: http.ServerResponse }>()
 
@@ -714,6 +1001,8 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     }
     // A guest: the home answers (it checks the device token or session as today). /api/auth/* travels too (§8.6).
     if (via === 'tailnet' && o.proxy?.active()) return o.proxy.http(req, res)
+    // Before the bearer gate: the ticket in the path is the authority.
+    if (APP_ROUTE.test(pathname)) return o.apps ? handleApp(req, res, pathname, via, ip, o.apps) : void res.writeHead(404, { 'Content-Length': 0 }).end()
     if (auth && pathname.startsWith('/api/auth/')) return handleAuth(req, res, pathname, via, ip, principal, auth)
     if (pathname === '/api/pair' && via === 'tailnet') {
       if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' })
@@ -757,11 +1046,16 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
 
   const handler = (via: Via) => (req: http.IncomingMessage, res: http.ServerResponse) => {
     const pathname = (req.url ?? '/').split('?')[0]
+    // Set first, so that whatever answers (a refusal too) answers with them.
+    const isApp = APP_ROUTE.test(pathname)
+    if (isApp) for (const [k, v] of Object.entries(APP_PAGE_HEADERS)) res.setHeader(k, v)
     if (via === 'public' && !clientIp(req)) {
       res.setHeader('Connection', 'close')
       return sendJson(res, 400, { error: encodeError('mobile.badRequest') })
     }
-    if (via === 'tailnet' && foreignRequest(req, false)) {
+    // The page of a published app has an opaque origin, so its POSTs always look cross-site: for it only the Host counts
+    // (a page of this Mac by a rebound name). It needs a ticket all the same.
+    if (via === 'tailnet' && foreignRequest(isApp ? { method: 'GET', headers: req.headers } : req, false)) {
       res.setHeader('Connection', 'close')
       return sendJson(res, 403, { error: FORBIDDEN_ERROR })
     }
@@ -838,6 +1132,8 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     // Another visible socket of the same phone keeps its sessions; a hidden one does not.
     const id = c.deviceId
     if (!deviceStillVisible(id)) clientGone(id)
+    // Its documents stay watched while any socket of it is left, hidden or not (a hidden page still holds them open).
+    if (![...clients].some((x) => x.deviceId === id)) endDocWatches(id)
   }
 
   /** The hello's token: a session on every listener; a legacy token on the tailnet only (D30). Needs the remote scope. */
@@ -927,6 +1223,13 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     for (const c of [...clients]) {
       if (!(c.token ? auth?.sessions.verify(c.token) : o.devices.get(c.deviceId!))) endClient(c, 'session ended')
     }
+    // A watch taken over HTTP by a device with no socket (or whose socket was gone before the answer) has no close to end
+    // it: it ends at the second heartbeat that finds the device without one.
+    for (const id of [...docWatches.keys()]) {
+      if ([...clients].some((c) => c.deviceId === id)) docOrphans.delete(id)
+      else if (docOrphans.has(id) || !o.devices.get(id)) endDocWatches(id)
+      else docOrphans.add(id)
+    }
     for (const c of [...sockets]) {
       safe('heartbeat', () => {
         if (!c.alive) {
@@ -978,7 +1281,10 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
   const removeSink = o.broadcaster.addSink((channel, args) => {
     const key = PUSH_KEY_BY_CHANNEL.get(channel)
     if (!key) return
-    for (const c of clients) send(c, key, args)
+    // A document's text and who works on it go only to the devices that have it open.
+    const isDoc = key === 'docChanged' || key === 'docPresence'
+    const doc = isDoc ? (args[0] as { path?: unknown } | undefined)?.path : undefined
+    for (const c of clients) if (!isDoc || (typeof doc === 'string' && watchesDoc(c.deviceId, doc))) send(c, key, args)
   })
 
   /** Stops pushes at once; gives the phone a moment to read the code, then kills the socket even if the close never completes. */
@@ -990,8 +1296,10 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     safe('end socket', () => c.ws.close(code, reason))
   }
   const onRevoked = (id: string) => {
+    tickets.endDevice(id)
     for (const r of [...underWay]) if (r.device === id) r.res.req.socket.destroy()
     for (const c of [...sockets]) if (c.deviceId === id) endClient(c, 'revoked')
+    endDocWatches(id)
   }
   o.devices.on('revoked', onRevoked)
 
@@ -999,6 +1307,7 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     clearInterval(heartbeat)
     removeSink()
     o.devices.off('revoked', onRevoked)
+    for (const id of [...docWatches.keys()]) endDocWatches(id)
   }
 
   const listen = (srv: http.Server, port: number): Promise<number> =>

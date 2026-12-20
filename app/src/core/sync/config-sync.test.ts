@@ -69,8 +69,6 @@ function rig() {
         fs.renameSync(join(home, 'profiles', from), join(home, 'profiles', to))
       }
     }
-    const owned = new Set<string>()
-    const here = new Set<string>()
     const events: { conflicts: { path: string; kept: string; lost: string }[]; loops: string[]; deleted: string[] } = { conflicts: [], loops: [], deleted: [] }
     const make = (k: Buffer) => configSync({
       syncDir,
@@ -79,8 +77,6 @@ function rig() {
       key: k,
       hub,
       local,
-      isOwned: (bot, platform) => owned.has(`${bot}/${platform}`),
-      runsHere: (bot, platform) => here.has(`${bot}/${platform}`),
       now: () => clock,
       events: { conflict: (c) => events.conflicts.push(c), loop: (p) => events.loops.push(p), botDeleted: (p) => events.deleted.push(p) }
     })
@@ -96,7 +92,7 @@ function rig() {
         return null
       }
     }
-    const m = { home, syncDir, sync: make(key), rekey: (k: Buffer) => void (m.sync = make(k)), created, renamedTo, owned, here, events, write, read, bot, setDown: (v: boolean) => (down = v) }
+    const m = { home, syncDir, sync: make(key), rekey: (k: Buffer) => void (m.sync = make(k)), created, renamedTo, events, write, read, bot, setDown: (v: boolean) => (down = v) }
     return m
   }
   return { store, mac: machine(MAC, false), vps: machine(VPS, true), tick }
@@ -215,7 +211,7 @@ describe('config sync between two machines (spec 2026-12-12 §5)', () => {
     expect([...r.mac.events.conflicts, ...r.vps.events.conflicts]).toEqual([])
   })
 
-  it('a messaging platform that is switched off here and runs nowhere: its token waits, or the other machine would start it', async () => {
+  it('a messaging platform that is switched off here: its token waits, or the other machine would start it', async () => {
     const r = rig()
     r.mac.write('default', 'config.yaml', 'platforms:\n  telegram:\n    enabled: false\n')
     r.mac.write('default', '.env', 'OPENAI_API_KEY=sk-mac\nTELEGRAM_BOT_TOKEN=t1\nTELEGRAM_ALLOWED_USERS=7\n')
@@ -229,153 +225,6 @@ describe('config sync between two machines (spec 2026-12-12 §5)', () => {
     for (let i = 0; i < 2; i++) await r.mac.sync.pass()
     expect(r.mac.read('default', '.env')).toBe('OPENAI_API_KEY=sk-new\nTELEGRAM_BOT_TOKEN=t1\nTELEGRAM_ALLOWED_USERS=7\n')
     expect(Object.keys(JSON.parse(r.store.doc('bot/default/env')!.content.toString()) as object)).toEqual(['OPENAI_API_KEY'])
-    // It goes once a machine owns the platform, also while it is off here; then the other one has nothing to claim.
-    r.mac.owned.add('default/telegram')
-    await r.mac.sync.pass()
-    await r.vps.sync.pass()
-    expect(r.vps.read('default', '.env')).toContain('TELEGRAM_BOT_TOKEN=t1')
-    // Sent once, it is like any other key.
-    r.mac.owned.clear()
-    r.mac.write('default', '.env', 'OPENAI_API_KEY=sk-new\n')
-    await r.mac.sync.pass()
-    await r.vps.sync.pass()
-    expect(r.vps.read('default', '.env')).toBe('OPENAI_API_KEY=sk-new\n')
-  })
-
-  describe('a token that waited while its platform was off never beats a newer one', () => {
-    const OFF = 'platforms:\n  telegram:\n    enabled: false\n'
-    const ON = OFF.replace('false', 'true')
-    const token = (t: string) => `A=1\nTELEGRAM_BOT_TOKEN=${t}\n`
-    type Rig = ReturnType<typeof rig>
-    const settle = async (r: Rig, first: 'mac' | 'vps' = 'mac') => {
-      for (let i = 0; i < 3; i++) for (const m of first === 'mac' ? [r.mac, r.vps] : [r.vps, r.mac]) await m.sync.pass()
-    }
-    /** The platform runs on `on` now; both machines know. */
-    const runsOn = (r: Rig, on: 'mac' | 'vps') => {
-      for (const m of [r.mac, r.vps]) m.owned.add('default/telegram')
-      r[on].here.add('default/telegram')
-      r[on].write('default', 'config.yaml', ON)
-    }
-    const both = (r: Rig) => [r.mac, r.vps].map((m) => m.read('default', '.env'))
-    const bothHold = async (r: Rig, t: string) => {
-      for (const m of [r.mac, r.vps]) {
-        m.write('default', 'config.yaml', OFF)
-        m.write('default', '.env', token(t))
-      }
-      await settle(r)
-    }
-
-    it.each(['mac', 'vps'] as const)('the VPS has the old one from the seed, the owner types a new one on the Mac and switches it on (%s first)', async (first) => {
-      const r = rig()
-      await bothHold(r, 'old')
-      r.mac.write('default', '.env', token('new'))
-      runsOn(r, 'mac')
-      await settle(r, first)
-      expect(both(r)).toEqual([token('new'), token('new')])
-      expect([...r.mac.events.conflicts, ...r.vps.events.conflicts]).toEqual([])
-    })
-
-    it.each(['mac', 'vps'] as const)('typed long before it is switched on, which then happens on the other machine (%s first)', async (first) => {
-      const r = rig()
-      await bothHold(r, 'old')
-      r.mac.write('default', '.env', token('new'))
-      await settle(r)
-      runsOn(r, 'vps')
-      await settle(r, first)
-      expect(both(r)).toEqual([token('new'), token('new')])
-    })
-
-    it.each(['mac', 'vps'] as const)('an old imported one waits on the Mac, a new bot is set up on the VPS (%s first)', async (first) => {
-      const r = rig()
-      r.mac.write('default', 'config.yaml', OFF)
-      r.mac.write('default', '.env', token('old'))
-      await settle(r)
-      r.vps.write('default', '.env', token('new'))
-      runsOn(r, 'vps')
-      await settle(r, first)
-      expect(both(r)).toEqual([token('new'), token('new')])
-    })
-
-    it.each(['mac', 'vps'] as const)('neither was changed: the machine that runs it has the right one (%s first)', async (first) => {
-      const r = rig()
-      for (const [m, t] of [[r.mac, 'imported'], [r.vps, 'stale']] as const) {
-        m.write('default', 'config.yaml', OFF)
-        m.write('default', '.env', token(t))
-      }
-      await settle(r)
-      runsOn(r, 'mac')
-      await settle(r, first)
-      expect(both(r)).toEqual([token('imported'), token('imported')])
-    })
-
-    it.each(['mac', 'vps'] as const)('a state from before this was remembered (%s first)', async (first) => {
-      const r = rig()
-      await bothHold(r, 'old')
-      r.mac.write('default', '.env', token('new'))
-      await settle(r)
-      const file = join(r.vps.syncDir, 'config-state.json')
-      const state = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>
-      delete state.held
-      fs.writeFileSync(file, JSON.stringify(state))
-      runsOn(r, 'mac')
-      await settle(r, first)
-      expect(both(r)).toEqual([token('new'), token('new')])
-    })
-
-    it.each(['mac', 'vps'] as const)('a first one typed here while the platform is off is newer than the old one there (%s first)', async (first) => {
-      const r = rig()
-      r.mac.write('default', '.env', 'A=1\n')
-      r.vps.write('default', '.env', token('old'))
-      for (const m of [r.mac, r.vps]) m.write('default', 'config.yaml', OFF)
-      await settle(r)
-      r.mac.write('default', '.env', token('new'))
-      await settle(r)
-      runsOn(r, 'vps')
-      await settle(r, first)
-      expect(both(r)).toEqual([token('new'), token('new')])
-    })
-
-    it.each(['mac', 'vps'] as const)('another sync key does not make a waiting one new (%s first)', async (first) => {
-      const r = rig()
-      await bothHold(r, 'old')
-      r.mac.write('default', '.env', token('new'))
-      await settle(r)
-      r.tick()
-      const key = randomBytes(32)
-      for (const m of [r.mac, r.vps]) m.rekey(key)
-      await settle(r)
-      runsOn(r, 'vps')
-      await settle(r, first)
-      expect(both(r)).toEqual([token('new'), token('new')])
-    })
-
-    it('a push that fails does not make it new', async () => {
-      const r = rig()
-      await bothHold(r, 'old')
-      r.mac.write('default', '.env', token('new'))
-      runsOn(r, 'mac')
-      await r.mac.sync.pass()
-      const push = r.store.push
-      r.store.push = () => { throw new Error('disk') }
-      await expect(r.vps.sync.pass()).rejects.toThrow('disk')
-      r.store.push = push
-      await settle(r, 'vps')
-      expect(both(r)).toEqual([token('new'), token('new')])
-    })
-
-    it('one that was removed on the other machine before does not take away the one that is switched on', async () => {
-      const r = rig()
-      r.vps.write('default', '.env', token('x'))
-      await settle(r)
-      r.vps.write('default', '.env', 'A=1\n')
-      await settle(r)
-      r.mac.write('default', 'config.yaml', OFF)
-      r.mac.write('default', '.env', token('imported'))
-      await settle(r)
-      runsOn(r, 'mac')
-      await settle(r)
-      expect(both(r)).toEqual([token('imported'), token('imported')])
-    })
   })
 
   it('an MCP server that arrived switched off is off on the other machine too', async () => {
@@ -424,6 +273,25 @@ describe('config sync between two machines (spec 2026-12-12 §5)', () => {
     await r.vps.sync.pass()
     expect(r.vps.read('default', 'SOUL.md')).toBe('one')
     expect(r.vps.read('default', 'skills/x/SKILL.md')).toBe('x')
+  })
+
+  it('B8: one file changed several times while the hub was away drains as a chain of this machine\'s own saves: no conflict with itself', async () => {
+    const r = rig()
+    r.mac.write('default', 'SOUL.md', 'zero')
+    await r.mac.sync.pass()
+    r.mac.setDown(true)
+    for (const t of ['one', 'two', 'three']) {
+      r.mac.write('default', 'SOUL.md', t)
+      await r.mac.sync.pass()
+    }
+    expect(fs.readdirSync(join(r.mac.syncDir, 'outbox'))).toHaveLength(3)
+    r.mac.setDown(false)
+    await r.mac.sync.pass()
+    expect(r.mac.events.conflicts).toEqual([])
+    expect(r.store.conflictsSince(0)).toEqual([])
+    expect(r.store.doc('bot/default/SOUL.md')!.content.toString()).toBe('three')
+    await r.vps.sync.pass()
+    expect(r.vps.read('default', 'SOUL.md')).toBe('three')
   })
 
   it('a crash mid-apply: the journal is applied again at the next pass', async () => {

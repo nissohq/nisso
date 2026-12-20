@@ -44,6 +44,8 @@
       "pause": "Szüneteltetés",
       "resume": "Folytatás",
       "rerun": "Újrafuttatás",
+      "moveToMac": "Költöztetés a Macre",
+      "moveToVps": "Költöztetés a VPS-re",
       "runNow": "Futtatás most"
     },
     "bot": {
@@ -87,7 +89,6 @@
       "createdNotRunWhy": "A rutin létrejött, de az indítás nem sikerült: {{why}}",
       "day": "Nap",
       "days": "Napok",
-      "deliver": "Hova küldje az eredményt?",
       "editTitle": "Rutin szerkesztése",
       "newTitle": "Új rutin",
       "errDay": "Válassz legalább egy napot.",
@@ -145,6 +146,7 @@
     },
     "err": {
       "delete": "Nem sikerült törölni",
+      "move": "Nem sikerült áthelyezni a feladatot",
       "load": "Nem sikerült betölteni.",
       "pause": "Nem sikerült szüneteltetni",
       "resume": "Nem sikerült folytatni",
@@ -254,6 +256,7 @@
       "title": "Ütemezett feladatok",
       "view": "Nézet"
     },
+    "moved": "Költözik: legkésőbb pár perc múlva a másik gépen fut.",
     "started": "Elindítva",
     "status": {
       "lastFailed": "Az utolsó futás hibázott",
@@ -266,7 +269,9 @@
     },
     "table": {
       "runsOnVps": "a VPS-en fut",
-      "runsOnMac": "a Macen fut"
+      "runsOnMac": "a Macen fut",
+      "movingToMac": "a Macre költözik…",
+      "movingToVps": "a VPS-re költözik…"
     },
     "when": {
       "dateAt": "{{date}} {{time}}",

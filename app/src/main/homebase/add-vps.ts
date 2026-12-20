@@ -439,8 +439,8 @@ export function pairedRunner(d: { ssh: SshTransport; userData: string }) {
 
 /**
  * Spec 2026-12-12 §12: "Update the VPS". The server pack this Mac's lock pins (same core pack, same sync protocol)
- * is verified, pushed and extracted over the old one exactly as the install does it (its unpack and units steps),
- * then the VPS's units restart. Nothing of the VPS's data dir is touched.
+ * is verified, pushed and unpacked exactly as the install does it (its unpack and units steps: the pack dirs are
+ * replaced whole, B2), then the VPS's units restart. Nothing of the VPS's data dir is touched.
  */
 export async function updateVps(d: Pick<AddVpsDeps, 'ssh' | 'userData' | 'appId' | 'pack' | 'ownerLogin' | 'memory' | 'publicKey' | 'onStep'>): Promise<void> {
   const { t, sudo, run } = pairedRunner(d)

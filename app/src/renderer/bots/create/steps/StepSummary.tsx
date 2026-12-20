@@ -1,10 +1,10 @@
 import { templateById, WIZARD_TOOLSETS } from '../../../../shared/bot-templates'
-import { channelOn, deliverOf, EFFORT_LABEL_KEYS, mcpOn, routineOn, skillCount, sourceLabel, whenShort, type ModelRef } from '../draft'
+import { EFFORT_LABEL_KEYS, mcpOn, routineOn, skillCount, sourceLabel, whenShort, type ModelRef } from '../draft'
 import { Btn, Head, Note, Row, Rows } from '../ui'
 import type { StepProps } from './types'
 import { useT } from '../../../i18n/I18nProvider'
 
-export function StepSummary({ d, data, id, model, go }: StepProps & { id: string; model: ModelRef | null; go(step: number): void }) {
+export function StepSummary({ d, data, model, go }: StepProps & { model: ModelRef | null; go(step: number): void }) {
   const { t: tr } = useT()
   const name = d.name.trim()
   const t = templateById(d.templateId)
@@ -24,8 +24,6 @@ export function StepSummary({ d, data, id, model, go }: StepProps & { id: string
     mcps.length ? tr('bots.wizard.summary.mcp', { list: mcps.join(', ') }) : tr('bots.wizard.summary.noMcp'),
     d.shareKeys ? tr('bots.wizard.summary.keysShared') : tr('bots.wizard.summary.keysEmpty')
   ].join(' · ')
-  const tg = channelOn(d)
-  const who = d.allowedUsers.trim() ? tr('bots.wizard.summary.onlyUsers', { users: d.allowedUsers.split(',').map((s) => s.trim()).filter(Boolean).join(', ') }) : tr('bots.wizard.summary.noAllowlist')
   const routine = routineOn(d)
   const link = (i: number, label = tr('bots.wizard.summary.change')) => (
     <Btn kind="link" size="sm" onClick={() => go(i)}>
@@ -41,22 +39,13 @@ export function StepSummary({ d, data, id, model, go }: StepProps & { id: string
         <Row ico="✎" label={tr('bots.wizard.step.personality')} desc={soul} end={link(1)} />
         <Row ico="◈" label={tr('bots.wizard.step.model')} desc={modelDesc} end={link(2)} />
         <Row ico="▣" label={tr('bots.wizard.step.access')} desc={access} end={link(3)} />
-        {tg ? (
-          <Row ico="✈" label={tr('bots.wizard.step.channel')} desc={`Telegram · ${who}`} end={link(4)} />
-        ) : (
-          <Row ico="✈" label={tr('bots.wizard.step.channel')} dim desc={tr('bots.wizard.summary.channelSkipped')} end={link(4, tr('bots.wizard.summary.setUp'))} />
-        )}
         {routine ? (
-          <Row ico="◷" label={tr('bots.wizard.summary.routine')} desc={`${d.routineName.trim()} · ${whenShort(d)} · ${deliverOf(d) === 'telegram' ? tr('bots.wizard.routine.runsTelegram') : tr('bots.wizard.summary.toRuns')}`} end={link(5)} />
+          <Row ico="◷" label={tr('bots.wizard.summary.routine')} desc={`${d.routineName.trim()} · ${whenShort(d)} · ${tr('bots.wizard.summary.toRuns')}`} end={link(4)} />
         ) : (
-          <Row ico="◷" label={tr('bots.wizard.summary.routine')} dim desc={tr('bots.wizard.rail.skipped')} end={link(5, tr('bots.wizard.summary.setUp'))} />
+          <Row ico="◷" label={tr('bots.wizard.summary.routine')} dim desc={tr('bots.wizard.rail.skipped')} end={link(4, tr('bots.wizard.summary.setUp'))} />
         )}
       </Rows>
-      <Note>
-        {tg
-          ? tr('bots.wizard.summary.noteTelegram', { id, name })
-          : tr(routine ? 'bots.wizard.summary.noteRoutine' : 'bots.wizard.summary.notePlain', { id })}
-      </Note>
+      <Note>{tr('bots.wizard.summary.note')}</Note>
     </>
   )
 }

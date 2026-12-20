@@ -25,11 +25,19 @@ export const VPS_PATHS = {
   claudeConfig: `/home/${VPS_USER}/brain/engine/claude-config`,
   hindsight: `/home/${VPS_USER}/engine-pack/memory/bin/hindsight-api`,
   units: `/home/${VPS_USER}/units`,
+  /**
+   * B1: serve's stable token, `HERMES_DASHBOARD_SESSION_TOKEN=<64 hex>` (0600, the VPS user's): the engine unit reads it
+   * as its EnvironmentFile, the brain (systemdEngine.serveAuth) as its static token. Inside the engine dir, like the
+   * Mac's serve-token.bin: machine-local, never moved or synced.
+   */
+  serveToken: `/home/${VPS_USER}/brain/engine/serve-token.env`,
   /** The edge (Caddy) binary from the server pack, and its writable state (certificates, ACME account). */
   edge: `/home/${VPS_USER}/edge`,
   edgeData: EDGE_DATA,
   handsKey: `/home/${VPS_USER}/.ssh/hands`
 } as const
+/** The serve token file's name in the engine dir (`builtinLayout(brainData).root`). */
+export const SERVE_TOKEN_FILE = 'serve-token.env'
 /** Fixed loopback ports on the VPS (one app per machine). */
 export const VPS_PORTS = { serve: 47801, hindsight: 47802, bridge: 47803, mcp: 47804 } as const
 
@@ -48,6 +56,20 @@ export const brainEnvFile = (appId: string): string => `/etc/default/${appId}-br
  * (the unit stays inactive, not failed). It reads home.json only (`brain-cli homebase is-home`).
  */
 const IS_HOME = `ExecCondition=/usr/bin/env ${SERVER_ENV.DATA}=${VPS_PATHS.brainData} ${VPS_PATHS.node} ${VPS_PATHS.brainApp} homebase is-home`
+
+/**
+ * B3: Nisso has no messaging channels. Before every gateway start (an update's restart too, before the brain is up) the
+ * bots' channel variables, platforms and pairings go (`brain-cli channels clean-files`, once per machine by its marker),
+ * so no gateway ever reads them. `-`: a cleanup that fails does not keep the bots' jobs from running; the brain tries again.
+ */
+const CLEAN_CHANNELS = `ExecStartPre=-/usr/bin/env ${SERVER_ENV.DATA}=${VPS_PATHS.brainData} ${VPS_PATHS.node} ${VPS_PATHS.brainApp} channels clean-files`
+
+/**
+ * B7: before every gateway start, the runs the bots' jobs missed while this machine was away wait for the brain to hear
+ * from the Mac (`brain-cli cron hold-missed`, `core/sync/cron-back-hold.ts`): the Mac may have offered them to the owner.
+ * `-`: if it fails, the engine's own late / catch-up rule, as before.
+ */
+const HOLD_MISSED = `ExecStartPre=-/usr/bin/env ${SERVER_ENV.DATA}=${VPS_PATHS.brainData} ${VPS_PATHS.node} ${VPS_PATHS.brainApp} cron hold-missed`
 
 function unit(o: {
   description: string
@@ -154,6 +176,8 @@ export function units(appId: string, o: { hindsight?: boolean } = {}): Record<st
     [n('engine')]: unit({
       description: `${appId} engine (hermes serve)`,
       ...(o.hindsight ? { after: [n('hindsight')] } : {}),
+      // B1: serve's token from a file (never in the unit text, argv or the journal); the gateway does not get it.
+      extraService: [`EnvironmentFile=${VPS_PATHS.serveToken}`],
       env: engineEnv,
       exec: `${VPS_PATHS.engineBin} serve --host 127.0.0.1 --port ${VPS_PORTS.serve}`
     }),
@@ -161,7 +185,7 @@ export function units(appId: string, o: { hindsight?: boolean } = {}): Record<st
       description: `${appId} engine gateway`,
       after: [n('engine')],
       extraUnit: [`PartOf=${n('engine')}`],
-      extraService: [IS_HOME],
+      extraService: [IS_HOME, CLEAN_CHANNELS, HOLD_MISSED],
       env: engineEnv,
       exec: `${VPS_PATHS.engineBin} gateway run --external-supervisor`
     }),

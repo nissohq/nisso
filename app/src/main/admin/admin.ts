@@ -5,8 +5,6 @@ import type {
   AdminSkill,
   ArtifactSource,
   EnvKey,
-  MessagingPlatform,
-  PlatformUpdate,
   ProfileSoul,
   Toolset,
   McpServer,
@@ -31,7 +29,7 @@ import { LocalizedError, type ErrorParams } from '../../shared/i18n/errors'
 import { tMain } from '../i18n'
 import { ownProfiles, SHARE_PROFILE } from '../../shared/sharing'
 import { assertBotNotShared } from '../share-lock'
-import { assertGatewayHere, botRenamed, tellBotRenamed } from '../../core/sync/guard'
+import { botRenamed, tellBotRenamed } from '../../core/sync/guard'
 
 type Http = Pick<EngineHttp, 'get' | 'send'>
 
@@ -503,49 +501,6 @@ export function createAdmin(http: Http, { storeRetrySleep }: { storeRetrySleep?:
     await wrap(http.send('PUT', `/api/tools/toolsets/${encodeURIComponent(name)}`, { enabled: Boolean(enabled), profile }, q(profile)))
   }
 
-  // ---- messaging channels ----
-  async function messagingPlatforms(profile?: string): Promise<MessagingPlatform[]> {
-    const r = await wrap(http.get<{ platforms?: Record<string, unknown>[] }>('/api/messaging/platforms', q(profile)))
-    return (r?.platforms ?? []).map((p) => ({
-      id: str(p.id),
-      name: str(p.name) || str(p.id),
-      description: str(p.description),
-      docsUrl: strOrNull(p.docs_url),
-      enabled: p.enabled === true,
-      configured: p.configured === true,
-      gatewayRunning: p.gateway_running === true,
-      state: str(p.state),
-      errorMessage: strOrNull(p.error_message),
-      envVars: (Array.isArray(p.env_vars) ? (p.env_vars as Record<string, unknown>[]) : []).map((v) => ({
-        key: str(v.key),
-        prompt: str(v.prompt) || str(v.key),
-        description: str(v.description),
-        help: str(v.help),
-        url: strOrNull(v.url),
-        required: v.required === true,
-        isSet: v.is_set === true,
-        isPassword: v.is_password === true,
-        isList: v.is_list === true,
-        value: strOrNull(v.value),
-        redacted: preview(v.redacted_value),
-        advanced: v.advanced === true
-      }))
-    }))
-  }
-  async function updatePlatform(id: string, update: PlatformUpdate, profile: string): Promise<void> {
-    // Two machines (spec 2026-12-12 §8): never a second poller of a bot the other machine owns.
-    if (update.enabled === true) assertGatewayHere(profile, String(id))
-    const body: Record<string, unknown> = { profile }
-    if (typeof update.enabled === 'boolean') body.enabled = update.enabled
-    if (update.env && typeof update.env === 'object') body.env = Object.fromEntries(Object.entries(update.env).map(([k, v]) => [String(k), String(v ?? '')]))
-    if (Array.isArray(update.clearEnv)) body.clear_env = update.clearEnv.map(String)
-    await wrap(http.send('PUT', `/api/messaging/platforms/${encodeURIComponent(id)}`, body, q(profile)))
-  }
-  async function testPlatform(id: string, profile: string): Promise<{ ok: boolean; message: string }> {
-    const r = await wrap(http.send<{ ok?: boolean; message?: string }>('POST', `/api/messaging/platforms/${encodeURIComponent(id)}/test`, {}, q(profile)))
-    return { ok: r?.ok === true, message: str(r?.message) }
-  }
-
   // ---- .env keys ----
   async function envKeys(profile?: string): Promise<EnvKey[]> {
     const r = await wrap(http.get<Record<string, Record<string, unknown>>>('/api/env', q(profile)))
@@ -640,9 +595,6 @@ export function createAdmin(http: Http, { storeRetrySleep }: { storeRetrySleep?:
     renameProfile,
     toolsets,
     setToolset,
-    messagingPlatforms,
-    updatePlatform,
-    testPlatform,
     envKeys,
     setEnvKey,
     deleteEnvKey,

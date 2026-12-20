@@ -15,7 +15,6 @@ function api(over: Record<string, unknown> = {}) {
     inbox: vi.fn(async () => []),
     cronJobs: vi.fn(async () => []),
     adminSkills: vi.fn(async () => []),
-    adminMessagingPlatforms: vi.fn(async () => []),
     adminMcpServers: vi.fn(async () => []),
     adminToolsets: vi.fn(async () => []),
     adminEnvKeys: vi.fn(async () => []),

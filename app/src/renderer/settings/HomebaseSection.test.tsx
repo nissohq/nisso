@@ -81,10 +81,12 @@ test('a move under way (from an old one-home state) still shows its seven steps;
 
 const sharedInfo = () => info({ home: MAC, self: MAC, peers: [MAC, VPS], homeMode: 'shared' })
 
-test('shared mode: both run; a read-only line says where the bots and scheduled jobs run, no per-bot moves', async () => {
+test('shared mode: both run; the text says the switcher only picks what you see, no per-bot moves', async () => {
   mount(sharedInfo(), undefined, { status: { ...SYNC_UP, active: 'vps' } })
   expect(await screen.findByText('The Mac and the VPS both run')).toBeInTheDocument()
-  expect(await screen.findByText('The bots and scheduled jobs run here now: VPS')).toBeInTheDocument()
+  // The switcher only picks what is shown (spec 2026-12-18): no "runs here now" line.
+  expect(await screen.findByText(/The switcher at the top left only picks which machine you see\./)).toBeInTheDocument()
+  expect(screen.queryByText(/run here now/)).toBeNull()
   expect(screen.queryByRole('button', { name: /Moving/ })).toBeNull()
   expect(screen.queryByRole('button', { name: /Run on/ })).toBeNull()
   // shared mode shows the hands too (the VPS runs the same bots)

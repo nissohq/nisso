@@ -1,4 +1,4 @@
-import { Brain, CalendarClock, Cpu, KeyRound, MessageSquare, Plug, Sparkles, UserRound, Wrench, type LucideIcon } from 'lucide-react'
+import { Brain, CalendarClock, Cpu, KeyRound, Plug, Sparkles, UserRound, Wrench, type LucideIcon } from 'lucide-react'
 import { useMemo } from 'react'
 import { BOT_SECTION_LABEL_KEYS, type BotSection } from '../../shared/bots'
 import { SettingsSection } from '../bots/page/sections/SettingsSection'
@@ -19,7 +19,6 @@ const SECTIONS: { id: BotSection; Icon: LucideIcon }[] = [
   { id: 'skills', Icon: Sparkles },
   { id: 'tools', Icon: Wrench },
   { id: 'mcp', Icon: Plug },
-  { id: 'messaging', Icon: MessageSquare },
   { id: 'keys', Icon: KeyRound }
 ]
 

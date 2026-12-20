@@ -6,6 +6,7 @@ import { builtinLayout } from '../main/engine/paths'
 import type { MoveSide } from '../core/move/machine'
 import type { SendPush } from '../main/mobile/push'
 import type { HomeState } from '../shared/homebase'
+import type { CronLock } from '../core/sync/cron-back-hold'
 
 export interface CliIo {
   stdout: (s: string) => void
@@ -40,6 +41,8 @@ const USAGE = [
   '  edge status      the HTTPS edge: origin, mode, certificate notAfter, issuer and SPKI pin (a TLS connect to itself)',
   '  edge selfsign <host>  the self-signed certificate for the edge when no ACME challenge can reach this box',
   '  devices <op>     paired devices: add (stdin JSON, a Mac over SSH) | list | revoke <id> | revoke-all | pair-code',
+  '  channels clean-files  remove the messaging channels from the bots\' files (the gateway unit\'s ExecStartPre); prints the count',
+  '  cron hold-missed  hold the runs missed while away until the brain heard from the Mac (the gateway unit\'s ExecStartPre)',
   '',
   `environment: ${SERVER_ENV.DATA} (the data dir, required), ${SERVER_ENV.BRIDGE_PORT}, ${SERVER_ENV.MCP_PORT},`,
   `             ${SERVER_ENV.OWNER_LOGIN}, ${SERVER_ENV.STATIC_DIR}, ${SERVER_ENV.PUBLIC_ORIGINS}, ${SERVER_ENV.PUBLIC_PORT}`
@@ -67,6 +70,8 @@ export interface CliDeps {
   send?: SendPush
   /** `sync seed`: how a missing bot is created (default the engine's `hermes profile create`). */
   seed?: { createProfile?: (name: string) => Promise<void> }
+  /** `cron hold-missed`: the engine's cron lock of a bot (default util-linux flock, `server/flock.ts`). */
+  cronLock?: CronLock
 }
 
 const parseState = (json: string | undefined): HomeState => JSON.parse(json ?? '') as HomeState
@@ -136,7 +141,7 @@ export async function main(argv: string[], io: CliIo, deps: CliDeps = {}): Promi
   }
   const [cmd = 'serve', sub, ...rest] = argv
   const data = io.env[SERVER_ENV.DATA]
-  const known = cmd === 'serve' || cmd === 'homebase' || cmd === 'move' || cmd === 'hands' || cmd === 'sync' || cmd === 'devices' || cmd === 'edge' || cmd === 'help' || cmd === '--help'
+  const known = cmd === 'serve' || cmd === 'homebase' || cmd === 'move' || cmd === 'hands' || cmd === 'sync' || cmd === 'devices' || cmd === 'edge' || cmd === 'channels' || cmd === 'cron' || cmd === 'help' || cmd === '--help'
   if (!known) return fail(`unknown command: ${cmd}`)
   if (cmd === 'help' || cmd === '--help') {
     io.stdout(`${USAGE}\n`)
@@ -200,6 +205,38 @@ export async function main(argv: string[], io: CliIo, deps: CliDeps = {}): Promi
         const { devicesCommand } = await import('./devices-cli')
         const r = await devicesCommand({ dataDir: data, stdin: io.stdin ?? readStdin }, sub ?? '', rest)
         if (r === null) return fail(`unknown devices command: ${[sub, ...rest].join(' ')}`)
+        io.stdout(`${JSON.stringify(r)}\n`)
+        return 0
+      }
+      case 'channels': {
+        if (sub !== 'clean-files' || rest.length) return fail(`unknown channels command: ${[sub, ...rest].join(' ')}`)
+        const { cleanupChannels } = await import('../core/channels-cleanup')
+        // Only the file steps (no engine API before the gateway); the brain does the jobs and tells the owner.
+        const r = await cleanupChannels({ home: builtinLayout(data).home, dataDir: data, cron: null, log: (m) => err(`${m}\n`) })
+        io.stdout(`${JSON.stringify({ removed: r.removed })}\n`)
+        return 0
+      }
+      case 'cron': {
+        if (sub !== 'hold-missed' || rest.length) return fail(`unknown cron command: ${[sub, ...rest].join(' ')}`)
+        const { holdMissedAtStart } = await import('../core/sync/cron-back-hold')
+        const { localHomeOf } = await import('../core/sync/cron-sync')
+        const { SYNC_DIR } = await import('../core/sync/hub-store')
+        const { listProfiles } = await import('../main/vault/service')
+        const { cronSyncOn } = await import('./cron-sync-on')
+        const fs = await import('node:fs')
+        // Holds only where the two machines sync (as `hubSide` runs the cron sync): nobody else could have offered the run.
+        const syncing = cronSyncOn(data)
+        // N-R7: when the brain last saved its sync state (a stale hold is released only after that: its homes are current).
+        let stateSavedAt: number | null = null
+        try {
+          stateSavedAt = fs.statSync(join(data, SYNC_DIR, 'cron-state.json')).mtimeMs
+        } catch {
+          stateSavedAt = null
+        }
+        const home = builtinLayout(data).home
+        const lock = deps.cronLock ?? (await import('./flock')).cronFlock
+        // Not syncing: nothing is held, but a hold left from when it was is resumed (no lock wait: profiles: none then).
+        const r = await holdMissedAtStart({ home, profiles: listProfiles(join(home, 'profiles')), now: Date.now(), lock, log: (m) => err(`${m}\n`), homeOf: localHomeOf(join(data, SYNC_DIR), 'vps'), stateSavedAt, ...(syncing ? {} : { holdNone: true }) })
         io.stdout(`${JSON.stringify(r)}\n`)
         return 0
       }

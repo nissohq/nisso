@@ -17,3 +17,9 @@ test('anything else is left as it is', () => {
   expect(coverCss('img/cover.png')).toBeNull()
   expect(isCoverImage('img/cover.png')).toBe(true)
 })
+
+test('every cover a phone can pick has a gradient here', async () => {
+  const { DOC_COVERS } = await import('../../shared/docs')
+  const { coverCss } = await import('./format')
+  for (const c of DOC_COVERS) expect(coverCss(c)).toBeTruthy()
+})

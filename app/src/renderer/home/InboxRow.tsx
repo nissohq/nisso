@@ -1,4 +1,4 @@
-import { Clock, Reply, Check, UserPlus } from 'lucide-react'
+import { Clock, Reply, Check, UserPlus, Info } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import type { ReactNode, Ref } from 'react'
 import type { InboxItem } from '../../shared/inbox'
@@ -58,6 +58,13 @@ export function ItemAvatar({ item, sender, size }: { item: InboxItem; sender: st
     return (
       <span className="ir-av-sys" style={{ width: size, height: size }} aria-hidden="true">
         <UserPlus size={Math.round(size * 0.5)} strokeWidth={1.7} />
+      </span>
+    )
+  // The app's own word to the owner: no bot says it.
+  if (item.kind === 'notice')
+    return (
+      <span className="ir-av-sys" style={{ width: size, height: size }} aria-hidden="true">
+        <Info size={Math.round(size * 0.5)} strokeWidth={1.7} />
       </span>
     )
   return <BotAvatar profile={item.who} label={item.guest?.bot ?? sender} size={size} />

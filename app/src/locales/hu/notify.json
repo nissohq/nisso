@@ -14,7 +14,8 @@
       "engine": "A motor leállt",
       "homebase": "Otthon: döntés kell",
       "guestJoin": "Vendég szeretne csatlakozni",
-      "project": "Egy bot projektet javasol"
+      "project": "Egy bot projektet javasol",
+      "cronMissed": "Kimaradt egy ütemezett futás"
     },
     "reminder": "Még mindig a válaszodra vár",
     "morning": {

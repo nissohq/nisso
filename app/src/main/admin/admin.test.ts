@@ -371,8 +371,6 @@ describe('EngineAdmin', () => {
       saveDescription: ['nim', 'researcher'],
       renameProfile: ['nim', 'nim2'],
       setToolset: ['web', true, 'nim'],
-      updatePlatform: ['telegram', { enabled: true }, 'nim'],
-      testPlatform: ['telegram', 'nim'],
       setEnvKey: ['OPENAI_API_KEY', 'sk', 'nim'],
       deleteEnvKey: ['OPENAI_API_KEY', 'nim'],
       createProfile: [{ name: 'piper' }],
@@ -401,7 +399,6 @@ describe('EngineAdmin', () => {
       'PATCH /api/profiles/nim',
       'PUT /api/tools/toolsets/web',
       'PUT /api/messaging/platforms/telegram',
-      'POST /api/messaging/platforms/telegram/test',
       'PUT /api/env',
       'DELETE /api/env',
       'POST /api/profiles',
@@ -426,19 +423,14 @@ describe('EngineAdmin', () => {
     expect(calls).toHaveLength(1)
   })
 
-  it('bot settings: maps toolsets, channels and keys; writes carry the profile', async () => {
+  it('bot settings: maps toolsets and keys; writes carry the profile', async () => {
     const { http, calls } = fakeHttp()
     const a = createAdmin(http)
     expect(await a.soul('nim')).toEqual({ content: '# Nim', exists: true })
     const ts = await a.toolsets('nim')
     expect(ts[0]).toMatchObject({ name: 'web', label: 'Web', enabled: true, configured: false, tools: ['web_search'] })
-    const pl = await a.messagingPlatforms('nim')
-    expect(pl[0]).toMatchObject({ id: 'telegram', enabled: true, gatewayRunning: true, state: 'connected' })
-    expect(pl[0].envVars[0]).toMatchObject({ key: 'TELEGRAM_BOT_TOKEN', isSet: true, isPassword: true, redacted: '12…ab' })
     const keys = await a.envKeys('nim')
     expect(keys.map((k) => k.key)).toEqual(['OPENAI_API_KEY']) // channel-managed keys belong to Messaging
-    await a.updatePlatform('telegram', { env: { TELEGRAM_BOT_TOKEN: 't' }, clearEnv: ['X'] }, 'nim')
-    expect(calls.at(-1)).toMatchObject({ method: 'PUT', body: { profile: 'nim', env: { TELEGRAM_BOT_TOKEN: 't' }, clear_env: ['X'] }, query: { profile: 'nim' } })
     await a.setEnvKey('A_KEY', 'v', 'nim')
     expect(calls.at(-1)).toMatchObject({ method: 'PUT', path: '/api/env', body: { key: 'A_KEY', value: 'v', profile: 'nim' } })
     await a.setToolset('web', false, 'nim')

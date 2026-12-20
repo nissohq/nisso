@@ -6,6 +6,8 @@ import { currentOwnerName } from '../prefs'
 import { withReplyLanguage } from '../reply-language'
 import { IDENTITY } from '../../shared/identity'
 import { APP_NAMES } from '../../shared/coexist'
+import { SHARE_PROFILE } from '../../shared/sharing'
+import { cronMoveHere, cronRunHere } from '../../core/sync/guard'
 
 type Http = Pick<EngineHttp, 'send'>
 type Store = Pick<InboxStore, 'items' | 'resolve' | 'dismiss' | 'markSelfActed' | 'clearSelfActed' | 'markAnswered' | 'close' | 'snooze'>
@@ -230,6 +232,28 @@ export class InboxActions {
       throw readable(e)
     }
     this.store.close(item.key, 'released')
+  }
+
+  /** The job of a missed-run item; a share's job is nobody's to run or move here. */
+  private missedJob(item: InboxItem): { profile: string; uid: string } {
+    const m = item.kind === 'cronMissed' ? item.cronMissed : undefined
+    if (!m) throw new LocalizedError('inbox.unsupported')
+    if (SHARE_PROFILE.test(m.profile.trim().toLowerCase())) throw new LocalizedError('inbox.unsupported')
+    return m
+  }
+
+  /** A missed run (spec 2026-12-18 decision 3): run once on this machine; the job stays on its home. */
+  async runHere(item: InboxItem): Promise<void> {
+    const { profile, uid } = this.missedJob(item)
+    await cronRunHere(profile, uid)
+    this.store.close(item.key, 'answered')
+  }
+
+  /** A missed run: the job moves to this machine (it runs here from now on). */
+  async moveHere(item: InboxItem): Promise<void> {
+    const { profile, uid } = this.missedJob(item)
+    await cronMoveHere(profile, uid)
+    this.store.close(item.key, 'answered')
   }
 
   markRead(item: InboxItem): void {

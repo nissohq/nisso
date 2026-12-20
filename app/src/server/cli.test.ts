@@ -4,6 +4,9 @@ import os from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { writeHomeState } from '../core/homebase/state'
+import { newPairSecrets, writeHubPair } from '../core/sync/pair'
+import { BACK_HOLD_REASON } from '../core/sync/cron-back-hold'
+import { fileSecretBox } from '../core/secret-box'
 import { main } from './cli'
 import { builtinLayout } from '../main/engine/paths'
 import { nodeExec } from '../core/exec'
@@ -218,5 +221,55 @@ describe('server cli', () => {
     expect(code).toBe(0)
     expect(sent).toEqual(['https://web.push.apple.com/abc'])
     expect(JSON.parse(a.out.join(''))).toEqual({ sent: 1 })
+  })
+
+  it('B3: channels clean-files takes the channels out of the bots\' files before a gateway start; the jobs wait for the brain', async () => {
+    const d = data()
+    const home = builtinLayout(d).home
+    fs.mkdirSync(home, { recursive: true })
+    fs.writeFileSync(join(home, '.env'), 'TELEGRAM_BOT_TOKEN=123:abc\nOPENROUTER_API_KEY=keep\n')
+    fs.writeFileSync(join(home, 'config.yaml'), 'platforms:\n  telegram:\n    enabled: true\nkeep: 1\n')
+    const a = io({ HERMESAPP_DATA: d })
+    expect(await main(['channels', 'clean-files'], a.io)).toBe(0)
+    expect(fs.readFileSync(join(home, '.env'), 'utf8')).toBe('OPENROUTER_API_KEY=keep\n')
+    expect(fs.readFileSync(join(home, 'config.yaml'), 'utf8')).not.toContain('telegram')
+    const marker = JSON.parse(fs.readFileSync(join(d, 'channels-removed.json'), 'utf8'))
+    expect(marker.done.sort()).toEqual(['config', 'env', 'pairing'])
+    // The owner is told by the brain (it has the inbox), and nothing secret is printed.
+    expect(marker.told).toBe(false)
+    expect([...a.out, ...a.err].join('')).not.toContain('123:abc')
+    // A second start: nothing to do.
+    const b = io({ HERMESAPP_DATA: d })
+    expect(await main(['channels', 'clean-files'], b.io)).toBe(0)
+    expect(await main(['channels', 'nope'], io({ HERMESAPP_DATA: d }).io)).toBe(1)
+  })
+  it('B7: cron hold-missed holds the missed runs before a gateway start, only where the two machines sync; under the engine lock', async () => {
+    const d = data()
+    const home = builtinLayout(d).home
+    fs.mkdirSync(join(home, 'cron'), { recursive: true })
+    const late = new Date(Date.now() - 3_600_000).toISOString()
+    const jobs = { jobs: [{ id: 'v1', name: 'Report', schedule: { kind: 'cron', expr: '0 9 * * *' }, enabled: true, state: 'scheduled', next_run_at: late }] }
+    fs.writeFileSync(join(home, 'cron', 'jobs.json'), JSON.stringify(jobs))
+    const locked: string[] = []
+    const cronLock = async <T>(dir: string, fn: () => T | Promise<T>) => {
+      locked.push(dir)
+      return fn()
+    }
+    // Not paired with a Mac: nobody else may have offered the run, the engine's own rule.
+    const a = io({ HERMESAPP_DATA: d })
+    const code = await main(['cron', 'hold-missed'], a.io, { cronLock })
+    expect(a.err.join('')).toBe('')
+    expect(code).toBe(0)
+    expect(JSON.parse(a.out.join(''))).toEqual({ held: 0, released: 0 })
+    expect(JSON.parse(fs.readFileSync(join(home, 'cron', 'jobs.json'), 'utf8'))).toEqual(jobs)
+    writeHubPair(d, fileSecretBox(join(d, 'secret.key')), { macId: 'mac-1', ...newPairSecrets() })
+    writeHomeState(join(d, 'homebase'), { mode: 'shared', homeId: 'h', generation: 1, home: machineId(d), since: 0, peers: [] })
+    const b = io({ HERMESAPP_DATA: d })
+    expect(await main(['cron', 'hold-missed'], b.io, { cronLock })).toBe(0)
+    expect(JSON.parse(b.out.join(''))).toEqual({ held: 1, released: 0 })
+    expect(locked).toEqual([join(home, 'cron')])
+    expect(JSON.parse(fs.readFileSync(join(home, 'cron', 'jobs.json'), 'utf8')).jobs[0]).toMatchObject({ enabled: false, paused_reason: BACK_HOLD_REASON, next_run_at: late })
+    expect(b.err.join('')).not.toContain('Report')
+    expect(await main(['cron', 'nope'], io({ HERMESAPP_DATA: d }).io)).toBe(1)
   })
 })

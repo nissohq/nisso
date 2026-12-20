@@ -1,11 +1,12 @@
 import fs from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { parseDocument } from 'yaml'
 import { ENV_DOC, mergeEnvDoc, sha256 as sha256Hex, type EnvDoc } from './docs'
 import { HUB_DB, SYNC_DIR } from './hub-store'
 
 /**
- * The hub's documents (spec 2026-12-12 §5.1), in the same hub.db as the gateway owners:
+ * The hub's documents (spec 2026-12-12 §5.1), in the same hub.db as the machines and the selection:
  *
  * - `docs`: the current revision of every logical path (content as bytes; the env doc is a JSON map of sealed values);
  * - `log`: one global, increasing `seq` of every change; clients pull "everything after my seq";
@@ -120,6 +121,91 @@ interface DocRow {
 }
 
 const profileOf = (path: string): string => path.split('/')[1] ?? ''
+
+/** Keys the engine keeps in config.yaml for itself (its schema version), not the owner's settings. */
+const ENGINE_CONFIG_KEYS = new Set(['_config_version'])
+
+/** Maps with their keys in order, so that the order a machine wrote them in does not count. */
+function canonical(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canonical)
+  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical((v as Record<string, unknown>)[k])]))
+  return v
+}
+
+/**
+ * B4: two saves of a bot's config.yaml that hold the same settings: the same YAML 1.1 (as the engine reads it), whatever the key order and the
+ * engine's schema version. Both machines' one-time channels cleanup (and an engine update) save it while the sync is
+ * paused; that is not a conflict the owner has to look at. Anything that cannot be read as YAML compares by bytes.
+ */
+export function sameConfig(a: Buffer, b: Buffer): boolean {
+  const read = (x: Buffer): string | null => {
+    try {
+      // Review M7: as the engine reads it (PyYAML, YAML 1.1: `on`/`yes` are booleans, `0755` is octal).
+      const doc = parseDocument(x.toString('utf8'), { version: '1.1' })
+      if (doc.errors.length) return null
+      const v = doc.toJS({ maxAliasCount: 100 }) as unknown
+      if (v && typeof v === 'object' && !Array.isArray(v)) for (const k of ENGINE_CONFIG_KEYS) delete (v as Record<string, unknown>)[k]
+      return JSON.stringify(canonical(v))
+    } catch {
+      return null
+    }
+  }
+  const x = read(a)
+  return x !== null && x === read(b)
+}
+const CRON_JOB_DOC = /^bot\/[^/]+\/cron\/[A-Za-z0-9_-]{1,64}\.json$/
+
+/**
+ * B6: two saves of a job's doc that differ only in its home, at the same home epoch: both machines gave the job a home
+ * at once (the first pass after an update, or two moves at once). Not the owner's conflict: the machines' own tie-break
+ * decides (`'mac' < 'vps'`, cron-sync). Returns which save wins, or null when the saves differ otherwise.
+ */
+export function homeRace(cur: Buffer, incoming: Buffer): 'cur' | 'incoming' | null {
+  const read = (b: Buffer): Record<string, unknown> | null => {
+    try {
+      const v = JSON.parse(b.toString('utf8')) as unknown
+      return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+    } catch {
+      return null
+    }
+  }
+  const a = read(cur)
+  const b = read(incoming)
+  if (!a || !b || typeof a.home !== 'string' || typeof b.home !== 'string' || a.homeEpoch !== b.homeEpoch) return null
+  const rest = (d: Record<string, unknown>) => JSON.stringify(canonical({ ...d, home: undefined, homeEpoch: undefined }))
+  if (rest(a) !== rest(b)) return null
+  return b.home < a.home ? 'incoming' : 'cur'
+}
+
+/**
+ * A last-runs doc (`{ by, runs: { <uid>: ms } }`) that is newer than the one here: no run older than here, and one run
+ * newer or new. Run times only grow, so the writer's latest copy is the newest; an unreadable one is not newer.
+ */
+function newerRuns(cur: Buffer, incoming: Buffer): boolean {
+  const runs = (b: Buffer): Record<string, unknown> | null => {
+    try {
+      const r = (JSON.parse(b.toString('utf8')) as { runs?: unknown }).runs
+      return r && typeof r === 'object' && !Array.isArray(r) ? (r as Record<string, unknown>) : null
+    } catch {
+      return null
+    }
+  }
+  const a = runs(cur)
+  const b = runs(incoming)
+  if (!a || !b) return false
+  let newer = false
+  for (const [uid, t] of Object.entries(b)) {
+    if (typeof t !== 'number') return false
+    const was = a[uid]
+    if (typeof was === 'number' && was > t) return false
+    if (typeof was !== 'number' || t > was) newer = true
+  }
+  return newer
+}
+
+/** Docs only one machine writes (`cronlast-<machine>.json`, its last runs); the other only sends them on as they came. */
+const SINGLE_WRITER = /^bot\/[^/]+\/cronlast-(mac|vps)\.json$/
+const isConfig = (path: string): boolean => path.endsWith('/config.yaml') && path.split('/').length === 3
 const isEnv = (path: string): boolean => path.endsWith(`/${ENV_DOC}`) && path.split('/').length === 3
 
 export function openDocStore(dataDir: string, now: () => number = Date.now): DocStore {
@@ -206,17 +292,49 @@ export function openDocStore(dataDir: string, now: () => number = Date.now): Doc
     const content = deleted ? Buffer.alloc(0) : Buffer.from(f.content as string, 'base64')
     if (cur && f.baseRev !== curRev) {
       // §5.6: another machine saved this file since this one last saw it. The later save (hub clock) wins.
+      const same = !deleted && !cur.deleted && isConfig(f.path) && sameConfig(Buffer.from(cur.content), content)
+      // B8: this machine saved it last itself (its outbox drains a chain of its own saves): its newer save, no conflict.
+      if (cur.edited_by === machine) {
+        keepHistory({ path: f.path, rev: curRev, sha256: cur.sha256, content: cur.content, by: cur.edited_by, at: cur.edited_at })
+        out.seq = write(f.path, curRev + 1, deleted ? '' : f.sha256, content, machine, at, deleted)
+        out.revs[f.path] = curRev + 1
+        return
+      }
+      // B8: a single-writer doc (a machine's own last runs) never conflicts. A copy that is not newer than the one here
+      // (sent on late by the other machine) leaves it; a newer one (the writer's own, over a copy the other machine sent
+      // on, M-B8a) is written.
+      if (SINGLE_WRITER.test(f.path)) {
+        if (deleted || cur.deleted || !newerRuns(Buffer.from(cur.content), content)) {
+          out.revs[f.path] = curRev
+          return
+        }
+        keepHistory({ path: f.path, rev: curRev, sha256: cur.sha256, content: cur.content, by: cur.edited_by, at: cur.edited_at })
+        out.seq = write(f.path, curRev + 1, f.sha256, content, machine, at, false)
+        out.revs[f.path] = curRev + 1
+        return
+      }
+      const race = !deleted && !cur.deleted && CRON_JOB_DOC.test(f.path) ? homeRace(Buffer.from(cur.content), content) : null
+      if (race === 'cur') {
+        out.revs[f.path] = curRev
+        return
+      }
+      if (race === 'incoming') {
+        keepHistory({ path: f.path, rev: curRev, sha256: cur.sha256, content: cur.content, by: cur.edited_by, at: cur.edited_at })
+        out.seq = write(f.path, curRev + 1, f.sha256, content, machine, at, false)
+        out.revs[f.path] = curRev + 1
+        return
+      }
       if (at >= cur.edited_at) {
         keepHistory({ path: f.path, rev: curRev, sha256: cur.sha256, content: cur.content, by: cur.edited_by, at: cur.edited_at })
         out.seq = write(f.path, curRev + 1, deleted ? '' : f.sha256, content, machine, at, deleted)
         out.revs[f.path] = curRev + 1
-        out.conflicts.push(conflict(f.path, machine, cur.edited_by, curRev, at, machine))
+        if (!same) out.conflicts.push(conflict(f.path, machine, cur.edited_by, curRev, at, machine))
       } else {
         // The incoming save is older: kept in history under a rev of its own, the current one stays.
         const lostRev = -(Number((db.prepare('SELECT count(*) AS n FROM history WHERE path = ? AND rev < 0').get(f.path) as { n: number }).n) + 1)
         keepHistory({ path: f.path, rev: lostRev, sha256: deleted ? '' : f.sha256, content, by: machine, at })
         out.revs[f.path] = curRev
-        out.conflicts.push(conflict(f.path, cur.edited_by, machine, lostRev, at, machine))
+        if (!same) out.conflicts.push(conflict(f.path, cur.edited_by, machine, lostRev, at, machine))
       }
       return
     }

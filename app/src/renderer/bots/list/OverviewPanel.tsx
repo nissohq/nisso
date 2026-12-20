@@ -1,4 +1,4 @@
-import { Cable, ChevronRight, Clock, KeyRound, LayoutGrid, Send, Sparkles } from 'lucide-react'
+import { Cable, ChevronRight, Clock, KeyRound, LayoutGrid, Sparkles } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { BotOverview, BotSection, OverviewRow } from '../../../shared/bots'
 import { useNav } from '../../shell/Nav'
@@ -22,8 +22,6 @@ function iconFor(kind: OverviewRow['kind']): ReactNode {
       return <Clock {...ICON_PROPS} />
     case 'skills':
       return <Sparkles {...ICON_PROPS} />
-    case 'channel':
-      return <Send {...ICON_PROPS} />
     case 'mcp':
       return <Cable {...ICON_PROPS} />
     case 'toolsets':
@@ -152,7 +150,7 @@ export function OverviewPanel({ row, onClose }: Props) {
                 <Row key={i} row={r} />
               ))}
             </Block>
-            <Block title={t('bots.panel.reaches')} link={t('bots.panel.settingsLink')} onLink={deep('messaging')}>
+            <Block title={t('bots.panel.reaches')} link={t('bots.panel.settingsLink')} onLink={deep('tools')}>
               {data.reaches.slice(0, 4).map((r, i) => (
                 <Row key={i} row={r} />
               ))}

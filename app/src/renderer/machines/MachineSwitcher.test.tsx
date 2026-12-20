@@ -14,7 +14,7 @@ const info = (o: Partial<HomebaseInfo> = {}): HomebaseInfo => ({ mode: 'builtin'
 const withVps = (homeOnVps = false): HomebaseInfo => info({ role: homeOnVps ? 'guest' : 'home', home: homeOnVps ? VPS : MAC, self: MAC, peers: [MAC, VPS] })
 const shared = (): HomebaseInfo => info({ role: 'home', home: MAC, self: MAC, peers: [MAC, VPS], homeMode: 'shared' })
 
-function mount(o: { home?: HomebaseInfo; vpsUp?: boolean; hosts?: ConnectionView[]; sharing?: boolean; setActive?: (to: string, force: boolean) => Promise<string> } = {}) {
+function mount(o: { home?: HomebaseInfo; vpsUp?: boolean; hosts?: ConnectionView[]; sharing?: boolean; setActive?: (to: string) => Promise<string> } = {}) {
   const m = mockChatApi({ title: null })
   const api = Object.assign(m.api, {
     getConn: vi.fn(async () => ({ server: 'up', auth: 'signed-in' })),
@@ -26,6 +26,8 @@ function mount(o: { home?: HomebaseInfo; vpsUp?: boolean; hosts?: ConnectionView
     bots: vi.fn(async () => []),
     userName: vi.fn(async () => 'Oscar Miller'),
     cronJobs: vi.fn(async () => []),
+    cronPause: vi.fn(async () => undefined),
+    cronResume: vi.fn(async () => undefined),
     getAppPrefs: vi.fn(async () => ({ hiddenBots: [] as string[] })),
     setAppPrefs: vi.fn(async (p: unknown) => p),
     sessions: vi.fn(async () => []),
@@ -74,37 +76,42 @@ test('Mac only: the chip says Mac, the menu has just this Mac and "Add a machine
   expect(screen.queryByRole('region', { name: /You are working on|You're working on|You're a guest on/ })).toBeNull()
 })
 
-test('shared mode: both rows run; picking the VPS shows its window and selects it for the bots; the Mac row hides it and selects the Mac', async () => {
+test('shared mode: both rows run; picking the VPS shows its window and selects it; the Mac row hides it and selects the Mac; nothing moves', async () => {
   const api = mount({ home: shared() })
   const menu = await openMenu()
   await waitFor(() => expect(row(menu, /^VPS/)).toHaveTextContent('running'))
   await waitFor(() => expect(row(menu, /^VPS/)).toHaveTextContent('nisso-vps · the same bots · 3 waiting'))
   expect(row(menu, /This Mac/)).toHaveTextContent('running')
+  expect(menu.getByText('Picks which machine you see. Nothing moves to it.')).toBeInTheDocument()
   expect(api.homebasePeerReachable).toHaveBeenCalledWith('vps-1')
   await userEvent.click(row(menu, /^VPS/))
   expect(api.homebaseGuestView).toHaveBeenCalledWith(true)
-  await waitFor(() => expect(api.syncSetActive).toHaveBeenCalledWith('vps', false))
+  await waitFor(() => expect(api.syncSetActive).toHaveBeenCalledWith('vps'))
   expect(await chip()).toHaveAccessibleName('Machine switcher: VPS, running')
   const strip = screen.getByRole('region', { name: 'You are working on the VPS.' })
   expect(strip).toHaveTextContent('What you start here runs there. The bots are the same on both machines.')
   expect(screen.queryByRole('alertdialog')).toBeNull()
   await userEvent.click((await openMenu()).getByRole('menuitemradio', { name: /This Mac/ }))
   expect(api.homebaseGuestView).toHaveBeenLastCalledWith(false)
-  await waitFor(() => expect(api.syncSetActive).toHaveBeenLastCalledWith('mac', false))
+  await waitFor(() => expect(api.syncSetActive).toHaveBeenLastCalledWith('mac'))
   expect(await chip()).toHaveAccessibleName('Machine switcher: This Mac, running')
   expect(api.homebaseMove).not.toHaveBeenCalled()
+  expect(api.cronPause).not.toHaveBeenCalled()
+  expect(api.cronResume).not.toHaveBeenCalled()
 })
 
-test('shared mode, the VPS runs the bots and does not answer: picking the Mac asks first, then switches back with force', async () => {
-  const api = mount({ home: shared(), vpsUp: false, setActive: async (_to, force) => (force ? 'moved' : 'unreachable') })
+test('shared mode, the VPS does not answer: picking the Mac shows it at once and asks nothing', async () => {
+  const api = mount({ home: shared(), vpsUp: false })
   const menu = await openMenu()
   await waitFor(() => expect(row(menu, /^VPS/)).toHaveTextContent('unreachable'))
   await userEvent.click(row(menu, /This Mac/))
-  const ask = await screen.findByRole('alertdialog', { name: 'Switch back to the Mac?' })
+  await waitFor(() => expect(api.syncSetActive).toHaveBeenCalledWith('mac'))
   expect(api.syncSetActive).toHaveBeenCalledTimes(1)
-  await userEvent.click(within(ask).getByRole('button', { name: 'Switch back to the Mac' }))
-  await waitFor(() => expect(api.syncSetActive).toHaveBeenLastCalledWith('mac', true))
-  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(await chip()).toHaveAccessibleName('Machine switcher: This Mac, running')
+  expect(api.homebaseMove).not.toHaveBeenCalled()
+  expect(api.cronPause).not.toHaveBeenCalled()
+  expect(api.cronResume).not.toHaveBeenCalled()
 })
 
 test('shared mode: picking a guest host does not change where the bots run', async () => {

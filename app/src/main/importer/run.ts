@@ -8,7 +8,7 @@ import { MAIN_BOT } from '../../shared/main-bot'
 import { conversationBytes } from '../engine/import-sources'
 import { stateFilesFrozen, type StateFile } from '../state-file'
 import { newJournal, readJournal, type Journal } from './journal'
-import { isChosen, withChannels, withFailure, withReport, type PhaseReport } from './result'
+import { isChosen, withFailure, withReport, type PhaseReport } from './result'
 import { logFailure, WriterStopped } from './stage'
 import { Staging, sweepStaging } from './staging'
 import { hasBot, REDONE, writePhase, type StepDeps } from './steps'
@@ -361,7 +361,6 @@ export class ImportRun extends EventEmitter {
   }
 
   private finish(run: Journal, phase: ImportPhase, c: AgentChoice, key: string): void {
-    if (phase === 'agents') run.result = withChannels(run.result, run.agents.find((x) => x.id === c.id)!, c)
     run.finished.push(key)
     delete run.tries[key]
     this.save(run)

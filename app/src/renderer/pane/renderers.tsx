@@ -16,6 +16,8 @@ export interface TabContext {
   close(tabId: string): void
   retitle(tabId: string, title: string): void
   retarget(tabId: string, sessionId: string): void
+  /** A file tab follows its file to a new path. */
+  repath?(tabId: string, path: string): void
   /** Left out where a new conversation cannot change its bot (the phone's sheet). */
   giveTo?: PaneStore['giveTo']
 }
@@ -60,7 +62,7 @@ export const tabRenderers: Renderers = {
       onTitle={(title) => ctx.retitle(tab.id, title)}
     />
   ),
-  file: (tab, ctx) => (tab.edit ? <DocTab path={tab.path} onClose={() => ctx.close(tab.id)} /> : <FileViewer path={tab.path} />),
+  file: (tab, ctx) => (tab.edit ? <DocTab path={tab.path} onClose={() => ctx.close(tab.id)} onMoved={ctx.repath && ((p) => ctx.repath!(tab.id, p))} /> : <FileViewer path={tab.path} />),
   url: (tab) => <UrlView url={tab.url} />,
   snippet: (tab) => <SnippetView title={tab.title} code={tab.code} language={tab.language} />,
   image: (tab) => <ImageTabView title={tab.title} dataUrl={tab.dataUrl} />,

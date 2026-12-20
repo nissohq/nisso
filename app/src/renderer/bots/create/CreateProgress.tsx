@@ -1,10 +1,9 @@
 // The wizard's "Creating <Name>…" and "<Name> was created, one step failed" views (BotCreate-10/11).
-import { useState } from 'react'
 import { CREATE_STEP_LABEL_KEYS, type CreateBotInput, type CreateProgress as Progress } from '../../../shared/bots'
 import { translateLive as tr } from '../../../shared/i18n/errors'
 import { useT } from '../../i18n/I18nProvider'
-import { dropChannel, failedSteps, replaceToken, retryGateway, secs, type CreateRun } from './run'
-import { Btn, Field, Note } from './ui'
+import { failedSteps, secs, type CreateRun } from './run'
+import { Btn, Note } from './ui'
 
 const planned = (p: Progress, i: CreateBotInput): string => {
   switch (p.step) {
@@ -16,10 +15,6 @@ const planned = (p: Progress, i: CreateBotInput): string => {
       return i.model ? i.model.model : tr('bots.progress.likeAssistant')
     case 'access':
       return tr('bots.progress.access')
-    case 'channel':
-      return i.telegram ? tr('bots.progress.tokenAndAllowlist') : tr('bots.create.noChannel')
-    case 'gateway':
-      return i.telegram ? `${i.id} gateway` : tr('bots.create.gatewayNotNeeded')
     case 'routine':
       return i.routine ? i.routine.name : tr('bots.progress.noRoutine')
     case 'appMcp':
@@ -60,14 +55,8 @@ export function progressHead(r: CreateRun): { title: string; sub: string } {
   const name = r.input.displayName
   if (!runFinished(r) || runOk(r)) return { title: tr('bots.progress.creating', { name }), sub: tr('bots.progress.creatingSub') }
   if (!r.result?.created) return { title: tr('bots.progress.notCreated', { name }), sub: tr('bots.progress.notCreatedSub') }
-  const tg = failedSteps(r).some((s) => s.step === 'gateway' || s.step === 'channel')
-  return {
-    title: tr('bots.progress.partial', { name }),
-    sub: tg ? tr('bots.progress.partialTelegram') : tr('bots.progress.partialOther')
-  }
+  return { title: tr('bots.progress.partial', { name }), sub: tr('bots.progress.partialOther') }
 }
-
-const conflict = (d: string | undefined) => /másik gateway|another gateway|conflict/i.test(d ?? '') // i18n-ignore: matches the step text in either language
 
 export interface ProgressViewProps {
   run: CreateRun
@@ -81,7 +70,6 @@ export function ProgressBody({ run }: { run: CreateRun }) {
   const { t } = useT()
   const done = run.steps.filter((s) => s.status === 'done' || s.status === 'skipped' || s.status === 'failed').length
   const failed = failedSteps(run)
-  const gw = failed.find((s) => s.step === 'gateway')
   return (
     <>
       <ProgressList run={run} />
@@ -92,13 +80,7 @@ export function ProgressBody({ run }: { run: CreateRun }) {
       )}
       {run.error && <Note tone="bad">{run.error}</Note>}
       {run.result && !run.result.created && <Note tone="bad">{failed[0]?.detail || t('bots.progress.profileNotCreated')}</Note>}
-      {gw &&
-        (conflict(gw.detail) ? (
-          <Note tone="bad">{t('bots.progress.tokenConflict')}</Note>
-        ) : (
-          <Note tone="bad">{t('bots.progress.telegramNotConnected')}</Note>
-        ))}
-      {failed.length > 0 && !gw && run.result?.created && (
+      {failed.length > 0 && run.result?.created && (
         <Note tone="warn">{failed.map((s) => `${t(CREATE_STEP_LABEL_KEYS[s.step])}: ${s.detail ?? t('bots.progress.stepFailed')}`).join(' ')}</Note>
       )}
     </>
@@ -107,8 +89,6 @@ export function ProgressBody({ run }: { run: CreateRun }) {
 
 export function ProgressFoot({ run, onBackground, onFinish, onBackToWizard }: ProgressViewProps) {
   const { t } = useT()
-  const [token, setToken] = useState<string | null>(null)
-  const id = run.input.id
   if (!runFinished(run))
     return (
       <>
@@ -126,51 +106,11 @@ export function ProgressFoot({ run, onBackground, onFinish, onBackToWizard }: Pr
         </Btn>
       </>
     )
-  const failed = failedSteps(run)
-  const tg = failed.some((s) => s.step === 'gateway' || s.step === 'channel')
-  if (!tg)
-    return (
-      <>
-        <span className="bc-flex" />
-        <Btn kind="primary" onClick={onFinish}>
-          {t('bots.progress.openBot')}
-        </Btn>
-      </>
-    )
-  if (token !== null)
-    return (
-      <>
-        <Btn disabled={run.retrying} onClick={() => setToken(null)}>
-          {tr('common.cancel')}
-        </Btn>
-        <span className="bc-flex" />
-        <Field>
-          <input className="bc-input is-mono" aria-label={tr('bots.progress.newToken')} autoFocus placeholder={tr('bots.progress.newTokenPlaceholder')} value={token} onChange={(e) => setToken(e.target.value)} />
-        </Field>
-        <Btn
-          kind="primary"
-          disabled={run.retrying || !token.trim()}
-          onClick={() =>
-            void replaceToken(id, token).then(() => {
-              setToken(null)
-            })
-          }
-        >
-          {run.retrying ? t('bots.progress.starting') : t('bots.progress.saveRestart')}
-        </Btn>
-      </>
-    )
   return (
     <>
-      <Btn disabled={run.retrying} onClick={() => void dropChannel(id).then(onFinish)}>
-        {tr('bots.progress.continueNoChannel')}
-      </Btn>
       <span className="bc-flex" />
-      <Btn disabled={run.retrying} onClick={() => setToken('')}>
-        {tr('bots.progress.replaceToken')}
-      </Btn>
-      <Btn kind="primary" disabled={run.retrying} onClick={() => void retryGateway(id)}>
-        {run.retrying ? t('bots.progress.retrying') : t('bots.progress.retry')}
+      <Btn kind="primary" onClick={onFinish}>
+        {t('bots.progress.openBot')}
       </Btn>
     </>
   )

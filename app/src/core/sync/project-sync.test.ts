@@ -81,7 +81,7 @@ function rig(older?: string) {
       trigger: async () => undefined
     }
     const syncDir = tmp()
-    const cron = cronSync({ syncDir, self, home: () => home, api, selected: () => ({ self: self === MAC, epoch: 1 }), now: () => clock, log: () => undefined })
+    const cron = cronSync({ syncDir, self, selfName: self === MAC ? 'mac' : 'vps', home: () => home, api, selected: () => ({ self: self === MAC, epoch: 1 }), now: () => clock, log: () => undefined })
     const log: string[] = []
     const file = new StateFile(join(tmp(), 'nisso-projects.json'))
     let ids = 0

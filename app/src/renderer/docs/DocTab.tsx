@@ -8,7 +8,8 @@ import { FileViewer } from '../viewers/FileViewer'
 import { DocEditor } from './DocEditor'
 import { baseName } from './format'
 
-export function DocTab({ path, onClose }: { path: string; onClose(): void }) {
+/** `onMoved`: the document went elsewhere (on the phone, or by a bot); the tab follows it. */
+export function DocTab({ path, onClose, onMoved }: { path: string; onClose(): void; onMoved?(path: string): void }) {
   const nav = useNav()
   const host = usePaneHost()
   const [places, setPlaces] = useState<Place[] | null>(null)
@@ -48,6 +49,7 @@ export function DocTab({ path, onClose }: { path: string; onClose(): void }) {
         }
         onCrumb={(folder) => nav.openFile(folder, { folder: true })}
         onClose={onClose}
+        onMoved={onMoved}
         onOpenDoc={(p) => host.open({ kind: 'file', path: p, title: baseName(p), ...(isDocPath(p) ? { edit: true } : {}) })}
       />
     </div>

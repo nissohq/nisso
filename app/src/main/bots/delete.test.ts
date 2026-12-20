@@ -23,7 +23,6 @@ describe('deletePreview', () => {
       sessions: 6,
       cronJobs: [{ id: 'j1', name: 'Weekly source collection' }, { id: 'j2', name: 'Watching competitor blogs' }],
       skills: 3,
-      channels: [{ platform: 'telegram', label: 'Telegram' }],
       alias: true,
       kanbanTasks: 4
     })

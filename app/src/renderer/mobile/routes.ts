@@ -101,6 +101,26 @@ export function toHash(r: MobileRoute): string {
 /** The list of projects; `path`: the id of one, the part of it that is open, and the folders under its documents. */
 export const projectsRoute = (...path: string[]): MobileRoute => ({ tab: 'more', section: 'projects', ...(path.length > 0 && { path }) })
 
+/** A document open on the phone: `#/more/files/doc/<path>`, the path one segment (the list stays at `#/more/files`). */
+export const docRoute = (path: string): MobileRoute => ({ tab: 'more', section: 'files', path: ['doc', path] })
+
+/** The path of the document a route opens; null when it opens none. */
+export function docOf(r: MobileRoute): string | null {
+  return r.tab === 'more' && r.section === 'files' && r.path?.[0] === 'doc' && r.path[1] ? r.path[1] : null
+}
+
+const EMBED = '#/doc-embed/'
+
+/** The document's writing surface alone, for the iPhone app's WebView: `#/doc-embed/<encoded path>`. */
+export const docEmbedHash = (path: string): string => EMBED + enc(path)
+
+/** The document of an embedded address; null when the address is not one. */
+export function parseDocEmbed(h: string): string | null {
+  if (!h.startsWith(EMBED)) return null
+  const path = dec(h.slice(EMBED.length))
+  return path || null
+}
+
 /** History-state key that remembers the hash a pushed entry came from (see `pushRoute`/`backTo`). */
 const FROM = 'mFrom'
 

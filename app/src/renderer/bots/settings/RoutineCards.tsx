@@ -6,6 +6,7 @@ import type { CronJob } from '../../../shared/cron'
 import { liveLang, translateLive } from '../../../shared/i18n/errors'
 import type { TFunction } from 'i18next'
 import { describeCron } from '../../cron/cronExpr'
+import { machineText, MOVE_POLL_MS, moveLabelKey, moveTarget } from '../../cron/cronText'
 import { cronStatus, errorOf } from '../../cron/cronUtil'
 import { ConfirmRow } from '../../manage/ConfirmRow'
 import { Btn, Group, Switch } from '../../settings/ui'
@@ -30,8 +31,10 @@ export function routineLine(j: CronJob, nowMs: number = Date.now()): string {
   const err = errorOf(j)
   const parts = [when]
   if (last) parts.push(cronStatus(j) === 'bad' && err ? `${dayLabel(last, nowMs)}: ${err}` : translateLive('bots.row.lastRan', { when: dayLabel(last, nowMs) }))
-  if (j.enabled && j.runs_on) parts.push(translateLive(j.runs_on === 'vps' ? 'cron.table.runsOnVps' : 'cron.table.runsOnMac'))
-  else if (j.enabled && next) parts.push(translateLive('bots.routine.next', { when: dayLabel(next, nowMs) }))
+  // With two machines: which one runs it (or that it is moving); the other machine's job has no next run here.
+  const where = machineText(j, liveT)
+  if (j.enabled && next) parts.push(translateLive('bots.routine.next', { when: dayLabel(next, nowMs) }))
+  if (where) parts.push(where)
   if (!j.enabled) parts.push(translateLive('bots.overview.badge.paused'))
   return parts.filter(Boolean).join(' · ')
 }
@@ -45,6 +48,13 @@ export function RoutineCards({ jobs, onChanged, onEdit, onNew }: { jobs: CronJob
   const [note, setNote] = useState<{ id: string; ok: boolean; text: string } | null>(null)
   const [on, setOn] = useState<Record<string, boolean>>({})
   useEffect(() => setOn({}), [jobs])
+  // A move on its way: read again until the new home has it (never assumed from here).
+  const isMoving = jobs.some((j) => j.moving)
+  useEffect(() => {
+    if (!isMoving) return
+    const timer = setTimeout(onChanged, MOVE_POLL_MS)
+    return () => clearTimeout(timer)
+  }, [isMoving, jobs, onChanged])
 
   useEffect(() => {
     if (!menu) return
@@ -74,6 +84,12 @@ export function RoutineCards({ jobs, onChanged, onEdit, onNew }: { jobs: CronJob
     }
   }
 
+  /** Off while on its way; the list is read again also after a failed one (it may have gone through on the other side). */
+  const move = async (j: CronJob, to: 'mac' | 'vps') => {
+    if (busy === j.id) return
+    if (!(await act(j, () => window.nisso.cronMove(j.id, to, j.profile), tr('cron.moved'), tr('cron.err.move')))) onChanged()
+  }
+
   const flip = async (j: CronJob) => {
     const next = !(on[j.id] ?? j.enabled)
     setOn((o) => ({ ...o, [j.id]: next }))
@@ -95,6 +111,7 @@ export function RoutineCards({ jobs, onChanged, onEdit, onNew }: { jobs: CronJob
         const st = cronStatus(j)
         const ran = !!secs(j.last_run_at)
         const name = j.name || j.id
+        const to = moveTarget(j)
         return (
           <div key={j.id} className="bp-rt">
             <div className="st-row bp-ov-row">
@@ -120,6 +137,11 @@ export function RoutineCards({ jobs, onChanged, onEdit, onNew }: { jobs: CronJob
                     <button type="button" role="menuitem" onClick={() => (setMenu(null), nav.navigate('cron'))}>
                       {tr('bots.routine.openInCron')}
                     </button>
+                    {to && (
+                      <button type="button" role="menuitem" disabled={busy === j.id} onClick={() => (setMenu(null), void move(j, to))}>
+                        {tr(moveLabelKey(to))}
+                      </button>
+                    )}
                     <button type="button" role="menuitem" className="is-bad" onClick={() => (setMenu(null), setConfirm(j.id))}>
                       {tr('common.delete')}
                     </button>

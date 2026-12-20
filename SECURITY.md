@@ -49,10 +49,9 @@ what bots ask for, edit tasks and scheduled jobs, change a bot's instructions, s
 turn already added MCP servers on or off. It can list and read files on the machine it is connected to, except
 protected ones (Nisso's and the engine's data, SSH and cloud keys, key files, `.env` files, shell history); other
 programs' data, such as browser profiles, is not on that list. Because it can instruct bots and approve their
-commands, treat it as able to run commands on that machine. It can also change the tokens of messaging bots (Telegram
-and others). It cannot add or change other API keys or saved logins, pair other devices, install or update the app or
-the engine, create or delete bots, write documents through the document editor, move Nisso to another machine, or lend
-bots. If you lose a phone, remove it in Settings; its access ends at once.
+commands, treat it as able to run commands on that machine. It cannot add or change API keys or saved logins, pair
+other devices, install or update the app or the engine, create or delete bots, write documents through the document
+editor, move Nisso to another machine, or lend bots. If you lose a phone, remove it in Settings; its access ends at once.
 
 **A VPS that shares its setup with your Mac.** The two machines keep the same bots, so the Mac accepts bot settings,
 skills, instructions, API keys and memory from the VPS. Those settings can name programs to start (MCP servers) and
@@ -81,9 +80,10 @@ guest), when you turn sharing off and when Nisso quits. The Mac's Tailscale name
 folder you pick, and reads only such an install, with the workspaces and skills its settings name and `~/.agents/skills`.
 It writes nothing there. An old Hindsight is asked over HTTP only when its address is loopback, with the key its settings
 hold; whatever answers at that address is taken for it. What you bring over is trusted like your own: instructions, skills
-and memories reach your bots as they are, and an MCP server is a program that runs as you. Scheduled jobs and Telegram
-arrive switched off, and so do MCP servers whose key is missing. Keys come only when you tick that, keys of model
-providers never. The phone cannot start or see an import.
+and memories reach your bots as they are, and an MCP server is a program that runs as you. Scheduled jobs arrive switched
+off, and so do MCP servers whose key is missing; a job that sent its results to a chat sends them to the app. Keys come
+only when you tick that, keys of model providers never. Messaging channels such as Telegram are not part of Nisso: the
+import names them, and their tokens and allowed users never come over. The phone cannot start or see an import.
 
 **Web pages and other programs.** Nisso listens only on the machine itself; Tailscale, or on a VPS its own HTTPS
 server, publishes the doors. Requests that come from a web page of another site are refused.

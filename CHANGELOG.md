@@ -6,6 +6,21 @@ All notable changes to Nisso are listed here, newest first. Dates are release da
 
 Nothing yet.
 
+## [0.1.4] - 2026-12-20
+
+### New features
+
+- You can edit the documents on your Mac from the phone. Make new documents and folders, rename, move, favourite and delete them (a deleted file goes to the Mac's Trash), and share a document as a PDF. The bar above the keyboard has formatting, photos and dictation; in a table it adds and deletes rows and columns, and a block's menu moves, duplicates and deletes it. If the connection breaks meanwhile, the phone keeps the text and saves it as soon as it reaches the Mac again. If a bot edits the same file meanwhile, you decide which version stays, and both are kept in the History.
+
+### Improvements
+
+- Scheduled jobs run on the machine where you made them. Each job shows its machine (Mac or VPS) and can be moved to the other from its menu. If the machine a job lives on is off, the other one does not take over: the missed run goes to Needs you, where you can run it here once or move the job here. When the VPS is back, it waits a few minutes before it runs what it missed, so a job you ran or moved in the meantime does not run twice. The machine switcher only picks which machine you look at and moves nothing. If you have a VPS, update it right after the Mac (Settings › Home › Update the VPS). Until then, jobs keep running where they ran; a job made on the Mac in the meantime runs on the Mac, one made on the VPS may wait until the VPS is updated, and jobs cannot be moved.
+- Telegram and the other messaging channels are gone. After the update the app tells you once, and deletes the stored bot tokens; your own keys (an MCP server's, for example) stay. To be sure, also revoke the old bot tokens with the provider. You reach your bots in the phone app.
+
+### Bug fixes
+
+- Conversations and scheduled jobs work on the VPS again. Until now a conversation there did not start, and the two machines' settings were not kept the same. Updating the VPS now also removes the old files it no longer uses.
+
 ## [0.1.3] - 2026-12-18
 
 ### New features
@@ -113,6 +128,7 @@ First public release.
 - There is no Slack or Gmail integration.
 
 [Unreleased]: https://github.com/nissohq/nisso-releases/releases
+[0.1.4]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.4
 [0.1.3]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.3
 [0.1.2]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.2
 [0.1.1]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.1

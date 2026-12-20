@@ -128,12 +128,8 @@ export function installPlan(o: {
   const K = INSTALL_STEP_KEYS
   const ssh22 = ['from', o.publicSshFrom, 'to', 'any', 'port', '22', 'proto', 'tcp']
   const hindsight = o.memory === 'hindsight'
-  const unitNames = [...(hindsight ? ['hindsight'] : []), 'engine', 'gateway', 'brain'].map((s) => `${o.appId}-${s}.service`)
-  // Without Hindsight its memory pack (the bulk of the server pack) is never extracted.
-  const skipMemory = hindsight ? [] : ['--exclude=engine-pack/memory']
   const brainUnit = `${o.appId}-brain.service`
   const sudoersSrc = `${VPS_PATHS.units}/${o.appId}.sudoers`
-  const owned = ['brain-app', 'node', 'engine-pack'].map((d) => `${VPS_PATHS.root}/${d}`)
   const asUser = (...argv: string[]) => ['runuser', '-u', VPS_USER, '--', ...argv]
   const bridge = `http://127.0.0.1:${VPS_PORTS.bridge}`
   return [
@@ -148,27 +144,7 @@ export function installPlan(o: {
     { label: K.firewall, argv: ['sh', '-c', FIREWALL, 'sh', o.publicSshFrom] },
     // I8f: one root shell copies the pushed pack into a root-only mktemp dir, checks that copy against the hash the
     // Mac verified, and extracts exactly that copy (nothing can swap the file between check and tar).
-    {
-      label: K.unpack,
-      argv: [
-        'sh',
-        '-c',
-        'set -eu; d=$(mktemp -d); trap \'rm -rf "$d"\' EXIT; install -m 0600 -o root -g root "$2" "$d/pack"; ' +
-          'printf "%s  %s\\n" "$1" "$d/pack" | sha256sum -c --status -; r="$3"; shift 3; tar --zstd --no-same-owner "$@" -xf "$d/pack" -C "$r"',
-        'sh',
-        o.packSha256,
-        o.packFile,
-        VPS_PATHS.root,
-        ...skipMemory
-      ]
-    },
-    // units/ stays root's (it feeds root's installs); only the runtime dirs and the data dir belong to the VPS user.
-    { label: K.unpack, argv: ['chown', '-R', `${VPS_USER}:${VPS_USER}`, ...owned] },
-    { label: K.unpack, argv: ['install', '-d', '-m', '0700', '-o', VPS_USER, '-g', VPS_USER, VPS_PATHS.brainData] },
-    ...unitNames.map((u) => ({ label: K.units, argv: ['install', '-m', '0644', `${VPS_PATHS.units}/${u}`, `/etc/systemd/system/${u}`] })),
-    { label: K.units, argv: ['install', '-m', '0755', `${VPS_PATHS.units}/${BRAIN_CLI_NAME}`, BRAIN_CLI] },
-    { label: K.units, argv: ['install', '-m', '0755', '-o', 'root', '-g', 'root', `${VPS_PATHS.units}/${o.appId}-hands-tunnel`, tunnelInstallerPath(o.appId)] },
-    { label: K.units, argv: ['sh', '-c', 'umask 022; cat > "$1"', 'sh', brainEnvFile(o.appId)], stdin: env },
+    ...unpackSteps({ appId: o.appId, packFile: o.packFile, packSha256: o.packSha256, hindsight, env, extraUnits: [] }),
     { label: K.units, argv: ['systemctl', 'daemon-reload'] },
     // C2: only the brain is enabled; its ExecCondition keeps it (and the gateway) off until a move makes this the home.
     { label: K.units, argv: ['systemctl', 'enable', '--now', brainUnit] },
@@ -183,6 +159,40 @@ export function installPlan(o: {
   ]
 }
 
+/**
+ * The top-level dirs the server pack owns under the VPS user's home (scripts/server/pack.mjs). An update replaces each
+ * of them whole; nothing else there (brain/, edge-data/, .ssh/: the owner's data and keys) is ever touched.
+ */
+export const PACK_DIRS = ['brain-app', 'node', 'engine-pack', 'edge', 'units'] as const
+
+/**
+ * I8f + B2: one root shell copies the pushed pack into a root-only mktemp dir, checks that copy against the hash the Mac
+ * verified, and extracts exactly that copy (nothing can swap the file between check and tar) into a staging dir next to
+ * the pack dirs. Only then is each pack dir swapped for its new one (a rename on the same file system), so a file a newer
+ * pack dropped does not survive. A failed check or extract leaves the old pack as it was; a run cut off mid-swap is put
+ * right by the next run, which first moves back any old dir that is missing. $1 = sha256, $2 = the pushed file, $3 = the
+ * home, then tar's excludes.
+ */
+const UNPACK =
+  `set -eu; r="$3"; new="$r/.pack-new"; old="$r/.pack-old"; dirs="${PACK_DIRS.join(' ')}"; ` +
+  'for x in $dirs; do if [ ! -e "$r/$x" ] && [ -e "$old/$x" ]; then mv "$old/$x" "$r/$x"; fi; done; rm -rf "$new" "$old"; ' +
+  'd=$(mktemp -d); trap \'rm -rf "$d" "$new"\' EXIT; install -m 0600 -o root -g root "$2" "$d/pack"; ' +
+  'printf "%s  %s\\n" "$1" "$d/pack" | sha256sum -c --status -; shift 3; mkdir -m 0700 "$new"; ' +
+  'tar --zstd --no-same-owner "$@" -xf "$d/pack" -C "$new"; mkdir -m 0700 "$old"; ' +
+  'for x in $dirs; do [ -e "$new/$x" ] || continue; if [ -e "$r/$x" ]; then mv "$r/$x" "$old/$x"; fi; mv "$new/$x" "$r/$x"; done; rm -rf "$old"'
+
+/**
+ * B1: serve's stable token (`VPS_PATHS.serveToken`, the engine unit's EnvironmentFile), made once and kept, 0600. Run as
+ * the VPS user (review I2: root never writes in a dir that user owns, where a symlink could point anywhere): a new file
+ * comes from mktemp in the same dir and is renamed over the old one, so a symlink there is replaced, never written
+ * through. A good token stays (install and every update run this; retried safely). The token never reaches argv or
+ * output: od writes it straight into the file. $1 = the file.
+ */
+export const SERVE_TOKEN_STEP =
+  'set -eu; f="$1"; v=HERMES_DASHBOARD_SESSION_TOKEN; umask 077; mkdir -p "${f%/*}"; ' +
+  'if [ -L "$f" ] || ! grep -Eqx "$v=[0-9a-f]{64}" "$f" 2>/dev/null; then t=$(mktemp "$f.XXXXXX"); ' +
+  '{ printf "%s=" "$v"; od -An -N32 -tx1 /dev/urandom | tr -d " \\n"; echo; } > "$t"; mv -f "$t" "$f"; fi; chmod 0600 "$f"'
+
 /** The unpack and units steps both transports share (I8f: root checks the pushed copy against the verified hash). */
 function unpackSteps(o: { appId: string; packFile: string; packSha256: string; hindsight: boolean; env: string; extraUnits: string[]; edge?: boolean }): InstallStep[] {
   const K = INSTALL_STEP_KEYS
@@ -195,8 +205,7 @@ function unpackSteps(o: { appId: string; packFile: string; packSha256: string; h
       argv: [
         'sh',
         '-c',
-        'set -eu; d=$(mktemp -d); trap \'rm -rf "$d"\' EXIT; install -m 0600 -o root -g root "$2" "$d/pack"; ' +
-          'printf "%s  %s\\n" "$1" "$d/pack" | sha256sum -c --status -; r="$3"; shift 3; tar --zstd --no-same-owner "$@" -xf "$d/pack" -C "$r"',
+        UNPACK,
         'sh',
         o.packSha256,
         o.packFile,
@@ -206,6 +215,7 @@ function unpackSteps(o: { appId: string; packFile: string; packSha256: string; h
     },
     { label: K.unpack, argv: ['chown', '-R', `${VPS_USER}:${VPS_USER}`, ...owned] },
     { label: K.unpack, argv: ['install', '-d', '-m', '0700', '-o', VPS_USER, '-g', VPS_USER, VPS_PATHS.brainData] },
+    { label: K.units, argv: ['runuser', '-u', VPS_USER, '--', 'sh', '-c', SERVE_TOKEN_STEP, 'sh', VPS_PATHS.serveToken] },
     ...unitNames.map((u) => ({ label: K.units, argv: ['install', '-m', '0644', `${VPS_PATHS.units}/${u}`, `/etc/systemd/system/${u}`] })),
     { label: K.units, argv: ['install', '-m', '0755', `${VPS_PATHS.units}/${BRAIN_CLI_NAME}`, BRAIN_CLI] },
     { label: K.units, argv: ['install', '-m', '0755', '-o', 'root', '-g', 'root', `${VPS_PATHS.units}/${o.appId}-hands-tunnel`, tunnelInstallerPath(o.appId)] },
@@ -292,7 +302,7 @@ export function edgeSteps(o: { appId: string; choice: EdgeChoice; host: string }
   ]
 }
 
-/** The steps that re-lay the pack over an install (Update the VPS): unpack + units, keeping the install's env. */
+/** The steps that put a new pack on an install (Update the VPS): unpack (the pack dirs replaced whole) + units, keeping the install's env. */
 export function updateSteps(o: { appId: string; packFile: string; packSha256: string; memory?: 'nisso' | 'hindsight' | 'none'; edge: boolean }): InstallStep[] {
   checkAppId(o.appId)
   if (!SAFE_PATH.test(o.packFile) || o.packFile.includes('..') || !SHA256.test(o.packSha256)) throw new LocalizedError('homebase.sshTarget')

@@ -638,3 +638,21 @@ describe('a question of a bot', () => {
     expect(api.inboxTalk).not.toHaveBeenCalled()
   })
 })
+
+test('a missed run says when it was due and offers to run it here once or move it here', async () => {
+  const api = mock({ inboxRunHere: vi.fn(async () => {}), inboxMoveHere: vi.fn(async () => {}) })
+  const due = new Date(2026, 11, 19, 9, 0).getTime()
+  const missed: InboxItem = {
+    key: 'cron-missed:kuto/m1', kind: 'cronMissed', who: 'cron', at: 1_700_000_000,
+    title: 'A run was missed: Reggeli', titleKey: 'inbox.cronMissed.title', titleParams: { job: 'Reggeli' },
+    summary: 'x', summaryKey: 'inbox.cronMissed.summary', summaryParams: { bot: 'kuto', machine: 'Mac' },
+    cronMissed: { profile: 'kuto', uid: 'm1', due, home: 'mac' }
+  }
+  render(<ItemDetail item={missed} onClose={() => {}} />)
+  expect(await screen.findByText('Missed a run')).toBeInTheDocument()
+  expect(screen.getByText(/runs on the other machine \(Mac\)/)).toBeInTheDocument()
+  expect(screen.getByText(/It was due at .*9:00/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Done' })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Run here once' }))
+  await waitFor(() => expect(api.inboxRunHere).toHaveBeenCalledWith('cron-missed:kuto/m1'))
+})

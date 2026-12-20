@@ -4,11 +4,11 @@
       "jobFailed": "“{{name}}” ({{error}})",
       "listUnreadable": "The gateway stopped, but the routine list could not be read: {{error}}",
       "jobsStillRunning": "The gateway stopped, but this routine keeps running: {{jobs}}",
-      "stillRunning": "The routines are paused, but after 10 s the engine still shows the bot's gateway as running: it may still answer on its channel. Check the channel and try again.",
+      "stillRunning": "The routines are paused, but after 10 s the engine still shows the bot's gateway as running. Try again.",
       "resumeJobFailed": "{{id}} ({{error}})",
       "jobsNotResumed": "The gateway started, but this routine did not restart: {{jobs}}",
       "gatewayRefused": "The routines run again, but the gateway did not start: {{reason}}",
-      "gatewayNotUp": "The routines run again, but the bot's gateway did not start within 10 s: the channels will not answer. You can restart it under Messaging."
+      "gatewayNotUp": "The routines run again, but the bot's gateway did not start within 10 s: its scheduled jobs wait until it runs. You can start it under Scheduled jobs."
     },
     "section": {
       "overview": "Overview",
@@ -20,7 +20,6 @@
       "tools": "Tools",
       "skills": "Skills",
       "mcp": "MCP",
-      "messaging": "Messaging",
       "cron": "Scheduled jobs",
       "keys": "Keys",
       "memory": "Memory"
@@ -46,14 +45,10 @@
       "soul": "Saving personality and description",
       "model": "Setting the model",
       "access": "Tools, skills, MCP",
-      "channel": "Connecting Telegram",
-      "gateway": "Starting the gateway",
       "routine": "Adding the first routine",
       "appMcp": "Connecting {{product}}"
     },
     "create": {
-      "telegramConflict": "Stopped: another gateway is already listening on this token ({{message}}).",
-      "telegramStopped": "Stopped: {{message}}",
       "idMismatch": "The id does not match the name; go back to Basics.",
       "keysCopied": "keys copied",
       "noKeys": "without keys",
@@ -64,12 +59,6 @@
       "toolCount_one": "{{count}} tool",
       "toolCount_other": "{{count}} tools",
       "skillCounts": "{{on}} skills on, {{off}} off",
-      "noChannel": "no channel",
-      "tokenRejected": "Telegram did not accept the token.",
-      "tokenSaved": "token and allowlist saved",
-      "gatewayNotNeeded": "not needed without a channel",
-      "telegramConnected": "Telegram connected",
-      "telegramTimeout": "Telegram did not connect within 20 s.",
       "skipped": "skipped",
       "skippedDev": "skipped (developer mode)",
       "mcpNotRunning": "The app MCP is not running yet; it connects at the next start.",
@@ -304,7 +293,7 @@
       "resume": "Resume",
       "resumeDesc": "Answers again, its routines run again",
       "pause": "Pause",
-      "pauseDesc": "Does not answer on Telegram, its routines stop",
+      "pauseDesc": "Its routines stop",
       "makePrimary": "Make it the primary bot",
       "makePrimaryDesc": "New conversations start with it",
       "makePrimaryFailed": "It could not be saved. Try again.",
@@ -344,8 +333,6 @@
         "skills_other": "{{count}} skills and its own changes",
         "cronJobs_one": "{{count}} scheduled job",
         "cronJobs_other": "{{count}} scheduled jobs",
-        "channel": "{{label}} connection",
-        "channelDesc": "stops answering; its gateway stops if running",
         "alias": "The {{name}} command"
       },
       "kept": {
@@ -355,8 +342,6 @@
         "kanbanCount_one": "{{count}} task is left without an owner; you can hand it to someone else",
         "kanbanCount_other": "{{count}} tasks are left without an owner; you can hand them to someone else",
         "kanbanDesc": "left without an owner; you can hand them to someone else",
-        "telegram": "The Telegram bot",
-        "telegramDesc": "stays with @BotFather; the token can be reused for another bot",
         "others": "The main assistant and the other bots",
         "othersDesc": "the shared sign-ins do not change either"
       },
@@ -389,7 +374,6 @@
         "personality": "Personality",
         "model": "Model",
         "access": "Tools and access",
-        "channel": "Channel",
         "routines": "Routines",
         "summary": "Summary"
       },
@@ -440,7 +424,6 @@
         "soulTemplate": "SOUL.md · from template",
         "access": "{{tools}} tools · {{skills}} skills · {{mcp}} MCP",
         "skipped": "Skipped",
-        "tokenSet": "Telegram · token set",
         "notSet": "Not set"
       },
       "nextRun": "{{weekday}}, {{date}} {{time}}",
@@ -474,7 +457,7 @@
       },
       "basics": {
         "source": "Source bot",
-        "sourceHint": "Takes over its personality, model, tools, skills and MCP. Not its conversations, memory or Telegram token.",
+        "sourceHint": "Takes over its personality, model, tools, skills and MCP. Not its conversations or memory.",
         "pickBot": "Pick a bot…",
         "templates": "Templates",
         "avatar": "Avatar",
@@ -533,28 +516,6 @@
         "shared": "Shared with the main assistant",
         "sharedDesc": "Copies the API keys and shares the sign-ins (Anthropic, Google) with the main assistant. Off, it starts with empty keys."
       },
-      "channel": {
-        "off": "off",
-        "formatOk": "Token format OK",
-        "tokenSet": "token set",
-        "notSet": "not set",
-        "desc": "Where else you can write to it, outside the app. Optional: you can talk to it here in the app anyway.",
-        "token": "Bot token",
-        "badToken": "This is not a Telegram token: a number, a colon, then a long string of letters (from @BotFather's message).",
-        "tokenHint": "On Telegram: @BotFather › /newbot › name › paste the token here. A token can be used by only one bot.",
-        "tokenPlaceholder": "Paste the token from @BotFather",
-        "test": "Test",
-        "who": "Who can write to it",
-        "whoFromAssistant": "From the main assistant's allowlist. It does not answer anyone else.",
-        "whoHint": "Telegram user IDs separated by commas. It does not answer anyone else.",
-        "whoPlaceholder": "e.g. 482113907",
-        "homeOptional": "Home channel (optional)",
-        "home": "Home channel",
-        "homePlaceholder": "chat ID; routine results are sent here",
-        "others": "Other channels",
-        "othersList": "Slack, Discord, WhatsApp, email…",
-        "othersDesc": "Connect them on the bot's page, under Messaging."
-      },
       "routine": {
         "title": "First routine",
         "desc": "To have it work on its own, give it a scheduled job. Optional; you can add one later under Scheduled jobs.",
@@ -567,13 +528,7 @@
         "badCron": "Invalid cron expression.",
         "day": "Day",
         "monthDay": "day {{day}} of each month",
-        "time": "Time",
-        "where": "Where the result goes",
-        "localOnly": "Only to the bot's runs",
-        "localOnlyDesc": "Read it on the bot's page, under Runs.",
-        "runsTelegram": "Runs + Telegram",
-        "telegramDesc": "The bot also sends the result on Telegram.",
-        "needsToken": "This needs a Telegram token in the Channel step."
+        "time": "Time"
       },
       "summary": {
         "soulCopied_one": "SOUL.md, {{count}} line, copied{{edited}}",
@@ -589,39 +544,31 @@
         "noMcp": "no MCP",
         "keysShared": "keys shared",
         "keysEmpty": "with empty keys",
-        "onlyUsers": "only {{users}} can write",
-        "noAllowlist": "no allowlist",
         "change": "Change",
         "blank": "blank",
         "fromTemplate": "from the {{template}} template",
         "desc": "This is how it is created. Click any row to go back to it.",
-        "channelSkipped": "Skipped: reachable only in the app",
         "setUp": "Set up",
         "routine": "Routine",
         "toRuns": "to the bot's runs",
-        "noteTelegram": "The bot's own folder is created, and {{name}}'s gateway starts so it can answer on Telegram. About half a minute.",
-        "noteRoutine": "The bot's own folder is created. Without a channel no gateway is needed; the routine runs through the app.",
-        "notePlain": "The bot's own folder is created. Without a channel no gateway is needed."
+        "note": "The bot's own folder is created. You can write to it here in the app and on the phone."
+      },
+      "channel": {
+        "notSet": "not set"
       }
     },
     "run": {
-      "notStarted": "The creation did not start.",
-      "gatewayNotStarted": "The gateway did not start.",
-      "badToken": "This is not a Telegram bot token: a number, a colon, then a long string of letters and digits (from BotFather).",
-      "tokenSaved": "new token saved",
-      "telegramOffFailed": "Could not turn Telegram off: {{error}}. Turn it off under Messaging."
+      "notStarted": "The creation did not start."
     },
     "created": {
-      "withTelegram": "{{name}} is ready and reachable on Telegram too. Say hello!",
-      "noTelegram": "{{name}} is ready, without Telegram. You can already write to it here in the app.",
       "startChat": "Start a conversation",
       "tryIt": "Try it",
-      "tryItSub": "First questions of the {{template}} template"
+      "tryItSub": "First questions of the {{template}} template",
+      "ready": "{{name}} is ready. You can already write to it here in the app."
     },
     "progress": {
       "likeAssistant": "like the main assistant",
       "access": "tools, skills, MCP servers",
-      "tokenAndAllowlist": "token and allowlist",
       "noRoutine": "no routine",
       "stepsLabel": "Creation steps",
       "creating": "Creating {{name}}…",
@@ -629,27 +576,16 @@
       "notCreated": "{{name}} was not created",
       "notCreatedSub": "Nothing changed on this Mac; fix it and try again.",
       "partial": "{{name}} was created, one step failed",
-      "partialTelegram": "The settings are saved; only Telegram is not live yet.",
       "partialOther": "The bot works; you can redo the failed step on the bot's page.",
       "profileNotCreated": "The engine did not create the profile.",
-      "tokenConflict": "Telegram gives a token to only one bot at a time. Another gateway is listening on this token right now – probably another bot has it set too. Ask @BotFather for a new token (/newbot), or remove it from the other bot.",
-      "telegramNotConnected": "Telegram did not connect. Check the token, or try again; the bot works in the app meanwhile.",
       "stepFailed": "failed",
       "background": "Run in background",
       "close": "Close",
       "backToSettings": "Back to the settings",
       "openBot": "Open the bot",
-      "newToken": "New token",
-      "newTokenPlaceholder": "New token from @BotFather",
-      "starting": "Starting…",
-      "saveRestart": "Save and restart",
-      "continueNoChannel": "Continue without a channel",
-      "replaceToken": "Replace the token",
-      "retrying": "Retrying…",
       "retry": "Retry"
     },
     "row": {
-      "noChannel": "no channel",
       "cron_one": "{{count}} scheduled",
       "cron_other": "{{count}} scheduled",
       "noCron": "nothing scheduled",
@@ -677,9 +613,6 @@
       "badge": {
         "paused": "paused",
         "off": "off",
-        "gatewayDown": "gateway not running",
-        "error": "error",
-        "connected": "connected",
         "stuck": "stuck"
       },
       "since": "since {{when}}",
@@ -690,7 +623,6 @@
       "skillsOn_one": "{{count}} skill on",
       "skillsOn_other": "{{count}} skills on",
       "skillsLink": "Skills ›",
-      "noChannel": "No channel connected.",
       "excluded": "{{server}}: {{tool}} excluded",
       "toolsetsOn_one": "{{count}} toolset on",
       "toolsetsOn_other": "{{count}} toolsets on",
@@ -735,7 +667,6 @@
       "soulDone": "SOUL.md filled in",
       "model": "Model",
       "tools": "Tools",
-      "channel": "Channel",
       "routine": "Scheduled job",
       "chat": "First conversation"
     },
@@ -808,7 +739,7 @@
       "already": "Already running.",
       "started": "Started.",
       "startFailed": "Could not start it.",
-      "down": "{{name}}'s gateway is not running now, so the channels do not answer. Save and Test still work.",
+      "down": "{{name}}'s gateway is not running now, so its scheduled jobs do not run.",
       "start": "Start gateway"
     },
     "settings": {
@@ -818,7 +749,6 @@
         "tools": "What {{name}} can use, and what it can run without approval.",
         "skills": "What {{name}} has learned. Turn one off and it is not used; click a skill to open its SKILL.md (a locked one is read-only).",
         "mcp": "MCP servers and tools {{name}} can use. It applies to new sessions.",
-        "messaging": "Where {{name}} can be reached outside the app. A change takes effect after the bot's gateway restarts. On the phone only the switch and Test are available.",
         "cron": "{{name}}'s own routines. The weekly calendar of all bots is on the Scheduled jobs page.",
         "keys": "{{name}}'s own .env file (API keys, tokens). Values cannot be read back, only overwritten. Shared passwords are under Settings › Vault.",
         "memory": "What {{name}} has remembered about you and the work."
@@ -835,10 +765,8 @@
       "intro": "Which toolsets the bot can use. It applies to new sessions."
     },
     "paused": {
-      "channel": "it does not answer on Telegram",
       "jobs_one": "its {{count}} routine is not running",
       "jobs_other": "its {{count}} routines are not running",
-      "both": "{{a}}, and {{b}}",
       "textWith": "{{name}} is paused: {{head}}. You can still write to it here in the app.",
       "text": "{{name}} is paused. You can still write to it here in the app."
     },
@@ -847,13 +775,11 @@
       "soul": "SOUL.md is still empty: write how it should work and what it must never do.",
       "model": "Choose the model it works with.",
       "tools": "Turn on what it can use: web, browser, files…",
-      "channel": "It becomes reachable on Telegram or Slack too, not just here.",
       "routine": "To have it work on its own, for example every morning.",
       "chat": "Ask it something to see how it works."
     },
     "setupBtn": {
       "write": "Write",
-      "connect": "Connect",
       "try": "Try it",
       "runNow": "Run now"
     },
@@ -880,31 +806,9 @@
       "confirmDelete": "Delete {{name}}?",
       "deleteFailed": "Could not delete it"
     },
-    "channelState": {
-      "connected": "connected",
-      "connecting": "connecting",
-      "disconnected": "disconnected",
-      "startupFailed": "startup error",
-      "fatal": "error",
-      "disabled": "off",
-      "notConfigured": "not set up",
-      "incomplete": "incomplete setup",
-      "on": "on"
-    },
     "channels": {
-      "details": "{{name}} details",
-      "set": "set",
       "cleared": "{{key}} cleared.",
-      "macOnly": "Mac only",
-      "testFailed": "The test failed.",
-      "testOk": "The connection works.",
-      "docsArrow": "↗ Docs",
-      "docs": "Docs",
-      "saved": "Saved. Takes effect after the gateway restarts.",
-      "title": "Channels",
-      "onlyConnected": "Connected only",
-      "add": "Add a channel ({{count}} available)",
-      "intro": "Channels where the bot can be reached. Changes take effect after the bot's gateway restarts."
+      "macOnly": "Mac only"
     },
     "keys": {
       "showUnset": "Unset ones too",

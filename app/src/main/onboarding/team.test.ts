@@ -30,7 +30,7 @@ describe('createTeam', () => {
       expect(i.soul).toContain('Anna')
       expect(i.soul).toContain('Respond to Anna in the language Anna writes in.')
       expect(i.soul).not.toMatch(/\{(name|owner)\}/)
-      expect(i).toMatchObject({ model: null, appMcp: true, telegram: null, routine: null, shareKeys: true, avatar: expect.stringMatching(/^data:image\/png;base64,/) })
+      expect(i).toMatchObject({ model: null, appMcp: true, routine: null, shareKeys: true, avatar: expect.stringMatching(/^data:image\/png;base64,/) })
     }
     expect(inputs[1].toolsets).toEqual(TEAM_TEMPLATES.find((t) => t.id === 'developer')!.toolsets)
   })

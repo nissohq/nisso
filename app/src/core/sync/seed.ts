@@ -47,8 +47,7 @@ export interface SeedManifest {
   version: number
   createdAt: number
   bots: SeedBot[]
-  /** Messaging platforms switched on on the Mac: they stay owned by the Mac at first (§13.1 step 3). */
-  gateways: { profile: string; platform: string }[]
+  /* An older Nisso also listed the Mac's messaging platforms here (`gateways`); it is read by nothing. */
 }
 
 export interface SeedCounts {
@@ -160,7 +159,6 @@ export async function collectSeed(o: {
   snapshot: (profileHome: string, outFile: string) => Promise<void>
   /** The memory backend: snapshots only for Nisso memory. */
   nissoMemory: boolean
-  gateways: { profile: string; platform: string }[]
   now?: () => number
 }): Promise<SeedManifest> {
   fs.mkdirSync(o.out, { recursive: true, mode: 0o700 })
@@ -193,7 +191,7 @@ export async function collectSeed(o: {
     }
     bots.push({ name, files, skipped, memories })
   }
-  const m: SeedManifest = { version: SEED_VERSION, createdAt: (o.now ?? Date.now)(), bots, gateways: o.gateways }
+  const m: SeedManifest = { version: SEED_VERSION, createdAt: (o.now ?? Date.now)(), bots }
   fs.writeFileSync(join(o.out, SEED_MANIFEST), JSON.stringify(m, null, 2), { mode: 0o600 })
   return m
 }
@@ -281,7 +279,7 @@ export async function applySeed(o: {
   return { bots: m.bots.length, skills, memories }
 }
 
-/** The manifest of a seed dir (the gateways it lists, for the hub's first owners). */
+/** The manifest of a seed dir. */
 export function readSeedManifest(dir: string): SeedManifest {
   return JSON.parse(fs.readFileSync(join(dir, SEED_MANIFEST), 'utf8')) as SeedManifest
 }

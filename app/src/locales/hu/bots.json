@@ -4,11 +4,11 @@
       "jobFailed": "„{{name}}” ({{error}})",
       "listUnreadable": "A gateway leállt, de a rutinok listája nem olvasható: {{error}}",
       "jobsStillRunning": "A gateway leállt, de ez a rutin fut tovább: {{jobs}}",
-      "stillRunning": "A rutinok szünetelnek, de a motor 10 mp után is futónak mutatja a bot gatewayét: lehet, hogy a csatornán még válaszol. Nézd meg a csatornán, és próbáld újra.",
+      "stillRunning": "A rutinok szünetelnek, de a motor 10 mp után is futónak mutatja a bot gatewayét. Próbáld újra.",
       "resumeJobFailed": "{{id}} ({{error}})",
       "jobsNotResumed": "A gateway elindult, de ez a rutin nem indult újra: {{jobs}}",
       "gatewayRefused": "A rutinok újra futnak, de a gateway nem indult el: {{reason}}",
-      "gatewayNotUp": "A rutinok újra futnak, de a bot gatewayje 10 mp után sem indult el: a csatornák nem válaszolnak. Az Üzenetküldésnél újraindíthatod."
+      "gatewayNotUp": "A rutinok újra futnak, de a bot gatewayje 10 mp után sem indult el: az ütemezett feladatai addig várnak. Az Ütemezett feladatoknál elindíthatod."
     },
     "section": {
       "overview": "Áttekintés",
@@ -20,7 +20,6 @@
       "tools": "Eszközök",
       "skills": "Skillek",
       "mcp": "MCP",
-      "messaging": "Üzenetküldés",
       "cron": "Ütemezett feladatok",
       "keys": "Kulcsok",
       "memory": "Memória"
@@ -46,14 +45,10 @@
       "soul": "Személyiség és leírás mentése",
       "model": "Modell beállítása",
       "access": "Eszközök, skillek, MCP",
-      "channel": "Telegram bekötése",
-      "gateway": "Gateway indítása",
       "routine": "Első rutin felvétele",
       "appMcp": "{{product}} bekötése"
     },
     "create": {
-      "telegramConflict": "Leállt: ezt a tokent már egy másik gateway figyeli ({{message}}).",
-      "telegramStopped": "Leállt: {{message}}",
       "idMismatch": "Az azonosító nem egyezik a névvel; lépj vissza az Alapokhoz.",
       "keysCopied": "kulcsok átmásolva",
       "noKeys": "kulcsok nélkül",
@@ -64,12 +59,6 @@
       "toolCount_one": "{{count}} eszköz",
       "toolCount_other": "{{count}} eszköz",
       "skillCounts": "{{on}} skill bekapcsolva, {{off}} kikapcsolva",
-      "noChannel": "csatorna nélkül",
-      "tokenRejected": "A Telegram nem fogadta el a tokent.",
-      "tokenSaved": "token és engedélylista mentve",
-      "gatewayNotNeeded": "csatorna nélkül nem kell",
-      "telegramConnected": "Telegram csatlakozva",
-      "telegramTimeout": "A Telegram 20 mp alatt sem csatlakozott.",
       "skipped": "kihagyva",
       "skippedDev": "kihagyva (fejlesztői mód)",
       "mcpNotRunning": "Az app MCP még nem fut; a következő indításkor bekötődik.",
@@ -304,7 +293,7 @@
       "resume": "Folytatás",
       "resumeDesc": "Újra válaszol, a rutinjai újra futnak",
       "pause": "Szüneteltetés",
-      "pauseDesc": "Nem válaszol Telegramon, a rutinjai állnak",
+      "pauseDesc": "A rutinjai állnak",
       "makePrimary": "Ez legyen az elsődleges",
       "makePrimaryDesc": "Vele indulnak az új beszélgetések",
       "makePrimaryFailed": "Nem sikerült elmenteni. Próbáld újra.",
@@ -344,8 +333,6 @@
         "skills_other": "{{count}} skill és a saját módosításai",
         "cronJobs_one": "{{count}} ütemezett feladat",
         "cronJobs_other": "{{count}} ütemezett feladat",
-        "channel": "{{label}}-bekötés",
-        "channelDesc": "nem válaszol többé; ha fut a gatewayje, leáll",
         "alias": "A {{name}} parancs"
       },
       "kept": {
@@ -355,8 +342,6 @@
         "kanbanCount_one": "{{count}} feladat gazda nélkül marad, átadhatod másnak",
         "kanbanCount_other": "{{count}} feladat gazda nélkül marad, átadhatod másnak",
         "kanbanDesc": "gazda nélkül maradnak, átadhatod másnak",
-        "telegram": "A Telegram-bot",
-        "telegramDesc": "a @BotFathernél megmarad, a token másik botnál újra használható",
         "others": "A fő asszisztens és a többi bot",
         "othersDesc": "a közös bejelentkezések sem változnak"
       },
@@ -389,7 +374,6 @@
         "personality": "Személyiség",
         "model": "Modell",
         "access": "Eszközök és hozzáférés",
-        "channel": "Csatorna",
         "routines": "Rutinok",
         "summary": "Összegzés"
       },
@@ -440,7 +424,6 @@
         "soulTemplate": "SOUL.md · sablonból",
         "access": "{{tools}} eszköz · {{skills}} skill · {{mcp}} MCP",
         "skipped": "Kihagyva",
-        "tokenSet": "Telegram · token megadva",
         "notSet": "Nincs megadva"
       },
       "nextRun": "{{date}}, {{weekday}} {{time}}",
@@ -474,7 +457,7 @@
       },
       "basics": {
         "source": "Kiinduló bot",
-        "sourceHint": "Átveszi a személyiségét, modelljét, eszközeit, skilljeit és MCP-it. A beszélgetéseit, memóriáját és Telegram-tokenjét nem.",
+        "sourceHint": "Átveszi a személyiségét, modelljét, eszközeit, skilljeit és MCP-it. A beszélgetéseit és a memóriáját nem.",
         "pickBot": "Válassz botot…",
         "templates": "Sablonok",
         "avatar": "Avatar",
@@ -533,28 +516,6 @@
         "shared": "Közös a fő asszisztenssel",
         "sharedDesc": "Az API-kulcsokat átmásolja, a bejelentkezéseket (Anthropic, Google) a fő asszisztenssel közösen használja. Kikapcsolva üres kulcsokkal indul."
       },
-      "channel": {
-        "off": "kikapcsolva",
-        "formatOk": "Token formátuma rendben",
-        "tokenSet": "token megadva",
-        "notSet": "nincs beállítva",
-        "desc": "Hol írhatsz még neki az appon kívül. Kihagyható: itt az appban így is beszélgethetsz vele.",
-        "token": "Bot token",
-        "badToken": "Ez nem Telegram-token: szám, kettőspont, utána hosszú betűsor (a @BotFather üzenetéből).",
-        "tokenHint": "Telegramon: @BotFather › /newbot › név › a kapott token ide. Egy tokent csak egy bot használhat.",
-        "tokenPlaceholder": "Illeszd be a @BotFather-től kapott tokent",
-        "test": "Teszt",
-        "who": "Ki írhat neki",
-        "whoFromAssistant": "A fő asszisztens engedélylistájából. Más üzenetére nem válaszol.",
-        "whoHint": "Telegram user ID-k vesszővel elválasztva. Más üzenetére nem válaszol.",
-        "whoPlaceholder": "pl. 482113907",
-        "homeOptional": "Kezdőcsatorna (opcionális)",
-        "home": "Kezdőcsatorna",
-        "homePlaceholder": "chat ID, ide küldi a rutinok eredményét",
-        "others": "Más csatornák",
-        "othersList": "Slack, Discord, WhatsApp, e-mail…",
-        "othersDesc": "A bot oldalán, az Üzenetküldésnél kötheted be."
-      },
       "routine": {
         "title": "Első rutin",
         "desc": "Ha magától is dolgozzon, ütemezett feladatot kap. Kihagyható, később az Ütemezett feladatoknál is felveheted.",
@@ -567,13 +528,7 @@
         "badCron": "Érvénytelen cron-kifejezés.",
         "day": "Nap",
         "monthDay": "minden hó {{day}}.",
-        "time": "Időpont",
-        "where": "Hová kerüljön az eredmény",
-        "localOnly": "Csak a bot futásai közé",
-        "localOnlyDesc": "A bot oldalán, a Futásoknál olvashatod el.",
-        "runsTelegram": "Futások + Telegram",
-        "telegramDesc": "A bot Telegramon is elküldi az eredményt.",
-        "needsToken": "Ehhez a Csatorna lépésben kell egy Telegram-token."
+        "time": "Időpont"
       },
       "summary": {
         "soulCopied_one": "SOUL.md, {{count}} sor, másolva{{edited}}",
@@ -589,39 +544,31 @@
         "noMcp": "MCP nélkül",
         "keysShared": "kulcsok közösek",
         "keysEmpty": "üres kulcsokkal",
-        "onlyUsers": "csak {{users}} írhat",
-        "noAllowlist": "engedélylista nélkül",
         "change": "Módosítás",
         "blank": "üresen",
         "fromTemplate": "{{template}} sablonból",
         "desc": "Így jön létre. Bármelyik sorra kattintva visszaléphetsz.",
-        "channelSkipped": "Kihagyva: csak az appban érhető el",
         "setUp": "Beállítás",
         "routine": "Rutin",
         "toRuns": "a bot futásai közé",
-        "noteTelegram": "Létrejön a bot saját mappája, és elindul {{name}} gatewayje, hogy Telegramon válaszolhasson. Kb. fél perc.",
-        "noteRoutine": "Létrejön a bot saját mappája. Csatorna nélkül nem kell gateway; a rutin az appon keresztül fut.",
-        "notePlain": "Létrejön a bot saját mappája. Csatorna nélkül nem kell gateway."
+        "note": "Létrejön a bot saját mappája. Itt az appban és a telefonon írhatsz neki."
+      },
+      "channel": {
+        "notSet": "nincs beállítva"
       }
     },
     "run": {
-      "notStarted": "A létrehozás nem indult el.",
-      "gatewayNotStarted": "A gateway nem indult el.",
-      "badToken": "Ez nem Telegram bot token: szám, kettőspont, utána hosszú betű-szám sor (BotFathertől).",
-      "tokenSaved": "új token mentve",
-      "telegramOffFailed": "A Telegram kikapcsolása nem sikerült: {{error}}. Kapcsold ki az Üzenetküldésnél."
+      "notStarted": "A létrehozás nem indult el."
     },
     "created": {
-      "withTelegram": "{{name}} elkészült, és Telegramon is elérhető. Köszönj neki!",
-      "noTelegram": "{{name}} elkészült, Telegram nélkül. Itt az appban már írhatsz neki.",
       "startChat": "Beszélgetés indítása",
       "tryIt": "Próbáld ki",
-      "tryItSub": "A {{template}} sablon első kérdései"
+      "tryItSub": "A {{template}} sablon első kérdései",
+      "ready": "{{name}} elkészült. Itt az appban már írhatsz neki."
     },
     "progress": {
       "likeAssistant": "mint a fő asszisztens",
       "access": "eszközök, skillek, MCP-szerverek",
-      "tokenAndAllowlist": "token és engedélylista",
       "noRoutine": "nincs rutin",
       "stepsLabel": "Létrehozás lépései",
       "creating": "{{name}} létrehozása…",
@@ -629,27 +576,16 @@
       "notCreated": "{{name}} nem jött létre",
       "notCreatedSub": "A gépen nem változott semmi; javítsd, és próbáld újra.",
       "partial": "{{name}} létrejött, egy lépés nem sikerült",
-      "partialTelegram": "A beállítások mentve vannak; csak a Telegram nem él még.",
       "partialOther": "A bot működik; a hibás lépést a bot oldalán pótolhatod.",
       "profileNotCreated": "A motor nem hozta létre a profilt.",
-      "tokenConflict": "A Telegram egy tokent egyszerre csak egy botnak ad. Ezt a tokent most egy másik gateway figyeli – valószínűleg egy másik botnál is ez van beállítva. Kérj új tokent a @BotFather-től (/newbot), vagy vedd le a másik botról.",
-      "telegramNotConnected": "A Telegram nem csatlakozott. Ellenőrizd a tokent, vagy próbáld újra; a bot az appban addig is működik.",
       "stepFailed": "nem sikerült",
       "background": "Háttérbe",
       "close": "Bezárás",
       "backToSettings": "Vissza a beállításokhoz",
       "openBot": "Bot megnyitása",
-      "newToken": "Új token",
-      "newTokenPlaceholder": "Új token a @BotFather-től",
-      "starting": "Indítás…",
-      "saveRestart": "Mentés és újraindítás",
-      "continueNoChannel": "Csatorna nélkül folytatom",
-      "replaceToken": "Token cseréje",
-      "retrying": "Újrapróbálás…",
       "retry": "Újrapróbálás"
     },
     "row": {
-      "noChannel": "nincs csatorna",
       "cron_one": "{{count}} ütemezett",
       "cron_other": "{{count}} ütemezett",
       "noCron": "nincs ütemezett",
@@ -677,9 +613,6 @@
       "badge": {
         "paused": "szünetel",
         "off": "kikapcsolva",
-        "gatewayDown": "gateway nem fut",
-        "error": "hiba",
-        "connected": "csatlakozva",
         "stuck": "elakadt"
       },
       "since": "{{when}} óta",
@@ -690,7 +623,6 @@
       "skillsOn_one": "{{count}} bekapcsolt skill",
       "skillsOn_other": "{{count}} bekapcsolt skill",
       "skillsLink": "Skillek ›",
-      "noChannel": "Nincs bekötött csatorna.",
       "excluded": "{{server}}: {{tool}} kizárva",
       "toolsetsOn_one": "{{count}} eszközkészlet bekapcsolva",
       "toolsetsOn_other": "{{count}} eszközkészlet bekapcsolva",
@@ -735,7 +667,6 @@
       "soulDone": "SOUL.md kitöltve",
       "model": "Modell",
       "tools": "Eszközök",
-      "channel": "Csatorna",
       "routine": "Ütemezett feladat",
       "chat": "Első beszélgetés"
     },
@@ -808,7 +739,7 @@
       "already": "Már fut.",
       "started": "Elindítva.",
       "startFailed": "Nem sikerült elindítani.",
-      "down": "{{name}} gatewayje most nem fut, ezért a csatornák nem válaszolnak. Mentés és Teszt ettől még működik.",
+      "down": "{{name}} gatewayje most nem fut, ezért az ütemezett feladatai nem futnak.",
       "start": "Gateway indítása"
     },
     "settings": {
@@ -818,7 +749,6 @@
         "tools": "Mit használhat {{name}}, és mit futtathat jóváhagyás nélkül.",
         "skills": "Amit {{name}} megtanult. Kapcsold ki, és nem használja; kattints egy skillre: megnyílik a SKILL.md (a zárolt csak olvasható).",
         "mcp": "MCP-szerverek és toolok, amiket {{name}} használhat. Az új sessionökre lesz érvényes.",
-        "messaging": "Hol érhető el {{name}} az appon kívül. A változás a bot gatewayének újraindítása után él. A telefonon csak a kapcsoló és a Teszt érhető el.",
         "cron": "{{name}} saját rutinjai. Az összes bot heti naptára az Ütemezett feladatok oldalon van.",
         "keys": "{{name}} saját .env fájlja (API-kulcsok, tokenek). Az értékek nem olvashatók vissza, csak felülírhatók. A közös jelszavak a Beállítások › Vault alatt vannak.",
         "memory": "Amit {{name}} megjegyzett rólad és a munkáról."
@@ -835,10 +765,8 @@
       "intro": "Mely eszközkészleteket használhatja a bot. Az új sessionökre lesz érvényes."
     },
     "paused": {
-      "channel": "Telegramon nem válaszol",
       "jobs_one": "{{article}} {{count}} rutinja nem fut",
       "jobs_other": "{{article}} {{count}} rutinja nem fut",
-      "both": "{{a}}, és {{b}}",
       "textWith": "{{name}} szünetel: {{head}}. Itt az appban továbbra is írhatsz neki.",
       "text": "{{name}} szünetel. Itt az appban továbbra is írhatsz neki."
     },
@@ -847,13 +775,11 @@
       "soul": "A SOUL.md még üres: írd le, hogyan dolgozzon, mit ne csináljon soha.",
       "model": "Válaszd ki, melyik modellel dolgozzon.",
       "tools": "Kapcsold be, mit használhat: web, böngésző, fájlok…",
-      "channel": "Telegramon vagy Slacken is elérhető lesz, nem csak itt.",
       "routine": "Ha magától is dolgozzon, például minden reggel.",
       "chat": "Kérdezz tőle valamit, hogy lásd, hogyan dolgozik."
     },
     "setupBtn": {
       "write": "Megírás",
-      "connect": "Bekötés",
       "try": "Kipróbálom",
       "runNow": "Futtatás most"
     },
@@ -880,31 +806,9 @@
       "confirmDelete": "Biztosan törlöd: {{name}}?",
       "deleteFailed": "Nem sikerült törölni"
     },
-    "channelState": {
-      "connected": "csatlakozva",
-      "connecting": "csatlakozik",
-      "disconnected": "nincs kapcsolat",
-      "startupFailed": "indítási hiba",
-      "fatal": "hiba",
-      "disabled": "kikapcsolva",
-      "notConfigured": "nincs beállítva",
-      "incomplete": "hiányos beállítás",
-      "on": "bekapcsolva"
-    },
     "channels": {
-      "details": "{{name}} részletei",
-      "set": "beállítva",
       "cleared": "{{key}} törölve.",
-      "macOnly": "Csak a Macen",
-      "testFailed": "A teszt nem sikerült.",
-      "testOk": "A kapcsolat rendben.",
-      "docsArrow": "↗ Leírás",
-      "docs": "Leírás",
-      "saved": "Mentve. A gateway újraindítása után lép életbe.",
-      "title": "Csatornák",
-      "onlyConnected": "Csak a bekötöttek",
-      "add": "Új csatorna hozzáadása ({{count}} elérhető)",
-      "intro": "Csatornák, amelyeken a bot elérhető. A változások a bot gatewayének újraindítása után lépnek életbe."
+      "macOnly": "Csak a Macen"
     },
     "keys": {
       "showUnset": "Nem beállítottak is",

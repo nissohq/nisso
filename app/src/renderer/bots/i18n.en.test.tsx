@@ -30,7 +30,7 @@ test('the bot page nav reads in English', () => {
 })
 
 test('list rows and helpers read in English', () => {
-  expect(metaLine({ ...EMPTY_META, model: 'm', channels: [], cron: 2, cost: 5.8 })).toBe('m · no channel · 2 scheduled · $5.80 this week')
+  expect(metaLine({ ...EMPTY_META, model: 'm', cron: 2, cost: 5.8 })).toBe('m · 2 scheduled · $5.80 this week')
   expect(statusLine({ group: 'stuck', task: 'Draft', meta: EMPTY_META, life: undefined }).text).toBe('Stuck: Draft')
   expect(statusLine({ group: 'idle', meta: EMPTY_META, life: undefined }).text).toBe('Idle · has not run yet')
   expect(durationLabel(220)).toBe('3m 40s')

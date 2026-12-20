@@ -7,7 +7,7 @@ import { ConfirmRow } from '../manage/ConfirmRow'
 import { useT } from '../i18n/I18nProvider'
 import { botColor } from '../ui/botColor'
 import { botLabel } from './CronList'
-import { errorLine, jobState, scheduleText, whenText } from './cronText'
+import { errorLine, jobState, machineText, moveLabelKey, moveTarget, scheduleText, whenText } from './cronText'
 import { clockOf, durationText, longDate, startOfDay, weekdayOf } from './dateLabels'
 import { nextRunAt } from './nextRun'
 import type { RunItem } from './runsData'
@@ -24,7 +24,7 @@ function nextText(at: number, now: number, t: TFunction, lang: Lang): string {
   return t('cron.when.dateAt', { date: longDate(at, lang), time })
 }
 
-export function CronDetailPanel({ job, runs, now, onClose, onToggle, onTrigger, onEdit, onDelete, onOpenRun, notice }: {
+export function CronDetailPanel({ job, runs, now, onClose, onToggle, onTrigger, onEdit, onDelete, onMove, onOpenRun, notice }: {
   job: CronJob
   runs: RunItem[] | null
   now: number
@@ -33,13 +33,22 @@ export function CronDetailPanel({ job, runs, now, onClose, onToggle, onTrigger, 
   onTrigger(job: CronJob): void
   onEdit(job: CronJob): void
   onDelete(job: CronJob): void
+  /** To the other machine; shown only with two machines and no move on its way. Off until the promise settles. */
+  onMove?(job: CronJob, to: 'mac' | 'vps'): void | Promise<unknown>
   onOpenRun(run: RunItem): void
   notice?: { ok: boolean; text: string } | null
 }) {
   const { t, i18n } = useT()
   const lang = i18n.language as Lang
   const [confirm, setConfirm] = useState(false)
+  const [moving, setMoving] = useState(false)
   useEffect(() => setConfirm(false), [job.id, job.profile])
+  useEffect(() => setMoving(false), [job.id, job.profile])
+  const move = (to: 'mac' | 'vps') => {
+    if (moving || !onMove) return
+    setMoving(true)
+    void Promise.resolve(onMove(job, to)).finally(() => setMoving(false))
+  }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // a dialog or the palette above the panel owns its own Esc
@@ -54,6 +63,8 @@ export function CronDetailPanel({ job, runs, now, onClose, onToggle, onTrigger, 
   const state = jobState(job, runs)
   const err = errorLine(job, runs, t)
   const label = botLabel(job)
+  const where = machineText(job, t)
+  const to = onMove ? moveTarget(job) : null
   return (
     <section className="cs-panel" aria-label={t('cron.panel.label')}>
       <div className="cs-bar">
@@ -65,13 +76,14 @@ export function CronDetailPanel({ job, runs, now, onClose, onToggle, onTrigger, 
         <span className="cs-avatar big" style={{ background: botColor(job.profile) }} aria-hidden="true">{label.slice(0, 1).toUpperCase()}</span>
         <div className="cs-ptitle">
           <b>{job.name || job.id}</b>
-          <span>{label} · {scheduleText(job, t, lang)}</span>
+          <span>{[label, scheduleText(job, t, lang), where].filter(Boolean).join(' · ')}</span>
         </div>
       </div>
       <div className="cs-pbtns">
         <button type="button" className="btn" onClick={() => onTrigger(job)}>{t('cron.action.runNow')}</button>
         <button type="button" className="cs-btn" onClick={() => onToggle(job)}>{job.enabled ? t('cron.action.pause') : t('cron.action.resume')}</button>
         <button type="button" className="cs-btn" onClick={() => onEdit(job)}>{t('cron.action.edit')}</button>
+        {to && <button type="button" className="cs-btn" disabled={moving} onClick={() => move(to)}>{t(moveLabelKey(to))}</button>}
         <button type="button" className="cs-btn bad" onClick={() => setConfirm(true)}>{t('common.delete')}</button>
       </div>
       {confirm && (

@@ -60,6 +60,27 @@ describe('MobileApp', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Wrong code')
   })
 
+  it('the embedded document route shows the writing surface alone, without the tab bar or the header', async () => {
+    const { api, bridge } = setup()
+    Object.assign(api, {
+      docOpen: vi.fn(async (path: string) => ({ path, text: '# Plan\n\nText\n', hash: 'h1', mtime: 1 })),
+      docWrite: vi.fn(),
+      docVersions: vi.fn(async () => []),
+      docWatch: vi.fn(async () => {}),
+      docUnwatch: vi.fn(async () => {}),
+      docImage: vi.fn(async () => null),
+      onDocChanged: () => () => {},
+      onDocPresence: () => () => {},
+      bots: vi.fn(async () => []),
+      botProfiles: vi.fn(async () => [])
+    })
+    window.location.hash = '#/doc-embed/' + encodeURIComponent('/h/Documents/Nisso/Señor plan.md')
+    render(<MobileApp bridge={bridge} />)
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Plan'))
+    expect(api.docOpen).toHaveBeenCalledWith('/h/Documents/Nisso/Señor plan.md')
+    expect(document.querySelector('.m-tab-label, .m-bar, .m-doc-tools, .m-banner')).toBeNull()
+  })
+
   it('renders the four places, the new conversation button and a badge of 2', async () => {
     const { bridge } = setup({ items: [todo('a'), todo('b')] })
     render(<MobileApp bridge={bridge} />)

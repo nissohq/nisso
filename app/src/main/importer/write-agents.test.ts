@@ -140,7 +140,7 @@ describe('another agent', () => {
     const r = await write(agent({ name: 'Dev Ò', description: 'Writes code; no full stop' }))
     expect(r).toEqual({ bot: 'dev-o-nisso', created: true, warnings: [] })
     expect(created[0]).toMatchObject({
-      id: 'dev-o-nisso', profileId: 'dev-o-nisso', displayName: 'Dev Ò', source: { kind: 'empty' }, model: null, shareKeys: true, appMcp: true, telegram: null, routine: null
+      id: 'dev-o-nisso', profileId: 'dev-o-nisso', displayName: 'Dev Ò', source: { kind: 'empty' }, model: null, shareKeys: true, appMcp: true, routine: null
     })
     expect(admin.saveDescription).toHaveBeenCalledWith('dev-o-nisso', 'Writes code; no full stop')
     expect(parse(fs.readFileSync(join(dirOf('dev-o-nisso'), 'profile.yaml'), 'utf8'))).toEqual({ display_name: 'Dev Ò' })

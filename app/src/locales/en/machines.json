@@ -2,6 +2,7 @@
   "machines": {
     "switcher": "Machine switcher: {{name}}, {{status}}",
     "own": "My own Nissos",
+    "viewOnly": "Picks which machine you see. Nothing moves to it.",
     "joined": "Where I joined",
     "add": "Add a machine…",
     "mac": {
@@ -52,7 +53,7 @@
       "stepsTitle": "What happens:",
       "step1": "1. I connect to the server and check that it runs Linux and has enough space.",
       "step2": "2. I upload and start Nisso's server.",
-      "step3": "3. I copy your bots, then both machines run. I ask where each messaging bot should run.",
+      "step3": "3. I copy your bots, then both machines run. Each scheduled job runs on the machine where you made it.",
       "vpsExists": "You already have a VPS: {{name}}. Pick it in the machine switcher.",
       "vpsUnavailable": "A VPS can only be added with the built-in engine.",
       "joinIntro": "If someone shared their bots with you, they sent you an invite code. Enter it and their machine shows up in the switcher. You only see what they allowed.",

@@ -13,7 +13,7 @@ export interface PhaseReport extends Omit<WriterReport, 'warnings'> {
 type Row = WriterReport['skipped'][number]
 
 /** These writers begin anew after a stop, while those of memories and conversations report on all of their calls. */
-const BEGINS_ANEW: readonly ImportPhase[] = ['skills', 'mcp', 'schedules', 'telegram']
+const BEGINS_ANEW: readonly ImportPhase[] = ['skills', 'mcp', 'schedules']
 
 /** The codes of `StageReport.problems` that are about one phase. The others are about the agent as a whole. */
 const PROBLEM_PHASE: Record<string, ImportPhase> = { skills: 'skills', cron: 'schedules', memories: 'memories', nisso_memory: 'memories', hindsight: 'memories' }
@@ -40,13 +40,6 @@ export function withReport(result: ImportResult, a: RunAgent, c: AgentChoice, ph
   })
 }
 
-/** For the phases that nobody writes: what belongs there but has to be set up again. */
-export function withChannels(result: ImportResult, a: RunAgent, c: AgentChoice): ImportResult {
-  if (isChosen(c, 'telegram')) return result // they come with its report
-  return change(result, a.id, (there) => ({ ...there, skipped: [...there.skipped.filter((s) => s.phase !== 'telegram'), ...stageRows(a, c, 'telegram').map((s) => ({ phase: 'telegram' as const, ...s }))] }))
-}
-
-/** The phase broke off; what came of it until then stays. */
 /** What is told of a phase that broke off, by its error. Any other is `failed`. */
 const REASONS: Partial<Record<string, SkipReason>> = { 'importer.newerVersion': 'newerVersion', 'importer.unreadable': 'unreadable', 'importer.engineTooOld': 'engineTooOld' }
 
@@ -91,7 +84,8 @@ function stageRows(a: RunAgent, c: AgentChoice, phase: ImportPhase): Row[] {
     }
     for (const name of a.stage.notBrought) if (placeOf(name, c) === phase) rows.push({ name, reason: 'noCounterpart' })
   }
-  if (phase === 'telegram') rows.push(...a.channels.map((name): Row => ({ name, reason: 'setUpAgain' })))
+  // Nisso has no messaging channels: they are named with the agent, whatever was chosen.
+  if (phase === 'agents') rows.push(...a.channels.map((name): Row => ({ name, reason: 'channels' })))
   return rows
 }
 
@@ -99,7 +93,6 @@ function stageRows(a: RunAgent, c: AgentChoice, phase: ImportPhase): Row[] {
 function placeOf(name: string, c: AgentChoice): ImportPhase | null {
   const server = /^mcp_(?:oauth|fields):(.*)$/s.exec(name)?.[1]
   if (server !== undefined) return c.mcp.includes(server) ? 'mcp' : null
-  if (['telegram_second_bot', 'telegram_allowed_by_name', 'telegram_groups'].includes(name)) return 'telegram'
   if (['extra_skills', 'personal_skills'].includes(name)) return 'skills'
   if (name.startsWith('memory/')) return 'memories'
   return name === 'session_store' ? 'conversations' : 'agents'

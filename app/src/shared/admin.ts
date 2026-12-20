@@ -130,43 +130,6 @@ export interface Toolset {
   tools: string[]
 }
 
-/** One credential field of a messaging platform. */
-export interface PlatformEnvVar {
-  key: string
-  prompt: string
-  description: string
-  help: string
-  url: string | null
-  required: boolean
-  isSet: boolean
-  isPassword: boolean
-  /** Allowlist-style value (comma separated): the plain value is returned so it can be edited. */
-  isList: boolean
-  value: string | null
-  redacted: string
-  advanced: boolean
-}
-
-/** A messaging channel of a bot (`GET /api/messaging/platforms`). */
-export interface MessagingPlatform {
-  id: string
-  name: string
-  description: string
-  docsUrl: string | null
-  enabled: boolean
-  configured: boolean
-  gatewayRunning: boolean
-  state: string
-  errorMessage: string | null
-  envVars: PlatformEnvVar[]
-}
-
-export interface PlatformUpdate {
-  enabled?: boolean
-  env?: Record<string, string>
-  clearEnv?: string[]
-}
-
 /** One .env key of a bot (`GET /api/env`). Values are never returned, only a redacted preview. */
 export interface EnvKey {
   key: string

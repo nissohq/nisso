@@ -44,8 +44,7 @@ export class WriterStopped extends LocalizedError {
  * `detached`: conversations came without their link to the one they were started from; `count` of them.
  * `partial`: the first `count` parts of a long conversation came, and the rest was refused.
  * `tasksPaused`: open tasks came so that no bot starts them by itself; `count` of them.
- * `unassigned`: open tasks came without a bot, because theirs is not here; `count` of them.
- * `allowedUsersKept`: the bot had a list of allowed Telegram users already, so the old list did not come. */
+ * `unassigned`: open tasks came without a bot, because theirs is not here; `count` of them. */
 export interface WriterWarning {
   name: string
   code: ItemWarningCode

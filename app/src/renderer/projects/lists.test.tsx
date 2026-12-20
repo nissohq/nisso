@@ -59,7 +59,6 @@ function setup(ui: ReactNode, o: { state?: Partial<ProjectsState>; api?: Record<
     onBoardChanged: () => () => {},
     cronJobs: vi.fn(async () => [job('j1', 'Broken links'), job('j2', 'Backup'), job('j3', 'Old report', 'mira')]),
     cronRuns: vi.fn(async (id: string) => [{ id: `r_${id}`, job_id: id, status: 'ok', started_at: NOW - 100, ended_at: NOW - 50, session_id: null }]),
-    cronDeliveryTargets: vi.fn(async () => []),
     cronCreate: vi.fn(async () => ({ id: 'new1' })),
     cronUpdate: vi.fn(async () => ({})),
     appsList: vi.fn(async () => [app('form', 'Order form'), app('menu', 'Menu')]),

@@ -11,7 +11,6 @@ import type { SkipReason } from '../../shared/importer'
 import type { EngineAdmin } from '../admin/admin'
 import type { CronAdmin } from '../admin/cron'
 import { assertBuiltinPath, inside, type BuiltinLayout } from '../engine/paths'
-import { parseEnv } from '../sharing/engine-ops'
 import { StagedConfig, botDir, logFailure, nameParts, readStageJson, statNoLink, targetIn, type WriterReport, type WriterWarning } from './stage'
 
 // --- MCP servers
@@ -176,6 +175,11 @@ const KNOWN_FIELDS = new Set<string>([
   'fire_claim', 'run_claim', 'pending_slot', 'execution_id', 'latest_execution', 'live_execution', 'preflight_alerted', 'profile', 'profile_name', 'is_default_profile'
 ])
 const RUN_NOTES = /^(_|last_|paused_|manual_run_|quota_hold_|model_|provider_)/
+/** Where a job's result can go here: the app. Anything else is a messaging channel or a chat, `origin` too: that is the chat
+ * where the job was made, or else the engine's first channel with a home. */
+const DELIVER_HERE = new Set(['local'])
+const targetsOf = (v: unknown): string[] => list(v).flatMap((t) => t.split(',')).map((t) => t.trim()).filter(Boolean)
+const isHere = (t: string): boolean => DELIVER_HERE.has(t.toLowerCase())
 
 /**
  * Makes the jobs, one after the other and each switched off, so that nothing runs twice or sends to a chat of the old
@@ -206,7 +210,7 @@ export async function writeSchedules(d: ScheduleDeps, stage: string, bot: string
     /** The last settings of a job that is there, and all there is to tell of it. */
     const finish = async (own: Job, scripts: string[]) => {
       if (missing.length) skip('needsKeys', missing)
-      dropped.push(...(await setRest(d, own, job, bot)), ...Object.keys(job).filter((k) => !KNOWN_FIELDS.has(k) && !RUN_NOTES.test(k) && says(job[k])))
+      dropped.push(...(await setRest(d, own, job, bot, dropped)), ...Object.keys(job).filter((k) => !KNOWN_FIELDS.has(k) && !RUN_NOTES.test(k) && says(job[k])))
       if (MODEL_FIELDS.some((k) => given(job[k]))) warn('modelCleared')
       if (dropped.length) warn('fieldsDropped', dropped.join(', '))
       if ([text(input.workdir), text(input.prompt), ...scripts].some(usesSource)) warn('usesSourcePath')
@@ -306,12 +310,14 @@ function jobInput(job: Job, name: string, schedule: string, newIds: Map<string, 
     if (isFolder(job.workdir)) input.workdir = job.workdir
     else dropped.push('workdir')
   }
-  // The engine refuses a job for the chat of a bot that is not here, and the old bots have other ids now.
-  const targets = list(job.deliver).flatMap((t) => t.split(',')).map((t) => t.trim()).filter(Boolean)
-  const usable = targets.filter((t) => !/^bot-chat:./i.test(t))
+  // Nisso has no messaging channels, so a job's results stay in the app. The engine also refuses a job for the chat of a
+  // bot that is not here, and the old bots have other ids now.
+  const targets = targetsOf(job.deliver)
+  const usable = targets.filter(isHere)
   if (usable.length < targets.length) dropped.push('deliver')
   input.deliver = usable.join(',') || 'local'
-  if (usable.includes('origin') && says(job.origin)) dropped.push('origin')
+  // The same goes for its failure notices. Without them set, they go where the results go.
+  if (!targetsOf(job.failure_deliver).every(isHere)) dropped.push('failure_deliver')
 
   const from = list(job.context_from)
   const now = from.flatMap((id) => (id === job.id || id === 'self' ? ['self'] : (newIds.get(id) ?? [])))
@@ -328,11 +334,11 @@ function isFolder(v: unknown): boolean {
   }
 }
 
-/** The settings that a job can only get once it is there. Returns those that the engine refused. */
-async function setRest(d: ScheduleDeps, own: Job, job: Job, bot: string): Promise<string[]> {
+/** The settings that a job can only get once it is there, but those `dropped` already. Returns those that the engine refused. */
+async function setRest(d: ScheduleDeps, own: Job, job: Job, bot: string, dropped: readonly string[]): Promise<string[]> {
   const refused: string[] = []
   for (const k of UPDATE_FIELDS) {
-    if (!given(job[k]) || given(own[k])) continue
+    if (!given(job[k]) || given(own[k]) || dropped.includes(k)) continue
     try {
       await d.cron.cronUpdate(String(own.id), { [k]: job[k] } as CronJobUpdates, bot)
     } catch (e) {
@@ -394,65 +400,4 @@ function bringScripts(layout: BuiltinLayout, stage: string, bot: string, job: Jo
     fs.renameSync(tmp, file)
   }
   return copies.map((c) => c.content.toString('utf8'))
-}
-
-// --- Telegram
-
-export interface TelegramDeps {
-  admin: Pick<EngineAdmin, 'messagingPlatforms' | 'updatePlatform'>
-  layout: BuiltinLayout
-}
-
-const TELEGRAM = 'Telegram'
-const TOKEN = 'TELEGRAM_BOT_TOKEN'
-const ALLOWED = 'TELEGRAM_ALLOWED_USERS'
-const StagedTelegram = z.object({ env: z.record(z.string(), z.string().nullable()), missing_keys: z.array(z.string()) })
-
-function ownToken(layout: BuiltinLayout, bot: string): string | null {
-  try {
-    return parseEnv(fs.readFileSync(join(botDir(layout, bot), '.env'), 'utf8'))[TOKEN] ?? null
-  } catch {
-    return null
-  }
-}
-
-/** Stores the agent's Telegram bot switched off: one token can be in use in one place only, and the old install may still
- * run. It is never tried out here. A bot that has a token is left alone (`exists` when it is this one,
- * which cannot be told without the keys, or else `ownKept`), and so is any setting it has (`allowedUsersKept`). */
-export async function writeTelegram(d: TelegramDeps, stage: string, bot: string, keys: boolean): Promise<WriterReport> {
-  const report: WriterReport = { done: 0, skipped: [] }
-  const skip = (name: string, reason: SkipReason, missing?: string[]) => void report.skipped.push({ name, reason, ...(missing ? { missing } : {}) })
-  const staged = readStageJson(stage, 'telegram.json', StagedTelegram)
-  if (!staged) {
-    skip(TELEGRAM, 'unreadable')
-    return report
-  }
-  if (!Object.keys(staged.env).length) return report
-  try {
-    const fields = (await d.admin.messagingPlatforms(bot)).find((p) => p.id === 'telegram')?.envVars
-    if (fields?.find((f) => f.key === TOKEN)?.isSet) skip(TELEGRAM, staged.env[TOKEN] && staged.env[TOKEN] === ownToken(d.layout, bot) ? 'exists' : 'ownKept')
-    else if (!keys || !staged.env[TOKEN]) skip(TELEGRAM, 'needsKeys', staged.missing_keys.length ? staged.missing_keys : [TOKEN])
-    else if (!fields) skip(TELEGRAM, 'noCounterpart')
-    else {
-      const unknown: string[] = []
-      const env: Record<string, string> = {}
-      for (const [key, value] of Object.entries(staged.env)) {
-        const field = fields.find((f) => f.key === key)
-        if (!value) continue
-        if (!field) unknown.push(key)
-        else if (!field.isSet) env[key] = value
-      }
-      // Off first, in a step of its own: the engine stores the token before the switch, and a token alone means on.
-      await d.admin.updatePlatform('telegram', { enabled: false }, bot)
-      await d.admin.updatePlatform('telegram', { enabled: false, env }, bot)
-      report.done = 1
-      if (staged.missing_keys.length) skip(TELEGRAM, 'needsKeys', staged.missing_keys)
-      if (staged.env[ALLOWED] && !(ALLOWED in env) && !unknown.includes(ALLOWED)) report.warnings = [{ name: TELEGRAM, code: 'allowedUsersKept' }]
-      for (const key of unknown) skip(key, 'noCounterpart')
-    }
-  } catch (e) {
-    logFailure('Telegram could not be written', e)
-    skip(TELEGRAM, 'failed')
-  }
-  return report
 }

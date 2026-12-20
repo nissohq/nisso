@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { APP_NAMES } from '../../shared/coexist'
 import { sqliteSnapshot } from '../move/nisso'
-import { applySeed, collectSeed, mergeEnv, seedCounts, SEED_MANIFEST, sharedConfig, sharedEnv } from './seed'
+import { applySeed, collectSeed, mergeEnv, readSeedManifest, seedCounts, SEED_MANIFEST, sharedConfig, sharedEnv } from './seed'
 
 const dirs: string[] = []
 const tmp = (p = 'seed-'): string => {
@@ -74,7 +74,7 @@ describe('seed: Mac -> VPS', () => {
   it('copies the shared set (no runs, no workspace, no engine settings) and the memory, then counts match', async () => {
     const mac = macHome()
     const out = join(tmp(), 'seed')
-    const m = await collectSeed({ home: mac, profiles: ['default', 'finder'], out, snapshot, nissoMemory: true, gateways: [{ profile: 'default', platform: 'telegram' }] })
+    const m = await collectSeed({ home: mac, profiles: ['default', 'finder'], out, snapshot, nissoMemory: true })
     const rels = m.bots.flatMap((b) => b.files.map((f) => `${b.name}/${f.rel}`))
     expect(rels).toEqual([
       'default/.env',
@@ -118,7 +118,7 @@ describe('seed: Mac -> VPS', () => {
   it('refuses a seed whose file does not match its manifest, or names a path outside the shared set', async () => {
     const mac = macHome()
     const out = join(tmp(), 'seed')
-    await collectSeed({ home: mac, profiles: ['default'], out, snapshot, nissoMemory: false, gateways: [] })
+    await collectSeed({ home: mac, profiles: ['default'], out, snapshot, nissoMemory: false })
     fs.appendFileSync(join(out, 'files', 'default', 'SOUL.md'), 'tampered')
     const vps = tmp('vps-')
     await expect(applySeed({ dir: out, home: vps, backupDir: tmp(), createProfile: async () => undefined })).rejects.toThrow(/does not match/)
@@ -132,7 +132,17 @@ describe('seed: Mac -> VPS', () => {
   it('leaves a file over the size limit on the Mac and lists it', async () => {
     const mac = macHome()
     put(join(mac, 'skills', 'huge', 'model.bin'), 'x'.repeat(5 * 1024 * 1024 + 1))
-    const m = await collectSeed({ home: mac, profiles: ['default'], out: join(tmp(), 's'), snapshot, nissoMemory: false, gateways: [] })
+    const m = await collectSeed({ home: mac, profiles: ['default'], out: join(tmp(), 's'), snapshot, nissoMemory: false })
     expect(m.bots[0].skipped).toEqual(['skills/huge/model.bin'])
+  })
+
+  it("lists no messaging platforms; an older Nisso's manifest that lists them is read without error", async () => {
+    const mac = macHome()
+    const out = join(tmp(), 's')
+    const m = await collectSeed({ home: mac, profiles: ['default'], out, snapshot, nissoMemory: false })
+    expect('gateways' in m).toBe(false)
+    expect('gateways' in JSON.parse(fs.readFileSync(join(out, SEED_MANIFEST), 'utf8'))).toBe(false)
+    fs.writeFileSync(join(out, SEED_MANIFEST), JSON.stringify({ ...m, gateways: [{ profile: 'default', platform: 'telegram' }] }))
+    expect(readSeedManifest(out).bots.map((b) => b.name)).toEqual(['default'])
   })
 })

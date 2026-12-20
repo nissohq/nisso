@@ -30,7 +30,7 @@ it('desktop install / uninstall / reveal go to the service with the slug, all de
   for (const k of ['appsInstall', 'appsUninstall', 'appsReveal']) expect(REMOTE_POLICY[k]).toBe('denied')
 })
 
-it('list, rename, remove and version switch reach the service; a bad version is refused; all denied for the phone', async () => {
+it('list, rename, remove and version switch reach the service; a bad version is refused; all but the list denied for the phone', async () => {
   const apps = { views: vi.fn(async () => [{ slug: 'a' }]), removeApp: vi.fn(async () => {}), store: { rename: vi.fn(), setCurrent: vi.fn() } }
   const h = appsHandlers(apps as never)
   expect(await h[IPC.appsList]()).toEqual([{ slug: 'a' }])
@@ -41,7 +41,8 @@ it('list, rename, remove and version switch reach the service; a bad version is 
   h[IPC.appsSetVersion]('a' as never, 2 as never)
   expect(apps.store.setCurrent).toHaveBeenCalledWith('a', 2)
   expect(() => h[IPC.appsSetVersion]('a' as never, 'x' as never)).toThrow(/apps\.noVersion/)
-  for (const k of ['appsList', 'appsRename', 'appsRemove', 'appsSetVersion']) expect(REMOTE_POLICY[k]).toBe('denied')
+  // The list is the phone's too, without addresses (shared/remote.test.ts).
+  for (const k of ['appsRename', 'appsRemove', 'appsSetVersion']) expect(REMOTE_POLICY[k]).toBe('denied')
 })
 
 it('server status / retry go to the service and are denied for the phone', async () => {

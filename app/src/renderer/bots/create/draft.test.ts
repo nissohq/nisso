@@ -32,12 +32,10 @@ describe('wizard draft', () => {
   it('rail subtitles follow the choices', () => {
     const d = { ...initialDraft(), name: 'Piper' }
     expect(railSubs(d, { modelLabel: 'claude-opus-5-5', allSkills: 69 })).toEqual([
-      'Piper · PPC analyst', 'SOUL.md · from template', 'claude-opus-5-5', `5 tools · ${templateById('ppc').keepSkills.length} skills · 2 MCP`, 'Telegram', 'Weekly campaign report', ''
+      'Piper · PPC analyst', 'SOUL.md · from template', 'claude-opus-5-5', `5 tools · ${templateById('ppc').keepSkills.length} skills · 2 MCP`, 'Weekly campaign report', ''
     ])
-    const skipped = { ...d, skipChannel: true, skipRoutine: true }
-    const s = railSubs(skipped, { modelLabel: 'x', allSkills: 69 })
+    const s = railSubs({ ...d, skipRoutine: true }, { modelLabel: 'x', allSkills: 69 })
     expect(s[4]).toBe('Skipped')
-    expect(s[5]).toBe('Skipped')
     expect(railSubs({ ...d, name: '' }, { modelLabel: 'x', allSkills: 1 })[0]).toBe('Name needed')
   })
 
@@ -53,19 +51,13 @@ describe('wizard draft', () => {
     expect(i.routine).toBeNull()
   })
 
-  it('toInput: telegram only with a valid token; skipped steps are null', () => {
-    const d = { ...initialDraft(), name: 'Piper', token: '7718203344:AAGabcdefghijklmnopqrstuvwxyz0123Qw', allowedUsers: '482113907', deliver: 'telegram' as const }
+  it('toInput: no channel fields at all; skipped steps are null', () => {
+    const d = { ...initialDraft(), name: 'Piper' }
     const i = toInput(d, 'piper', { provider: 'anthropic', model: 'claude-sonnet-5-5' }, null)
-    expect(i.telegram).toEqual({ token: d.token, allowedUsers: '482113907' })
+    expect(Object.keys(i).filter((k) => /telegram|deliver|channel/i.test(k))).toEqual([])
     expect(i.routine).toEqual({ name: 'Weekly campaign report', schedule: '0 8 * * 1', label: 'Monday · 8:00 AM', prompt: expect.stringContaining('Do not change') })
-    expect(i.routineDeliver).toBe('telegram')
     expect(i.source).toEqual({ kind: 'template', templateId: 'ppc' })
     expect(i.appMcp).toBe(true)
-    expect(toInput({ ...d, token: 'rossz' }, 'piper', null, null).telegram).toBeNull()
-    expect(toInput({ ...d, skipChannel: true }, 'piper', null, null).telegram).toBeNull()
-    expect(toInput({ ...d, skipChannel: true }, 'piper', null, null).routineDeliver).toBe('local')
-    expect(toInput({ ...d, deliver: 'auto' }, 'piper', null, null).routineDeliver).toBe('telegram')
-    expect(toInput({ ...d, deliver: 'local' }, 'piper', null, null).routineDeliver).toBe('local')
     expect(toInput({ ...d, skipRoutine: true }, 'piper', null, null).routine).toBeNull()
     expect(toInput({ ...d, start: 'clone', cloneFrom: 'vesper' }, 'piper', null, null).source).toEqual({ kind: 'clone', from: 'vesper' })
   })

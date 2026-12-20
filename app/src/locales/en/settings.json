@@ -87,8 +87,8 @@
         "intro": "Passwords and keys the bots can use. You choose per key which bot gets access."
       },
       "bots": {
-        "label": "Bots and channels",
-        "intro": "Per bot: where it is reachable (Telegram) and which model it runs. Details are on the bot page, under Settings › Messaging."
+        "label": "Team",
+        "intro": "Your bots, and whether each one is running. Their settings are on the bot's own page."
       },
       "perms": {
         "label": "Permissions",
@@ -149,9 +149,8 @@
     },
     "bots": {
       "team": "Team",
-      "teamDesc": "Channel changes take effect after the bot's gateway restarts.",
+      "list": "Your bots",
       "none": "No bots.",
-      "noChannel": "No channel connected.",
       "running": "running",
       "asleep": "asleep",
       "open": "Open ›",

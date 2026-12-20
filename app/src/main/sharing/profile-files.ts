@@ -246,7 +246,7 @@ const MCP_KEYS = [
   'supports_parallel_tool_calls', 'tools', 'tool_costs', 'spend_limit', 'cost_unit'
 ]
 /** The engine's message channels (its Platform list and plugins/platforms). */
-const CHANNELS = [
+export const CHANNELS = [
   'a2a', 'api_server', 'bluebubbles', 'buzz', 'discord', 'email', 'google_chat', 'irc', 'line', 'matrix', 'mattermost', 'msgraph_webhook', 'ntfy',
   'photon', 'raft', 'relay', 'signal', 'simplex', 'slack', 'sms', 'teams', 'telegram', 'webhook', 'whatsapp', 'whatsapp_cloud'
 ]
@@ -259,7 +259,8 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 export const ENV_SETTING = /^(HERMES_(?!CUSTOM_)|TERMINAL_|NISSO_|PYTHON|DYLD_|LD_|NODE_OPTIONS$|BASH_ENV$|PATH$|HOME$)/
 /** Whether a share's `.env` may hold this variable. */
 const isKey = (name: string): boolean => ENV_NAME.test(name) && !ENV_SETTING.test(name) && !CHANNEL_ENV.test(name)
-const envRefs = (text: string): string[] => [...text.matchAll(ENV_REF)].map((m) => refName(m[1]))
+/** The variables a text uses as `${NAME}` or `${env:NAME}`. */
+export const envRefs = (text: string): string[] => [...text.matchAll(ENV_REF)].map((m) => refName(m[1]))
 
 function renderMcp(config: Obj, names: string[], env: Record<string, string>): Obj {
   const servers = obj(config, 'mcp_servers')

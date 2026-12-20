@@ -20,7 +20,6 @@ function api(extra: Record<string, unknown> = {}) {
     cronTrigger: vi.fn(async () => {}),
     cronRuns: vi.fn(async () => []),
     cronJobs: vi.fn(async () => []),
-    cronDeliveryTargets: vi.fn(async () => [{ id: 'local', name: 'Local', home_target_set: true }, { id: 'telegram', name: 'Telegram', home_target_set: true }]),
     adminProfiles: vi.fn(async () => [prof('default'), prof('nim')]),
     ...extra
   }
@@ -59,7 +58,16 @@ test('weekly pick previews "Every Monday at 9:00" with the cron expression; name
   expect(screen.getByLabelText(/^Name/)).toHaveValue('own')
   fireEvent.click(screen.getByRole('button', { name: 'Wed' }))
   expect(screen.getByText('Every Monday and Wednesday at 9:00 AM')).toBeInTheDocument()
-  await screen.findByRole('option', { name: 'Telegram' })
+})
+
+test('no channel target: the dialog offers no delivery choice and never asks for targets', async () => {
+  const cronDeliveryTargets = vi.fn(async () => [{ id: 'telegram', name: 'Telegram', home_target_set: true }])
+  api({ cronDeliveryTargets })
+  mount()
+  await screen.findByLabelText(/^Who/)
+  expect(screen.queryByLabelText('Where should it send the result?')).toBeNull()
+  expect(screen.queryByRole('option', { name: 'Telegram' })).toBeNull()
+  expect(cronDeliveryTargets).not.toHaveBeenCalled()
 })
 
 test('a template sets the schedule', () => {
@@ -73,13 +81,11 @@ test('a template sets the schedule', () => {
 test('create posts the built cron, then triggers once when the checkbox is on', async () => {
   const a = api()
   const { onSaved, onClose } = mount()
-  await screen.findByRole('option', { name: 'Telegram' })
   fireEvent.click(screen.getByRole('button', { name: 'Weekly' }))
   fireEvent.change(screen.getByLabelText('What should it do?'), { target: { value: 'do it' } })
-  fireEvent.change(screen.getByLabelText('Where should it send the result?'), { target: { value: 'telegram' } })
   fireEvent.click(screen.getByLabelText(/run it once/i))
   fireEvent.click(screen.getByRole('button', { name: 'Create' }))
-  await waitFor(() => expect(a.cronCreate).toHaveBeenCalledWith(expect.objectContaining({ schedule: '0 9 * * 1', prompt: 'do it', name: 'do-it', deliver: 'telegram' }), 'default'))
+  await waitFor(() => expect(a.cronCreate).toHaveBeenCalledWith(expect.objectContaining({ schedule: '0 9 * * 1', prompt: 'do it', name: 'do-it', deliver: 'local' }), 'default'))
   await waitFor(() => expect(a.cronTrigger).toHaveBeenCalledWith('new1', 'default'))
   expect(onSaved).toHaveBeenCalled()
   expect(onClose).toHaveBeenCalled()

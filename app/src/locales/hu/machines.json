@@ -2,6 +2,7 @@
   "machines": {
     "switcher": "Gépváltó: {{name}}, {{status}}",
     "own": "A saját Nissóim",
+    "viewOnly": "Azt választja ki, melyik gépet látod. Semmi nem költözik át.",
     "joined": "Ahova csatlakoztam",
     "add": "Gép hozzáadása…",
     "mac": {
@@ -52,7 +53,7 @@
       "stepsTitle": "Ami történik:",
       "step1": "1. Csatlakozom a szerverhez, és ellenőrzöm, hogy Linux és van elég hely.",
       "step2": "2. Feltöltöm és elindítom a Nisso szerverét.",
-      "step3": "3. Átmásolom a botjaidat, utána mindkét gép fut. Megkérdezem, melyik üzenetküldő bot hol fusson.",
+      "step3": "3. Átmásolom a botjaidat, utána mindkét gép fut. Minden ütemezett feladat azon a gépen fut, ahol létrehoztad.",
       "vpsExists": "Már van VPS-ed: {{name}}. A gépváltóban választhatod ki.",
       "vpsUnavailable": "VPS-t csak a beépített motorral lehet hozzáadni.",
       "joinIntro": "Ha valaki megosztotta veled a botjait, küldött egy meghívókódot. Írd be, és a gépe megjelenik a váltóban. Csak azt látod, amit ő megengedett.",

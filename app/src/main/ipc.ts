@@ -454,19 +454,19 @@ export function registerIpc(s: Services, extra: Handlers = {}): Handlers {
 export function registerFallbackIpc(error: unknown): void {
   const rejecting = [
     IPC.login, IPC.restartServer, IPC.approve, IPC.inboxReject, IPC.inboxUnblock, IPC.requestChanges, IPC.markRead, IPC.inboxDiscussion, IPC.inboxTalk, IPC.inboxSay,
-    IPC.inboxSnooze, IPC.inboxCloseNoAnswer, IPC.inboxAnswerBlocked, IPC.inboxAnswerAsk, IPC.inboxRestartStuck, IPC.inboxReleaseStuck,
+    IPC.inboxSnooze, IPC.inboxCloseNoAnswer, IPC.inboxAnswerBlocked, IPC.inboxAnswerAsk, IPC.inboxRestartStuck, IPC.inboxReleaseStuck, IPC.inboxRunHere, IPC.inboxMoveHere,
     IPC.board, IPC.taskDetail, IPC.attachmentDataUrl, IPC.openExternal, IPC.reclaimTask, IPC.resumeTask, IPC.updateTask, IPC.commentTask, IPC.assignees,
     IPC.chatOpen, IPC.chatOlder, IPC.chatCreate, IPC.chatSubmit, IPC.chatUpload, IPC.chatUploadFile, IPC.chatForgetFile, IPC.chatSteer, IPC.chatInterrupt, IPC.chatRespond, IPC.chatClose, IPC.chatUsage, IPC.chatLearnedSkills, IPC.chatContextBreakdown, IPC.chatCommands, IPC.chatSlash, IPC.sessionUpdate, IPC.sessionDelete, IPC.chatImage, IPC.dictationState, IPC.dictationTranscribe, IPC.dictationSetOn, IPC.dictationMaySwitch, IPC.botAvatar, IPC.setBotAvatar, IPC.hsBanks, IPC.hsStats, IPC.hsTimeseries, IPC.hsGraph, IPC.hsEntity, IPC.hsMemories, IPC.memInfo, IPC.memBanks, IPC.memStats, IPC.memTimeseries, IPC.memGraph, IPC.memEntity, IPC.memItems, IPC.memDailyLog,
     IPC.fsRead, IPC.revealInFinder, IPC.openExternalPath, IPC.copyText,
     IPC.adminSkillContent, IPC.adminSetSkillEnabled, IPC.adminSaveSkillContent, IPC.adminSetMcpEnabled,
     IPC.adminMemoryEntry, IPC.adminSaveMemory, IPC.adminDeleteMemory, IPC.adminModelInfo, IPC.adminModelOptions,
-    IPC.adminSetModel, IPC.adminSetModelEffort, IPC.cronRuns, IPC.cronCreate, IPC.cronUpdate, IPC.cronPause, IPC.cronResume, IPC.cronTrigger, IPC.cronCancel, IPC.cronDelete,
+    IPC.adminSetModel, IPC.adminSetModelEffort, IPC.cronRuns, IPC.cronCreate, IPC.cronUpdate, IPC.cronPause, IPC.cronResume, IPC.cronTrigger, IPC.cronCancel, IPC.cronMove, IPC.cronDelete,
     IPC.projectItems, IPC.projectCreate, IPC.projectUpdate, IPC.projectRemove, IPC.projectLink, IPC.projectLeaveOut, IPC.projectDecide, IPC.projectsSetEnabled, IPC.projectsImportFolders, IPC.projectTaskCreate, IPC.projectFolder, IPC.projectTakeDoc,
     IPC.signOut, IPC.userName, IPC.getAppPrefs, IPC.setAppPrefs,
     IPC.mobileStatus, IPC.mobileSetEnabled, IPC.mobileSetPublic, IPC.mobileDoorRetry, IPC.mobileAddressSeen, IPC.mobilePairStart, IPC.mobileDevices, IPC.mobileRevoke, IPC.appsOpen, IPC.appsSetVersion, IPC.appsRemove, IPC.appsRename, IPC.appsList, IPC.appsReveal, IPC.appsUninstall, IPC.appsInstall, IPC.appsServerStatus, IPC.appsServerRetry, IPC.appsLegacyLaunchers, IPC.appsRelaunchers, IPC.updateState, IPC.updateRestart, IPC.updateCheck, IPC.updateDownload, IPC.updateSetAutoDownload,
     IPC.pickFolder,
     IPC.adminSoul, IPC.adminSaveSoul, IPC.adminSaveDescription, IPC.adminRenameProfile, IPC.adminSetToolset,
-    IPC.adminUpdatePlatform, IPC.adminTestPlatform, IPC.adminSetEnvKey, IPC.adminDeleteEnvKey,
+    IPC.adminSetEnvKey, IPC.adminDeleteEnvKey,
     IPC.vaultOverview, IPC.vaultAdd, IPC.vaultSetAccess, IPC.vaultChangePassword, IPC.vaultRemove,
     ...BOT_CHANNELS,
     IPC.browserState, IPC.browserSetEnabled, IPC.browserAttach, IPC.browserFreeze, IPC.browserNavigate, IPC.browserNav, IPC.browserTab, IPC.browserHold, IPC.browserTypeText, IPC.browserTakeoverAnswer, IPC.browserClearData,
@@ -481,8 +481,8 @@ export function registerFallbackIpc(error: unknown): void {
   // Replaceable also after a registerIpc that got only halfway.
   const lists = [IPC.getConn, IPC.inbox, IPC.bots, IPC.botProfiles, IPC.recentSessions, IPC.boards, IPC.sessionTasks, IPC.stuckTasks, IPC.sessions, IPC.sessionsPage, IPC.chatStatus, IPC.fsList, IPC.fsPlaces, IPC.searchFiles,
     IPC.adminSkills, IPC.adminMcpServers, IPC.adminMemoryEntries, IPC.adminProfiles, IPC.adminRecentArtifactsSource,
-    IPC.adminToolsets, IPC.adminMessagingPlatforms, IPC.adminEnvKeys,
-    IPC.cronJobs, IPC.cronDeliveryTargets, IPC.projects]
+    IPC.adminToolsets, IPC.adminEnvKeys,
+    IPC.cronJobs, IPC.projects]
   for (const ch of [...lists, ...rejecting]) ipcMain.removeHandler(ch)
   const fail = () => Promise.reject(error instanceof Error ? error : new Error(String(error)))
   register({
@@ -507,10 +507,8 @@ export function registerFallbackIpc(error: unknown): void {
     [IPC.adminProfiles]: () => null,
     [IPC.adminRecentArtifactsSource]: () => null,
     [IPC.adminToolsets]: () => null,
-    [IPC.adminMessagingPlatforms]: () => null,
     [IPC.adminEnvKeys]: () => null,
     [IPC.cronJobs]: () => [],
-    [IPC.cronDeliveryTargets]: () => [],
     [IPC.projects]: () => ({ enabled: false, projects: [], proposals: [], sessions: {}, foldersImported: false, projectContext: false }),
     ...Object.fromEntries(rejecting.map((ch) => [ch, fail]))
   })

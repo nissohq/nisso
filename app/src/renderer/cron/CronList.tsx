@@ -5,7 +5,7 @@ import { BotAvatar } from '../bots/BotAvatar'
 import { useT } from '../i18n/I18nProvider'
 import { ProjectTag } from '../projects/ProjectTag'
 import { botColor } from '../ui/botColor'
-import { errorLine, jobState, scheduleText, statusLine, type JobState } from './cronText'
+import { errorLine, jobState, machineText, scheduleText, statusLine, type JobState } from './cronText'
 import { nextRunAt } from './nextRun'
 import type { RunItem } from './runsData'
 import './cronSchedule.css'
@@ -58,6 +58,7 @@ export function CronList({ jobs, runs, now, selectedKey, onSelect, onToggle, fla
     const k = jobKey(job)
     const project = projectOf?.(job)
     const name = <span className="cs-name">{job.name || job.id}</span>
+    const where = machineText(job, t)
     return (
       <div className={`cs-row${selectedKey === k ? ' sel' : ''}`} key={k}>
         <button type="button" className="cs-pick" aria-pressed={selectedKey === k} onClick={() => onSelect(job)}>
@@ -73,6 +74,7 @@ export function CronList({ jobs, runs, now, selectedKey, onSelect, onToggle, fla
             )}
             <span className="cs-when">{scheduleText(job, t, lang)}</span>
             <span className="cs-status">{statusLine(job, now, t, lang)}</span>
+            {where && <span className={`cs-where${job.moving ? ' moving' : ''}`}>{where}</span>}
             {err && <span className="cs-err">{err}</span>}
           </span>
         </button>

@@ -122,14 +122,14 @@ function Conversations({ a, pick, onPick }: PartProps) {
 }
 
 /** One thing to tick, with what to know about it behind it. */
-function OnePart({ a, title, note, n, isOn, isDisabled, onToggle }: { a: ImportAgent; title: string; note: string; n?: number; isOn: boolean; isDisabled?: boolean; onToggle: () => void }) {
+function OnePart({ a, title, note, n, isOn, onToggle }: { a: ImportAgent; title: string; note: string; n?: number; isOn: boolean; onToggle: () => void }) {
   const { t, num } = useWords()
   const uid = useId()
   return (
     <div className="imp-part">
       <div className="imp-line">
         <label className="imp-name">
-          <Tickbox tick={tickOf(isOn)} disabled={isDisabled} label={t('importer.panel.part', { name: a.name, part: title })} describedBy={uid} onToggle={onToggle} />
+          <Tickbox tick={tickOf(isOn)} label={t('importer.panel.part', { name: a.name, part: title })} describedBy={uid} onToggle={onToggle} />
           {title}
         </label>
         {n !== undefined && <span className="imp-n">{num(n)}</span>}
@@ -228,9 +228,6 @@ export function AgentRow({ a, pick, onPick, kind, keys, isCounting }: PartProps 
             <OnePart a={a} title={t('importer.panel.schedules')} note={t('importer.panel.schedulesPaused')} n={a.schedules} isOn={pick.schedules} onToggle={() => onPick({ ...pick, schedules: !pick.schedules })} />
           )}
           {a.tasks > 0 && <OnePart a={a} title={t('importer.panel.tasks')} note={t('importer.panel.tasksPaused')} n={a.tasks} isOn={pick.tasks} onToggle={() => onPick({ ...pick, tasks: !pick.tasks })} />}
-          {a.telegram && (
-            <OnePart a={a} title={t('importer.panel.telegram')} note={t(keys ? 'importer.panel.telegramOff' : 'importer.panel.telegramNeedsKeys')} isOn={pick.telegram} isDisabled={!keys} onToggle={() => onPick({ ...pick, telegram: !pick.telegram })} />
-          )}
           {a.schedules > 0 && kind === 'openclaw' && <p className="imp-hint">{t('importer.panel.schedulesListed', many(a.schedules))}</p>}
           {a.channels.length > 0 && <p className="imp-hint">{t('importer.panel.channels', { names: a.channels.map(channelText).join(', ') })}</p>}
         </fieldset>

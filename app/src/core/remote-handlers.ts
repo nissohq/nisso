@@ -1,5 +1,4 @@
 import type { SessionListItem, SessionPatch, SessionsQuery } from '../shared/chat'
-import type { PlatformUpdate } from '../shared/admin'
 import type { CronJobInput, CronJobUpdates } from '../shared/cron'
 import type { TaskPatch } from '../shared/home'
 import { isQuestion, questionId, type InboxItem } from '../shared/inbox'
@@ -107,8 +106,29 @@ export const MAC_ONLY_REMOTE: Record<string, string> = {
   docsPlaces: 'docs wiring is still Electron-bound (follow-up)',
   docsList: 'docs wiring is still Electron-bound (follow-up)',
   docsPrefs: 'docs wiring is still Electron-bound (follow-up)',
+  docOpen: 'docs wiring is still Electron-bound (follow-up)',
+  docWrite: 'docs wiring is still Electron-bound (follow-up)',
+  docCreate: 'docs wiring is still Electron-bound (follow-up)',
+  docMkdir: 'docs wiring is still Electron-bound (follow-up)',
+  docRename: 'docs wiring is still Electron-bound (follow-up)',
+  docMove: 'docs wiring is still Electron-bound (follow-up)',
+  docTrash: 'docs wiring is still Electron-bound (follow-up)',
+  docSaveImage: 'docs wiring is still Electron-bound (follow-up)',
+  docImage: 'docs wiring is still Electron-bound (follow-up)',
+  docVersions: 'docs wiring is still Electron-bound (follow-up)',
+  docVersion: 'docs wiring is still Electron-bound (follow-up)',
+  docRestore: 'docs wiring is still Electron-bound (follow-up)',
+  docStash: 'docs wiring is still Electron-bound (follow-up)',
+  docWatch: 'docs wiring is still Electron-bound (follow-up)',
+  docUnwatch: 'docs wiring is still Electron-bound (follow-up)',
+  docLinks: 'docs wiring is still Electron-bound (follow-up)',
+  docSetFavorite: 'docs wiring is still Electron-bound (follow-up)',
+  docShare: 'docs wiring is still Electron-bound (follow-up)',
+  docPdf: 'docs wiring is still Electron-bound (follow-up)',
   botLifecycle: 'bot wiring is still Electron-bound (follow-up)',
-  engineInfo: 'the engine table uses app.relaunch and shell (follow-up: server engine control)'
+  engineInfo: 'the engine table uses app.relaunch and shell (follow-up: server engine control)',
+  appsList: 'published apps are the Mac app\'s (store, loopback server, windows)',
+  appTicket: 'answered by the Mac\'s bridge itself, over its published apps (mobile/appTickets.ts)'
 }
 
 /** The `'headless'` channels: the Mac's windows have them, and of the bridges only a headless server's. */
@@ -188,6 +208,8 @@ export function remoteHandlers(s: CoreServices, shared: { home?: Home; admin?: A
     },
     [IPC.inboxRestartStuck]: async (key: string) => actions.restartStuck(find(key)),
     [IPC.inboxReleaseStuck]: async (key: string) => actions.releaseStuck(find(key)),
+    [IPC.inboxRunHere]: async (key: string) => actions.runHere(find(key)),
+    [IPC.inboxMoveHere]: async (key: string) => actions.moveHere(find(key)),
     [IPC.inboxDiscussion]: async (key: string) => {
       if (!s.discussions) throw new LocalizedError('inbox.discussionUnavailable')
       return s.discussions.open(find(key))
@@ -240,6 +262,8 @@ export function remoteHandlers(s: CoreServices, shared: { home?: Home; admin?: A
     [IPC.dictationTranscribe]: (pcm: unknown, gone?: AbortSignal) => s.dictation.transcribe(pcm, gone),
     // For a window of this machine; its bridge answers for itself (mobile/server.ts).
     [IPC.dictationMaySwitch]: async () => true,
+    // The document service is the Mac's (MAC_ONLY_REMOTE): here, no documents. The Mac's docs table answers yes over this.
+    [IPC.docsAvailable]: async () => false,
     [IPC.chatSteer]: (storedId: string, text: string) => s.chat.steer(String(storedId), String(text ?? '')),
     [IPC.chatInterrupt]: (storedId: string) => s.chat.interrupt(String(storedId)),
     [IPC.chatRespond]: async (requestId: string, result: object) => s.chat.respond(String(requestId), result),
@@ -321,10 +345,6 @@ export function remoteHandlers(s: CoreServices, shared: { home?: Home; admin?: A
     [IPC.adminRenameProfile]: async (profile?: string, newName?: string) => admin.renameProfile(writeProf(profile), writeName(newName)),
     [IPC.adminToolsets]: (profile?: string) => admin.toolsets(prof(profile)),
     [IPC.adminSetToolset]: async (name: string, enabled: boolean, profile?: string) => admin.setToolset(writeName(name), enabled === true, writeProf(profile)),
-    [IPC.adminMessagingPlatforms]: (profile?: string) => admin.messagingPlatforms(prof(profile)),
-    [IPC.adminUpdatePlatform]: async (id: string, update: PlatformUpdate, profile?: string) =>
-      admin.updatePlatform(writeName(id), update && typeof update === 'object' ? update : {}, writeProf(profile)),
-    [IPC.adminTestPlatform]: async (id: string, profile?: string) => admin.testPlatform(writeName(id), writeProf(profile)),
     [IPC.adminEnvKeys]: (profile?: string) => admin.envKeys(prof(profile)),
     [IPC.usage]: (days: unknown) => usage.usage(days === 30 ? 30 : 7),
     [IPC.allowlistGet]: (profile?: string) => allowlist.get(writeProf(profile)),
@@ -333,7 +353,6 @@ export function remoteHandlers(s: CoreServices, shared: { home?: Home; admin?: A
     [IPC.cronJobs]: (profile?: string) => cron.cronJobs(prof(profile) ?? 'all'),
     [IPC.cronRuns]: (jobId: string, limit?: number, profile?: string) =>
       cron.cronRuns(writeName(jobId), typeof limit === 'number' ? limit : undefined, prof(profile)),
-    [IPC.cronDeliveryTargets]: (profile?: string) => cron.cronDeliveryTargets(prof(profile)),
     [IPC.cronCreate]: async (input: CronJobInput, profile?: string, projectId?: string) => {
       const job = await cron.cronCreate(input && typeof input === 'object' ? input : ({} as CronJobInput), writeProf(profile))
       const isLinked = !projectId || s.projects.made({ kind: 'job', key: `${job.profile || profile}/${job.id}` }, projectId)
@@ -345,6 +364,10 @@ export function remoteHandlers(s: CoreServices, shared: { home?: Home; admin?: A
     [IPC.cronResume]: async (id: string, profile?: string) => cron.cronResume(writeName(id), writeProf(profile)),
     [IPC.cronTrigger]: async (id: string, profile?: string) => cron.cronTrigger(writeName(id), writeProf(profile)),
     [IPC.cronCancel]: async (id: string, profile?: string) => cron.cronCancel(writeName(id), writeProf(profile)),
+    [IPC.cronMove]: async (id: string, to: unknown, profile?: string) => {
+      if (to !== 'mac' && to !== 'vps') throw new LocalizedError('ipc.invalidTarget')
+      return cron.cronMove(writeName(id), to, writeProf(profile))
+    },
     [IPC.cronDelete]: async (id: string, profile?: string) => {
       await cron.cronDelete(writeName(id), writeProf(profile))
       s.projects.itemDeleted({ kind: 'job', key: `${profile}/${id}` })

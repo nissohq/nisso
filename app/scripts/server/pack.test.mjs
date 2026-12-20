@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { checkEnginePack, layoutPack, planPack } from './pack.mjs'
 import { goBuildInfo } from './go-buildinfo.mjs'
 import { edgeNotices } from './edge-notices.mjs'
+import { PACK_DIRS } from '../../src/core/vps/install-plan'
 
 const dirs = []
 afterEach(() => {
@@ -171,3 +172,30 @@ describe('edge notices (spec https pairing §7.3)', () => {
     expect(text).toContain('ab'.repeat(64))
   })
 })
+
+describe('the VPS update replaces exactly the dirs the pack is made of (review M4)', () => {
+  it("every top-level dir of a full pack is in the update's PACK_DIRS, and each of those comes from the pack", () => {
+    const src = tmp()
+    put(src, 'server/index.mjs')
+    put(src, 'node/bin/node')
+    put(src, 'engine/pack.json', JSON.stringify({ kind: 'core', plugins: { nissoMemory: 'p/nisso_memory' } }))
+    put(src, 'engine/p/nisso_memory/__init__.py')
+    put(src, 'engine/p/nisso_memory/__main__.py')
+    for (const f of ['caddy', 'LICENSE', 'THIRD_PARTY_NOTICES']) put(src, `edge/${f}`)
+    for (const f of ['mobile.html', 'sw.js', 'manifest.webmanifest', 'assets/a.js']) put(src, `web/${f}`)
+    put(src, 'npm/sherpa-onnx-node/package.json')
+    put(src, 'npm/sherpa-onnx-linux-x64/sherpa-onnx.node')
+    const { files } = planPack({
+      serverBuild: join(src, 'server'),
+      nodeDir: join(src, 'node'),
+      enginePackDir: join(src, 'engine'),
+      edgeDir: join(src, 'edge'),
+      webDir: join(src, 'web'),
+      npmDir: join(src, 'npm'),
+      units: { 'hermesapp-brain.service': '[Unit]\n' }
+    })
+    const top = [...new Set(files.map((f) => f.split('/')[0]))].sort()
+    expect(top).toEqual([...PACK_DIRS].sort())
+  })
+})
+

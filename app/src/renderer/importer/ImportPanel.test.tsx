@@ -42,7 +42,7 @@ it('everything that is safe is ticked, and the rest waits for the user', async (
   for (const name of ['Skills', 'MCP servers', 'Memories', 'Conversations', 'Scheduled jobs']) expect(await box(`Office Anna: ${name}`)).toBeChecked()
   expect(await box(/old personality/)).not.toBeChecked()
   expect(await box(/Automatic runs too/)).not.toBeChecked()
-  expect(await box(/Telegram keys too/)).not.toBeChecked()
+  expect(await box(/MCP keys too/)).not.toBeChecked()
   expect(screen.getByRole('radio', { name: /^all/ })).toBeChecked()
   // Said before anything comes: what arrives asleep.
   expect(screen.getByText(/they arrive paused/)).toBeInTheDocument()
@@ -51,8 +51,8 @@ it('everything that is safe is ticked, and the rest waits for the user', async (
     source: OLD,
     keys: false,
     agents: [
-      { id: 'default', persona: false, skills: ['invoices', 'notes'], mcp: ['files', 'crm'], memories: true, conversations: 'all', automatic: false, schedules: true, tasks: false, telegram: false },
-      { id: 'dev', persona: false, skills: ['invoices', 'notes'], mcp: ['files', 'crm'], memories: true, conversations: 'all', automatic: false, schedules: false, tasks: false, telegram: false }
+      { id: 'default', persona: false, skills: ['invoices', 'notes'], mcp: ['files', 'crm'], memories: true, conversations: 'all', automatic: false, schedules: true, tasks: false },
+      { id: 'dev', persona: false, skills: ['invoices', 'notes'], mcp: ['files', 'crm'], memories: true, conversations: 'all', automatic: false, schedules: false, tasks: false }
     ]
   })
   await waitFor(() => expect(onStarted).toHaveBeenCalledTimes(1))
@@ -93,7 +93,7 @@ it('looking again keeps the ticks of those that are still there', async () => {
   await userEvent.click(await box('Developer'))
   await userEvent.click(screen.getByRole('button', { name: 'Choose: Skills, Office Anna' }))
   await userEvent.click(screen.getByRole('checkbox', { name: 'Notes' }))
-  await userEvent.click(await box(/Telegram keys too/))
+  await userEvent.click(await box(/MCP keys too/))
   const skills = [...agentOf().skills, { id: 'new', name: 'Fresh', bundled: false }]
   m.api.importScan.mockRejectedValueOnce(refused('importer.timeout'))
   await userEvent.click(screen.getByRole('button', { name: 'Refresh' }))
@@ -101,7 +101,7 @@ it('looking again keeps the ticks of those that are still there', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Check again' }))
   expect(await box('New')).toBeChecked()
   expect(await box('Developer')).not.toBeChecked()
-  expect(await box(/Telegram keys too/)).toBeChecked()
+  expect(await box(/MCP keys too/)).toBeChecked()
   await userEvent.click(start())
   expect(sent(m).agents[0].skills).toEqual(['invoices', 'new'])
 })
@@ -109,7 +109,7 @@ it('looking again keeps the ticks of those that are still there', async () => {
 it('the keys say what else comes with them', async () => {
   mockImportApi()
   mount()
-  const hint = document.getElementById((await box(/Telegram keys too/)).getAttribute('aria-describedby')!)!
+  const hint = document.getElementById((await box(/MCP keys too/)).getAttribute('aria-describedby')!)!
   expect(hint).toHaveTextContent(/Key files inside skills/)
   expect(hint).toHaveTextContent(/keys of scheduled jobs/)
   expect(hint).not.toHaveTextContent(/replace/)
@@ -153,24 +153,14 @@ it('choosing single skills sends only those', async () => {
   expect(sent(m).agents[0].skills).toEqual(['invoices'])
 })
 
-it('Telegram is disabled until the keys tick', async () => {
-  const m = mockImportApi({ agents: [agentOf()] })
+it('messaging channels are named, and nothing of them can be chosen', async () => {
+  const m = mockImportApi({ agents: [agentOf({ channels: ['telegram', 'google_chat'] })] })
   mount()
-  const telegram = await box('Office Anna: Telegram')
-  expect(telegram).toBeDisabled()
-  expect(screen.getByText(/needs the keys below/)).toBeInTheDocument()
-  await userEvent.click(await box(/Telegram keys too/))
-  expect(telegram).toBeEnabled()
-  expect(telegram).not.toBeChecked()
-  await userEvent.click(telegram)
-  expect(screen.getByText(/^arrives switched off/)).toBeInTheDocument()
-  // Without the keys it cannot come, so the tick goes with them.
-  await userEvent.click(await box(/Telegram keys too/))
-  expect(telegram).not.toBeChecked()
-  await userEvent.click(await box(/Telegram keys too/))
-  await userEvent.click(telegram)
+  expect(await screen.findByText('These messaging channels do not come over: Telegram, Google Chat. The Nisso phone app takes their place.')).toBeInTheDocument()
+  expect(screen.queryByRole('checkbox', { name: /Telegram/ })).toBeNull()
+  await userEvent.click(await box(/MCP keys too/))
   await userEvent.click(start())
-  expect(sent(m)).toMatchObject({ keys: true, agents: [{ telegram: true }] })
+  expect(JSON.stringify(sent(m))).not.toMatch(/telegram/i)
 })
 
 it('offline Hindsight shows "Check again"', async () => {

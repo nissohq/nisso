@@ -98,7 +98,7 @@ export function CronSchedule({ scope }: { scope?: CronScope } = {}) {
   const [pauseAll, setPauseAll] = useState(false)
   const [runsView, setRunsView] = useState<RunsFilter | null>(null)
   const source = scope && { ...scope, needsRuns: view === 'calendar' || !!runsView || !!selected }
-  const { jobs: every, loaded, runs, now, error, notice, setNotice, changed, toggle, trigger, remove } = useCronJobs(source)
+  const { jobs: every, loaded, runs, now, error, notice, setNotice, changed, toggle, trigger, move, remove } = useCronJobs(source)
 
   const setView = (v: ScheduleView) => {
     setViewState(v)
@@ -219,6 +219,7 @@ export function CronSchedule({ scope }: { scope?: CronScope } = {}) {
           onTrigger={(j) => void trigger(j)}
           onEdit={(j) => setDialog({ job: j })}
           onDelete={(j) => void remove(j).then((gone) => gone && setSelected(null))}
+          onMove={(j, to) => move(j, to)}
           onOpenRun={openRun}
         />
       )}

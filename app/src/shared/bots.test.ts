@@ -99,7 +99,7 @@ describe('botGroup', () => {
 describe('tables', () => {
   it('sections in nav order, the settings block last', () => {
     expect(BOT_SECTIONS[0]).toBe('overview')
-    expect(BOT_SECTIONS).toHaveLength(13)
+    expect(BOT_SECTIONS).toHaveLength(12)
     expect(SETTINGS_SECTIONS[0]).toBe('personality')
     expect(SETTINGS_SECTIONS.at(-1)).toBe('memory')
     expect(BOT_SECTIONS.slice(-SETTINGS_SECTIONS.length)).toEqual(SETTINGS_SECTIONS)
@@ -108,7 +108,7 @@ describe('tables', () => {
   })
   it('group order', () => expect(BOT_GROUP_ORDER).toEqual(['stuck', 'working', 'idle', 'asleep', 'paused']))
   it('reserved names match hermes_cli', () => expect([...RESERVED_PROFILE_NAMES].sort()).toEqual(['default', 'hermes', 'root', 'sudo', 'test', 'tmp']))
-  it('every create step has a label', () => expect(Object.keys(CREATE_STEP_LABEL_KEYS)).toHaveLength(8))
+  it('every create step has a label', () => expect(Object.keys(CREATE_STEP_LABEL_KEYS)).toHaveLength(6))
 })
 
 describe('checkProfileName and share profiles', () => {

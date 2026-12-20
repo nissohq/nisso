@@ -12,7 +12,8 @@ import { InboxScreen } from './InboxScreen'
 import { ProjectsScreen } from './projects/ProjectsScreen'
 import { SettingsScreen } from './SettingsScreen'
 import type { MobileScreens } from './MobileApp'
-import { goBack, pushRoute, type MobileRoute } from './routes'
+import { DocScreen } from './docs/DocScreen'
+import { backTo, docOf, docRoute, goBack, pushRoute, replaceRoute, type MobileRoute } from './routes'
 
 function InboxRoute({ route }: { route: Extract<MobileRoute, { tab: 'inbox' }> }) {
   const { items, loaded } = useInboxState()
@@ -34,13 +35,25 @@ function MoreSectionBody({ route }: { route: MoreRouteT }) {
       </>
     )
   if (route.section === 'cron') return <CronScreen path={route.path} />
-  if (route.section === 'files')
+  if (route.section === 'files') {
+    const doc = docOf(route)
+    if (doc)
+      return (
+        <DocScreen
+          key={doc}
+          path={doc}
+          onBack={() => backTo({ tab: 'more', section: 'files' })}
+          onOpenDoc={(p) => pushRoute(docRoute(p))}
+          onRenamed={(p) => replaceRoute(docRoute(p))}
+        />
+      )
     return (
       <>
         {bar('shell.routes.files')}
-        <Files />
+        <Files onOpenDoc={(p) => pushRoute(docRoute(p))} />
       </>
     )
+  }
   return <SettingsScreen path={route.path} />
 }
 

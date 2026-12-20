@@ -16,13 +16,11 @@ export interface WizardData {
   /** The copied bot's toolsets and model (clone only). */
   sourceToolsets: Toolset[] | null
   sourceModel: ModelRef | null
-  /** The engine's Telegram allowlist (prefills "Who can write to it"). */
-  allowedUsers: string
   /** The owner's name from the app prefs (goes into a template SOUL); '' until it arrives. */
   ownerName: string
 }
 
-const EMPTY: WizardData = { profiles: null, defaultModel: null, models: [], providerNames: {}, skills: null, mcp: null, sourceSoul: null, sourceToolsets: null, sourceModel: null, allowedUsers: '', ownerName: '' }
+const EMPTY: WizardData = { profiles: null, defaultModel: null, models: [], providerNames: {}, skills: null, mcp: null, sourceSoul: null, sourceToolsets: null, sourceModel: null, ownerName: '' }
 
 const quiet = <T,>(p: Promise<T>): Promise<T | null> => Promise.resolve(p).then((v) => v, () => null)
 
@@ -37,20 +35,16 @@ export function useWizardData(open: boolean, source: string): WizardData {
       quiet(h.adminProfiles()),
       quiet(h.adminModelInfo('default')),
       quiet(h.adminModelOptions('default')),
-      quiet(h.adminMessagingPlatforms('default')),
       quiet(Promise.resolve(h.getAppPrefs?.()))
     ]).then(
-      ([profiles, info, opts, platforms, prefs]) => {
+      ([profiles, info, opts, prefs]) => {
         if (!live) return
-        const tg = platforms?.find((p) => p.id === 'telegram')
-        const allowed = tg?.envVars.find((v) => v.key === 'TELEGRAM_ALLOWED_USERS')?.value ?? ''
         setD((cur) => ({
           ...cur,
           profiles: profiles ?? null,
           defaultModel: info?.model ? { provider: info.provider, model: info.model } : null,
           models: (opts?.providers ?? []).flatMap((p) => p.models.map((m) => ({ provider: p.slug, model: m }))),
           providerNames: Object.fromEntries((opts?.providers ?? []).map((p) => [p.slug, p.name])),
-          allowedUsers: allowed,
           ownerName: prefs?.ownerName ?? ''
         }))
       }

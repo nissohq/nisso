@@ -105,7 +105,19 @@ export function InlineAnswer({
   const secret = isChat && (!item.request || !item.requestId || SECRET_METHODS.has(item.request.method))
 
   let body: ReactNode = null
-  if (secret) {
+  if (item.kind === 'cronMissed') {
+    // Spec 2026-12-18 decision 3: nothing runs without the owner's tap.
+    body = (
+      <div className="ia-actions">
+        <button type="button" className={btn(true)} disabled={busy} onClick={() => void run(() => api.inboxRunHere(item.key), t('home.answer.ranHere'))}>
+          {t('home.answer.runHere')}
+        </button>
+        <button type="button" className={btn()} disabled={busy} onClick={() => void run(() => api.inboxMoveHere(item.key), t('home.answer.movedHere'))}>
+          {t('home.answer.moveHere')}
+        </button>
+      </div>
+    )
+  } else if (secret) {
     body = mobile ? (
       <p className="ia-note">{t('home.answer.openOnComputer')}</p>
     ) : (

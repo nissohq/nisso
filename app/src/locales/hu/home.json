@@ -36,7 +36,11 @@
       "closeNoAnswer": "Lezárás válasz nélkül",
       "confirmClose": "Biztos? A bot válasz nélkül folytatja.",
       "confirmCloseYes": "Igen, lezárom",
-      "confirmGroup": "Megerősítés"
+      "confirmGroup": "Megerősítés",
+      "runHere": "Futtasd itt egyszer",
+      "moveHere": "Költöztesd ide",
+      "ranHere": "Elindítottam itt.",
+      "movedHere": "Ideköltözik: ezután ezen a gépen fut."
     },
     "brief": {
       "title": "Mai összefoglaló",
@@ -185,7 +189,9 @@
       "newSkill": "Új tudás",
       "publishedApp": "Közzétett app",
       "running": "Fut",
-      "awaitingTakeover": "Átvételre vár"
+      "awaitingTakeover": "Átvételre vár",
+      "missedRun": "Kimaradt futás",
+      "notice": "Tájékoztatás"
     },
     "thread": {
       "you": "Te",

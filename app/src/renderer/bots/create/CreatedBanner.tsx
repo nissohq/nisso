@@ -11,8 +11,6 @@ import { useT } from '../../i18n/I18nProvider'
 export interface JustCreated {
   id: string
   name: string
-  /** Telegram is live (connected). */
-  telegram: boolean
   templateId: BotTemplate['id'] | null
 }
 
@@ -62,7 +60,7 @@ export function CreatedBanner({ profile }: { profile: string }) {
   if (!j) return null
   return (
     <div className="bc-banner" role="status">
-      <span>{j.telegram ? t('bots.created.withTelegram', { name: j.name }) : t('bots.created.noTelegram', { name: j.name })}</span>
+      <span>{t('bots.created.ready', { name: j.name })}</span>
       <Btn onClick={() => start()}>{t('bots.created.startChat')}</Btn>
     </div>
   )

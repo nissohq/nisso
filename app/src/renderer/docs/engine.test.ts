@@ -351,3 +351,102 @@ describe('insertText', () => {
     expect(e.markdown()).toBe('One\n')
   })
 })
+
+describe('blocks moved by a command', () => {
+  // Odd bytes on purpose: a star list, a trailing space, a tight separator and CRLF-free text the serializer would change.
+  const SRC = '# Title\n\n* one   \n* two\n\nPlain __bold__ text.\n\n\n> quote\n\n| A | B |\n|:--|--:|\n| 1 | 2 |\n'
+  const blocks = SRC.trimEnd().split(/\n{2,}/)
+  const startOf = (e: DocEngine, index: number) => {
+    let at = -1
+    e.view!.state.doc.forEach((_n, pos, i) => {
+      if (i === index) at = pos
+    })
+    return at
+  }
+
+  it('moving a block leaves every other block byte for byte', async () => {
+    const e = make()
+    await e.load(SRC)
+    e.moveBlock(startOf(e, 2) + 1, -1)
+    const out = e.markdown()
+    expect(out).toBe(`${blocks[0]}\n\n${blocks[2]}\n\n${blocks[1]}\n\n${blocks[3]}\n\n${blocks[4]}\n`)
+    e.moveBlock(startOf(e, 3), 1)
+    expect(e.markdown()).toBe(`${blocks[0]}\n\n${blocks[2]}\n\n${blocks[1]}\n\n${blocks[4]}\n\n${blocks[3]}\n`)
+    // Back where they were: the file as it was.
+    e.moveBlock(startOf(e, 4), -1)
+    e.moveBlock(startOf(e, 1), 1)
+    expect(e.markdown()).toBe(SRC)
+  })
+
+  it('the first block does not move up, nor the last one down', async () => {
+    const e = make()
+    await e.load(SRC)
+    const changes = vi.fn()
+    e.view!.setProps({ dispatchTransaction: (tr) => (tr.docChanged && changes(), e.view!.updateState(e.view!.state.apply(tr))) })
+    e.moveBlock(0, -1)
+    e.moveBlock(startOf(e, 4), 1)
+    expect(changes).not.toHaveBeenCalled()
+    expect(e.markdown()).toBe(SRC)
+  })
+
+  it('a moved block takes the cursor along', async () => {
+    const e = make()
+    await e.load(SRC)
+    const v = e.view!
+    v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, startOf(e, 2) + 3)))
+    e.moveBlock(v.state.selection.from, -1)
+    expect(v.state.selection.$from.index(0)).toBe(1)
+  })
+
+  it('a duplicated block is written from its own source; a deleted one is gone', async () => {
+    const e = make()
+    await e.load(SRC)
+    e.duplicateBlock(startOf(e, 1))
+    expect(e.markdown()).toBe(`${blocks[0]}\n\n${blocks[1]}\n\n${blocks[1]}\n\n${blocks[2]}\n\n\n${blocks[3]}\n\n${blocks[4]}\n`)
+    e.deleteBlock(startOf(e, 1))
+    e.deleteBlock(startOf(e, 1))
+    expect(e.markdown()).toBe(`${blocks[0]}\n\n${blocks[2]}\n\n\n${blocks[3]}\n\n${blocks[4]}\n`)
+  })
+})
+
+describe('table commands', () => {
+  const TABLE = '| A | B |\n| :- | -: |\n| 1 | 2 |\n| 3 | 4 |\n'
+  /** The cursor into the cell holding `text`. */
+  const into = (e: DocEngine, text: string) => {
+    const v = e.view!
+    let at = -1
+    v.state.doc.descendants((n, pos) => {
+      if (at < 0 && n.isText && n.text === text) at = pos
+    })
+    v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, at)))
+  }
+  // An edited table is written by the serializer (cells padded to the column); a new column takes its neighbour's alignment.
+  const ROW = '| A  |  B |\n| :- | -: |\n| 1  |  2 |\n|    |    |\n| 3  |  4 |\n'
+  const COL = '| A  |    |  B |\n| :- | :- | -: |\n| 1  |    |  2 |\n| 3  |    |  4 |\n'
+  const cases: [Parameters<DocEngine['table']>[0], string, string][] = [
+    ['rowAbove', '3', ROW],
+    ['rowBelow', '1', ROW],
+    ['colLeft', 'B', COL],
+    ['colRight', '1', COL],
+    ['deleteRow', '1', '| A  |  B |\n| :- | -: |\n| 3  |  4 |\n'],
+    ['deleteCol', '1', '|  B |\n| -: |\n|  2 |\n|  4 |\n'],
+    ['deleteTable', '4', 'Before\n']
+  ]
+  for (const [action, cell, want] of cases)
+    it(`each table action gives the Markdown expected: ${action}`, async () => {
+      const e = make()
+      await e.load(action === 'deleteTable' ? `Before\n\n${TABLE}` : TABLE)
+      into(e, cell)
+      e.table(action)
+      expect(e.markdown()).toBe(want)
+    })
+
+  it('no row goes above the header, and the header row is not deleted alone', async () => {
+    const e = make()
+    await e.load(TABLE)
+    into(e, 'A')
+    e.table('rowAbove')
+    e.table('deleteRow')
+    expect(e.markdown()).toBe(TABLE)
+  })
+})

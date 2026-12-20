@@ -40,8 +40,8 @@ export interface ImportAgent {
   schedules: number
   /** On all boards of the old install, told with its main agent; 0 with the others. */
   tasks: number
-  telegram: boolean
-  /** The other messaging channels in use, by name only. They have to be set up again. */
+  /** The messaging channels in use ("telegram"), by name only. Nisso has none, so they never come: the phone app takes
+   * their place. */
   channels: string[]
   /** Codes of the parts that could not be read (`config`, `memories`, `skills`, …). */
   problems: string[]
@@ -71,22 +71,22 @@ export interface AgentChoice {
   schedules: boolean
   /** The tasks of all boards, those of other agents too. Only of the main agent. */
   tasks: boolean
-  telegram: boolean
 }
 
 export interface ImportChoice {
   source: ImportSource
   agents: AgentChoice[]
-  /** "Bring MCP and Telegram keys too". */
+  /** "Bring MCP keys too". */
   keys: boolean
 }
 
 /** In the order of a run: each one is done for all agents before the next begins. */
-export const IMPORT_PHASES = ['agents', 'skills', 'mcp', 'schedules', 'tasks', 'telegram', 'memories', 'conversations'] as const
+export const IMPORT_PHASES = ['agents', 'skills', 'mcp', 'schedules', 'tasks', 'memories', 'conversations'] as const
 export type ImportPhase = (typeof IMPORT_PHASES)[number]
 
 /** `exists`: the same thing is here. `ownKept`: the bot had something else in its place, which was left alone, so the old one
- * did not come. `exists` in phase `agents`: an earlier run made the bot, so its persona and settings were left alone. `filtered` of a schedule: a one-time job that has had its run; of memories: texts that read like planted instructions. `noCounterpart`: what `StageReport.notBrought` names. `setUpAgain`: `ImportAgent.channels`.
+ * did not come. `exists` in phase `agents`: an earlier run made the bot, so its persona and settings were left alone. `filtered` of a schedule: a one-time job that has had its run; of memories: texts that read like planted instructions. `noCounterpart`: what `StageReport.notBrought` names. `setUpAgain`: a job of a source whose jobs are only named.
+ * `channels` in phase `agents`: one of `ImportAgent.channels`, by its name.
  * `engineTooOld`: the engine has to be updated before it can take Nisso's own memories from an import.
  * `unreadable`: what `problems` and `SessionsReport.failed` name. `failed` with the phase as its name ("skills", or the
  * agent's name in phase `agents`): the phase broke off, and what it had brought until then is in `done`. `offline`, `elsewhere`, `unreadable` of Hindsight
@@ -105,6 +105,7 @@ export type SkipReason =
   | 'elsewhere'
   | 'noCounterpart'
   | 'setUpAgain'
+  | 'channels'
   | 'engineTooOld'
   | 'failed'
 
@@ -117,7 +118,6 @@ export type ItemWarningCode =
   | 'replacedStock'
   | 'renamed'
   | 'nameClash'
-  | 'allowedUsersKept'
   | 'dateDropped'
   | 'labelsDropped'
   | 'noCounterpart'

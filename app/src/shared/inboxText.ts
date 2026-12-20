@@ -39,6 +39,10 @@ export function reasonOf(i: InboxItem, t: ErrorT = translateLive): string {
       return t('inbox.reason.guestJoin')
     case 'project':
       return t('inbox.reason.project')
+    case 'cronMissed':
+      return t('inbox.reason.cronMissed')
+    case 'notice':
+      return t('inbox.reason.notice')
   }
 }
 
@@ -104,6 +108,7 @@ export function choicesOf(i: InboxItem): string | null {
 /** Display name of the sender; scheduled jobs have no bot profile. */
 export function senderOf(i: InboxItem, nameOf: (n: string) => string, t: ErrorT = translateLive): string {
   if (i.kind === 'engine') return t('inbox.sender.engine')
+  if (i.kind === 'notice') return t('inbox.sender.notice')
   if (i.kind === 'guest-join') return i.who
   if (i.guest) return `${i.guest.name} · ${i.guest.bot}`
   return isCron(i) ? t('inbox.sender.cron') : nameOf(i.who)

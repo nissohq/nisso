@@ -70,14 +70,7 @@ export function fakeDeps(over: { jobs?: FakeJob[]; profiles?: string[]; paused?:
     ]),
     setMcpEnabled: vi.fn(async (n: string, on: boolean, p?: string) => {
       calls.push(`setMcpEnabled ${n} ${on} ${p}`)
-    }),
-    messagingPlatforms: vi.fn(async () => [
-      { id: 'telegram', name: 'Telegram', description: '', docsUrl: null, enabled: true, configured: true, gatewayRunning: true, state: 'connected', errorMessage: null as string | null, envVars: [] as never[] }
-    ]),
-    updatePlatform: vi.fn(async (id: string, u: unknown, p: string) => {
-      calls.push(`updatePlatform ${id} ${p}`)
-    }),
-    testPlatform: vi.fn(async () => ({ ok: true, message: '' }))
+    })
   }
   const cron = {
     cronJobs: vi.fn(async (p?: string) => {

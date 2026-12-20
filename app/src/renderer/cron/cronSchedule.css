@@ -65,6 +65,8 @@
 .cs-name { font-size: 15px; font-weight: 500; }
 .cs-when { color: var(--muted-foreground); }
 .cs-status { font-size: 12px; color: var(--ink-3); }
+.cs-where { font-size: 12px; color: var(--ink-3); }
+.cs-where.moving { font-style: italic; }
 .cs-err { font-size: 12px; color: var(--bad); }
 .cs-sw { position: relative; width: 40px; height: 22px; padding: 0; border: 0; border-radius: var(--r-full); background: var(--border); cursor: pointer; flex: none; }
 .cs-sw.on { background: var(--accent-blue); }

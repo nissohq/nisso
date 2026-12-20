@@ -23,6 +23,8 @@ export const REMOTE_POLICY: Record<string, RemotePolicy> = {
   inboxAnswerAsk: 'remote',
   inboxRestartStuck: 'remote',
   inboxReleaseStuck: 'remote',
+  inboxRunHere: 'remote',
+  inboxMoveHere: 'remote',
   inboxDiscussion: 'remote',
   inboxTalk: 'remote',
   inboxSay: 'remote',
@@ -116,9 +118,6 @@ export const REMOTE_POLICY: Record<string, RemotePolicy> = {
   adminRenameProfile: 'remote',
   adminToolsets: 'remote',
   adminSetToolset: 'remote',
-  adminMessagingPlatforms: 'remote',
-  adminUpdatePlatform: 'remote',
-  adminTestPlatform: 'remote',
   adminEnvKeys: 'remote',
   adminSetEnvKey: 'denied',
   adminDeleteEnvKey: 'denied',
@@ -135,13 +134,13 @@ export const REMOTE_POLICY: Record<string, RemotePolicy> = {
   vaultRemove: 'denied',
   cronJobs: 'remote',
   cronRuns: 'remote',
-  cronDeliveryTargets: 'remote',
   cronCreate: 'remote',
   cronUpdate: 'remote',
   cronPause: 'remote',
   cronResume: 'remote',
   cronTrigger: 'remote',
   cronCancel: 'remote',
+  cronMove: 'remote',
   cronDelete: 'remote',
   // The bridge takes the apps' urls out of projectItems: they open on the Mac only.
   projects: 'remote',
@@ -179,7 +178,10 @@ export const REMOTE_POLICY: Record<string, RemotePolicy> = {
   appsSetVersion: 'denied',
   appsRemove: 'denied',
   appsRename: 'denied',
-  appsList: 'denied',
+  // The list is for the phone, but without addresses: the server rewrites every url to null.
+  appsList: 'remote',
+  // Answered by the bridge itself: a ticket for one app, tied to the phone (its device, mobile/appTickets.ts).
+  appTicket: 'remote',
   appsReveal: 'denied',
   appsUninstall: 'denied',
   appsInstall: 'denied',
@@ -193,32 +195,36 @@ export const REMOTE_POLICY: Record<string, RemotePolicy> = {
   updateDownload: 'denied',
   updateSetAutoDownload: 'denied',
   pickFolder: 'denied',
-  // Documents: browsing reads only; every write (and the editor) stays on the Mac. docsList does show more than the
-  // old listDir (titles from the files' heads, the last author, a bot's live presence): read-only, accepted.
+  // Documents (owner, 2026-12-17: editing on the phone): the phone opens, writes and arranges documents as the Mac does,
+  // every write through the same docsHandlers with the strict base hash. Watches are counted per device by the bridge.
+  // Which bots may use documents stays on the Mac; so does the save dialog (the phone asks for the PDF's bytes: docPdf).
+  // Asked first: a VPS answers no (its document service is the Mac's, see core/remote-handlers.ts MAC_ONLY_REMOTE).
+  docsAvailable: 'remote',
   docsPlaces: 'remote',
   docsList: 'remote',
   docsPrefs: 'remote',
-  docOpen: 'denied',
-  docWrite: 'denied',
-  docCreate: 'denied',
-  docMkdir: 'denied',
-  docRename: 'denied',
-  docMove: 'denied',
-  docTrash: 'denied',
-  docSaveImage: 'denied',
-  docImage: 'denied',
-  docVersions: 'denied',
-  docVersion: 'denied',
-  docRestore: 'denied',
-  docStash: 'denied',
+  docOpen: 'remote',
+  docWrite: 'remote',
+  docCreate: 'remote',
+  docMkdir: 'remote',
+  docRename: 'remote',
+  docMove: 'remote',
+  docTrash: 'remote',
+  docSaveImage: 'remote',
+  docImage: 'remote',
+  docVersions: 'remote',
+  docVersion: 'remote',
+  docRestore: 'remote',
+  docStash: 'remote',
   docToolsEnabled: 'denied',
   docSetToolsEnabled: 'denied',
-  docWatch: 'denied',
-  docUnwatch: 'denied',
-  docLinks: 'denied',
-  docSetFavorite: 'denied',
-  docShare: 'denied',
+  docWatch: 'remote',
+  docUnwatch: 'remote',
+  docLinks: 'remote',
+  docSetFavorite: 'remote',
+  docShare: 'remote',
   docExportPdf: 'denied',
+  docPdf: 'remote',
   docChanged: 'denied',
   docPresence: 'denied',
   // Round 24 bot lifecycle: the phone may read the pause/gateway state, every write stays on the Mac.
@@ -379,12 +385,15 @@ export const PUSH_CHANNELS: Record<string, string> = {
   onChatStatus: 'chatStatusChanged',
   onLanguage: 'language',
   onProjects: 'projectsChanged',
-  onDictation: 'dictationChanged'
+  onDictation: 'dictationChanged',
+  // Only to the devices that watch that path (the bridge filters them).
+  onDocChanged: 'docChanged',
+  onDocPresence: 'docPresence'
 }
 
 /** Window-only pushes: the mobile client implements these itself (no-ops or hash routes). */
 export const LOCAL_ONLY_PUSH = ['onOpenItem', 'onOpenHome', 'onPresence', 'onPaneCloseRequest', 'onMobileDevicesChanged', 'onMobileStatus', 'onAppsChanged']
-LOCAL_ONLY_PUSH.push('onDocChanged', 'onDocPresence', 'onBotCreateProgress', 'onBrowserChanged', 'onScreenHoldChanged')
+LOCAL_ONLY_PUSH.push('onBotCreateProgress', 'onBrowserChanged', 'onScreenHoldChanged')
 LOCAL_ONLY_PUSH.push('onEngineInfo', 'onEngineProgress')
 LOCAL_ONLY_PUSH.push('onOnboardingState')
 LOCAL_ONLY_PUSH.push('onImportState', 'onOpenImport')
@@ -392,8 +401,8 @@ LOCAL_ONLY_PUSH.push('onUpdateState', 'onAppPrefs', 'onEdgeState', 'onEdgeTarget
 LOCAL_ONLY_PUSH.push('onHomebaseMoveProgress', 'onHomebaseVpsSetup')
 LOCAL_ONLY_PUSH.push('onSharingChanged', 'onGuestChanged', 'onGuestToolAsk', 'onGuestToolDone', 'onGuestMcpChanged')
 
-/** Calls that carry a lot or work long: up to 25 MB over a phone link, a conversation that the engine opens first. Dictation has a limit of its own (`transcribeLimitMs`). */
-export const SLOW_RPCS = new Set(['chatUpload', 'inboxTalk', 'inboxSay', 'inboxAnswerAsk'])
+/** Calls that carry a lot or work long: up to 25 MB over a phone link (a file, a document's photo, a PDF), a conversation that the engine opens first. Dictation has a limit of its own (`transcribeLimitMs`). */
+export const SLOW_RPCS = new Set(['chatUpload', 'inboxTalk', 'inboxSay', 'inboxAnswerAsk', 'docSaveImage', 'docPdf'])
 export const SLOW_RPC_TIMEOUT_MS = 120_000
 /** How long the engine may take to copy one file of a message: 2 GB on a slow disk. */
 export const ATTACH_TIMEOUT_MS = 600_000

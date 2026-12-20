@@ -114,7 +114,6 @@ const ScanAnswer = z.object({
         sessions_error: sessionsError,
         schedules: z.number(),
         tasks: z.number(),
-        telegram: z.boolean(),
         channels: z.array(z.string()),
         problems: z.array(z.string())
       })

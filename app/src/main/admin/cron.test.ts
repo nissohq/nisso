@@ -12,7 +12,6 @@ function fakeHttp() {
   const answer = (c: Call): unknown => {
     if (c.method === 'GET' && c.path === '/api/cron/jobs') return [JOB]
     if (c.method === 'GET' && c.path.endsWith('/runs')) return { runs: [{ id: 'r1', source: 'session' }], limit: 20 }
-    if (c.method === 'GET' && c.path === '/api/cron/delivery-targets') return { targets: [{ id: 'local', name: 'Local', home_target_set: true }] }
     if (c.method === 'GET') return JOB
     return { ok: true }
   }
@@ -35,7 +34,6 @@ const acts = (calls: Call[]) => calls.filter((c) => !(c.method === 'GET' && c.pa
 async function runAll(a: ReturnType<typeof createCronAdmin>, P: string) {
   await a.cronJobs(P)
   await a.cronRuns('j1', 5, P)
-  await a.cronDeliveryTargets(P)
   await a.cronCreate({ schedule: '0 9 * * *' }, P)
   await a.cronUpdate('j1', { name: 'x' }, P)
   await a.cronPause('j1', P)
@@ -52,7 +50,6 @@ describe('CronAdmin', () => {
     expect(acts(calls).map((c) => `${c.method} ${c.path}`)).toEqual([
       'GET /api/cron/jobs',
       'GET /api/cron/jobs/j1/runs',
-      'GET /api/cron/delivery-targets',
       'POST /api/cron/jobs',
       'PUT /api/cron/jobs/j1',
       'POST /api/cron/jobs/j1/pause',
@@ -71,20 +68,33 @@ describe('CronAdmin', () => {
     expect(calls[0].query).toEqual({ profile: 'all' })
   })
 
-  it('cronRuns and cronDeliveryTargets unwrap their envelopes', async () => {
+  it('cronRuns unwraps its envelope', async () => {
     const { http } = fakeHttp()
     const a = createCronAdmin(http)
     expect(await a.cronRuns('j1', undefined, 'nim')).toEqual([{ id: 'r1', source: 'session' }])
-    expect(await a.cronDeliveryTargets('nim')).toEqual([{ id: 'local', name: 'Local', home_target_set: true }])
   })
 
-  it('cronCreate posts the body and defaults deliver=local', async () => {
+  it('cronCreate posts the body and delivers to the app only', async () => {
     const { http, calls } = fakeHttp()
     const a = createCronAdmin(http)
     await a.cronCreate({ schedule: ' every 1h ', name: 'N', prompt: 'P' }, 'nim')
     expect(calls[0].body).toEqual({ schedule: 'every 1h', name: 'N', prompt: 'P', deliver: 'local' })
-    await a.cronCreate({ schedule: '0 9 * * *', deliver: 'telegram' }, 'nim')
-    expect((calls[1].body as { deliver: string }).deliver).toBe('telegram')
+    // Nisso has no messaging channels: a channel from the window or the phone does not get through.
+    await a.cronCreate({ schedule: '0 9 * * *', deliver: 'telegram', failure_deliver: 'discord' } as never, 'nim')
+    expect(calls[1].body).toEqual({ schedule: '0 9 * * *', deliver: 'local' })
+  })
+
+  it('cronUpdate sends a delivery to the app only; a cleared failure delivery stays cleared', async () => {
+    const { http, calls } = fakeHttp()
+    const a = createCronAdmin(http)
+    await a.cronUpdate('j1', { deliver: 'origin', failure_deliver: 'telegram:1' }, 'nim')
+    await a.cronUpdate('j1', { failure_deliver: '' }, 'nim')
+    await a.cronUpdate('j1', { name: 'x' }, 'nim')
+    expect(acts(calls).map((c) => c.body)).toEqual([
+      { updates: { deliver: 'local', failure_deliver: 'local' } },
+      { updates: { failure_deliver: '' } },
+      { updates: { name: 'x' } }
+    ])
   })
 
   it('cronCreate throws on empty schedule and does not call http', async () => {
@@ -125,7 +135,6 @@ describe('CronAdmin', () => {
       /^GET \/api\/cron\/jobs$/,
       /^GET \/api\/cron\/jobs\/[^/]+$/,
       /^GET \/api\/cron\/jobs\/[^/]+\/runs$/,
-      /^GET \/api\/cron\/delivery-targets$/,
       /^POST \/api\/cron\/jobs$/,
       /^PUT \/api\/cron\/jobs\/[^/]+$/,
       /^POST \/api\/cron\/jobs\/[^/]+\/(pause|resume|trigger|cancel)$/,
@@ -147,7 +156,7 @@ describe("a share's jobs", () => {
   const SHARE = 'share-0123456789abcdef'
   const each = (a: ReturnType<typeof createCronAdmin>, profile: string) => [
     () => a.cronUpdate('j1', {}, profile), () => a.cronPause('j1', profile), () => a.cronResume('j1', profile),
-    () => a.cronTrigger('j1', profile), () => a.cronCancel('j1', profile), () => a.cronDelete('j1', profile)
+    () => a.cronTrigger('j1', profile), () => a.cronCancel('j1', profile), () => a.cronDelete('j1', profile), () => a.cronMove('j1', 'vps', profile)
   ]
 
   // The engine takes the profile as a hint: it acts on the job in whichever profile it finds it.
@@ -210,7 +219,7 @@ describe('a job the other machine runs (phase 3)', () => {
   it('is listed with the owner pause and where it runs; pause/resume and enabled are kept by the sync, not sent', async () => {
     const { setCronHook } = await import('../../core/sync/guard')
     const owner: Record<string, boolean> = {}
-    setCronHook({ elsewhere: (_p, id) => (id === 'j1' ? { on: 'vps', paused: owner[id] ?? false } : null), ownerPause: (_p, id, paused) => (id === 'j1' ? ((owner[id] = paused), true) : false) })
+    setCronHook({ elsewhere: (_p, id) => (id === 'j1' ? { on: 'vps', paused: owner[id] ?? false } : null), homeOf: () => 'vps', ownerPause: (_p, id, paused) => (id === 'j1' ? ((owner[id] = paused), true) : false), move: async () => undefined, runHere: async () => undefined, moveHere: async () => undefined })
     try {
       const { http, calls } = fakeHttp()
       const c = createCronAdmin(http)
@@ -221,6 +230,62 @@ describe('a job the other machine runs (phase 3)', () => {
       await c.cronUpdate('j1', { enabled: true, prompt: 'x' } as never)
       expect(owner.j1).toBe(false)
       expect(calls.find((x) => x.method === 'PUT')?.body).toEqual({ updates: { prompt: 'x' } })
+    } finally {
+      setCronHook(null)
+    }
+  })
+
+  it('a job that runs here says so from its home; one without a home says nothing', async () => {
+    const { setCronHook } = await import('../../core/sync/guard')
+    let home: 'mac' | 'vps' | null = 'mac'
+    setCronHook({ elsewhere: () => null, homeOf: () => home, ownerPause: () => false, move: async () => undefined, runHere: async () => undefined, moveHere: async () => undefined })
+    try {
+      const c = createCronAdmin(fakeHttp().http)
+      expect((await c.cronJobs())[0]).toMatchObject({ enabled: true, runs_on: 'mac' })
+      home = null
+      expect((await c.cronJobs())[0]).not.toHaveProperty('runs_on')
+    } finally {
+      setCronHook(null)
+    }
+  })
+
+  it('a job on its way to another machine is listed as moving, with the machine it goes to; the flag never reaches the engine', async () => {
+    const { setCronHook } = await import('../../core/sync/guard')
+    let moving = true
+    // Held here for the handover: the sync's elsewhere says so, the home is already this machine.
+    setCronHook({ elsewhere: () => ({ on: 'vps', paused: false }), homeOf: () => 'vps', moving: () => moving, ownerPause: () => false, move: async () => undefined, runHere: async () => undefined, moveHere: async () => undefined })
+    try {
+      const { http, calls } = fakeHttp()
+      const c = createCronAdmin(http)
+      expect((await c.cronJobs())[0]).toMatchObject({ runs_on: 'vps', moving: true })
+      moving = false
+      expect((await c.cronJobs())[0]).not.toHaveProperty('moving')
+      await c.cronUpdate('j1', { prompt: 'x', moving: true, runs_on: 'mac' } as never)
+      expect(calls.find((x) => x.method === 'PUT')?.body).toEqual({ updates: { prompt: 'x' } })
+    } finally {
+      setCronHook(null)
+    }
+  })
+})
+
+describe('moving a job (task 8)', () => {
+  it('without a paired machine it is refused with cron.move.unpaired; with one it goes to the sync, after the look at whose job it is', async () => {
+    const { setCronHook } = await import('../../core/sync/guard')
+    const c = createCronAdmin(fakeHttp().http)
+    await expect(c.cronMove('j1', 'vps', 'nim')).rejects.toMatchObject({ errorCode: 'cron.move.unpaired' })
+    const moved: unknown[] = []
+    setCronHook({ elsewhere: () => null, homeOf: () => 'mac', ownerPause: () => false, move: async (...a) => void moved.push(a), runHere: async () => undefined, moveHere: async () => undefined })
+    try {
+      const { http, calls } = fakeHttp()
+      await createCronAdmin(http).cronMove('j1', 'vps', 'nim')
+      expect(moved).toEqual([['nim', 'j1', 'vps']])
+      expect(calls.map((x) => `${x.method} ${x.path}`)).toEqual(['GET /api/cron/jobs/j1'])
+      await createCronAdmin(http).cronMove('j1', 'mac')
+      expect(moved[1]).toEqual(['default', 'j1', 'mac'])
+      // A share's job is not the owner's to move; nor a machine that is not one.
+      await expect(createCronAdmin(http).cronMove('j1', 'vps', 'share-0123456789abcdef')).rejects.toThrow()
+      await expect(createCronAdmin(http).cronMove('j1', 'pc' as never)).rejects.toThrow()
+      expect(moved).toHaveLength(2)
     } finally {
       setCronHook(null)
     }

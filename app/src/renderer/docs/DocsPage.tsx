@@ -2,14 +2,16 @@
 // List | Grid, multi-select, row menu, move dialog. Files open here, on the page: .md in the editor (DocEditor), the
 // rest in the preview. A tab beside the page is only the row menu's "Open in a new tab".
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
-import { PanelLeftClose, PanelLeftOpen, Plus } from 'lucide-react'
+import { ChevronLeft, PanelLeftClose, PanelLeftOpen, Plus } from 'lucide-react'
 import type { DocEntry, DocListing } from '../../shared/docs'
-import { DOCS_PLACE_LABEL, isDocPath } from '../../shared/docs'
+import { DOCS_PLACE_LABEL, isDocPath, phoneMayWrite as mayWriteIn, within } from '../../shared/docs'
 import type { DirEntry, Place } from '../../shared/files'
-import { useBotNames } from '../hooks/useBotNames'
+import { useBotNames, useBots } from '../hooks/useBotNames'
 import { useT } from '../i18n/I18nProvider'
 import { DocsPhoneBar } from './DocsPhoneBar'
 import { isMobile } from '../mobile/platform'
+import { TrashConfirm } from '../mobile/docs/DocSheet'
+import { MoveSheet } from '../mobile/docs/MoveSheet'
 import type { ProjectView } from '../../shared/projects'
 import { useProjects } from '../projects/useProjects'
 import { useNav } from '../shell/Nav'
@@ -22,6 +24,7 @@ import { DocsSidebar, type TreeRow } from './DocsSidebar'
 import { baseName, parentOf, rememberedMeta, rememberMeta } from './format'
 import { MoveDialog } from './MoveDialog'
 import { PopMenu, type MenuEntry } from './parts'
+import { SharePopover } from './SharePopover'
 import './docs.css'
 
 const EDITOR_SIDE_KEY = 'nisso.docs.editorSide'
@@ -56,7 +59,6 @@ function load(): Saved {
   return { expanded: [], showHidden: false, view: 'list' }
 }
 
-const within = (p: string, root: string) => p === root || p.startsWith(root + '/')
 
 export interface Toast {
   text: string
@@ -64,7 +66,8 @@ export interface Toast {
   bad?: boolean
 }
 
-export function DocsPage() {
+/** `onOpenDoc`: the phone opens a Markdown file on a screen of its own. */
+export function DocsPage({ onOpenDoc }: { onOpenDoc?(path: string): void } = {}) {
   const { t } = useT()
   const mobile = isMobile()
   const nav = useNav()
@@ -85,6 +88,10 @@ export function DocsPage() {
   const [cursor, setCursor] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; entry: DocEntry } | null>(null)
   const [moving, setMoving] = useState<string[] | null>(null)
+  /** The phone: the entry asked about before it goes to the Trash, and the document being shared with a bot. */
+  const [asking, setAsking] = useState<DocEntry | null>(null)
+  const [sharing, setSharing] = useState<string | null>(null)
+  const bots = useBots()
   const [renaming, setRenaming] = useState<string | null>(null)
   const [newFolder, setNewFolder] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
@@ -312,6 +319,7 @@ export function DocsPage() {
 
   const openEntry = (e: { path: string; name: string; isDir: boolean }) => {
     if (e.isDir) goFolder(e.path)
+    else if (mobile && onOpenDoc && isDocPath(e.name)) onOpenDoc(e.path)
     // The phone shows a file in a sheet; here it opens on the page.
     else if (mobile) host.open({ kind: 'file', path: e.path, title: e.name }, { newColumn: false })
     else setDoc(e.path)
@@ -396,11 +404,18 @@ export function DocsPage() {
     try {
       const p = await window.nisso.docCreate(cur, t('docs.page.untitled'))
       reload()
-      setDoc(p)
+      if (mobile && onOpenDoc) onOpenDoc(p)
+      else setDoc(p)
     } catch (e) {
       fail(e)
     }
   }
+
+  /**
+   * The phone writes only inside the document folders (the bridge marks those places); a favourite or a share elsewhere
+   * would be refused, so it is not offered. Places with no mark (an older Mac) offer everything, as before.
+   */
+  const phoneMayWrite = (p: string): boolean => mayWriteIn(places ?? [], p)
 
   const menuFor = (e: DocEntry): MenuEntry[] => {
     const fav = favorites.includes(e.path)
@@ -408,7 +423,15 @@ export function DocsPage() {
       { label: t('docs.menu.open'), ico: '↵', keys: '↵', onSelect: () => openEntry(e) },
       ...(mobile || e.isDir ? [] : [{ label: t('docs.menu.openNewTab'), ico: '⫽', onSelect: () => host.open({ kind: 'file', path: e.path, title: e.name, ...(isDocPath(e.name) ? { edit: true } : {}) }) }])
     ]
-    if (!mobile) {
+    if (mobile) {
+      items.push(
+        { label: t('docs.menu.rename'), ico: '✎', sep: true, onSelect: () => setRenaming(e.path) },
+        { label: t('docs.phone.move'), ico: '→', onSelect: () => setMoving([e.path]) }
+      )
+      const mayWrite = phoneMayWrite(e.path)
+      if (mayWrite) items.push({ label: fav ? t('docs.list.unfavorite') : t('docs.list.favorite'), ico: '★', onSelect: () => void setFav(e.path, !fav) })
+      if (mayWrite && !e.isDir && isDocPath(e.name)) items.push({ label: t('docs.share.label'), ico: '↗', onSelect: () => setSharing(e.path) })
+    } else {
       items.push(
         { label: t('docs.menu.rename'), ico: '✎', sep: true, onSelect: () => setRenaming(e.path) },
         { label: t('docs.menu.move'), ico: '→', onSelect: () => setMoving([e.path]) },
@@ -419,6 +442,7 @@ export function DocsPage() {
     items.push({ label: t('docs.menu.copyPath'), ico: '⧉', keys: '⌥⌘C', sep: mobile, onSelect: () => void window.nisso.copyText(e.path) })
     if (e.isDir && !e.error) items.push({ label: t('docs.menu.openAsRoot'), ico: '⌂', onSelect: () => goFolder(e.path) })
     if (!mobile) items.push({ label: t('common.delete'), ico: '⌫', danger: true, sep: true, onSelect: () => void doTrash([e.path]) })
+    else items.push({ label: t('docs.phone.delete'), ico: '⌫', danger: true, sep: true, onSelect: () => setAsking(e) })
     return items
   }
 
@@ -493,6 +517,7 @@ export function DocsPage() {
   }
 
   const onRowClick = (e: DocEntry, ev: MouseEvent) => {
+    if (mobile && renaming === e.path) return
     setCursor(e.path)
     if (ev.metaKey && !mobile) toggleCheck(e.path)
     else if (ev.shiftKey && !mobile && cursor) {
@@ -582,6 +607,7 @@ export function DocsPage() {
           }}
           onClose={() => setDoc(undefined)}
           onOpenDoc={(p) => setDoc(p)}
+          onMoved={(p) => setDoc(p)}
           sideOpen={editorSide}
           onToggleSide={() => setEditorSide(!editorSide)}
         />
@@ -605,6 +631,18 @@ export function DocsPage() {
             onFolder={goFolder}
             onFavorite={(f) => (f.isDoc ? openEntry({ path: f.path, name: baseName(f.path), isDir: false }) : goFolder(f.path))}
           />
+        )}
+        {mobile && cur && (
+          <div className="m-docs-new">
+            <button type="button" className="m-btn" onClick={() => void doNewDoc()}>
+              <Plus size={16} strokeWidth={1.8} aria-hidden="true" />
+              {t('docs.phone.newDoc')}
+            </button>
+            <button type="button" className="m-btn" onClick={() => setNewFolder(true)}>
+              <Plus size={16} strokeWidth={1.8} aria-hidden="true" />
+              {t('docs.phone.newFolder')}
+            </button>
+          </div>
         )}
         {!mobile && (
           <>
@@ -739,7 +777,44 @@ export function DocsPage() {
         </div>
       </section>
       {menu && <PopMenu x={menu.x} y={menu.y} items={menuFor(menu.entry)} onClose={() => setMenu(null)} label={t('docs.list.more')} />}
-      {moving && place && (
+      {mobile && moving && place && <MoveSheet paths={moving} place={place} onCancel={() => setMoving(null)} onMove={(dest) => void doMove(moving, dest)} />}
+      {mobile && asking && (
+        <TrashConfirm
+          name={asking.name}
+          onNo={() => setAsking(null)}
+          onYes={() => {
+            setAsking(null)
+            void doTrash([asking.path])
+          }}
+        />
+      )}
+      {mobile && sharing && (
+        <section className="m-sheet m-doc-sheet" role="dialog" aria-label={t('docs.share.label')}>
+          <header className="m-sheet-head">
+            <button type="button" className="m-back" aria-label={t('common.cancel')} onClick={() => setSharing(null)}>
+              <ChevronLeft size={22} strokeWidth={1.9} aria-hidden="true" />
+            </button>
+            <span className="m-sheet-title">{baseName(sharing)}</span>
+          </header>
+          <div className="m-sheet-body">
+            <SharePopover
+              bots={bots}
+              onCancel={() => setSharing(null)}
+              onGo={async (bot, msg) => {
+                const path = sharing
+                setSharing(null)
+                try {
+                  await window.nisso.docShare(path, bot)
+                  nav.openSession('', bot, `${msg.trim()}\n\n${t('docs.editor.documentLine', { path })}`.trim())
+                } catch (e) {
+                  fail(e)
+                }
+              }}
+            />
+          </div>
+        </section>
+      )}
+      {!mobile && moving && place && (
         <MoveDialog
           paths={moving}
           place={place}

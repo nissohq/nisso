@@ -9,8 +9,6 @@ import { formatNumber } from '../../../shared/i18n/format'
 export interface BotMeta {
   role: string
   model: string | null
-  /** Enabled channel names; null = unknown. */
-  channels: string[] | null
   cron: number | null
   /** USD over the last 7 days; null = unknown or none. */
   cost: number | null
@@ -33,15 +31,14 @@ export interface BotRowData {
 
 export type StatusTone = 'working' | 'stuck' | 'idle' | 'asleep' | 'paused'
 
-export const EMPTY_META: BotMeta = { role: '', model: null, channels: null, cron: null, cost: null, lastSession: null }
+export const EMPTY_META: BotMeta = { role: '', model: null, cron: null, cost: null, lastSession: null }
 
 const usd = (n: number): string => `$${formatNumber(n, liveLang(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
-/** "claude-sonnet-5 · Telegram, Slack · 2 scheduled · $5.80 this week" (unknown parts are left out). */
+/** "claude-sonnet-5 · 2 scheduled · $5.80 this week" (unknown parts are left out). */
 export function metaLine(m: BotMeta): string {
   const parts: string[] = []
   if (m.model) parts.push(m.model)
-  if (m.channels) parts.push(m.channels.length ? m.channels.join(', ') : tr('bots.row.noChannel'))
   if (m.cron !== null) parts.push(m.cron ? tr('bots.row.cron', { count: m.cron }) : tr('bots.row.noCron'))
   if (m.cost !== null) parts.push(tr('bots.row.costWeek', { cost: usd(m.cost) }))
   return parts.join(' · ')

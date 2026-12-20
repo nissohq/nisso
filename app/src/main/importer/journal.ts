@@ -44,8 +44,7 @@ export const Choice = z.strictObject({
       automatic: z.boolean(),
       schedules: z.boolean(),
       /** A run from before there was this choice did not ask for them. */
-      tasks: z.boolean().default(false),
-      telegram: z.boolean()
+      tasks: z.boolean().default(false)
     })
   ),
   keys: z.boolean()
@@ -114,7 +113,7 @@ export function newJournal(choice: ImportChoice, scan: ImportAgent[], facts: Rec
 /** The last run, or null. A file that is damaged or from a newer version is set aside as `<name>.damaged`. */
 export function readJournal(file: StateFile): Journal | null {
   if (!file.exists()) return null
-  const r = Journal.safeParse(file.read(null))
+  const r = Journal.safeParse(withoutTelegram(file.read(null)))
   if (r.success) return r.data
   try {
     fs.renameSync(file.path, `${file.path}.damaged`)
@@ -123,4 +122,47 @@ export function readJournal(file: StateFile): Journal | null {
     logFailure('the journal cannot be read', e)
   }
   return null
+}
+
+type Raw = Record<string, unknown>
+const isRaw = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v)
+const raws = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter(isRaw) : [])
+
+/** A journal of a version that brought Telegram, as this one would have written it: no Telegram phase or choice, and the
+ * channels, Telegram too, named with the agent. Anything else is left for the schema to judge. */
+function withoutTelegram(raw: unknown): unknown {
+  if (!isRaw(raw) || !isRaw(raw.choice) || !Array.isArray(raw.choice.agents)) return raw
+  const choices = raws(raw.choice.agents)
+  const hadTelegram = new Set(choices.filter((c) => 'telegram' in c).map((c) => c.id))
+  const hadPhase = raw.phase === 'telegram' || raws(isRaw(raw.result) ? raw.result.agents : []).some((a) => isRaw(a.done) && 'telegram' in a.done)
+  if (!hadTelegram.size && !hadPhase) return raw
+  const asked = new Set(choices.filter((c) => c.telegram === true).map((c) => c.id))
+  const agents = raws(raw.agents).map((a): Raw => {
+    const channels = Array.isArray(a.channels) ? a.channels : []
+    const stage = isRaw(a.stage) && Array.isArray(a.stage.notBrought) && { ...a.stage, notBrought: a.stage.notBrought.filter((n) => typeof n !== 'string' || !n.startsWith('telegram_')) }
+    return { ...a, ...(stage && { stage }), channels: asked.has(a.id) && !channels.includes('telegram') ? [...channels, 'telegram'].sort() : channels }
+  })
+  const channelsOf = (id: unknown): string[] => {
+    const listed = agents.find((a) => a.id === id)?.channels
+    return Array.isArray(listed) ? listed.filter((n): n is string => typeof n === 'string') : []
+  }
+  const notTelegram = (rows: unknown) => raws(rows).filter((r) => r.phase !== 'telegram' && r.reason !== 'channels')
+  const result = isRaw(raw.result) && {
+    ...raw.result,
+    agents: raws(raw.result.agents).map((a) => {
+      const { telegram: _, ...done } = isRaw(a.done) ? a.done : {}
+      const channels = 'agents' in done ? channelsOf(a.id).map((name) => ({ phase: 'agents', name, reason: 'channels' })) : []
+      return { ...a, done, skipped: [...notTelegram(a.skipped), ...channels], warnings: notTelegram(a.warnings) }
+    })
+  }
+  return {
+    ...raw,
+    choice: { ...raw.choice, agents: choices.map(({ telegram: _, ...c }) => c) },
+    agents,
+    // It came after the tasks.
+    ...(raw.phase === 'telegram' && { phase: 'memories' }),
+    ...(Array.isArray(raw.finished) && { finished: raw.finished.filter((k) => typeof k !== 'string' || !k.endsWith('/telegram')) }),
+    ...(isRaw(raw.tries) && { tries: Object.fromEntries(Object.entries(raw.tries).filter(([k]) => !k.endsWith('/telegram'))) }),
+    ...(result && { result })
+  }
 }

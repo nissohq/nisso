@@ -7,6 +7,8 @@ import type { Exec } from '../exec'
 import { builtinLayout } from '../../main/engine/paths'
 import { systemdEngine } from './systemd-engine'
 import { cheapestModel } from '../../main/engine/cheap-models'
+import { authOptionsFor } from '../../main/engine/create'
+import { SERVE_TOKEN_FILE, VPS_PATHS } from './units'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -110,5 +112,47 @@ describe('systemd engine', () => {
     expect(fs.readFileSync(join(layout.managedDir, 'config.yaml'), 'utf8')).toContain('provider: builtin')
     expect(fs.readFileSync(join(layout.home, 'config.yaml'), 'utf8')).not.toContain('nisso_memory_extract')
     expect(await engine.version()).toEqual({ engine: '1.0.0', hindsight: null })
+  })
+
+  describe('B1: the brain authenticates to its own serve with the token the engine unit reads', () => {
+    const tokenFile = (layout: ReturnType<typeof builtinLayout>) => join(layout.root, SERVE_TOKEN_FILE)
+
+    it('the token file is the engine unit\'s EnvironmentFile on the VPS', () => {
+      expect(join(builtinLayout(VPS_PATHS.brainData).root, SERVE_TOKEN_FILE)).toBe(VPS_PATHS.serveToken)
+    })
+
+    it('reads the token the install wrote; authOptionsFor gives it to the brain as the static token', () => {
+      const { layout, engine } = setup()
+      const t = 'a'.repeat(64)
+      fs.writeFileSync(tokenFile(layout), `HERMES_DASHBOARD_SESSION_TOKEN=${t}\n`, { mode: 0o600 })
+      expect(authOptionsFor(engine)).toEqual({ staticToken: t })
+    })
+
+    it('no (or a broken) file: the brain makes one, 0600, before it starts the engine; the token is never in argv', async () => {
+      const { layout, engine, calls } = setup()
+      fs.writeFileSync(tokenFile(layout), 'HERMES_DASHBOARD_SESSION_TOKEN=short\n')
+      await engine.start()
+      const text = fs.readFileSync(tokenFile(layout), 'utf8')
+      const m = /^HERMES_DASHBOARD_SESSION_TOKEN=([0-9a-f]{64})\n$/.exec(text)
+      expect(m).not.toBeNull()
+      expect(fs.statSync(tokenFile(layout)).mode & 0o777).toBe(0o600)
+      expect(authOptionsFor(engine)).toEqual({ staticToken: m![1] })
+      expect(calls.flatMap((c) => c.args).join(' ')).not.toContain(m![1])
+      // A second engine over the same layout (the move CLI, the brain after a restart) keeps it.
+      expect(authOptionsFor(systemdEngine({ layout, exec: async () => ({ code: 0, stdout: '', stderr: '' }), appId: 'hermesapp' }))).toEqual({ staticToken: m![1] })
+    })
+
+    it('the file is put back from the token in use before every start and restart (deleted, or changed by hand)', async () => {
+      const { layout, engine } = setup()
+      await engine.start()
+      const { staticToken } = authOptionsFor(engine) as { staticToken: string }
+      fs.rmSync(tokenFile(layout))
+      await engine.restartBackend()
+      expect(fs.readFileSync(tokenFile(layout), 'utf8')).toBe(`HERMES_DASHBOARD_SESSION_TOKEN=${staticToken}\n`)
+      fs.writeFileSync(tokenFile(layout), `HERMES_DASHBOARD_SESSION_TOKEN=${'c'.repeat(64)}\n`)
+      await engine.start()
+      expect(fs.readFileSync(tokenFile(layout), 'utf8')).toBe(`HERMES_DASHBOARD_SESSION_TOKEN=${staticToken}\n`)
+      expect(fs.statSync(tokenFile(layout)).mode & 0o777).toBe(0o600)
+    })
   })
 })

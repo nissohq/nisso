@@ -47,7 +47,7 @@ test('the menu has the three groups with every design section, and no Artifacts'
   mount({ sharingAvailable: vi.fn(async () => true) })
   const menu = screen.getByRole('navigation', { name: 'Settings sections' })
   for (const g of GROUPS) expect(within(menu).getByText(g.label)).toBeInTheDocument()
-  expect(SECTIONS.map((s) => s.label)).toEqual(['General', 'Model', 'Phone', 'Appearance', 'Engine', 'Home', 'Sharing', 'Updates', 'Skills', 'MCP', 'Memory', 'Vault', 'Bots and channels', 'Permissions', 'Usage'])
+  expect(SECTIONS.map((s) => s.label)).toEqual(['General', 'Model', 'Phone', 'Appearance', 'Engine', 'Home', 'Sharing', 'Updates', 'Skills', 'MCP', 'Memory', 'Vault', 'Team', 'Permissions', 'Usage'])
   expect(await within(menu).findByRole('button', { name: 'Sharing' })).toBeInTheDocument()
   for (const s of SECTIONS) expect(within(menu).getByRole('button', { name: s.label })).toBeInTheDocument()
   expect(within(menu).queryByText('Artifacts')).toBeNull()

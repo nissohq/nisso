@@ -103,10 +103,10 @@ PACK_ID="e-${ENGINE_VERSION}-${HINDSIGHT_VERSION}-${KIND}-${PACK_REV}"
 STAGE="$WORK/stage-$KIND"
 rm -rf "$STAGE"; mkdir -p "$STAGE"
 
-CORE_EXCLUDED_EXTRAS="${CORE_EXCLUDED_EXTRAS:-piper silk voice stt-whisper}"
-# Linux only: matrix-e2ee -> python-olm ships no wheel for CPython 3.14 (an sdist that needs a C++ toolchain and libolm);
-# the Mac pack never had it (the engine gates the extra to Linux), so the Linux pack matches it.
-[ "$PLATFORM" = darwin-arm64 ] || CORE_EXCLUDED_EXTRAS="$CORE_EXCLUDED_EXTRAS matrix-e2ee"
+# The messaging channels' extras (messaging slack matrix matrix-e2ee telegram discord google-chat sms teams feishu) are
+# left out on every platform: Nisso ships no messaging channels (patch-no-channels below removes their adapters).
+# termux and termux-all too: Android install bundles whose only package outside [all] is python-telegram-bot.
+CORE_EXCLUDED_EXTRAS="${CORE_EXCLUDED_EXTRAS:-piper silk voice stt-whisper messaging slack matrix matrix-e2ee telegram discord google-chat sms teams feishu termux termux-all}"
 # Packages never installed, whatever pulls them (owner decision, fix wave I4):
 #   av           - PyAV's wheel bundles GPL libx264/libx265 (voice/stt-whisper extras, via faster-whisper too);
 #   pillow-heif  - a core dependency whose wheel bundles GPL libx265 (HEIC encode). The engine imports it by that name
@@ -243,17 +243,18 @@ build_core() {
   local py="$payload/python/bin/python3"
   local minor; minor="$("$py" -I -c 'import sys;print(f"{sys.version_info[0]}.{sys.version_info[1]}")')"
 
-  # 2. Source snapshot: upstream's INERT_SNAPSHOT_DIRS out, scripts/whatsapp-bridge back in (payload.py).
+  # 2. Source snapshot: upstream's INERT_SNAPSHOT_DIRS out (payload.py). Upstream adds scripts/whatsapp-bridge back;
+  # Nisso does not (no messaging channels).
   local repo="$payload/hermes-agent"; mkdir -p "$repo"
   git -C "$src" -c core.autocrlf=false -c core.eol=lf archive --format=tar "$full_commit" -- \
     ':(exclude)tests' ':(exclude)tests-js' ':(exclude)website' ':(exclude)evals' ':(exclude).github' \
     ':(exclude)nix' ':(exclude)docker' ':(exclude)apps' ':(exclude)ui-tui' ':(exclude)web' \
     ':(exclude)scripts' ':(exclude)contributors' | tar -xf - -C "$repo"
-  git -C "$src" archive --format=tar "$full_commit" -- scripts/whatsapp-bridge | tar -xf - -C "$repo"
   bundle_nisso_memory "$repo" "$py"
   bundle_nisso_jail "$repo" "$py"
   bundle_nisso_projects "$repo" "$py"
   "$py" -I "$HERE/pack_helpers.py" patch-board "$repo"
+  "$py" -I "$HERE/pack_helpers.py" patch-no-channels "$repo"
   bundle_hindsight_plugin "$repo" "$py"
   bundle_tools "$src" "$repo" "$py" "$payload/tools"
 

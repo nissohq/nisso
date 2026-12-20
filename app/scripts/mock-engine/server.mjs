@@ -34,8 +34,8 @@ export async function startMock({ port = 0, emitReviewAfter = 0, chatStepMs = 60
 if (process.env.MOCK_DEMO_SETTINGS === '1') applySettingsDemo(admin)
   admin.effort ??= 'medium'
   const uploads = new Map()
-  // Round 24: profiles created through POST /api/profiles keep their own toolsets, MCP servers, skills and Telegram.
-  const created = new Map() // name -> { toolsets: {name: bool}, mcp: [...], keep: string[]|null, telegram: {token, users}|null }
+  // Round 24: profiles created through POST /api/profiles keep their own toolsets, MCP servers and skills.
+  const created = new Map() // name -> { toolsets: {name: bool}, mcp: [...], keep: string[]|null }
   const assets = new Map() // `${profile}:${asset}` -> data url
   const souls = new Map() // fixture profile -> SOUL.md text written through PUT /api/profiles/:name/soul
   const screenToolsets = { browser: true, computer_use: true }
@@ -378,8 +378,7 @@ if (process.env.MOCK_DEMO_SETTINGS === '1') applySettingsDemo(admin)
         toolsets: { web: true, browser: !!src, file: true, code_execution: !!src, terminal: true },
         mcp: src ? admin.mcp.filter((x) => !x.plugin).map((x) => ({ ...x })) : [],
         keep,
-        soul: typeof b.soul === 'string' ? b.soul : null,
-        telegram: null
+        soul: typeof b.soul === 'string' ? b.soul : null
       })
       return json(res, 200, { ok: true, name, path: `/Users/mock/.hermes/profiles/${name}`, model_set: true, model_error: null, mcp_written: false, skills_disabled: 0, hub_installs: [], soul_set: typeof b.soul === 'string', warnings: [] })
     }
@@ -487,7 +486,7 @@ if (process.env.MOCK_DEMO_SETTINGS === '1') applySettingsDemo(admin)
       job.state = cj[2] === 'resume' ? 'scheduled' : 'paused'
       return json(res, 200, { ok: true, job })
     }
-    // A created profile's own toolsets, MCP servers, skills and Telegram channel.
+    // A created profile's own toolsets, MCP servers and skills.
     const mine = created.get(q.get('profile') || '')
     if (mine) {
       if (p === '/api/tools/toolsets' && m === 'GET') {
@@ -508,30 +507,6 @@ if (process.env.MOCK_DEMO_SETTINGS === '1') applySettingsDemo(admin)
         return json(res, 200, { ok: true })
       }
       if (p === '/api/skills' && m === 'GET') return json(res, 200, admin.skills.map(({ content, ...rest }) => ({ ...rest, enabled: mine.keep ? mine.keep.includes(rest.name) : rest.enabled })))
-      if (p === '/api/messaging/platforms' && m === 'GET') {
-        const prof = profiles.find((x) => x.name === q.get('profile'))
-        const t = mine.telegram
-        const conflict = t && /409conflict/.test(t.token)
-        const state = !t ? 'disabled' : !prof?.gateway_running ? 'disabled' : conflict ? 'fatal' : 'connected'
-        return json(res, 200, {
-          platforms: [
-            { id: 'telegram', name: 'Telegram', description: '', docs_url: null, enabled: !!t, configured: !!t, gateway_running: !!prof?.gateway_running, state, error_message: conflict && prof?.gateway_running ? 'Conflict: terminated by other getUpdates request; make sure that only one bot instance is running' : null, env_vars: [] },
-            { id: 'slack', name: 'Slack', description: '', docs_url: null, enabled: false, configured: false, gateway_running: !!prof?.gateway_running, state: 'disabled', error_message: null, env_vars: [] }
-          ]
-        })
-      }
-    }
-    const mp = p.match(/^\/api\/messaging\/platforms\/([^/]+)(\/test)?$/)
-    if (mp && (m === 'PUT' || m === 'POST')) {
-      const prof = q.get('profile') || 'default'
-      const own = created.get(prof)
-      if (mp[2]) return json(res, 200, { ok: true, message: 'The token is valid.' })
-      const b = await readBody(req)
-      if (own && decodeURIComponent(mp[1]) === 'telegram') {
-        if (b.enabled === false) own.telegram = null
-        else if (b.env?.TELEGRAM_BOT_TOKEN) own.telegram = { token: String(b.env.TELEGRAM_BOT_TOKEN), users: String(b.env.TELEGRAM_ALLOWED_USERS ?? '') }
-      }
-      return json(res, 200, { ok: true })
     }
 
     // cron
@@ -680,7 +655,7 @@ if (process.env.MOCK_DEMO_SETTINGS === '1') applySettingsDemo(admin)
       return json(res, 200, { ok: true, path, name, bytes: String(b.data ?? '').length, mime_type: 'image/png' })
     }
 
-    // Settings pages: per-bot usage, toolsets, messaging channels and .env keys.
+    // Settings pages: per-bot usage, toolsets and .env keys.
     if (p === '/api/analytics/usage' && m === 'GET') {
       const days = Number(q.get('days')) || 7
       const prof = q.get('profile') || 'default'
@@ -726,14 +701,8 @@ if (process.env.MOCK_DEMO_SETTINGS === '1') applySettingsDemo(admin)
       if (!file || !existsSync(file)) return json(res, 404, { detail: 'not found' })
       return json(res, 200, { dataUrl: `data:image/png;base64,${readFileSync(file).toString('base64')}` })
     }
-    if (p === '/api/messaging/platforms' && m === 'GET') {
-      const prof = q.get('profile') || 'default'
-      const tg = ['default', 'vesper', 'mira', 'abby', 'basil', 'sage'].includes(prof)
-      const sl = prof === 'abby'
-      const run = profiles.find((x) => x.name === prof)?.gateway_running ?? false
-      const plat = (id, name, on) => ({ id, name, description: '', docs_url: null, enabled: on, configured: on, gateway_running: run, state: on && run ? 'connected' : 'disabled', error_message: null, env_vars: [] })
-      return json(res, 200, { platforms: [plat('telegram', 'Telegram', tg), plat('slack', 'Slack', sl)] })
-    }
+    // The engine pack without messaging adapters: no platform can be listed or switched on.
+    if (p === '/api/messaging/platforms' && m === 'GET') return json(res, 200, { platforms: [] })
     // 28 onboarding (Own decision shapes, verified against the pinned engine in Task 11). In-memory only.
     if (p === '/api/providers/oauth' && m === 'GET') return json(res, 200, { providers: [{ slug: 'nous', name: 'Nous Portal' }] })
     if (p === '/api/providers/validate' && m === 'POST') {

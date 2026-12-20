@@ -13,7 +13,9 @@
       "takeover": "Átvételt kér a böngészőben",
       "engine": "Leállt",
       "guestJoin": "Csatlakozna",
-      "project": "Jóváhagyásodra vár"
+      "project": "Jóváhagyásodra vár",
+      "cronMissed": "Kimaradt",
+      "notice": "Tájékoztat"
     },
     "guestJoin": "Csatlakozni szeretne a botjaidhoz",
     "projectProposal": "Új projekt: {{name}}",
@@ -24,7 +26,8 @@
     "recommended": "{{label}} (javasolt)",
     "sender": {
       "cron": "Ütemezett feladat",
-      "engine": "Motor"
+      "engine": "Motor",
+      "notice": "Nisso"
     },
     "stuck": {
       "fallback": "Elakadt feladat",
@@ -78,6 +81,17 @@
     "ask": {
       "taskLine": "Feladat: {{id}}",
       "unknownBot": "ismeretlen bot"
+    },
+    "cronMissed": {
+      "title": "Kimaradt egy futás: {{job}}",
+      "summary": "A(z) {{bot}} bot feladata a másik gépen fut ({{machine}}), de az nem volt elérhető, amikor futnia kellett volna. Futtathatod itt egyszer, vagy ideköltöztetheted, hogy ezután itt fusson.",
+      "due": "Ekkor kellett volna futnia: {{time}}"
+    },
+    "notice": {
+      "channelsRemoved": {
+        "title": "A Telegram és a többi üzenetcsatorna kikerült a Nissóból",
+        "summary": "A botjaidat a telefonos appban éred el. A tárolt bot-tokeneket töröltük. Ha biztosra akarsz menni, a szolgáltatónál is vond vissza a régi botkulcsokat."
+      }
     }
   }
 }

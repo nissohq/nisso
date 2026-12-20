@@ -13,7 +13,9 @@
       "takeover": "Asks you to take over the browser",
       "engine": "Stopped",
       "guestJoin": "Asks to join",
-      "project": "Waiting for your approval"
+      "project": "Waiting for your approval",
+      "cronMissed": "Missed a run",
+      "notice": "Notice"
     },
     "guestJoin": "Wants to join your bots",
     "projectProposal": "New project: {{name}}",
@@ -24,7 +26,8 @@
     "recommended": "{{label}} (recommended)",
     "sender": {
       "cron": "Scheduled job",
-      "engine": "Engine"
+      "engine": "Engine",
+      "notice": "Nisso"
     },
     "stuck": {
       "fallback": "Stuck task",
@@ -78,6 +81,17 @@
     "ask": {
       "taskLine": "Task: {{id}}",
       "unknownBot": "unknown bot"
+    },
+    "cronMissed": {
+      "title": "A run was missed: {{job}}",
+      "summary": "This job of the {{bot}} bot runs on the other machine ({{machine}}), which was not reachable when the job was due. You can run it here once, or move it here so that it runs here from now on.",
+      "due": "It was due at {{time}}"
+    },
+    "notice": {
+      "channelsRemoved": {
+        "title": "Telegram and the other messaging channels have been removed from Nisso",
+        "summary": "You can reach your bots in the phone app. The stored bot tokens have been deleted. To be sure, also revoke the old bot tokens with the provider."
+      }
     }
   }
 }

@@ -1,4 +1,4 @@
-import type { AdminSkill, BotUsage, EnvKey, McpServer, MessagingPlatform, Toolset } from '../../../shared/admin'
+import type { AdminSkill, BotUsage, EnvKey, McpServer, Toolset } from '../../../shared/admin'
 import type { BotLifecycle, BotOverview, OverviewRow, SetupStep } from '../../../shared/bots'
 import type { SessionListItem } from '../../../shared/chat'
 import type { CronJob } from '../../../shared/cron'
@@ -20,7 +20,6 @@ export interface OverviewInput {
   waiting: InboxItem[] | null
   cron: CronJob[] | null
   skills: AdminSkill[] | null
-  platforms: MessagingPlatform[] | null
   mcp: McpServer[] | null
   toolsets: Toolset[] | null
   keys: EnvKey[] | null
@@ -79,21 +78,6 @@ function routineRow(job: CronJob, paused: boolean, nowMs: number): OverviewRow {
   return row
 }
 
-function channelRows(platforms: MessagingPlatform[], paused: boolean, gatewayUp: boolean | undefined): OverviewRow[] {
-  const rows: OverviewRow[] = []
-  for (const p of platforms) {
-    if (!p.configured && !p.enabled) continue
-    let badge: NonNullable<OverviewRow['badge']>
-    if (paused) badge = { text: tr('bots.overview.badge.paused'), tone: 'warn', paused: true }
-    else if (!p.enabled) badge = { text: tr('bots.overview.badge.off'), tone: 'muted' }
-    else if (!(gatewayUp ?? p.gatewayRunning)) badge = { text: tr('bots.overview.badge.gatewayDown'), tone: 'muted' }
-    else if (p.errorMessage || /error|fatal|fail/i.test(p.state)) badge = { text: tr('bots.overview.badge.error'), tone: 'danger' }
-    else badge = { text: tr('bots.overview.badge.connected'), tone: 'ok' }
-    rows.push({ kind: 'channel', title: p.name, sub: badge.tone === 'danger' ? p.errorMessage ?? undefined : undefined, badge })
-  }
-  return rows
-}
-
 const list = (names: string[], max: number): string => (names.length > max ? `${names.slice(0, max).join(', ')}, …` : names.join(', '))
 
 export function deriveOverview(i: OverviewInput): BotOverview {
@@ -101,7 +85,7 @@ export function deriveOverview(i: OverviewInput): BotOverview {
   const paused = !!i.life?.paused
   // `null` = the call failed for real; a source that is just empty (or 404 on a fresh profile) arrives as empty.
   // A failed usage row only hides the week, it is not "missing data".
-  const partial = [i.waiting, i.cron, i.skills, i.platforms, i.mcp, i.toolsets, i.keys, i.allowlist, i.sessions].some((s) => s === null)
+  const partial = [i.waiting, i.cron, i.skills, i.mcp, i.toolsets, i.keys, i.allowlist, i.sessions].some((s) => s === null)
 
   // ---- Most ----
   const now: OverviewRow[] = []
@@ -134,11 +118,6 @@ export function deriveOverview(i: OverviewInput): BotOverview {
 
   // ---- Reaches ----
   const reaches: OverviewRow[] = []
-  if (i.platforms) {
-    const ch = channelRows(i.platforms, paused, i.life?.gatewayRunning)
-    if (ch.length === 0) reaches.push({ kind: 'channel', title: tr('bots.overview.noChannel'), empty: true })
-    reaches.push(...ch)
-  }
   const mcpOn = (i.mcp ?? []).filter((s) => s.enabled)
   if (mcpOn.length > 0) {
     const excluded = mcpOn.flatMap((s) => (s.tools?.exclude ?? []).map((t) => tr('bots.overview.excluded', { server: s.name, tool: t })))
@@ -185,20 +164,18 @@ export function deriveOverview(i: OverviewInput): BotOverview {
 }
 
 /**
- * The new-bot checklist (BotCreate-12/13): Name and role, Standing instructions, Model, Tools, Channel, Scheduled
- * job, First conversation. Shown for a bot made in this app session, and for any bot that still looks unfinished
- * (empty SOUL, or neither a channel nor a routine) — never while the sources it needs are unknown.
+ * The new-bot checklist (BotCreate-12/13): Name and role, Standing instructions, Model, Tools, Scheduled job, First
+ * conversation. Shown for a bot made in this app session, and for any bot that still looks unfinished (empty SOUL, or
+ * no routine) — never while the sources it needs are unknown.
  */
 function setupSteps(i: OverviewInput, toolsOn: number, mcpOn: string[]): SetupStep[] | null {
-  if (i.platforms === null || i.cron === null) return null
-  const channels = i.platforms.filter((p) => p.enabled && p.configured)
-  const hasChannel = channels.length > 0
+  if (i.cron === null) return null
   const routine = i.cron[0]
   const soulEmpty = i.soul !== null && i.soul.trim() === ''
   // A bot already in use (talked to, working, asking, used this week) is past setup: its overview leads with
   // Now/Does like the mockup's working bots, even if its SOUL is empty. The checklist is for new bots.
   const inUse = (i.sessions ?? []).length > 0 || (i.waiting ?? []).length > 0 || (i.usage?.sessions ?? 0) > 0 || i.bot.state === 'working'
-  if (!i.justCreated && (i.bot.name === 'default' || inUse || (!soulEmpty && (hasChannel || !!routine)))) return null
+  if (!i.justCreated && (i.bot.name === 'default' || inUse || (!soulEmpty && !!routine))) return null
   const skillsOn = (i.skills ?? []).filter((s) => s.enabled).length
   const toolsSub = [tr('bots.create.toolCount', { count: toolsOn }), i.skills ? tr('bots.wizard.tplMeta.skills', { count: skillsOn }) : '', mcpOn.length ? `MCP: ${mcpOn.join(', ')}` : ''].filter(Boolean).join(' · ')
   const chatted = (i.sessions ?? []).length > 0
@@ -207,7 +184,6 @@ function setupSteps(i: OverviewInput, toolsOn: number, mcpOn: string[]): SetupSt
     { key: 'soul', label: tr('bots.setup.soul'), done: i.soul !== null && !soulEmpty, section: 'personality', sub: tr('bots.setup.soulDone') },
     { key: 'model', label: tr('bots.setup.model'), done: !!i.profile?.model, section: 'model', sub: i.profile?.model ?? undefined },
     { key: 'tools', label: tr('bots.setup.tools'), done: toolsOn > 0, section: 'tools', sub: toolsSub },
-    { key: 'channel', label: tr('bots.setup.channel'), done: hasChannel, section: 'messaging', sub: channels.map((p) => p.name).join(', ') },
     {
       key: 'routine',
       label: tr('bots.setup.routine'),

@@ -130,7 +130,7 @@ async function resumeNow(d: BotDeps, name: string): Promise<PauseOutcome> {
     already = (await d.admin.gatewayStart(name)).already
   } catch (e) {
     // The engine refusing the start (e.g. no host gateway) would leave the bot paused for good: the pause is still
-    // undone, and the outcome says why the channels stay silent. Any other failure keeps the pause to retry.
+    // undone, and the outcome says why its scheduled jobs may not run. Any other failure keeps the pause to retry.
     if (adminErrorCode(e) !== 'refused') return fail('http', e)
     refusal = text(e)
   }

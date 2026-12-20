@@ -5,9 +5,11 @@
 
 /**
  * Bumped whenever a hub route or a document format changes incompatibly, or a kind of document is new: an older hub drops
- * what it does not know, and the sender would take it as agreed. Both sides must match (§12). 2: the projects.
+ * what it does not know, and the sender would take it as agreed. Both sides must match (§12). 2: the projects. 3: a job's home (`home`, `homeEpoch` in the cron docs,
+ * spec 2026-12-18): an older machine would run the jobs by the selection and refuse the docs, so both pause until both
+ * are updated.
  */
-export const SYNC_PROTOCOL = 2
+export const SYNC_PROTOCOL = 3
 
 /** What every sync request says about the machine that sends it (§12, version skew). */
 export interface SyncVersion {
@@ -20,30 +22,6 @@ export interface SyncVersion {
 
 /** Why two machines refuse to sync: null when they may. */
 export type SkewReason = 'protocol' | 'core' | null
-
-/** Messaging platforms poll from exactly one machine (§8). */
-export interface GatewayOwner {
-  profile: string
-  platform: string
-  /** The machine id (`homebase/machine-id`) that polls. */
-  owner: string
-  /** Bumped on every change of owner; a machine with a lower epoch stops that platform at once. */
-  epoch: number
-  /** A handover asked for and not yet let go by the current owner. */
-  pendingTo: string | null
-}
-
-/** One row of "where each messaging bot runs" for the UI (Settings › Home, and the add-VPS question). */
-export interface GatewayPlace {
-  profile: string
-  platform: string
-  /** null: no machine owns it yet (it is not running anywhere). */
-  owner: 'mac' | 'vps' | null
-  /** The VPS did not answer: the owner is the last one this Mac knew. */
-  stale: boolean
-  /** A handover is under way. */
-  moving: boolean
-}
 
 /** The sync's state as Settings › Home and the machine switcher show it. */
 export interface SyncStatus {
@@ -68,15 +46,15 @@ export interface SyncStatus {
   /** §7 shared memory: 'on' rows travel, 'waiting' they wait for the other machine, 'differs' the two use another
    * memory (§7.5), 'off' this machine uses no Nisso memory (only the memory files travel). */
   memorySync?: 'on' | 'waiting' | 'differs' | 'off'
-  /** The selected machine: every messaging bot and scheduled job runs there (owner decision 2026-12-12). */
+  /** The selected machine: the one the switcher shows (spec 2026-12-18). Nothing runs or moves by it. */
   active?: 'mac' | 'vps' | null
 }
 
-/** What a switch of the selected machine came to. `unreachable`: the other machine is away; ask before forcing. */
-export type SwitchResult = 'moved' | 'pending' | 'unreachable'
-
-/** What a "where does this bot run" change came to. `unreachable`: ask the owner before a takeover by hand. */
-export type GatewayMoveResult = 'moved' | 'pending' | 'stale' | 'unreachable'
+/**
+ * What a switch of the selected machine came to: always `moved` (the word an older phone app reads), the selection
+ * made or, with the other machine away, only the screen changed. Nothing is paused, resumed or moved by it.
+ */
+export type SwitchResult = 'moved'
 
 export const NOT_PAIRED: SyncStatus = { paired: false, here: 'mac', reachable: false, skew: null, lastContact: null, clockOffset: null, configSync: false }
 

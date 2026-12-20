@@ -90,3 +90,24 @@ export function errorLine(job: CronJob, runs: RunItem[] | null, t: TFunction): s
   const why = ((last?.status === 'bad' && last.error) || errorOf(job) || '').split('\n')[0].trim()
   return why ? t('cron.status.lastFailedWhy', { why }) : t('cron.status.lastFailed')
 }
+
+/**
+ * Which machine runs the job (spec 2026-12-18): "runs on the Mac" / "runs on the VPS", or "moving to …" while a move is
+ * not taken over yet. Null with one machine (the listing sets `runs_on` only when two are paired).
+ */
+export function machineText(job: Pick<CronJob, 'runs_on' | 'moving'>, t: TFunction): string | null {
+  if (!job.runs_on) return null
+  if (job.moving) return t(job.runs_on === 'vps' ? 'cron.table.movingToVps' : 'cron.table.movingToMac')
+  return t(job.runs_on === 'vps' ? 'cron.table.runsOnVps' : 'cron.table.runsOnMac')
+}
+
+/** Where the job can be moved: the other machine; null with one machine, or while a move is on its way. */
+export function moveTarget(job: Pick<CronJob, 'runs_on' | 'moving'>): 'mac' | 'vps' | null {
+  if (!job.runs_on || job.moving) return null
+  return job.runs_on === 'vps' ? 'mac' : 'vps'
+}
+
+/** How often a list is read again while a job is on its way to its new home (the handover waits up to 3 min). */
+export const MOVE_POLL_MS = 15_000
+
+export const moveLabelKey = (to: 'mac' | 'vps'): string => (to === 'vps' ? 'cron.action.moveToVps' : 'cron.action.moveToMac')

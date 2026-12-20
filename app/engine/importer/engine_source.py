@@ -28,12 +28,9 @@ _AGENT_FILES = ("config.yaml", ".env", "SOUL.md", "profile.yaml", "auth.json", "
 _ENTRY_DELIMITER = re.compile(r"\r?\n§\r?\n")
 _CACHES = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
 _MEMORY_FILES = ("MEMORY.md", "USER.md")
-_TELEGRAM_ENV = (
-    "TELEGRAM_BOT_TOKEN", "TELEGRAM_ALLOWED_USERS", "TELEGRAM_ALLOW_ALL_USERS", "TELEGRAM_HOME_CHANNEL",
-    "TELEGRAM_HOME_CHANNEL_NAME",
-)
-# The other channels and the variables that switch each on, all of a group together: ENV_ENABLE_CREDENTIALS or
-# requires_env of plugins/platforms/*, and the rows of left_core_migration for those that left the engine.
+# The messaging channels and the variables that switch each on, all of a group together: ENV_ENABLE_CREDENTIALS or
+# requires_env of plugins/platforms/*, and the rows of left_core_migration for those that left the engine. Nisso has no
+# channels, so they are only named, and nothing of theirs is staged.
 _CHANNELS: dict[str, tuple[tuple[str, ...], ...]] = {
     "bluebubbles": (("BLUEBUBBLES_SERVER_URL", "BLUEBUBBLES_PASSWORD"),),
     "buzz": (("BUZZ_RELAY_URL", "BUZZ_PRIVATE_KEY"),),
@@ -56,6 +53,7 @@ _CHANNELS: dict[str, tuple[tuple[str, ...], ...]] = {
     "slack": (("SLACK_BOT_TOKEN",),),
     "sms": (("TWILIO_ACCOUNT_SID",),),
     "teams": (("TEAMS_CLIENT_ID", "TEAMS_CLIENT_SECRET", "TEAMS_TENANT_ID"),),
+    "telegram": (("TELEGRAM_BOT_TOKEN",),),
     "wecom": (("WECOM_BOT_ID", "WECOM_SECRET"),),
     "wecom_callback": (("WECOM_CALLBACK_CORP_ID", "WECOM_CALLBACK_CORP_SECRET"),),
     "weixin": (("WEIXIN_ACCOUNT_ID", "WEIXIN_TOKEN"),),
@@ -63,8 +61,8 @@ _CHANNELS: dict[str, tuple[tuple[str, ...], ...]] = {
     "whatsapp_cloud": (("WHATSAPP_CLOUD_PHONE_NUMBER_ID", "WHATSAPP_CLOUD_ACCESS_TOKEN"),),
     "yuanbao": (("YUANBAO_APP_ID", "YUANBAO_APP_SECRET"),),
 }
-# Under `platforms` too, but no one chats there; Telegram is imported.
-_NO_CHANNEL = {"telegram", "local", "api_server", "webhook", "msgraph_webhook", "relay"}
+# Under `platforms` too, but no one chats there.
+_NO_CHANNEL = {"local", "api_server", "webhook", "msgraph_webhook", "relay"}
 # The user's own words in a job: never changed, so never searched for secrets either.
 _JOB_TEXT = {"id", "name", "prompt", "skill", "skills", "schedule", "schedule_display"}
 # They would make the engine ask for the old provider's sign-in, or hold the old install's paths.
@@ -139,9 +137,6 @@ class EngineSource:
                         staged[field] = name
             jobs.append(staged)
         write_json(out / "cron.json", {"jobs": jobs, "missing_keys": missing, "missing_scripts": no_script})
-
-        telegram, lost = settle_secrets(self._telegram(config, env, problems), env, with_keys)
-        write_json(out / "telegram.json", {"env": telegram, "missing_keys": lost})
 
         hindsight = self._hindsight(agent, problems)
         if hindsight is not None:
@@ -237,7 +232,6 @@ class EngineSource:
             "sessions_error": sessions_error,
             "schedules": len(self._jobs(agent, problems)),
             "tasks": tasks,
-            "telegram": bool(settle_secrets(self._telegram(config, env, problems), env, True)[0].get("TELEGRAM_BOT_TOKEN")),
             "channels": channels,
             "problems": problems,
         }
@@ -251,11 +245,6 @@ class EngineSource:
         with problems.part("config"):
             config = load_yaml(read_text(agent.home / "config.yaml"))
         return env, config
-
-    def _telegram(self, config: dict, env: dict[str, str], problems: Problems) -> dict[str, str]:
-        with problems.part("config"):
-            return _telegram(config, env)
-        return _telegram({}, env)
 
     def _label(self, agent: Agent, problems: Problems) -> dict[str, str]:
         meta: dict = {}
@@ -396,31 +385,8 @@ def _toolsets(config: dict) -> list[str] | None:
     return [str(t) for t in chosen] if isinstance(chosen, list) else None
 
 
-def _telegram(config: dict, env: dict[str, str]) -> dict[str, str]:
-    """The bot's settings under their `.env` names, from config.yaml and, first, from `.env`."""
-    found: dict[str, Any] = {}
-    gateway = config.get("gateway")
-    blocks = [config.get("platforms"), gateway.get("platforms") if isinstance(gateway, dict) else None, config]
-    for block in (b.get("telegram") for b in blocks if isinstance(b, dict)):
-        if not isinstance(block, dict):
-            continue
-        home = block.get("home_channel")
-        home = home if isinstance(home, dict) else {"chat_id": home}
-        allowed = block.get("allow_from")
-        for name, value in {
-            "TELEGRAM_BOT_TOKEN": block.get("token"),
-            "TELEGRAM_ALLOWED_USERS": ",".join(map(str, allowed)) if isinstance(allowed, list) else allowed,
-            "TELEGRAM_HOME_CHANNEL": home.get("chat_id"),
-            "TELEGRAM_HOME_CHANNEL_NAME": home.get("name"),
-        }.items():
-            if value not in (None, ""):
-                found.setdefault(name, str(value))
-    found.update({n: env[n] for n in _TELEGRAM_ENV if env.get(n)})
-    return found
-
-
 def _channels(config: dict, env: dict[str, str]) -> list[str]:
-    """The names of the messaging channels but Telegram that are switched on or have what they sign in with."""
+    """The names of the messaging channels that are switched on or have what they sign in with."""
     def on(value: Any) -> bool:
         return str(value).strip().lower() in ("true", "1", "yes", "on")
 

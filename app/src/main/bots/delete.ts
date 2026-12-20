@@ -10,11 +10,10 @@ const settle = async <T>(p: Promise<T>): Promise<T | null> => p.then((v) => v, (
 /** What the delete dialog lists under "Deleted"; every source is best-effort (null = unknown, the text drops the number). */
 export async function deletePreview(d: BotDeps, name: string, kanbanTasks: (name: string) => Promise<number>): Promise<DeleteBotPreview> {
   const n = assertNotDefault(name)
-  const [sessions, jobs, profiles, platforms, kanban] = await Promise.all([
+  const [sessions, jobs, profiles, kanban] = await Promise.all([
     settle(d.admin.sessionCount(n)),
     settle(d.cron.cronJobs(n)),
     settle(d.admin.profiles()),
-    settle(d.admin.messagingPlatforms(n)),
     settle(kanbanTasks(n))
   ])
   const row = profiles?.find((p) => p.name === n)
@@ -24,7 +23,6 @@ export async function deletePreview(d: BotDeps, name: string, kanbanTasks: (name
     sessions,
     cronJobs: (jobs ?? []).filter((j) => !j.profile || j.profile === n).map((j) => ({ id: j.id, name: j.name || j.id })),
     skills: row ? row.skillCount : null,
-    channels: (platforms ?? []).filter((p) => p.enabled).map((p) => ({ platform: p.id, label: p.name || p.id })),
     alias: row?.hasAlias === true,
     kanbanTasks: kanban
   }

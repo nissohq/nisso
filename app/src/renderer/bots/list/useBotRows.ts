@@ -9,7 +9,7 @@ import { EMPTY_META, type BotMeta, type BotRowData } from './botRows'
 const POLL_MS = 15_000
 const META_MS = 60_000
 
-/** Model, channels, routines, weekly cost and last conversation per bot: existing calls, each source optional. */
+/** Model, routines, weekly cost and last conversation per bot: existing calls, each source optional. */
 function useBotMeta(names: string[]): Record<string, BotMeta> {
   const [meta, setMeta] = useState<Record<string, BotMeta>>({})
   const key = names.join('|')
@@ -24,21 +24,19 @@ function useBotMeta(names: string[]): Record<string, BotMeta> {
       const [profiles, usage, jobs] = await Promise.allSettled([api.adminProfiles?.(), api.usage?.(7), api.cronJobs?.('all')])
       const per = await Promise.all(
         ns.map(async (n) => {
-          const [pl, ss] = await Promise.allSettled([api.adminMessagingPlatforms?.(n), api.sessions?.({ profile: n })])
-          return [n, pl, ss] as const
+          const [ss] = await Promise.allSettled([api.sessions?.({ profile: n })])
+          return [n, ss] as const
         })
       )
       if (!live) return
       const next: Record<string, BotMeta> = {}
-      for (const [n, pl, ss] of per) {
+      for (const [n, ss] of per) {
         const p = profiles.status === 'fulfilled' ? profiles.value?.find((x) => x.name === n) : undefined
         const u = usage.status === 'fulfilled' ? usage.value?.find((x) => x.profile === n) : undefined
-        const platforms = pl.status === 'fulfilled' && Array.isArray(pl.value) ? pl.value : null
         const sessions = ss.status === 'fulfilled' && Array.isArray(ss.value) ? ss.value : null
         next[n] = {
           role: firstSentence(p?.description),
           model: p?.model ?? null,
-          channels: platforms ? platforms.filter((x) => x.enabled && x.configured).map((x) => x.name) : null,
           cron: jobs.status === 'fulfilled' && Array.isArray(jobs.value) ? jobs.value.filter((j) => j.profile === n).length : null,
           cost: u && !u.failed && u.costUsd > 0 ? u.costUsd : null,
           lastSession: sessions && sessions.length ? Math.max(...sessions.map((s) => s.lastActive ?? 0)) || null : null

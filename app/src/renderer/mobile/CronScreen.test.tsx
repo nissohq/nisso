@@ -46,7 +46,6 @@ function open(hash: string, jobs = [job('a')]) {
     cronDelete: vi.fn(async (id: string) => {
       list = list.filter((j) => j.id !== id)
     }),
-    cronDeliveryTargets: vi.fn(async () => []),
     adminProfiles: vi.fn(async () => [])
   }
   window.nisso = api as unknown as NissoApi
@@ -147,4 +146,22 @@ test('a reload on a run restores that run; an unknown one shows no other run', a
   })
   await waitFor(() => expect(document.body.textContent).not.toContain('second output'))
   expect(document.body.textContent).not.toContain('first output')
+})
+
+test('two machines: the phone shows which machine runs the job and moves it from the job screen', async () => {
+  const api = open('#/more/cron', [job('a', { runs_on: 'vps' })]) as ReturnType<typeof open> & { cronMove?: ReturnType<typeof vi.fn> }
+  const move = vi.fn(async () => undefined)
+  ;(window.nisso as unknown as { cronMove: typeof move }).cronMove = move
+  expect(await screen.findByText('runs on the VPS')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /job-a/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Move to the Mac' }))
+  await waitFor(() => expect(move).toHaveBeenCalledWith('a', 'mac', 'default'))
+  await waitFor(() => expect(api.cronJobs.mock.calls.length).toBeGreaterThan(1))
+})
+
+test('one machine: the phone shows no machine and no Move', async () => {
+  open('#/more/cron/job/default/a')
+  expect(await screen.findByRole('button', { name: 'Run now' })).toBeInTheDocument()
+  expect(screen.queryByText(/runs on the/)).toBeNull()
+  expect(screen.queryByRole('button', { name: /Move to/ })).toBeNull()
 })

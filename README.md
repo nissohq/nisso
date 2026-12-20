@@ -8,7 +8,7 @@ Nisso is a self-hosted AI agent app for macOS: a team of AI bots that works on y
 ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-only-black)
 [![Downloads](https://img.shields.io/github/downloads/nissohq/nisso-releases/total)](https://github.com/nissohq/nisso-releases/releases)
 
-**[Download Nisso 0.1.3 for Mac (.dmg, about 124 MB)](https://github.com/nissohq/nisso-releases/releases/latest)**
+**[Download Nisso 0.1.4 for Mac (.dmg, about 124 MB)](https://github.com/nissohq/nisso-releases/releases/latest)**
 macOS 13 or later, Apple silicon. [Install guide](https://nisso.app/install) · [Website](https://nisso.app)
 
 Free, open source, no account, no telemetry. The app checks GitHub for updates, and a few other background requests are listed under [Privacy](#privacy). You pay your model provider for what the bots use, never Nisso.
@@ -24,8 +24,8 @@ Nisso is an early release. It is developed by a very small team and things still
 ## What it does
 
 - **Bots.** Each bot has its own role, model, memory, skills and tools. Start from a template or describe your own.
-- **Chat.** Talk to a bot, attach files, see each step it takes, and approve or refuse what it asks for. You can also
-  reach a bot through Telegram and other channels.
+- **Chat.** Talk to a bot, attach files, see each step it takes, and approve or refuse what it asks for, on the Mac or
+  on your phone.
 - **Needs you.** One inbox for every approval, question and stuck task.
 - **Tasks and scheduled jobs.** Give a bot a task and follow it on a list or a board, or let it run every morning.
 - **Memory.** Bots remember what matters. You can search it, see it on a map and a timeline, and correct the notes.
@@ -63,9 +63,9 @@ Nisso can read an existing Hermes Agent or OpenClaw install on your Mac and brin
 - MCP servers,
 - memories and conversations.
 
-The old install is only read, never changed, so you can keep it and compare. Nisso looks in the usual place, or in a folder you pick. Keys of MCP servers and Telegram come over only if you tick that box; keys of model providers never do.
+The old install is only read, never changed, so you can keep it and compare. Nisso looks in the usual place, or in a folder you pick. Keys of MCP servers come over only if you tick that box; keys of model providers never do. Messaging channels such as Telegram do not come over: Nisso has none, and its phone app takes their place.
 
-What you get on top: one window with every bot, an inbox for approvals and questions, tasks and scheduled jobs, and a memory you can search and correct. What you give up for now: Nisso runs on Apple silicon Macs only, has no Windows or Linux desktop app, and has far fewer chat channels than OpenClaw. See the [comparison with OpenClaw](https://nisso.app/alternatives/openclaw) for the details, including where OpenClaw is the better choice.
+What you get on top: one window with every bot, an inbox for approvals and questions, tasks and scheduled jobs, and a memory you can search and correct. What you give up for now: Nisso runs on Apple silicon Macs only, has no Windows or Linux desktop app, and, unlike OpenClaw, has no chat channels such as Telegram or WhatsApp: you reach your bots in the app and on your phone. See the [comparison with OpenClaw](https://nisso.app/alternatives/openclaw) for the details, including where OpenClaw is the better choice.
 
 Look through what came over before you rely on it. Nisso is an early release.
 
@@ -142,9 +142,10 @@ document can try to mislead them. Look at what you approve, and keep backups.
     setup. With OpenRouter set up, also in normal use.
 - If you bring agents over from Hermes or OpenClaw, Nisso reads that install on your Mac: in its usual place, or in the
   folder you pick. An old Hindsight memory is read from its server on this Mac (a loopback address) only. Keys of MCP
-  servers and Telegram come over only if you tick that; keys of model providers never do.
-- Nisso contacts GitHub for updates and for the engine, and the services you turn on: Telegram and other channels,
-  Tailscale, Let's Encrypt for a server's certificate, and your phone maker's push service for notifications.
+  servers come over only if you tick that; keys of model providers never do. The token of a messaging channel such as
+  Telegram never comes over.
+- Nisso contacts GitHub for updates and for the engine, and the services you turn on: Tailscale, Let's Encrypt for a
+  server's certificate, and your phone maker's push service for notifications.
 
 ## Build from source
 

@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { TokenCrypto } from '../engine-api/token-store'
-import { createBuiltinEngine, type BuiltinEngine } from './builtin'
+import { createBuiltinEngine, type ServeAuth } from './builtin'
 import { createExternalEngine } from './external'
 import { assertBuiltinPath, builtinLayout, realEngineHome, type BuiltinLayout } from './paths'
 import type { Engine, EngineMode } from './types'
@@ -44,9 +44,9 @@ export function createEngine(mode: EngineMode, deps: { userData: string; memoryB
   return createExternalEngine({ home: realEngineHome() })
 }
 
-/** The AuthManager options for an engine: built-in serve gets its token (or no auth behind the flag). */
+/** The AuthManager options for an engine: built-in serve (the Mac's, or the VPS's under systemd) gets its token (or no auth behind the flag). */
 export function authOptionsFor(engine: Engine): { noAuth?: boolean; staticToken?: string } {
   if (engine.mode !== 'builtin' || !('serveAuth' in engine)) return {}
-  const a = (engine as BuiltinEngine).serveAuth()
+  const a = (engine as Engine & { serveAuth(): ServeAuth }).serveAuth()
   return 'token' in a ? { staticToken: a.token } : { noAuth: true }
 }

@@ -27,7 +27,6 @@ export const agentOf = (o: Partial<ImportAgent> = {}): ImportAgent => ({
   sessionsError: null,
   schedules: 3,
   tasks: 0,
-  telegram: true,
   channels: [],
   problems: [],
   hindsight: null,
@@ -36,7 +35,7 @@ export const agentOf = (o: Partial<ImportAgent> = {}): ImportAgent => ({
   ...o
 })
 
-export const devOf = (o: Partial<ImportAgent> = {}): ImportAgent => agentOf({ id: 'dev', main: false, name: 'Developer', telegram: false, schedules: 0, ...o })
+export const devOf = (o: Partial<ImportAgent> = {}): ImportAgent => agentOf({ id: 'dev', main: false, name: 'Developer', schedules: 0, ...o })
 
 type ResultAgent = ImportResult['agents'][number]
 export const resultOf = (...agents: Partial<ResultAgent>[]): ImportResult => ({

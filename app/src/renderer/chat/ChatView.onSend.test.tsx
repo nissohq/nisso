@@ -81,8 +81,8 @@ test('a file that is gone is named, its chip asks for it again, and the text com
   expect(screen.getByRole('textbox', { name: 'Say' })).toHaveValue('See this')
 })
 
-test('not known whether it went out: the text is back, and goes with the chip once the conversation shows it', async () => {
-  const onSend = vi.fn().mockRejectedValue(new Error(encodeError('mobile.macOffline')))
+test.each(['mobile.macOffline', 'mobile.noAnswer'])('not known whether it went out (%s): the text is back, and goes with the chip once the conversation shows it', async (code) => {
+  const onSend = vi.fn().mockRejectedValue(new Error(encodeError(code)))
   const { view, api, emit } = await openView({}, onSend)
   await userEvent.upload(view.container.querySelector('input[type=file]') as HTMLInputElement, new File(['abc'], 'a.txt'))
   const field = screen.getByRole('textbox', { name: 'Say' })

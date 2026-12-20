@@ -80,7 +80,6 @@ beforeEach(() => {
     [IPC.chatCreate]: vi.fn(),
     [IPC.chatClose]: vi.fn(),
     [IPC.chatUpload]: vi.fn(async (bytes: Uint8Array) => bytes),
-    [IPC.adminUpdatePlatform]: vi.fn(async () => undefined),
     [IPC.setAppPrefs]: vi.fn(async (patch: object) => patch),
     [IPC.boards]: vi.fn(async () => {
       throw new Error('An error occurred')
@@ -266,6 +265,13 @@ describe('bridge http', () => {
     await start()
     const res = await rpc('projectItems', ['p_1'], auth(pair().token))
     expect(await res.json()).toMatchObject({ ok: true, value: { apps: [{ slug: 'shop', url: null }] } })
+  })
+
+  it('appsList: every url is null on the phone, thumbnail kept', async () => {
+    handlers[IPC.appsList] = vi.fn(async () => [{ slug: 'shop', url: 'http://127.0.0.1:1/apps/shop/', thumbnail: 'data:x' }])
+    await start()
+    const res = await rpc('appsList', [], auth(pair().token))
+    expect(await res.json()).toEqual({ ok: true, value: [{ slug: 'shop', url: null, thumbnail: 'data:x' }] })
   })
 
   it('denied channel answers 403 Only on the Mac and never calls the handler', async () => {
@@ -632,22 +638,6 @@ describe('bridge ws', () => {
     bridge = null
     expect(broadcaster.sinks.size).toBe(0)
     expect(devices.listenerCount('revoked')).toBe(0)
-  })
-})
-
-describe('adminUpdatePlatform remote guard', () => {
-  it('rejects env and clearEnv from the phone, passes an enabled toggle through', async () => {
-    await start()
-    const { token } = pair()
-    for (const update of [{ env: { K: 'v' } }, { clearEnv: ['K'] }, { enabled: true, env: {} }]) {
-      const res = await rpc('adminUpdatePlatform', ['telegram', update, 'default'], auth(token))
-      expect(res.status).toBe(403)
-      expect(await res.json()).toEqual({ error: '⟦mobile.macOnly⟧{}' })
-    }
-    expect(handlers[IPC.adminUpdatePlatform]).not.toHaveBeenCalled()
-    const ok = await rpc('adminUpdatePlatform', ['telegram', { enabled: false }, 'default'], auth(token))
-    expect(ok.status).toBe(200)
-    expect(handlers[IPC.adminUpdatePlatform]).toHaveBeenCalledWith('telegram', { enabled: false }, 'default')
   })
 })
 
@@ -1204,5 +1194,324 @@ describe('the public listener opens and closes while the bridge runs', { timeout
     await expect(startBridge({ handlers, devices, broadcaster, chat: chat as unknown as BridgeOpts['chat'], snapshot: () => ({ conn: null, inbox: null }), staticDir, ownerLogin: () => OWNER, devMode: false, port, auth: keys, publicPort: taken })).rejects.toMatchObject({ code: 'EADDRINUSE' })
     expect(await ping(port)).toBe('refused')
     expect(broadcaster.sinks.size).toBe(sinks)
+  })
+})
+
+describe('documents over the bridge', () => {
+  const A = '/docs/a.md'
+  const B = '/docs/b.md'
+  let watch: ReturnType<typeof vi.fn<(p: string) => Promise<void>>>
+  let unwatch: ReturnType<typeof vi.fn<(p: string) => void>>
+
+  beforeEach(() => {
+    watch = vi.fn(async (_p: string) => undefined)
+    unwatch = vi.fn((_p: string) => undefined)
+    handlers[IPC.docWatch] = watch
+    handlers[IPC.docUnwatch] = unwatch
+  })
+
+  async function phone(token: string) {
+    const c = connect()
+    await c.opened
+    c.ws.send(JSON.stringify({ type: 'hello', token, visible: true }))
+    await waitFor(() => c.messages.length >= 2)
+    return c
+  }
+  const docMsgs = (c: { messages: Msg[] }) => c.messages.filter((m) => m.channel === 'docChanged' || m.channel === 'docPresence')
+  const ok = async (r: Response) => {
+    expect(r.status).toBe(200)
+    expect(await r.json()).toMatchObject({ ok: true })
+  }
+
+  it('a change is pushed to the device that watches the path, not to the other', async () => {
+    await start()
+    const one = pair()
+    const two = pair()
+    const a = await phone(one.token)
+    const b = await phone(two.token)
+    await ok(await rpc('docWatch', [A], auth(one.token)))
+    await ok(await rpc('docWatch', [B], auth(two.token)))
+    expect(watch).toHaveBeenCalledTimes(2)
+    broadcaster.send(IPC.docChanged, { path: A, text: 'x', hash: 'h', at: 1 })
+    broadcaster.send(IPC.docPresence, { path: A, bot: 'writer' })
+    await waitFor(() => docMsgs(a).length === 2)
+    // A path that nobody watches reaches nobody; the other phone hears of its own path only.
+    broadcaster.send(IPC.docChanged, { path: '/docs/c.md', text: 'y', hash: 'h', at: 2 })
+    broadcaster.send(IPC.docChanged, { path: B, text: 'z', hash: 'h', at: 3 })
+    await waitFor(() => docMsgs(b).length === 1)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(docMsgs(a).map((m) => m.channel)).toEqual(['docChanged', 'docPresence'])
+    expect(docMsgs(b)).toEqual([{ channel: 'docChanged', args: [{ path: B, text: 'z', hash: 'h', at: 3 }] }])
+    a.ws.close(); b.ws.close()
+  })
+
+  it('two watches and one unwatch keep it', async () => {
+    await start()
+    const { token } = pair()
+    const c = await phone(token)
+    await ok(await rpc('docWatch', [A], auth(token)))
+    await ok(await rpc('docWatch', [A], auth(token)))
+    await ok(await rpc('docUnwatch', [A], auth(token)))
+    expect(unwatch).toHaveBeenCalledTimes(1)
+    broadcaster.send(IPC.docChanged, { path: A, text: 'x', hash: 'h', at: 1 })
+    await waitFor(() => docMsgs(c).length === 1)
+    await ok(await rpc('docUnwatch', [A], auth(token)))
+    expect(unwatch).toHaveBeenCalledTimes(2)
+    broadcaster.send(IPC.docChanged, { path: A, text: 'y', hash: 'h', at: 2 })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(docMsgs(c)).toHaveLength(1)
+    c.ws.close()
+  })
+
+  it("the last socket's close calls docUnwatch for what is left", async () => {
+    await start()
+    const { token } = pair()
+    const page = await phone(token)
+    const native = await phone(token)
+    await ok(await rpc('docWatch', [A], auth(token)))
+    await ok(await rpc('docWatch', [A], auth(token)))
+    await ok(await rpc('docWatch', [B], auth(token)))
+    page.ws.close()
+    await page.closed
+    await new Promise((r) => setTimeout(r, 20))
+    expect(unwatch).not.toHaveBeenCalled()
+    native.ws.close()
+    await waitFor(() => unwatch.mock.calls.length === 3)
+    expect(unwatch.mock.calls.map((x) => x[0]).sort()).toEqual([A, A, B])
+    // Nothing is left to end twice.
+    await new Promise((r) => setTimeout(r, 20))
+    expect(unwatch).toHaveBeenCalledTimes(3)
+  })
+
+  it("a revoked device's watches end", async () => {
+    await start()
+    const { token, deviceId } = pair()
+    const c = await phone(token)
+    await ok(await rpc('docWatch', [A], auth(token)))
+    devices.revoke(deviceId)
+    await c.closed
+    await waitFor(() => unwatch.mock.calls.length === 1)
+    expect(unwatch).toHaveBeenCalledWith(A)
+  })
+
+  it('a watch of a device with no socket ends after two heartbeats', async () => {
+    await start({ heartbeatMs: 20 })
+    const { token } = pair()
+    await ok(await rpc('docWatch', [A], auth(token)))
+    await waitFor(() => unwatch.mock.calls.length === 1)
+    expect(unwatch).toHaveBeenCalledWith(A)
+  })
+
+  it('a watch the service refuses is not counted', async () => {
+    await start()
+    const { token } = pair()
+    const c = await phone(token)
+    watch.mockRejectedValueOnce(new Error('⟦docs.outside⟧{}'))
+    expect(await (await rpc('docWatch', ['/etc/passwd'], auth(token))).json()).toMatchObject({ ok: false })
+    c.ws.close()
+    await c.closed
+    await new Promise((r) => setTimeout(r, 20))
+    expect(unwatch).not.toHaveBeenCalled()
+  })
+
+  it('docUnwatch of a path the device does not watch does nothing', async () => {
+    await start()
+    const { token } = pair()
+    const c = await phone(token)
+    // The desktop's own watch of A must not be ended by a phone.
+    await ok(await rpc('docUnwatch', [A], auth(token)))
+    expect(unwatch).not.toHaveBeenCalled()
+    c.ws.close()
+  })
+
+  /** A real documents service whose places reach the whole home folder, as on the Mac; the phone's folder is `docs`. */
+  async function realDocs(folders?: (home: string, docs: string) => string[]) {
+    const { createDocsService } = await import('../docs/service')
+    const { docsHandlers } = await import('../docs/ipc')
+    const home = path.join(tmp, 'home')
+    const docs = path.join(home, 'Documents', 'Nisso')
+    const loose = path.join(home, 'Loose')
+    const outside = path.join(tmp, 'outside')
+    for (const d of [docs, loose, outside]) fs.mkdirSync(d, { recursive: true })
+    fs.writeFileSync(path.join(outside, 'secret.md'), 'x')
+    fs.writeFileSync(path.join(loose, 'other.md'), 'z')
+    fs.writeFileSync(path.join(docs, 'note.md'), 'y')
+    const trashed: string[] = []
+    const places = async () => [{ label: 'Docs', path: docs }, { label: 'Home', path: home }]
+    const svc = createDocsService({ home, dataDir: path.join(tmp, 'data'), places, trash: async (p) => void trashed.push(p) })
+    Object.assign(handlers, docsHandlers(svc, { places }))
+    await start({ docFolders: () => (folders ? folders(home, docs) : [docs]) })
+    const { token } = pair()
+    const call = async (key: string, args: unknown[]) => (await (await rpc(key, args, auth(token))).json()) as { ok: boolean; value?: unknown; error?: string }
+    return { svc, home, docs, loose, outside, trashed, call }
+  }
+
+  it('the phone asks whether this machine has documents: yes with the service, no on a headless server', async () => {
+    const d = await realDocs()
+    expect(await d.call('docsAvailable', [])).toEqual({ ok: true, value: true })
+    d.svc.stop()
+    await bridge!.close()
+    // A server without a screen has no documents, whatever its table says.
+    await start({ headless: true })
+    const { token } = pair()
+    expect(await (await rpc('docsAvailable', [], auth(token))).json()).toEqual({ ok: true, value: false })
+  })
+
+  it('docTrash of a path outside the document folders, or of a place itself, is refused', async () => {
+    const d = await realDocs()
+    for (const p of [path.join(d.outside, 'secret.md'), d.docs, `${d.docs}/../../../../outside/secret.md`]) {
+      const r = await d.call('docTrash', [[p]])
+      expect(r.ok, p).toBe(false)
+      expect(r.error, p).toMatch(/docs\.(outside|invalidPath)/)
+    }
+    expect(d.trashed).toEqual([])
+    d.svc.stop()
+  })
+
+  it('a phone rename/move/trash under ~ but outside the document folders is refused', async () => {
+    const d = await realDocs()
+    const other = path.join(d.loose, 'other.md')
+    for (const [key, args] of [
+      ['docRename', [other, 'renamed.md']],
+      ['docMove', [[other], d.home]],
+      ['docTrash', [[other]]],
+      ['docWrite', [other, 'new', null]],
+      ['docCreate', [d.loose, 'New']],
+      ['docMkdir', [d.home, 'made']]
+    ] as const) {
+      const r = await d.call(key, args as unknown as unknown[])
+      expect(r, key).toMatchObject({ ok: false, error: '⟦docs.outside⟧{}' })
+    }
+    expect(d.trashed).toEqual([])
+    expect(fs.readFileSync(other, 'utf8')).toBe('z')
+    expect(fs.existsSync(path.join(d.loose, 'renamed.md'))).toBe(false)
+    expect(fs.readdirSync(d.loose)).toEqual(['other.md'])
+    expect(fs.existsSync(path.join(d.home, 'made'))).toBe(false)
+    d.svc.stop()
+  })
+
+  it('docsPlaces tells the phone which places are document folders (where it may write)', async () => {
+    const d = await realDocs()
+    const r = await d.call('docsPlaces', [])
+    expect(r.value).toEqual([
+      { label: 'Docs', path: d.docs, docs: true },
+      { label: 'Home', path: d.home, docs: false }
+    ])
+    d.svc.stop()
+  })
+
+  it('docOpen of a Markdown file outside the document folders answers it read-only, saying why', async () => {
+    const d = await realDocs()
+    const other = await d.call('docOpen', [path.join(d.loose, 'other.md')])
+    expect(other.ok).toBe(true)
+    expect(other.value).toMatchObject({ text: 'z', readOnly: true, notice: '⟦docs.outside⟧{}' })
+    const note = await d.call('docOpen', [path.join(d.docs, 'note.md')])
+    expect(note.value).toMatchObject({ text: 'y' })
+    expect((note.value as { readOnly?: boolean }).readOnly).toBeFalsy()
+    d.svc.stop()
+  })
+
+  it('a move from a document folder to outside is refused', async () => {
+    const d = await realDocs()
+    const note = path.join(d.docs, 'note.md')
+    expect(await d.call('docMove', [[note], d.loose])).toMatchObject({ ok: false, error: '⟦docs.outside⟧{}' })
+    // Nor into it from outside, nor by a rename that names another folder.
+    expect(await d.call('docMove', [[path.join(d.loose, 'other.md')], d.docs])).toMatchObject({ ok: false, error: '⟦docs.outside⟧{}' })
+    expect((await d.call('docRename', [note, '../../Loose/x.md'])).ok).toBe(false)
+    expect(fs.existsSync(note)).toBe(true)
+    d.svc.stop()
+  })
+
+  it('inside the document folders it works', async () => {
+    const d = await realDocs()
+    const created = await d.call('docCreate', [d.docs, 'Plan'])
+    expect(created.ok).toBe(true)
+    const dir = await d.call('docMkdir', [d.docs, 'sub'])
+    expect(dir.ok).toBe(true)
+    const moved = await d.call('docMove', [[created.value as string], dir.value as string])
+    expect(moved.ok).toBe(true)
+    const renamed = await d.call('docRename', [(moved.value as string[])[0], 'Plan two.md'])
+    expect(renamed.ok).toBe(true)
+    expect(await d.call('docTrash', [[path.join(d.docs, 'note.md')]])).toMatchObject({ ok: true })
+    expect(d.trashed).toEqual([path.join(d.docs, 'note.md')])
+    d.svc.stop()
+  })
+
+  it('a phone save with a base hash to a document that is no longer there writes nothing and says it is gone', async () => {
+    const d = await realDocs()
+    const p = path.join(d.docs, 'note.md')
+    const f = (await d.call('docOpen', [p])).value as { hash: string }
+    fs.rmSync(p)
+    expect(await d.call('docWrite', [p, 'typed offline', f.hash])).toMatchObject({ ok: false, error: '⟦docs.gone⟧{}' })
+    expect(fs.existsSync(p)).toBe(false)
+    // A new document (no base) is still made.
+    expect(await d.call('docWrite', [path.join(d.docs, 'new.md'), 'x', null])).toMatchObject({ ok: true })
+    d.svc.stop()
+  })
+
+  it('without document folders a phone writes no document', async () => {
+    await start()
+    const { token } = pair()
+    handlers[IPC.docWrite] = vi.fn()
+    const r = await (await rpc('docWrite', ['/docs/a.md', 'x', null], auth(token))).json()
+    expect(r).toMatchObject({ ok: false, error: '⟦docs.outside⟧{}' })
+    expect(handlers[IPC.docWrite]).not.toHaveBeenCalled()
+  })
+
+  it('with nested document folders the inner one cannot be renamed, moved or trashed', async () => {
+    const d = await realDocs((home, docs) => [home, docs])
+    expect(await d.call('docTrash', [[d.docs]])).toMatchObject({ ok: false, error: '⟦docs.outside⟧{}' })
+    expect(await d.call('docRename', [d.docs, 'Gone'])).toMatchObject({ ok: false, error: '⟦docs.outside⟧{}' })
+    expect(await d.call('docMove', [[d.docs], d.loose])).toMatchObject({ ok: false, error: '⟦docs.outside⟧{}' })
+    // Nor a folder that holds one.
+    expect(await d.call('docTrash', [[path.dirname(d.docs)]])).toMatchObject({ ok: false, error: '⟦docs.outside⟧{}' })
+    expect(d.trashed).toEqual([])
+    expect(fs.existsSync(d.docs)).toBe(true)
+    // What is below the outer folder only is still the phone's.
+    expect(await d.call('docTrash', [[path.join(d.loose, 'other.md')]])).toMatchObject({ ok: true })
+    d.svc.stop()
+  })
+
+  it('a path whose symlinks cannot be resolved is outside, not an error of the bridge', async () => {
+    const d = await realDocs()
+    // note.md is a file: resolving below it fails with ENOTDIR.
+    const r = await rpc('docWrite', [path.join(d.docs, 'note.md', 'x'), 'x', null], auth(pair().token))
+    expect(r.status).toBe(200)
+    expect(await r.json()).toMatchObject({ ok: false, error: '⟦docs.outside⟧{}' })
+    d.svc.stop()
+  })
+
+  it('a phone can rename, move and trash a subfolder inside a document folder', async () => {
+    const d = await realDocs()
+    const a = await d.call('docMkdir', [d.docs, 'a'])
+    const b = await d.call('docMkdir', [d.docs, 'b'])
+    expect(a.ok && b.ok).toBe(true)
+    const renamed = await d.call('docRename', [a.value as string, 'c'])
+    expect(renamed).toMatchObject({ ok: true, value: path.join(d.docs, 'c') })
+    const moved = await d.call('docMove', [[path.join(d.docs, 'c')], b.value as string])
+    expect(moved).toMatchObject({ ok: true, value: [path.join(d.docs, 'b', 'c')] })
+    expect(await d.call('docTrash', [[path.join(d.docs, 'b')]])).toMatchObject({ ok: true })
+    expect(d.trashed).toEqual([path.join(d.docs, 'b')])
+    d.svc.stop()
+  })
+
+  it('a symlink inside a document folder that points outside is refused for a write', async () => {
+    const d = await realDocs()
+    fs.symlinkSync(d.loose, path.join(d.docs, 'link'))
+    fs.symlinkSync(path.join(d.loose, 'other.md'), path.join(d.docs, 'other-link.md'))
+    for (const [key, args] of [
+      ['docWrite', [path.join(d.docs, 'link', 'other.md'), 'new', null]],
+      ['docCreate', [path.join(d.docs, 'link'), 'New']],
+      ['docTrash', [[path.join(d.docs, 'link', 'other.md')]]],
+      ['docMove', [[path.join(d.docs, 'note.md')], path.join(d.docs, 'link')]],
+      ['docWrite', [path.join(d.docs, 'other-link.md'), 'new', null]]
+    ] as const) {
+      const r = await d.call(key, args as unknown as unknown[])
+      expect(r, key).toMatchObject({ ok: false, error: '⟦docs.outside⟧{}' })
+    }
+    expect(fs.readFileSync(path.join(d.loose, 'other.md'), 'utf8')).toBe('z')
+    expect(fs.readdirSync(d.loose)).toEqual(['other.md'])
+    expect(d.trashed).toEqual([])
+    d.svc.stop()
   })
 })

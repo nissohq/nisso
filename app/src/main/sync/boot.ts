@@ -1,3 +1,4 @@
+import { net, powerMonitor } from 'electron'
 import { electronHost } from '../host-electron'
 import { kanbanSwitch, questionsSwitch } from '../prefs'
 import type { Services } from '../services'
@@ -11,7 +12,7 @@ export function bootMacSync(s: Pick<Services, 'http' | 'engine' | 'inbox' | 'imp
   currentMacSync()?.stop()
   let m: MacSync | null = null
   try {
-    if (s.engine?.mode === 'builtin') m = macSync({ userData, box: electronHost().secretBox, http: s.http, engine: s.engine, inbox: s.inbox, projects: s.projectStore, importer: s.importer ?? null, prefs: s.prefs, questions: questionsSwitch(s.prefs, s.appPrefs), kanban: kanbanSwitch(s.prefs, s.appPrefs) })
+    if (s.engine?.mode === 'builtin') m = macSync({ userData, box: electronHost().secretBox, http: s.http, engine: s.engine, inbox: s.inbox, projects: s.projectStore, importer: s.importer ?? null, prefs: s.prefs, questions: questionsSwitch(s.prefs, s.appPrefs), kanban: kanbanSwitch(s.prefs, s.appPrefs), isOnline: () => net.isOnline(), power: powerMonitor })
   } catch (e) {
     console.error('Sync setup failed:', e instanceof Error ? e.message : e)
   }

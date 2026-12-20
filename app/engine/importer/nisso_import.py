@@ -14,10 +14,11 @@ Every command also takes `--parent PID`: the helper ends by itself once that pro
              {"ok": true, "agents": [{id, main, name, description, has_soul, skills: [{id, name, bundled}],
               mcp: [{name, needs_keys, uses_source_path}], memories: {files, nisso},
               sessions: {people, automatic, people_90d}, sessions_error: null | "newer_schema" | "unreadable",
-              schedules, tasks, telegram, channels: [str], problems}]}
+              schedules, tasks, channels: [str], problems}]}
              `name` is the id when the agent has no shown name. `memories.files` counts the entries in both files.
-             `people_90d` is what `sessions --since <90 days ago>` writes. `channels`: the other messaging channels
-             that are switched on or have their credentials, by name only ("discord"), sorted. `tasks`: those on all boards
+             `people_90d` is what `sessions --since <90 days ago>` writes. `channels`: the messaging channels
+             that are switched on or have their credentials, by name only ("telegram"), sorted. Nisso has none, so
+             nothing of theirs is staged, not even with --with-keys. `tasks`: those on all boards
              of the install, told with the main agent; 0 with the others, and always for `openclaw`, which has no boards.
 
     stage    --kind K --source DIR --agent ID --out DIR [--with-keys]
@@ -41,7 +42,6 @@ Every command also takes `--parent PID`: the helper ends by itself once that pro
                                         In cron.json that is the name in this folder. A script that is not there, or
                                         lies outside the source's scripts folder, is in missing_scripts (id and name
                                         are the job's). What a script itself loads is not looked for
-               telegram.json            {env: {TELEGRAM_BOT_TOKEN, ..}, missing_keys: [..]}; env is empty without a bot
                hindsight.json           {api_url?, bank_id, shared_bank_id?, api_key?, missing_keys: [..]}, when present.
                                         `shared_bank_id`: a second bank, that more agents can use
                nisso_memory.db          when present
@@ -89,16 +89,12 @@ What is different with `--kind openclaw`:
     file. The notes are all .md files in memory/ and its folders; they are also copied, to memories/memory/<path>. `file` is
     then "memory/<path>", and one with a day in its name has created_at, in seconds.
   - skills/<id>: always one folder deep. Shared skills come with the main agent only.
-  - telegram: at most one bot per agent, its token and the people allowed by number, in the settings or by pairing (not when
-    the settings say that pairing lets no one in; problem `config` when that list cannot be read). `channels` has
-    "telegram" when a bot is set up but its token cannot be read (it stands in a password store, or its file is gone).
+  - channels: those that an agent answers on, by the bindings of the settings; a token is never read.
   - not_brought: the names of the other .md files at the top of the workspace ("TOOLS.md"), without blank ones and
     BOOTSTRAP.md; "memory/<path>": a file there that is no .md, or a link that leaves it (hidden ones are not named);
     "extra_skills" and "personal_skills": there are skills in the folders that the settings add, or in .agents/skills next
     to the source; "mcp_oauth:<server>": that server's own sign-in settings; "mcp_fields:<server>": other settings of it;
-    "telegram_second_bot": the agent has more than one bot; "telegram_allowed_by_name": people allowed by name, or
-    everyone ("*"), since only numbers come along; "telegram_groups": the settings for groups; "session_store": the
-    settings keep conversations in another place, where they are not looked for.
+    "session_store": the settings keep conversations in another place, where they are not looked for.
   - sessions: when the database cannot be read, those in files still come, and the answer also has
     "sessions_error": "newer_schema" | "unreadable". Without any in files it fails with that code.
     A conversation's id is openclaw-<agent>-<id there>. Each line also has `_unmapped`: how many pieces (images, hidden

@@ -3,8 +3,7 @@ import fs from 'node:fs'
 import { join, sep } from 'node:path'
 import { nodeExec } from '../core/exec'
 import { machineId } from '../core/homebase/machine-id'
-import { gateConfigs } from '../core/sync/gateway'
-import { openHubStore, SYNC_DIR } from '../core/sync/hub-store'
+import { SYNC_DIR } from '../core/sync/hub-store'
 import { hubMacId, writeHubPair } from '../core/sync/pair'
 import { applySeed, collectSeed, readSeedManifest, type SeedCounts } from '../core/sync/seed'
 import { listProfiles } from '../main/vault/service'
@@ -12,7 +11,6 @@ import { coreRunCli } from '../main/memory/sink'
 import { nissoMoveTools } from '../core/move/nisso'
 import { systemdEngine } from '../core/vps/systemd-engine'
 import { VPS_PATHS } from '../core/vps/units'
-import { nissoProfileHome } from '../core/move/nisso'
 import { builtinLayout } from '../main/engine/paths'
 import { serverHost } from './host'
 
@@ -79,26 +77,17 @@ export async function syncCommand(
     const systemd = o.env[SERVER_ENV.ENGINE] === 'systemd'
     const snapshot =
       o.seedDeps?.snapshot ?? nissoMoveTools(coreRunCli(builtinLayout(o.dataDir), 300_000, systemd ? { packDir: VPS_PATHS.enginePack } : {})).snapshot
-    const m = await collectSeed({ home, profiles: listProfiles(join(home, 'profiles')), out: real, snapshot, nissoMemory: true, gateways: [] })
+    const m = await collectSeed({ home, profiles: listProfiles(join(home, 'profiles')), out: real, snapshot, nissoMemory: true })
     return { bots: m.bots.length }
   }
   if (sub === 'seed' && args.length === 1) {
-    const macId = hubMacId(o.dataDir)
-    if (!macId) throw new Error('sync seed: not paired')
+    if (!hubMacId(o.dataDir)) throw new Error('sync seed: not paired')
     const real = fs.realpathSync(args[0])
     if (!real.startsWith(fs.realpathSync(o.dataDir) + sep)) throw new Error('sync seed: the dir must be inside the data dir')
     const home = builtinLayout(o.dataDir).home
     const createProfile = o.seedDeps?.createProfile ?? ((name: string) => engineCreateProfile(o.dataDir, o.env, name))
     const counts: SeedCounts = await applySeed({ dir: real, home, backupDir: join(o.dataDir, SYNC_DIR, `seed-backup-${Date.now()}`), createProfile })
     const m = readSeedManifest(real)
-    const store = openHubStore(o.dataDir)
-    try {
-      for (const g of m.gateways) store.claim(g.profile, g.platform, macId)
-      const homes = m.bots.map((b) => ({ profile: b.name, home: nissoProfileHome(home, b.name) }))
-      gateConfigs(homes, store.owners(), machineId(o.dataDir))
-    } finally {
-      store.close()
-    }
     fs.rmSync(real, { recursive: true, force: true })
     return { counts, skipped: m.bots.flatMap((b) => b.skipped.map((s) => `${b.name}/${s}`)) }
   }

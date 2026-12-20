@@ -11,7 +11,7 @@ function mount(name: string, paused = false, prefs: object = {}) {
     botPause: vi.fn(async () => ({ ok: true, life: {} })),
     botResume: vi.fn(async () => ({ ok: true, life: {} })),
     botExport: vi.fn(async () => ({ archive: '/Users/x/Downloads/sage-2026-12-09.tar.gz' })),
-    botDeletePreview: vi.fn(async () => ({ id: name, displayName: name, sessions: 6, cronJobs: [], skills: 14, channels: [], alias: true, kanbanTasks: 0 })),
+    botDeletePreview: vi.fn(async () => ({ id: name, displayName: name, sessions: 6, cronJobs: [], skills: 14, alias: true, kanbanTasks: 0 })),
     botReveal: vi.fn(async () => {}),
     botProfiles: vi.fn(async () => []),
     bots: vi.fn(async () => [])
@@ -36,7 +36,7 @@ afterEach(() => {
 test('a bot gets the full menu in the mockup order', () => {
   mount('sage')
   expect(screen.getAllByRole('menuitem').map((b) => b.textContent)).toEqual([
-    '‖PauseDoes not answer on Telegram, its routines stop',
+    '‖PauseIts routines stop',
     '★Make it the primary botNew conversations start with it',
     '⊘Hide from the sidebar',
     '▦Open on the Kanban',

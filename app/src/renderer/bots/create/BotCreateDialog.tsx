@@ -1,4 +1,4 @@
-// Round 24 "New bot" wizard (BotCreate.dc.html): 7 steps on a rail, then the create runs in main with live progress.
+// Round 24 "New bot" wizard (BotCreate.dc.html): 6 steps on a rail, then the create runs in main with live progress.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { templateById } from '../../../shared/bot-templates'
 import { useBotList } from '../../hooks/useBotNames'
@@ -10,7 +10,6 @@ import { chosenModel, followName, initialDraft, modelRows, nameCheck, railSubs, 
 import { createRunStore, startCreate, type CreateRun } from './run'
 import { StepAccess } from './steps/StepAccess'
 import { StepBasics } from './steps/StepBasics'
-import { StepChannel } from './steps/StepChannel'
 import { StepModel } from './steps/StepModel'
 import { StepRoutine } from './steps/StepRoutine'
 import { StepSoul } from './steps/StepSoul'
@@ -29,7 +28,8 @@ export interface BotCreateDialogProps {
   onCreated(id: string): void
 }
 
-const SUMMARY = 6
+const SUMMARY = 5
+const ROUTINE = 4
 
 export function BotCreateDialog({ open, onClose, onCreated }: BotCreateDialogProps) {
   const { t } = useT()
@@ -63,9 +63,6 @@ export function BotCreateDialog({ open, onClose, onCreated }: BotCreateDialogPro
   useEffect(() => {
     setD((cur) => withSource(cur, src))
   }, [src])
-  useEffect(() => {
-    if (data.allowedUsers) setD((cur) => (cur.allowedUsers ? cur : { ...cur, allowedUsers: data.allowedUsers }))
-  }, [data.allowedUsers])
 
   const existing = useMemo(() => (data.profiles ?? []).map((p) => p.name), [data.profiles])
   const check = nameCheck(d, existing)
@@ -83,8 +80,7 @@ export function BotCreateDialog({ open, onClose, onCreated }: BotCreateDialogPro
   // A finished create (success, or the error view's retry got it right) opens the bot.
   const finish = useCallback(
     (r: CreateRun) => {
-      const tg = r.steps.some((s) => s.step === 'gateway' && s.status === 'done')
-      justCreated.mark({ id: r.input.id, name: r.input.displayName, telegram: tg, templateId: r.input.source.kind === 'template' ? r.input.source.templateId : null })
+      justCreated.mark({ id: r.input.id, name: r.input.displayName, templateId: r.input.source.kind === 'template' ? r.input.source.templateId : null })
       createRunStore.clear()
       setD(initialDraft())
       setStep(0)
@@ -155,7 +151,7 @@ export function BotCreateDialog({ open, onClose, onCreated }: BotCreateDialogPro
             const cur = !busy && step === i
             const done = busy || (i < visited && i !== step) || i < step
             const sub = subs[i]
-            const skipped = (i === 4 && (d.skipChannel || !d.telegramOn)) || (i === 5 && d.skipRoutine)
+            const skipped = i === ROUTINE && d.skipRoutine
             return (
               <button
                 key={labelKey}
@@ -196,12 +192,10 @@ export function BotCreateDialog({ open, onClose, onCreated }: BotCreateDialogPro
               <StepModel {...props} rows={rows} />
             ) : step === 3 ? (
               <StepAccess {...props} />
-            ) : step === 4 ? (
-              <StepChannel {...props} />
-            ) : step === 5 ? (
+            ) : step === ROUTINE ? (
               <StepRoutine {...props} />
             ) : (
-              <StepSummary {...props} id={check.id} model={model} go={go} />
+              <StepSummary {...props} model={model} go={go} />
             )}
           </div>
           <footer className="bc-foot">
@@ -212,16 +206,13 @@ export function BotCreateDialog({ open, onClose, onCreated }: BotCreateDialogPro
                 <Btn onClick={close}>{t('common.cancel')}</Btn>
                 <span className="bc-flex" />
                 <span className="bc-foot-right">
-                  {step < 5 && !nameBlocked && (
+                  {step < ROUTINE && !nameBlocked && (
                     <Btn kind="link" onClick={() => go(SUMMARY)}>
                       {t('bots.wizard.toSummary')}
                     </Btn>
                   )}
                   {step > 0 && <Btn onClick={() => go(step - 1)}>{t('bots.wizard.back')}</Btn>}
-                  {step === 4 && (
-                    <Btn onClick={() => { set({ skipChannel: true }); go(5) }}>{t('bots.wizard.skip')}</Btn>
-                  )}
-                  {step === 5 && (
+                  {step === ROUTINE && (
                     <Btn onClick={() => { set({ skipRoutine: true }); go(SUMMARY) }}>{t('bots.wizard.skip')}</Btn>
                   )}
                   {step < SUMMARY ? (

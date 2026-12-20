@@ -13,6 +13,7 @@ import { onLanguageChanged, tMain } from './i18n'
 import { runNativeLogin } from './engine-api/login'
 import { configureAppInstance } from './app-instance'
 import { setPhoneNotify, showPhonePaired, startBackground } from './background'
+import { startChannelsCleanup } from '../core/channels-cleanup'
 import { setBackgroundStop } from './homebase/brain-control'
 import { homebaseStartCheck } from './homebase/wiring'
 import { computeStartPlan, TODAY, type StartPlan } from '../core/homebase/start-plan'
@@ -27,6 +28,7 @@ import { bridgeHomebase, guestOfAnother } from './mobile/home-route'
 import { clearHomebaseItem, raiseHomebaseItem, syncConflictItem } from '../core/homebase/items'
 import { findResting, restingDue } from '../core/move/local-side'
 import { onBotsAnswerChanged, onOwnerNameChanged, startHidden } from './prefs'
+import { documentFolders } from './docs/wiring'
 import { startEdge } from './edge/start'
 import { lockOwnWindow } from './own-window'
 import { allowPermission, allowViewPermission, permissionHandlers, type PermissionFrame } from './permissions'
@@ -510,6 +512,11 @@ if (isSmoke(process.argv)) {
         port: devPort ?? MOBILE_PORT,
         push,
         uploads: keepUploads(devices),
+        docFolders: documentFolders,
+        // A phone opens a published app through a ticket; the bridge passes it on to the apps server here.
+        apps: { currentVersion: (slug) => s.apps.store.get(slug)?.currentVersion ?? null, port: () => s.apps.port() },
+        // The dev listener is plain loopback http; everywhere else TLS ends in front of the bridge.
+        appScheme: devPort !== null ? 'http' : 'https',
         // 30: /api/home, and a guest Mac forwards the phone to the home.
         ...bridgeHomebase(userData, guestHome !== null)
       }
@@ -755,19 +762,18 @@ if (isSmoke(process.argv)) {
         powerMonitor.on('resume', presenceWiring.wake)
         powerMonitor.on('unlock-screen', presenceWiring.wake)
         if (windowFocused()) presenceFocus()
-        // Spec 2026-12-12 §8: in shared mode the gateway owners are pulled (at most 10 s) before the gateway starts.
+        // Nisso has no messaging channels: once per machine their tokens, platforms and pairings go before the engine
+        // starts, and the jobs' channel deliveries once its API answers.
+        try {
+          const cleanup = startChannelsCleanup({ engine: s.engine, dataDir: app.getPath('userData'), http: s.http, inbox: s.inbox })
+          app.on('before-quit', () => cleanup.stop())
+        } catch (e) {
+          console.error('Channels cleanup failed:', e instanceof Error ? e.message : e)
+        }
+        // Spec 2026-12-18: the engine and its gateway start whatever machine is selected; the sync starts beside them.
         const shared = bootMacSync(s, app.getPath('userData'))
-        if (plan.engine && s.engine.owned) {
-          if (shared) {
-            void shared
-              .gate()
-              .catch((e) => console.error('Sync start gate failed:', e instanceof Error ? e.message : e))
-              .finally(() => {
-                startOwnedEngine(s)
-                shared.start()
-              })
-          } else startOwnedEngine(s)
-        } else shared?.start()
+        if (plan.engine && s.engine.owned) startOwnedEngine(s)
+        shared?.start()
         syncConflictItem(s.inbox, plan.conflict)
         if (peerUnchecked) raiseHomebaseItem(s.inbox, 'peerUnchecked')
         else if (homebaseInUse) clearHomebaseItem(s.inbox, 'peerUnchecked')

@@ -11,7 +11,7 @@ const show = (r: ImportResult | null, p: object = {}) => render(<ImportResultVie
 it('the result lists every skipped item with its reason in words', async () => {
   show(
     resultOf({
-      done: { agents: 0, skills: 4, mcp: 2, schedules: 3, telegram: 1, memories: 1200, conversations: 80 },
+      done: { agents: 0, skills: 4, mcp: 2, schedules: 3, memories: 1200, conversations: 80 },
       skipped: [
         { phase: 'skills', name: 'invoicer', reason: 'exists' },
         { phase: 'mcp', name: 'crm', reason: 'needsKeys', missing: ['env.CRM_TOKEN', 'args.1'] },
@@ -19,12 +19,13 @@ it('the result lists every skipped item with its reason in words', async () => {
         { phase: 'schedules', name: 'Morning mail', reason: 'filtered' },
         { phase: 'conversations', name: 'Old plan', reason: 'unreadable' },
         { phase: 'conversations', name: 'Long talk', reason: 'tooBig', count: 3 },
-        { phase: 'telegram', name: 'discord', reason: 'setUpAgain' }
+        { phase: 'agents', name: 'telegram', reason: 'channels' },
+        { phase: 'agents', name: 'discord', reason: 'channels' }
       ]
     })
   )
-  for (const t of ['Skills: Already here.', 'MCP servers: It arrived switched off, because a key is missing.', /on another computer/, /a one-time job/, 'Conversations: It could not be read.', /some of its messages were too big/, /set this up again/]) expect(screen.getByText(t)).toBeInTheDocument()
-  for (const t of [/invoicer/, /crm \(missing: CRM_TOKEN, start value no\. 2\)/, /archive-team/, /Morning mail/, /Old plan/, /Long talk/, /Discord/]) expect(screen.getByText(t)).toBeInTheDocument()
+  for (const t of ['Skills: Already here.', 'MCP servers: It arrived switched off, because a key is missing.', /on another computer/, /a one-time job/, 'Conversations: It could not be read.', /some of its messages were too big/, 'Messaging channels (Telegram and the like) do not come over: the Nisso phone app takes their place.']) expect(screen.getByText(t)).toBeInTheDocument()
+  for (const t of [/invoicer/, /crm \(missing: CRM_TOKEN, start value no\. 2\)/, /archive-team/, /Morning mail/, /Old plan/, /Long talk/, 'Telegram, Discord']) expect(screen.getByText(t)).toBeInTheDocument()
 })
 
 it('memories were handed over, not "stored", and only Hindsight works on them afterwards', async () => {
@@ -45,15 +46,14 @@ it('what the bot had of its own is not called "already here", and counts as left
       skipped: [
         { phase: 'mcp', name: 'files', reason: 'ownKept' },
         { phase: 'schedules', name: 'Morning mail (a.sh)', reason: 'ownKept' },
-        { phase: 'telegram', name: 'Telegram', reason: 'ownKept' },
         { phase: 'memories', name: 'MEMORY.md', reason: 'ownKept' },
         { phase: 'skills', name: 'notes', reason: 'exists' }
       ]
     })
   )
-  for (const phase of ['MCP servers', 'Scheduled jobs', 'Telegram and other channels', 'Memories']) expect(screen.getByText(`${phase}: The bot already had its own, so the old one was not brought.`)).toBeInTheDocument()
+  for (const phase of ['MCP servers', 'Scheduled jobs', 'Memories']) expect(screen.getByText(`${phase}: The bot already had its own, so the old one was not brought.`)).toBeInTheDocument()
   expect(screen.getAllByText(/Morning mail/)).toHaveLength(1)
-  expect(screen.getByText('1 MCP server · left out or incomplete: 4')).toBeInTheDocument()
+  expect(screen.getByText('1 MCP server · left out or incomplete: 3')).toBeInTheDocument()
 })
 
 it('an old personality is something that came', () => {
@@ -67,7 +67,7 @@ it('a server without its key: how to bring the key, or that there is none to bri
   const agents = [{ done: { mcp: 2 }, skipped }, { id: 'dev', name: 'Developer', done: { mcp: 1 }, skipped }]
   const { rerender } = show(resultOf(...agents))
   const todo = screen.getByRole('region', { name: 'Left for you to do' })
-  expect(todo).toHaveTextContent('2 MCP servers arrived switched off, without their key (Office Anna, Developer). To bring the key too, start the import again and tick "Bring MCP and Telegram keys too".')
+  expect(todo).toHaveTextContent('2 MCP servers arrived switched off, without their key (Office Anna, Developer). To bring the key too, start the import again and tick "Bring MCP keys too".')
   rerender(<ImportResultView result={{ ...resultOf(...agents), keys: true }} />)
   expect(todo).toHaveTextContent(/2 MCP servers arrived switched off, without their key \(Office Anna, Developer\).*old assistant does not have the key either/)
   expect(todo).not.toHaveTextContent('and tick')
@@ -76,7 +76,7 @@ it('a server without its key: how to bring the key, or that there is none to bri
 it('says what the user has to switch on', () => {
   show(
     resultOf({
-      done: { schedules: 3, telegram: 1, mcp: 2 },
+      done: { schedules: 3, mcp: 2 },
       skipped: [{ phase: 'mcp', name: 'crm', reason: 'needsKeys', missing: ['env.CRM_TOKEN'] }],
       warnings: [{ phase: 'schedules', name: 'Morning mail', code: 'notPaused' }]
     })
@@ -86,7 +86,7 @@ it('says what the user has to switch on', () => {
   expect(todo).toHaveTextContent('3 scheduled jobs arrived paused')
   expect(todo).toHaveTextContent('Resume')
   expect(todo).toHaveTextContent('1 scheduled job could not be switched off')
-  expect(todo).toHaveTextContent('Telegram arrived switched off: Office Anna')
+  expect(todo).not.toHaveTextContent('Telegram')
   expect(todo).toHaveTextContent('1 MCP server arrived switched off, without its key')
 })
 

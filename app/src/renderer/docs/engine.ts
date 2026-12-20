@@ -18,14 +18,15 @@ import {
   wrapInHeadingCommand,
   wrapInOrderedListCommand
 } from '@milkdown/kit/preset/commonmark'
-import { gfm, insertTableCommand } from '@milkdown/kit/preset/gfm'
+import { addColAfterCommand, addColBeforeCommand, addRowAfterCommand, addRowBeforeCommand, gfm, insertTableCommand } from '@milkdown/kit/preset/gfm'
 import type { Node as PMNode, Schema } from '@milkdown/kit/prose/model'
 import { closeHistory } from '@milkdown/kit/prose/history'
+import { deleteColumn, deleteRow, deleteTable, isInTable, selectedRect } from '@milkdown/kit/prose/tables'
 import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet, type EditorView, type NodeView } from '@milkdown/kit/prose/view'
 import { $node, $prose } from '@milkdown/kit/utils'
 import { spaced } from '../dictation/field'
-import { assemble, splitBody, type SplitBody } from './blocks'
+import { assemble, assembleAnyOrder, splitBody, type SplitBody } from './blocks'
 
 export interface SlashState {
   query: string
@@ -180,6 +181,8 @@ export class DocEngine {
   private ready: Promise<void>
   private dead = false
   private editable = true
+  /** A block was moved or duplicated by a command: the save matches blocks wherever they now stand. */
+  private shuffled = false
 
   constructor(
     private readonly root: HTMLElement,
@@ -340,6 +343,7 @@ export class DocEngine {
     const tr = view.state.tr.replaceWith(0, view.state.doc.content.size, content).setMeta(LOAD, true).setMeta('addToHistory', false)
     tr.setMeta(changedKey, 'clear')
     view.dispatch(tr)
+    this.shuffled = false
     this.loaded = []
     view.state.doc.forEach((n) => this.loaded.push(n))
     if (!nodes.length) this.loaded = []
@@ -357,7 +361,7 @@ export class DocEngine {
       if (n.type.name === 'paragraph' && n.content.size === 0 && !this.loaded.includes(n)) return
       cur.push(n)
     })
-    return assemble(this.split, this.loaded, cur, (a, b) => a === b || a.eq(b), (n) => ser(schema.topNodeType.create(null, [n])))
+    return (this.shuffled ? assembleAnyOrder : assemble)(this.split, this.loaded, cur, (a, b) => a === b || a.eq(b), (n) => ser(schema.topNodeType.create(null, [n])))
   }
 
   /** Highlights the blocks whose source is not in `before` (a bot's change); `badge` builds the "edited by <bot>" line. */
@@ -539,6 +543,91 @@ export class DocEngine {
     ev.dataTransfer?.setData('text/plain', slice.content.textBetween(0, slice.content.size, '\n'))
     if (dom && ev.dataTransfer) ev.dataTransfer.setDragImage(dom, 0, 0)
     ;(view as unknown as { dragging: unknown }).dragging = { slice, move: true }
+  }
+
+  /** The top-level block holding `pos` (or starting at it): its index and start; null past the end. */
+  private topBlock(pos: number): { index: number; start: number; node: PMNode } | null {
+    const doc = this.view?.state.doc
+    if (!doc) return null
+    const index = doc.resolve(Math.max(0, Math.min(pos, doc.content.size))).index(0)
+    if (index >= doc.childCount) return null
+    let start = 0
+    for (let i = 0; i < index; i++) start += doc.child(i).nodeSize
+    return { index, start, node: doc.child(index) }
+  }
+
+  /** Swaps the block at `pos` with the one above (-1) or below (1); both keep their own source, byte for byte. */
+  moveBlock(pos: number, by: -1 | 1): void {
+    const view = this.view
+    if (!view || !this.editable || (by !== -1 && by !== 1)) return
+    const at = this.topBlock(pos)
+    if (!at) return
+    const doc = view.state.doc
+    const other = at.index + by
+    if (other < 0 || other >= doc.childCount) return
+    const near = doc.child(other)
+    const lo = by === -1 ? at.start - near.nodeSize : at.start
+    const pair = by === -1 ? [at.node, near] : [near, at.node]
+    const sel = view.state.selection
+    const inside = sel.from >= at.start && sel.to <= at.start + at.node.nodeSize
+    const tr = view.state.tr.replaceWith(lo, lo + at.node.nodeSize + near.nodeSize, pair)
+    const to = by === -1 ? lo : lo + near.nodeSize
+    if (inside) tr.setSelection(Selection.near(tr.doc.resolve(Math.min(to + (sel.from - at.start), tr.doc.content.size))))
+    this.shuffled = true
+    view.dispatch(tr.scrollIntoView())
+  }
+
+  /** A copy of the block at `pos` right below it (written from the same source). */
+  duplicateBlock(pos: number): void {
+    const view = this.view
+    if (!view || !this.editable) return
+    const at = this.topBlock(pos)
+    if (!at) return
+    this.shuffled = true
+    view.dispatch(view.state.tr.insert(at.start + at.node.nodeSize, at.node).scrollIntoView())
+  }
+
+  /** Removes the block at `pos` (the last one leaves an empty line). */
+  deleteBlock(pos: number): void {
+    const view = this.view
+    if (!view || !this.editable) return
+    const at = this.topBlock(pos)
+    if (!at) return
+    const end = at.start + at.node.nodeSize
+    const tr = view.state.doc.childCount === 1 ? view.state.tr.replaceWith(at.start, end, this.schema.nodes.paragraph.create()) : view.state.tr.delete(at.start, end)
+    view.dispatch(tr.scrollIntoView())
+  }
+
+  /** A table command at the cursor. The header row stays first: no row goes above it, and it is not deleted alone. */
+  table(action: 'rowAbove' | 'rowBelow' | 'colLeft' | 'colRight' | 'deleteRow' | 'deleteCol' | 'deleteTable'): void {
+    const view = this.view
+    if (!view || !this.editable || !isInTable(view.state)) return
+    const rect = selectedRect(view.state)
+    const header = rect.top === 0
+    const run = (cmd: (s: EditorState, d?: (tr: Transaction) => void) => boolean) => cmd(view.state, view.dispatch)
+    switch (action) {
+      case 'rowAbove':
+        if (!header) this.call(addRowBeforeCommand.key)
+        break
+      case 'rowBelow':
+        this.call(addRowAfterCommand.key)
+        break
+      case 'colLeft':
+        this.call(addColBeforeCommand.key)
+        break
+      case 'colRight':
+        this.call(addColAfterCommand.key)
+        break
+      case 'deleteRow':
+        if (!header) run(deleteRow)
+        break
+      case 'deleteCol':
+        run(rect.map.width <= 1 ? deleteTable : deleteColumn)
+        break
+      case 'deleteTable':
+        run(deleteTable)
+        break
+    }
   }
 
   destroy(): void {

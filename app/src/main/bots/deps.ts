@@ -20,9 +20,6 @@ export interface BotDeps {
     | 'skills'
     | 'mcpServers'
     | 'setMcpEnabled'
-    | 'messagingPlatforms'
-    | 'updatePlatform'
-    | 'testPlatform'
   >
   cron: Pick<CronAdmin, 'cronJobs' | 'cronPause' | 'cronResume' | 'cronCreate'>
   prefs: Pick<Prefs, 'get' | 'set'>

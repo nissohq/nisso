@@ -112,10 +112,6 @@
       "title": "The VPS did not answer at start",
       "summary": "Started from the local state; it is checked again at the next start."
     },
-    "gatewayOther": {
-      "title": "A messaging bot runs on two machines",
-      "summary": "Another program uses this messaging bot too. A bot can be watched from one place only."
-    },
     "syncSkew": {
       "title": "The Mac and the VPS run different Nisso versions",
       "summary": "Update the VPS. Until then the bots are not kept the same on both."
@@ -127,7 +123,7 @@
     "shared": {
       "both": "The Mac and the VPS both run",
       "title": "Two machines",
-      "desc": "Both machines run. The bots and the scheduled jobs run on the machine you select at the top left.",
+      "desc": "Both machines run. Each scheduled job runs on the machine where it was made. The switcher at the top left only picks which machine you see.",
       "mac": "Mac",
       "vps": "VPS",
       "skew": "The Mac and the VPS run different Nisso versions. Update the VPS.",
@@ -141,11 +137,6 @@
       "keepBody": "The VPS already has bots. The other machine's differing files are set aside, not deleted.",
       "keepMac": "The Mac's bots",
       "keepVps": "The VPS's bots",
-      "runsOn": "The bots and scheduled jobs run here now: {{machine}}",
-      "runsOnUnknown": "Where the bots and scheduled jobs run is not known yet.",
-      "backTitle": "Switch back to the Mac?",
-      "backBody": "The VPS is not reachable now, and the bots and scheduled jobs run there. If you switch back, they run on this Mac. When the VPS is back, it checks this first and does not start them.",
-      "back": "Switch back to the Mac",
       "conflictsTitle": "Changed on both machines",
       "conflictsDesc": "You saved the same file on the Mac and on the VPS. The later save stayed; you can restore the other one.",
       "conflictRow": "{{file}} · kept: {{kept}}",
@@ -184,7 +175,11 @@
     },
     "cronRefused": {
       "title": "The {{job}} scheduled job cannot run on this machine: {{machine}}",
-      "summary": "This job of the {{bot}} bot needs something that is not here, most often a folder or a script. Copy it here to the same place, or change the job so that it does not need it. I try again every hour. Until then it runs as you set it up only when the other machine is selected."
+      "summary": "This job of the {{bot}} bot needs something that is not here, most often a folder or a script. Copy it here to the same place, or change the job so that it does not need it. I try again every hour. Until then it does not run here as you set it up."
+    },
+    "cronMoveFailed": {
+      "title": "The {{job}} scheduled job could not move here: {{machine}}",
+      "summary": "This job of the {{bot}} bot needs something that is not on this machine, most often a folder or a script. So it went back to the other machine and goes on running there. If it should run here, copy what is missing here to the same place and move it again."
     },
     "memoryDiffers": {
       "title": "The two machines use a different memory",

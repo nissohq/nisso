@@ -8,7 +8,7 @@ import { APP_NAMES } from '../../shared/coexist'
 import { PREDECESSOR_APP_MCP } from '../../shared/legacy-names'
 import { isolateHome, tempUserData } from '../engine/fixtures'
 import { builtinLayout, type BuiltinLayout } from '../engine/paths'
-import { writeMcp, writeSchedules, writeTelegram } from './write-settings'
+import { writeMcp, writeSchedules } from './write-settings'
 
 const BOT = 'dev-nisso'
 let layout: BuiltinLayout
@@ -166,7 +166,7 @@ describe('writeSchedules', () => {
   const NOW = Date.parse('2026-12-12T10:00:00Z')
   const job = (over: Job = {}): Job => ({
     id: 'old1', name: 'Daily', prompt: 'Do it', schedule: { kind: 'cron', expr: '0 8 * * *', display: 'daily' }, repeat: { times: null, completed: 4 },
-    enabled: true, state: 'scheduled', last_run_at: 'x', created_at: 'y', next_run_at: 'z', deliver: 'telegram:123', ...over
+    enabled: true, state: 'scheduled', last_run_at: 'x', created_at: 'y', next_run_at: 'z', deliver: 'local', ...over
   })
   const setup = (jobs: Job[], over: Job = {}, there: Job[] = []) => {
     stageFile('cron.json', { jobs, missing_keys: {}, missing_scripts: [], ...over })
@@ -220,7 +220,7 @@ describe('writeSchedules', () => {
     })])
     expect(await writeSchedules(d, stage, BOT)).toEqual({ done: 1, skipped: [], warnings: [] })
     expect(cron.cronCreate).toHaveBeenCalledWith({
-      paused: true, schedule: '0 8 * * *', name: 'Daily', prompt: 'Do it', deliver: 'telegram:123', repeat: 3, skills: ['a', 'b'], timezone: 'Europe/Budapest',
+      paused: true, schedule: '0 8 * * *', name: 'Daily', prompt: 'Do it', deliver: 'local', repeat: 3, skills: ['a', 'b'], timezone: 'Europe/Budapest',
       grace_minutes: 0, catch_up: false, wrap_response: false, workdir: work, no_agent: false, enabled_toolsets: []
     }, BOT)
     expect(cron.cronUpdate.mock.calls.map((c) => c[1])).toEqual([{ failure_deliver: 'local' }, { reasoning_effort: 'high' }, { monitor_url: 'https://m' }])
@@ -300,8 +300,34 @@ describe('writeSchedules', () => {
     const { cron, d } = setup([job({
       model: 'old-m', provider: 'old-p', base_url: 'https://old', workdir: '/not/there', deliver: 'bot-chat:scout,origin', origin: { platform: 'telegram', chat_id: '9' }, custom: 's3cret'
     })])
-    expect((await writeSchedules(d, stage, BOT)).warnings).toEqual([{ name: 'Daily', code: 'modelCleared' }, { name: 'Daily', code: 'fieldsDropped', detail: 'workdir, deliver, origin, custom' }])
-    expect(cron.cronCreate.mock.calls[0][0]).toEqual({ paused: true, schedule: '0 8 * * *', name: 'Daily', prompt: 'Do it', deliver: 'origin' })
+    expect((await writeSchedules(d, stage, BOT)).warnings).toEqual([{ name: 'Daily', code: 'modelCleared' }, { name: 'Daily', code: 'fieldsDropped', detail: 'workdir, deliver, custom' }])
+    // "origin" is the chat where the job was made, or else the engine's first channel with a home: never the app.
+    expect(cron.cronCreate.mock.calls[0][0]).toEqual({ paused: true, schedule: '0 8 * * *', name: 'Daily', prompt: 'Do it', deliver: 'local' })
+  })
+
+  it.each([['telegram:123'], ['telegram'], ['discord:#general,slack'], ['local,telegram:42'], ['bot-chat:scout'], ['origin'], ['local,origin']])('a job that delivered to %s goes to the app', async (deliver) => {
+    const { cron, d } = setup([job({ deliver })])
+    expect((await writeSchedules(d, stage, BOT)).warnings).toEqual([{ name: 'Daily', code: 'fieldsDropped', detail: 'deliver' }])
+    expect(cron.cronCreate.mock.calls[0][0].deliver).toBe('local')
+  })
+
+  it('a job for the app, or without a target, goes to the app and nothing is named', async () => {
+    const { cron, d } = setup([job({ id: 'a', name: 'A', deliver: 'local' }), job({ id: 'b', name: 'B', deliver: undefined })])
+    expect((await writeSchedules(d, stage, BOT)).warnings).toEqual([])
+    expect(cron.cronCreate.mock.calls.map(([i]) => i.deliver)).toEqual(['local', 'local'])
+  })
+
+  it.each([['telegram:123'], ['origin'], ['local,discord:#x']])('a failure notice for %s is not brought: it goes where the results go', async (failure) => {
+    const { cron, d } = setup([job({ failure_deliver: failure })])
+    expect((await writeSchedules(d, stage, BOT)).warnings).toEqual([{ name: 'Daily', code: 'fieldsDropped', detail: 'failure_deliver' }])
+    expect(cron.cronCreate.mock.calls[0][0]).not.toHaveProperty('failure_deliver')
+    expect(cron.cronUpdate.mock.calls.map((c) => c[1])).not.toContainEqual(expect.objectContaining({ failure_deliver: expect.anything() }))
+  })
+
+  it('a failure notice for the app comes as it is', async () => {
+    const { cron, d } = setup([job({ failure_deliver: 'LOCAL' })])
+    expect((await writeSchedules(d, stage, BOT)).warnings).toEqual([])
+    expect(cron.cronUpdate.mock.calls.map((c) => c[1])).toEqual([{ failure_deliver: 'LOCAL' }])
   })
 
   it('a setting the engine refuses is named, and the job stays', async () => {
@@ -390,73 +416,5 @@ describe('writeSchedules', () => {
     expect([r.done, r.skipped.map((s) => s.reason)]).toEqual([0, ['unreadable', 'unreadable', 'unreadable', 'failed']])
     expect(cron.cronCreate).not.toHaveBeenCalled()
     expect(fs.readFileSync(join(away, 'x.py'), 'utf8')).toBe('away')
-  })
-})
-
-describe('writeTelegram', () => {
-  const ENV = { TELEGRAM_BOT_TOKEN: '1:t', TELEGRAM_ALLOWED_USERS: '5', TELEGRAM_HOME_CHANNEL: '5' }
-  const setup = (env: Record<string, string | null>, set: string[] = [], missing: string[] = []) => {
-    stageFile('telegram.json', { env, missing_keys: missing })
-    const known = ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_ALLOWED_USERS', 'TELEGRAM_HOME_CHANNEL']
-    const admin = {
-      messagingPlatforms: vi.fn(async () => [{ id: 'telegram', envVars: known.map((key) => ({ key, isSet: set.includes(key) })) }]),
-      updatePlatform: vi.fn(async (_id: string, _update: object, _bot: string) => {}),
-      testPlatform: vi.fn(),
-      gatewayStart: vi.fn()
-    }
-    return { admin, d: { admin, layout } as never }
-  }
-
-  it('telegram is stored with enabled false and never tested or started', async () => {
-    const { admin, d } = setup(ENV)
-    expect(await writeTelegram(d, stage, BOT, true)).toEqual({ done: 1, skipped: [] })
-    // Off first: a token alone would switch it on.
-    expect(admin.updatePlatform.mock.calls).toEqual([['telegram', { enabled: false }, BOT], ['telegram', { enabled: false, env: ENV }, BOT]])
-    expect(admin.testPlatform).not.toHaveBeenCalled()
-    expect(admin.gatewayStart).not.toHaveBeenCalled()
-  })
-
-  it('a bot with a token of its own is left alone', async () => {
-    const { admin, d } = setup(ENV, ['TELEGRAM_BOT_TOKEN'])
-    expect(await writeTelegram(d, stage, BOT, true)).toEqual({ done: 0, skipped: [{ name: 'Telegram', reason: 'ownKept' }] })
-    const env = join(layout.home, 'profiles', BOT, '.env')
-    fs.writeFileSync(env, 'TELEGRAM_BOT_TOKEN=999:other\n')
-    expect(await writeTelegram(d, stage, BOT, true)).toMatchObject({ skipped: [{ reason: 'ownKept' }] })
-    // The one of the stage: an earlier import brought it.
-    fs.writeFileSync(env, `A=b\nTELEGRAM_BOT_TOKEN="${ENV.TELEGRAM_BOT_TOKEN}"\n`)
-    expect(await writeTelegram(d, stage, BOT, true)).toEqual({ done: 0, skipped: [{ name: 'Telegram', reason: 'exists' }] })
-    expect(admin.updatePlatform).not.toHaveBeenCalled()
-  })
-
-  it('without the keys nothing is written', async () => {
-    const { admin, d } = setup({ TELEGRAM_BOT_TOKEN: null, TELEGRAM_ALLOWED_USERS: '5' }, [], ['TELEGRAM_BOT_TOKEN'])
-    for (const keys of [true, false]) expect(await writeTelegram(d, stage, BOT, keys)).toEqual({ done: 0, skipped: [{ name: 'Telegram', reason: 'needsKeys', missing: ['TELEGRAM_BOT_TOKEN'] }] })
-    stageFile('telegram.json', { env: ENV, missing_keys: [] })
-    expect((await writeTelegram(d, stage, BOT, false)).skipped).toEqual([{ name: 'Telegram', reason: 'needsKeys', missing: ['TELEGRAM_BOT_TOKEN'] }])
-    expect(admin.updatePlatform).not.toHaveBeenCalled()
-  })
-
-  it('names a value that did not come with the token', async () => {
-    const { d } = setup({ ...ENV, TELEGRAM_HOME_CHANNEL: null }, [], ['TELEGRAM_HOME_CHANNEL'])
-    expect(await writeTelegram(d, stage, BOT, true)).toEqual({ done: 1, skipped: [{ name: 'Telegram', reason: 'needsKeys', missing: ['TELEGRAM_HOME_CHANNEL'] }] })
-  })
-
-  it('no bot, nothing to say', async () => {
-    expect(await writeTelegram(setup({}).d, stage, BOT, true)).toEqual({ done: 0, skipped: [] })
-  })
-
-  it('names a setting that has no place here, keeps one that is set, and never shows the token', async () => {
-    const { admin, d } = setup({ ...ENV, TELEGRAM_ALLOW_ALL_USERS: 'true' }, ['TELEGRAM_ALLOWED_USERS'])
-    expect(await writeTelegram(d, stage, BOT, true)).toEqual({
-      done: 1,
-      skipped: [{ name: 'TELEGRAM_ALLOW_ALL_USERS', reason: 'noCounterpart' }],
-      warnings: [{ name: 'Telegram', code: 'allowedUsersKept' }]
-    })
-    expect(admin.updatePlatform.mock.calls[1][1]).toEqual({ enabled: false, env: { TELEGRAM_BOT_TOKEN: '1:t', TELEGRAM_HOME_CHANNEL: '5' } })
-    // Nothing to tell when the agent had no list.
-    stageFile('telegram.json', { env: { TELEGRAM_BOT_TOKEN: '1:t' }, missing_keys: [] })
-    expect(await writeTelegram(d, stage, BOT, true)).toEqual({ done: 1, skipped: [] })
-    admin.updatePlatform.mockRejectedValue(new Error('1:t'))
-    expect(await writeTelegram(d, stage, BOT, true)).toEqual({ done: 0, skipped: [{ name: 'Telegram', reason: 'failed' }] })
   })
 })

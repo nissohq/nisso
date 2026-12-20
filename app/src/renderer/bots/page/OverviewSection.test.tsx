@@ -59,26 +59,25 @@ test('a half-set-up bot gets the setup list and a banner', async () => {
     setup: [
       { key: 'role', label: 'Name and role', done: true, section: 'personality' },
       { key: 'soul', label: 'Standing instructions', done: false, section: 'personality' },
-      { key: 'channel', label: 'Channel', done: false, section: 'messaging' }
+      { key: 'tools', label: 'Tools', done: false, section: 'tools' }
     ]
   }
   const { onSection } = show(meta())
   expect(screen.getByText(/Two steps are left/)).toBeInTheDocument()
   expect(screen.getByText('1 done, 2 to go.')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
-  expect(onSection).toHaveBeenCalledWith('messaging')
+  await userEvent.click(screen.getByRole('button', { name: 'Set up' }))
+  expect(onSection).toHaveBeenCalledWith('tools')
 })
 
 test('a paused bot: one banner with the one Resume (no paused row), routines counted from the pause, "az 1"', async () => {
   data = {
     ...base,
     now: [{ kind: 'paused', title: 'Paused', action: { label: 'Resume', target: { section: 'overview' } } }],
-    does: [{ kind: 'routine', title: 'No scheduled jobs yet.' }],
-    reaches: [{ kind: 'channel', title: 'Telegram', badge: { text: 'paused', tone: 'warn' } }]
+    does: [{ kind: 'routine', title: 'No scheduled jobs yet.' }]
   }
   const life = { name: 'nim', paused: true, pausedAt: 1, pausedJobs: ['j1'], gatewayRunning: false }
   const { onResume } = show(meta({ group: 'paused', life }))
-  expect(screen.getByText(/is paused: it does not answer on Telegram/)).toBeInTheDocument()
+  expect(screen.getByText('Nim is paused: its 1 routine is not running. You can still write to it here in the app.')).toBeInTheDocument()
   expect(screen.getAllByRole('button', { name: 'Resume' })).toHaveLength(1)
   expect(screen.queryByText('Paused')).toBeNull()
   await userEvent.click(screen.getByRole('button', { name: 'Resume' }))
@@ -118,8 +117,8 @@ test('a paused badge is told by its flag, not its text (rows built before a lang
   data = {
     ...base,
     reaches: [
-      { kind: 'channel', title: 'Telegram', badge: { text: 'paused', tone: 'warn', paused: true } },
-      { kind: 'channel', title: 'Discord', badge: { text: 'paused', tone: 'warn' } }
+      { kind: 'mcp', title: 'MCP: clarity', badge: { text: 'paused', tone: 'warn', paused: true } },
+      { kind: 'toolsets', title: 'Browser', badge: { text: 'paused', tone: 'warn' } }
     ]
   }
   const { container } = render(

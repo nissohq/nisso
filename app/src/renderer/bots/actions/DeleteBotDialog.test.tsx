@@ -8,8 +8,7 @@ function mount(over: Record<string, unknown> = {}) {
   const api = {
     botDeletePreview: vi.fn(async () => ({
       id: 'sage', displayName: 'Sage', sessions: 6, skills: 14, alias: true, kanbanTasks: 2,
-      cronJobs: [{ id: 'a', name: 'Weekly source collection' }, { id: 'b', name: 'Watching competitor blogs' }],
-      channels: [{ platform: 'telegram', label: 'Telegram' }]
+      cronJobs: [{ id: 'a', name: 'Weekly source collection' }, { id: 'b', name: 'Watching competitor blogs' }]
     })),
     botDelete: vi.fn(async () => ({ settlementPending: false, retryCommand: null })),
     botExport: vi.fn(async () => null),
@@ -37,9 +36,8 @@ test('lists what goes and what stays from the preview', async () => {
   expect(screen.getByText('14 skills and its own changes')).toBeInTheDocument()
   expect(screen.getByText('2 scheduled jobs')).toBeInTheDocument()
   expect(screen.getByText('Weekly source collection, Watching competitor blogs')).toBeInTheDocument()
-  expect(screen.getByText('Telegram connection')).toBeInTheDocument()
   expect(screen.getByText('The sage command')).toBeInTheDocument()
-  expect(screen.getByText('The Telegram bot')).toBeInTheDocument()
+  expect(screen.queryByText(/Telegram/)).toBeNull()
   expect(screen.getByText('2 tasks are left without an owner; you can hand them to someone else')).toBeInTheDocument()
 })
 
@@ -99,7 +97,7 @@ test('a server error mid-delete says it may be half done, and re-reads the list'
 })
 
 test('no conversations: "No conversations; every run"', async () => {
-  mount({ botDeletePreview: vi.fn(async () => ({ id: 'sage', displayName: 'Sage', sessions: 0, skills: 0, alias: false, kanbanTasks: 0, cronJobs: [], channels: [] })) })
+  mount({ botDeletePreview: vi.fn(async () => ({ id: 'sage', displayName: 'Sage', sessions: 0, skills: 0, alias: false, kanbanTasks: 0, cronJobs: [] })) })
   expect(await screen.findByText('No conversations; every run')).toBeInTheDocument()
 })
 

@@ -27,30 +27,8 @@ export function KeepDialog({ body, onPick, onCancel }: { body?: string; onPick: 
 export const needsKeep = (e: unknown): boolean => decodeError(e)?.code === 'homebase.vpsHasBots'
 
 /**
- * Picking the Mac while the VPS, which runs the bots and scheduled jobs, does not answer (ruling 2: never automatic,
- * only after the owner confirms).
- */
-export function SwitchBackDialog({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) {
-  const { t } = useT()
-  return (
-    <div className="st-dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
-      <div className="st-dialog" role="alertdialog" aria-modal="true" aria-label={t('homebase.shared.backTitle')}>
-        <b className="st-dialog-title">{t('homebase.shared.backTitle')}</b>
-        <p className="st-dialog-body">{t('homebase.shared.backBody')}</p>
-        <div className="st-dialog-actions">
-          <Btn onClick={onCancel}>{t('common.cancel')}</Btn>
-          <Btn danger onClick={onConfirm}>
-            {t('homebase.shared.back')}
-          </Btn>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/**
- * Settings › Home in shared mode: both machines run; a read-only line says where the bots and scheduled jobs run
- * (the machine picked in the switcher), the version check with "Update the VPS", and the repair.
+ * Settings › Home in shared mode: both machines run (each job on its home; the switcher only picks what is shown), the
+ * version check with "Update the VPS", and the repair.
  */
 export function SharedHomeGroups() {
   const { t } = useT()
@@ -90,7 +68,6 @@ export function SharedHomeGroups() {
 
   if (!status) return error ? <Note tone="bad">{error}</Note> : null
   const here = status.here
-  const active = status.active === 'mac' ? t('homebase.shared.mac') : status.active === 'vps' ? t('homebase.shared.vps') : null
 
   return (
     <>
@@ -100,7 +77,6 @@ export function SharedHomeGroups() {
           meta={status.reachable ? t('machines.status.running') : t('machines.status.down')}
           metaTone={status.reachable ? 'ok' : 'warn'}
         />
-        <Note role="status">{active ? t('homebase.shared.runsOn', { machine: active }) : t('homebase.shared.runsOnUnknown')}</Note>
         <Note>{t(status.importing ? 'homebase.shared.syncImporting' : status.configSync ? 'homebase.shared.syncOn' : 'homebase.shared.syncWaiting')}</Note>
         {status.memorySync === 'on' && !status.importing && <Note>{t('homebase.shared.memoryOn')}</Note>}
         {status.memorySync === 'waiting' && !status.importing && <Note>{t('homebase.shared.memoryWaiting')}</Note>}

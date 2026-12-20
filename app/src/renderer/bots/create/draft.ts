@@ -25,11 +25,9 @@ export const STEP_TITLE_KEYS = [
   'bots.wizard.step.personality',
   'bots.wizard.step.model',
   'bots.wizard.step.access',
-  'bots.wizard.step.channel',
   'bots.wizard.step.routines',
   'bots.wizard.step.summary'
 ] as const
-export const TOKEN_RE = /^\d+:[A-Za-z0-9_-]{30,}$/
 export const APP_MCP = APP_NAMES.appMcp
 
 /** BotCreate.dc.html swatches (#2f9e8f #2f7fd8 #7c5cd6 #c2577a #c98a2b #d0694f #3f9b74 #5b6bd6). */
@@ -72,11 +70,6 @@ export interface CreateDraft {
   allSkills: boolean
   mcp: Record<string, boolean>
   shareKeys: boolean
-  telegramOn: boolean
-  token: string
-  allowedUsers: string
-  homeChannel: string
-  skipChannel: boolean
   routineName: string
   routinePrompt: string
   every: Every
@@ -84,8 +77,6 @@ export interface CreateDraft {
   weekday: number
   monthDay: number
   customCron: string
-  /** 'auto' = Telegram too when a channel is set (the mockup's default), else the runs only. */
-  deliver: 'auto' | 'local' | 'telegram'
   skipRoutine: boolean
 }
 
@@ -129,16 +120,10 @@ export function applyTemplate(prev: CreateDraft | null, start: StartKind, templa
     allSkills: t.keepSkills.length === 0,
     mcp: Object.fromEntries(t.mcpServers.map((m) => [m, true])),
     shareKeys: prev?.shareKeys ?? true,
-    telegramOn: prev?.telegramOn ?? true,
-    token: prev?.token ?? '',
-    allowedUsers: prev?.allowedUsers ?? '',
-    homeChannel: prev?.homeChannel ?? '',
-    skipChannel: prev?.skipChannel ?? false,
     routineName: r ? tr(r.nameKey) : '',
     routinePrompt: r ? tr(r.promptKey) : '',
     ...pickOf(r),
     customCron: r?.schedule ?? '0 8 * * 1',
-    deliver: 'auto',
     skipRoutine: r === null
   }
 }
@@ -206,11 +191,6 @@ export function whenShort(d: CreateDraft): string {
   }
 }
 
-/** The routine's effective delivery. */
-export const deliverOf = (d: CreateDraft): 'local' | 'telegram' => (channelOn(d) && d.deliver !== 'local' ? 'telegram' : 'local')
-
-export const telegramOk = (d: CreateDraft): boolean => TOKEN_RE.test(d.token.trim())
-export const channelOn = (d: CreateDraft): boolean => !d.skipChannel && d.telegramOn && telegramOk(d)
 export const routineOn = (d: CreateDraft): boolean => !d.skipRoutine && !!d.routineName.trim() && !!scheduleExpr(d)
 
 export interface ModelRow {
@@ -263,14 +243,13 @@ export function toolsetCount(d: CreateDraft): number {
 export const skillCount = (d: CreateDraft, all: number): number => (d.allSkills || d.keepSkills === null ? all : d.keepSkills.length)
 export const mcpOn = (d: CreateDraft): string[] => Object.entries(d.mcp).filter(([, on]) => on).map(([n]) => n)
 
-/** The rail subtitle of each step (index 6, Summary, has none). */
+/** The rail subtitle of each step (the last, Summary, has none). */
 export function railSubs(d: CreateDraft, ctx: { modelLabel: string; allSkills: number; displayOf?: (n: string) => string }): string[] {
   return [
     d.name.trim() ? `${d.name.trim()} · ${sourceLabel(d, ctx.displayOf)}` : tr('bots.wizard.rail.nameNeeded'),
     d.soul === null ? tr('bots.wizard.rail.assistantDefault') : d.soulEdited ? tr('bots.wizard.rail.soulEdited') : d.start === 'clone' ? tr('bots.wizard.rail.soulCopied') : tr('bots.wizard.rail.soulTemplate'),
     ctx.modelLabel,
     tr('bots.wizard.rail.access', { tools: toolsetCount(d), skills: skillCount(d, ctx.allSkills), mcp: mcpOn(d).length }),
-    d.skipChannel || !d.telegramOn ? tr('bots.wizard.rail.skipped') : telegramOk(d) ? tr('bots.wizard.rail.tokenSet') : 'Telegram',
     d.skipRoutine ? tr('bots.wizard.rail.skipped') : d.routineName.trim() || tr('bots.wizard.rail.notSet'),
     ''
   ]
@@ -280,7 +259,6 @@ export function railSubs(d: CreateDraft, ctx: { modelLabel: string; allSkills: n
 export function toInput(d: CreateDraft, id: string, model: ModelRef | null, avatar: string | null): CreateBotInput {
   const toolsets: Record<string, boolean> = { ...d.toolsets }
   const mcpEnabled: Record<string, boolean> = { ...d.mcp }
-  const tg = channelOn(d)
   return {
     id,
     displayName: d.name.trim(),
@@ -295,11 +273,8 @@ export function toInput(d: CreateDraft, id: string, model: ModelRef | null, avat
     keepSkills: d.allSkills ? null : d.keepSkills,
     mcpEnabled,
     appMcp: d.docWrite,
-    telegram: tg ? { token: d.token.trim(), allowedUsers: d.allowedUsers.trim() } : null,
     routine: routineOn(d) ? { name: d.routineName.trim(), schedule: scheduleExpr(d), prompt: d.routinePrompt.trim(), label: whenShort(d) } : null,
-    shareKeys: d.shareKeys,
-    routineDeliver: deliverOf(d),
-    ...(tg && d.homeChannel.trim() ? { telegramHomeChannel: d.homeChannel.trim() } : {})
+    shareKeys: d.shareKeys
   }
 }
 

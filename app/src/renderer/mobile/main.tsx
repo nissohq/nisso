@@ -25,6 +25,7 @@ async function boot(): Promise<void> {
   const { followHost, hostPort, sayReady } = await import('./host')
   const { createHostAuth } = await import('./host-auth')
   const { keepDrafts } = await import('./drafts')
+  const { pageDrafts } = await import('./docs/drafts')
 
   const base = (import.meta.env.VITE_BRIDGE_URL as string | undefined) ?? location.origin
   // Spec https pairing §8.4: a key and sessions on a public address; the token flow stays on the tailnet.
@@ -52,6 +53,8 @@ async function boot(): Promise<void> {
     },
     auth,
     authAfter: () => (auth = chooseAuth()),
+    // Unpaired: the document drafts typed here go too.
+    forgetLocal: () => pageDrafts().clear(),
     onUnauthorized: () => {
       window.dispatchEvent(new Event('nisso:unauthorized'))
       askMac()

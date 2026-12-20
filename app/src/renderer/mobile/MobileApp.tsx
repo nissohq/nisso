@@ -17,7 +17,8 @@ import { MoreScreen } from './MoreScreen'
 import { PairScreen } from './PairScreen'
 import { resyncPush, syncAppBadge } from './push-client'
 import { ResumeKeyProvider } from './resume'
-import { goBack, isRoot, parseHash, projectsRoute, pushRoute, toHash, type MobileRoute, type MoreSection } from './routes'
+import { DocScreen } from './docs/DocScreen'
+import { goBack, isRoot, parseDocEmbed, parseHash, projectsRoute, pushRoute, toHash, type MobileRoute, type MoreSection } from './routes'
 import { refreshProjects } from '../projects/useProjects'
 import { ProjectSheetHost } from './projects/ProjectSheet'
 import { SheetsProvider, SheetStack, useSheets } from './Sheet'
@@ -39,13 +40,18 @@ const MORE_OF: Partial<Record<Route, MoreSection>> = { projects: 'projects', kan
 const baseName = (p: string): string => p.split('/').filter(Boolean).pop() ?? p
 const NAV_ROUTE: Record<MobileRoute['tab'], Route> = { home: 'home', inbox: 'inbox', chat: 'sessions', bots: 'bots', more: 'settings' }
 
-function useHash(): MobileRoute {
+function useRawHash(): string {
   const [hash, setHash] = useState(() => window.location.hash)
   useEffect(() => {
     const on = (): void => setHash(window.location.hash)
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
+  return hash
+}
+
+function useHash(): MobileRoute {
+  const hash = useRawHash()
   return useMemo(() => parseHash(hash), [hash])
 }
 
@@ -110,6 +116,7 @@ export interface MobileScreens {
 export function MobileApp({ bridge, screens, pairCode }: { bridge?: Bridge; screens?: MobileScreens; pairCode?: string }) {
   const client = bridge ?? (window as unknown as { __nissoBridge: Bridge }).__nissoBridge
   const [paired, setPaired] = useState(() => client.paired())
+  const embedded = parseDocEmbed(useRawHash())
   useEffect(() => {
     const on = (): void => setPaired(false)
     window.addEventListener('nisso:unauthorized', on)
@@ -130,6 +137,8 @@ export function MobileApp({ bridge, screens, pairCode }: { bridge?: Bridge; scre
       />
     )
   }
+  // The iPhone app's document screen: the writing surface alone, without the page's bars.
+  if (embedded) return <DocScreen key={embedded} path={embedded} embed onLink={(cb) => client.onLink(cb)} />
   return <Shell client={client} screens={screens} />
 }
 

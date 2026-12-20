@@ -76,7 +76,7 @@ export function BotPage({ name }: { name: string }) {
   const dots: Partial<Record<BotSection, NavDot>> = {
     ...(keyMissing ? { tools: 'warn' as const } : {}),
     ...(overview.data?.setup?.some((s) => !s.done && s.section === 'personality') ? { personality: 'accent' as const } : {}),
-    ...(meta.group === 'asleep' ? { messaging: 'dim' as const } : {})
+    ...(meta.group === 'asleep' ? { cron: 'dim' as const } : {})
   }
 
   // The same resume as the ⋯ menu: toast (or the honest error), the lifecycle event for every view, the pause toast gone.

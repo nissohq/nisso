@@ -18,7 +18,6 @@ export const PHASE_KEYS: Record<ImportPhase, string> = {
   mcp: 'importer.phase.mcp',
   schedules: 'importer.phase.schedules',
   tasks: 'importer.phase.tasks',
-  telegram: 'importer.phase.telegram',
   memories: 'importer.phase.memories',
   conversations: 'importer.phase.conversations'
 }
@@ -29,7 +28,6 @@ export const DOING_KEYS: Record<ImportPhase, string> = {
   mcp: 'importer.progress.mcp',
   schedules: 'importer.progress.schedules',
   tasks: 'importer.progress.tasks',
-  telegram: 'importer.progress.telegram',
   memories: 'importer.progress.memories',
   conversations: 'importer.progress.conversations'
 }
@@ -41,7 +39,6 @@ export const CAME_KEYS: Record<ImportPhase, string> = {
   mcp: 'importer.came.mcp',
   schedules: 'importer.came.schedules',
   tasks: 'importer.came.tasks',
-  telegram: 'importer.came.telegram',
   memories: 'importer.came.memories',
   conversations: 'importer.came.conversations'
 }
@@ -72,6 +69,7 @@ const REASON_KEYS: Record<SkipReason, string> = {
   elsewhere: 'importer.reason.elsewhere',
   noCounterpart: 'importer.reason.noCounterpart',
   setUpAgain: 'importer.reason.setUpAgain',
+  channels: 'importer.skip.channels',
   engineTooOld: 'importer.reason.engineTooOld',
   failed: 'importer.reason.failed'
 }
@@ -85,8 +83,7 @@ const PHASE_REASON_KEYS: Record<string, string> = {
   'skills.needsKeys': 'importer.reason.skillNoKeys',
   'tasks.deletedHere': 'importer.reason.boardArchived',
   'mcp.needsKeys': 'importer.reason.mcpNoKeys',
-  'schedules.needsKeys': 'importer.reason.jobNoKeys',
-  'telegram.needsKeys': 'importer.reason.telegramNoKeys'
+  'schedules.needsKeys': 'importer.reason.jobNoKeys'
 }
 
 /** The row stands for its whole phase: "conversations", or the agent's name in phase `agents`. */
@@ -108,7 +105,6 @@ const WARNING_KEYS: Record<ItemWarningCode | AgentWarningCode, string> = {
   replacedStock: 'importer.warning.replacedStock',
   renamed: 'importer.warning.renamed',
   nameClash: 'importer.warning.nameClash',
-  allowedUsersKept: 'importer.warning.allowedUsersKept',
   dateDropped: 'importer.warning.dateDropped',
   labelsDropped: 'importer.warning.labelsDropped',
   noCounterpart: 'importer.warning.noCounterpart',
@@ -120,8 +116,6 @@ const WARNING_KEYS: Record<ItemWarningCode | AgentWarningCode, string> = {
   soul: 'importer.warning.soul',
   model: 'importer.warning.model',
   access: 'importer.warning.access',
-  channel: 'importer.warning.channel',
-  gateway: 'importer.warning.gateway',
   routine: 'importer.warning.routine',
   appMcp: 'importer.warning.appMcp',
   description: 'importer.warning.description',
@@ -182,8 +176,7 @@ const PROBLEM_KEYS: Record<string, string> = {
   hindsight: 'importer.name.hindsight',
   workspace: 'importer.name.workspace',
   sessions: 'importer.name.conversations',
-  conversations: 'importer.name.conversations',
-  telegram: 'importer.name.telegram'
+  conversations: 'importer.name.conversations'
 }
 export const problemText = (code: string, t: T): string => t(own(PROBLEM_KEYS, code) ?? 'importer.name.otherPart')
 
@@ -199,9 +192,6 @@ const MEMORY_KEYS: Record<string, string> = {
 const NOT_BROUGHT_KEYS: Record<string, string> = {
   extra_skills: 'importer.name.extraSkills',
   personal_skills: 'importer.name.personalSkills',
-  telegram_second_bot: 'importer.name.secondBot',
-  telegram_allowed_by_name: 'importer.name.allowedByName',
-  telegram_groups: 'importer.name.groups',
   session_store: 'importer.name.sessionStore'
 }
 
@@ -213,6 +203,7 @@ export const channelText = (id: string): string => own(CHANNELS, id) ?? id.repla
  * conversation can have any name, also one that is a code elsewhere. */
 export function nameText(row: Pick<SkippedRow, 'phase' | 'name'> & { reason?: SkipReason }, agentName: string, t: T): string {
   const { phase, name, reason } = row
+  if (reason === 'channels') return channelText(name)
   if (phase === 'agents' && name === agentName) return name
   if (name === phase) return problemText(name, t)
   if (reason === 'noCounterpart') {
@@ -227,7 +218,6 @@ export function nameText(row: Pick<SkippedRow, 'phase' | 'name'> & { reason?: Sk
     return name.startsWith('memory/') || /\.\w+$/.test(name) ? name : t('importer.name.bank', { name })
   }
   if (phase === 'tasks') return name === 'tasks/files' ? t('importer.name.taskFiles') : t('importer.name.board', { name })
-  if (phase === 'telegram') return /^TELEGRAM_/.test(name) ? t('importer.name.telegramSetting', { name: name.slice(9).replaceAll('_', ' ').toLowerCase() }) : channelText(name)
   if (phase === 'schedules' && reason === 'unreadable' && (name === 'cron' || name === 'cron.json')) return problemText(name, t)
   // Files of the workspace have their own names; anything else here is a code.
   if (phase === 'agents' && /^[a-z_]+$/.test(name)) return problemText(name, t)

@@ -15,6 +15,8 @@ const WS_OPEN = 1
 const DENIED = encodeError('mobile.macOnly')
 const FORBIDDEN = encodeError('mobile.forbidden')
 const OFFLINE = encodeError('mobile.macOffline')
+/** A call that got no answer in time: the machine (the Mac, or the VPS in its view) may be busy, not away. */
+const LATE = encodeError('mobile.noAnswer')
 /** The Mac sends an app-level ping every 20 s; this long without any message means the link is dead. */
 const WATCHDOG_MS = 45_000
 const RPC_TIMEOUT_MS = 20_000
@@ -36,6 +38,8 @@ export interface BridgeClientOpts {
   fetch?: typeof fetch
   WebSocket?: typeof WebSocket
   onUnauthorized: () => void
+  /** What this device keeps of the machine's data (document drafts): wiped when it is unpaired, or its pairing is refused. */
+  forgetLocal?: () => void
   /**
    * Spec https pairing §8.4: on a public address the device's own key and short sessions instead of the
    * long-lived token. Absent where the token flow stays (`usesDeviceKeys`).
@@ -155,6 +159,11 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
 
   function unauthorized(): void {
     void auth?.forget()
+    try {
+      o.forgetLocal?.()
+    } catch {
+      /* nothing kept */
+    }
     try {
       o.storage?.removeItem(TOKEN_KEY)
     } catch {
@@ -304,7 +313,7 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
     payload: unknown,
     timeoutMs: number,
     /** The error when `timeoutMs` passes. */
-    late = OFFLINE,
+    late = LATE,
     more: { signal?: AbortSignal; keepalive?: boolean } = {},
     again = false
   ): Promise<{ res: Response; body: { ok?: boolean; value?: unknown; error?: string; publicKey?: string } | null }> {

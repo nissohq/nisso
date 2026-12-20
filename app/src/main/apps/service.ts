@@ -116,6 +116,11 @@ export class AppsService extends EventEmitter implements AppToolsService {
     this.server = null
   }
 
+  /** The loopback port of the apps server, or null while it is not up. */
+  port(): number | null {
+    return this.server?.port ?? null
+  }
+
   urlFor(slug: string, version?: number): string | null {
     return this.server?.urlFor(slug, version) ?? null
   }

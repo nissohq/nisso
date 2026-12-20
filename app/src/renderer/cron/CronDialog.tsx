@@ -2,7 +2,7 @@ import { ChevronRight, Clock, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { adminErrorText, type AdminProfile } from '../../shared/admin'
-import type { CronJob, CronJobInput, DeliveryTarget } from '../../shared/cron'
+import type { CronJob, CronJobInput } from '../../shared/cron'
 import type { Lang } from '../../shared/i18n'
 import { useT } from '../i18n/I18nProvider'
 import { useManagedProfile } from '../manage/ManagedProfile'
@@ -68,7 +68,8 @@ function nextText(expr: string, t: TFunction, lang: Lang): string {
   return rest.length ? t('cron.dialog.nextThen', { first: at, rest: rest.join(', ') }) : t('cron.dialog.next', { first: at })
 }
 
-/** "New routine" / edit dialog: templates, name, prompt, schedule buttons with live preview, delivery, advanced. */
+/** "New routine" / edit dialog: templates, name, prompt, schedule buttons with live preview, advanced. A new job delivers
+ * to the app (`local`); an edit leaves the job's delivery as it is. */
 export function CronDialog({ job, projectId, onClose, onSaved }: { job?: CronJob; /** A new job begins with this project. */ projectId?: string; onClose(): void; onSaved(): void }) {
   const { t, i18n } = useT()
   const lang = i18n.language as Lang
@@ -76,13 +77,10 @@ export function CronDialog({ job, projectId, onClose, onSaved }: { job?: CronJob
   const { profile: active } = useManagedProfile()
   const [profile, setProfile] = useState(job?.profile ?? active)
   const [profiles, setProfiles] = useState<AdminProfile[]>([])
-  const [targets, setTargets] = useState<DeliveryTarget[]>([])
   const [name, setName] = useState(job?.name ?? '')
   const [nameTouched, setNameTouched] = useState(edit)
   const [prompt, setPrompt] = useState(job?.prompt ?? '')
   const [pick, setPick] = useState<SchedulePick>(() => (job ? parsePick(job.schedule?.expr || job.schedule_display) : { kind: 'daily', time: '09:00' }))
-  const [deliver, setDeliver] = useState('local')
-  const [deliverTouched, setDeliverTouched] = useState(false)
   const [runNow, setRunNow] = useState(false)
   const [advanced, setAdvanced] = useState(false)
   const [model, setModel] = useState('')
@@ -110,16 +108,6 @@ export function CronDialog({ job, projectId, onClose, onSaved }: { job?: CronJob
       live = false
     }
   }, [])
-  useEffect(() => {
-    let live = true
-    Promise.resolve()
-      .then(() => window.nisso.cronDeliveryTargets(profile))
-      .then((r) => live && setTargets(r ?? []))
-      .catch(() => live && setTargets([]))
-    return () => {
-      live = false
-    }
-  }, [profile])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // One that closed a list in here is not for the dialog.
@@ -160,7 +148,7 @@ export function CronDialog({ job, projectId, onClose, onSaved }: { job?: CronJob
     }
     try {
       if (job) {
-        await window.nisso.cronUpdate(job.id, { ...(expr !== initialExpr && { schedule: expr }), name: name.trim() || undefined, prompt, ...(deliverTouched && { deliver }), ...extra }, job.profile)
+        await window.nisso.cronUpdate(job.id, { ...(expr !== initialExpr && { schedule: expr }), name: name.trim() || undefined, prompt, ...extra }, job.profile)
         if (hasProjects && picked && current !== undefined && project !== (byId(current)?.id ?? null)) {
           try {
             await window.nisso.projectLink({ kind: 'job', key: `${job.profile}/${job.id}` }, project)
@@ -175,7 +163,7 @@ export function CronDialog({ job, projectId, onClose, onSaved }: { job?: CronJob
         onClose()
         return
       }
-      const input = { schedule: expr, name: name.trim() || undefined, prompt, deliver, ...extra }
+      const input = { schedule: expr, name: name.trim() || undefined, prompt, deliver: 'local', ...extra }
       const created = await (project ? window.nisso.cronCreate(input, profile, project) : window.nisso.cronCreate(input, profile))
       onSaved()
       const failed = created.notLinked ? [t('cron.dialog.createdNotLinked')] : []
@@ -302,15 +290,6 @@ export function CronDialog({ job, projectId, onClose, onSaved }: { job?: CronJob
             )}
 
             <div className="cd-grid">
-              <label className="cd-field">
-                <span className="cd-lab">{t('cron.dialog.deliver')}</span>
-                <select className="cd-inp" value={deliver} onChange={(e) => { setDeliver(e.target.value); setDeliverTouched(true) }}>
-                  {!targets.some((t) => t.id === 'local') && <option value="local">local</option>}
-                  {targets.map((t) => (
-                    <option key={t.id} value={t.id}>{t.name || t.id}</option>
-                  ))}
-                </select>
-              </label>
               <label className="cd-field">
                 <span className="cd-lab">{t('cron.dialog.who')}</span>
                 <select className="cd-inp" value={profile} disabled={edit} onChange={(e) => setProfile(e.target.value)}>

@@ -5,6 +5,7 @@ import { EngineHttpError } from '../engine-api/http'
 import { actionsForItem, BUTTON_REPLY, type InboxItem } from '../../shared/inbox'
 import { APP_NAMES } from '../../shared/coexist'
 import { IDENTITY } from '../../shared/identity'
+import { setCronHook } from '../../core/sync/guard'
 
 const item = (kind: InboxItem['kind'] = 'approval'): InboxItem => ({
   key: 'kanban:main:t1', kind, title: 'T', who: 'bot', board: 'main', taskId: 't1', at: 1
@@ -353,5 +354,52 @@ describe('InboxActions', () => {
     bad.http.send.mockRejectedValueOnce(new EngineHttpError(500, '{}'))
     await expect(bad.actions.reject(item(), 'x')).rejects.toThrow()
     expect(bad.store.markAnswered).not.toHaveBeenCalled()
+  })
+})
+
+describe('a missed run (spec 2026-12-18 decision 3)', () => {
+  const missed: InboxItem = { key: 'cron-missed:kuto/m1', kind: 'cronMissed', title: 'T', who: 'cron', at: 1, cronMissed: { profile: 'kuto', uid: 'm1', due: 1_000, home: 'mac' } }
+  const hook = () => ({ elsewhere: vi.fn(() => null), homeOf: vi.fn(() => null), ownerPause: vi.fn(() => false), move: vi.fn(async () => {}), runHere: vi.fn(async () => {}), moveHere: vi.fn(async () => {}) })
+
+  it('run here once and move here go to the sync by the job\'s uid, not through the cron screens (a job this machine cannot hold has no id here), and close the item', async () => {
+    const { actions, store, calls } = setup()
+    const h = hook()
+    setCronHook(h)
+    try {
+      await actions.runHere(missed)
+      expect(h.runHere).toHaveBeenCalledWith('kuto', 'm1')
+      await actions.moveHere(missed)
+      expect(h.moveHere).toHaveBeenCalledWith('kuto', 'm1')
+      expect(store.close).toHaveBeenCalledTimes(2)
+      expect(store.close).toHaveBeenCalledWith('cron-missed:kuto/m1', 'answered')
+      expect(calls).toEqual([])
+      // Not on another item.
+      await expect(actions.runHere(item())).rejects.toThrow('⟦inbox.unsupported⟧{}')
+      await expect(actions.moveHere(item())).rejects.toThrow('⟦inbox.unsupported⟧{}')
+      // A failure keeps the item.
+      h.runHere.mockRejectedValueOnce(new Error('away'))
+      await expect(actions.runHere(missed)).rejects.toThrow('away')
+      expect(store.close).toHaveBeenCalledTimes(2)
+    } finally {
+      setCronHook(null)
+    }
+  })
+
+  it('without a paired machine: refused as unpaired', async () => {
+    const { actions } = setup()
+    await expect(actions.runHere(missed)).rejects.toThrow('⟦cron.move.unpaired⟧{}')
+    await expect(actions.moveHere(missed)).rejects.toThrow('⟦cron.move.unpaired⟧{}')
+  })
+
+  it('a share\'s job is nobody\'s to run or move here', async () => {
+    const { actions } = setup()
+    const h = hook()
+    setCronHook(h)
+    try {
+      await expect(actions.runHere({ ...missed, cronMissed: { ...missed.cronMissed!, profile: 'share-0123456789abcdef' } })).rejects.toThrow()
+      expect(h.runHere).not.toHaveBeenCalled()
+    } finally {
+      setCronHook(null)
+    }
   })
 })

@@ -3,6 +3,7 @@ import { adminErrorText } from '../../shared/admin'
 import type { CronJob } from '../../shared/cron'
 import { useT } from '../i18n/I18nProvider'
 import { jobKey } from './CronList'
+import { MOVE_POLL_MS } from './cronText'
 import { useCronRuns } from './runsData'
 
 export interface CronNotice {
@@ -87,6 +88,26 @@ export function useCronJobs(source?: CronSource) {
       fail(t('cron.err.trigger'), e)
     }
   }
+  /**
+   * To the other machine. Its state is never assumed from here: the list is read again (two moves at once: the one that
+   * lost is gone from it), and while a move is on its way it is read again every MOVE_POLL_MS until it is taken over.
+   */
+  const move = async (j: CronJob, to: 'mac' | 'vps') => {
+    setNotice(null)
+    try {
+      await window.nisso.cronMove(j.id, to, j.profile)
+      setNotice({ ok: true, text: t('cron.moved') })
+    } catch (e) {
+      fail(t('cron.err.move'), e)
+    }
+    changed()
+  }
+  const isMoving = (jobs ?? []).some((j) => j.moving)
+  useEffect(() => {
+    if (!isMoving) return
+    const timer = setTimeout(load, MOVE_POLL_MS)
+    return () => clearTimeout(timer)
+  }, [isMoving, jobs, load])
   /** True when the job is gone. */
   const remove = async (j: CronJob): Promise<boolean> => {
     setNotice(null)
@@ -100,5 +121,5 @@ export function useCronJobs(source?: CronSource) {
     }
   }
   /** `loaded`: the list was read at least once. `jobs` carry the optimistic switch state. */
-  return { jobs: eff, loaded: jobs !== null, runs, now, error, notice, setNotice, changed, toggle, trigger, remove }
+  return { jobs: eff, loaded: jobs !== null, runs, now, error, notice, setNotice, changed, toggle, trigger, move, remove }
 }

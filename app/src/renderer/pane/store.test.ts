@@ -394,3 +394,15 @@ test('an empty new conversation goes to another bot in its place, with what was 
   s.giveTo(tab.id, 'sage', {})
   expect(s.getState().tabs[0]).toMatchObject({ id: tab.id, sessionId: 's1', profile: 'remote:0123456789abcdef:a' })
 })
+
+test('a file tab follows its file to a new path, or gives way to a tab already open there', () => {
+  const s = createPaneStore(null)
+  s.open({ kind: 'file', path: '/d/a.md', title: 'a.md', edit: true })
+  const id = s.getState().tabs[0]!.id
+  s.repath(id, '/d/sub/b.md')
+  expect(s.getState().tabs).toEqual([expect.objectContaining({ id, kind: 'file', path: '/d/sub/b.md', title: 'b.md', edit: true })])
+  s.open({ kind: 'file', path: '/d/c.md', title: 'c.md', edit: true })
+  const other = s.getState().tabs.find((t) => t.kind === 'file' && t.path === '/d/c.md')!.id
+  s.repath(id, '/d/c.md')
+  expect(s.getState().tabs.map((t) => t.id)).toEqual([other])
+})

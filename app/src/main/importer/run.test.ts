@@ -38,7 +38,6 @@ let profiles: string[]
 let conversations: Map<string, Json>
 let servers: Map<string, Json[]>
 let jobs: Map<string, Json[]>
-let telegram: Set<string>
 /** How many conversations each agent has. */
 let exported: number
 let stageReport: StageReport
@@ -53,15 +52,15 @@ const runs: ImportRun[] = []
 const agent = (id: string, o: Partial<ImportAgent> = {}): ImportAgent => ({
   ...{ id, main: id === 'default', name: id === 'default' ? 'Main' : id.toUpperCase(), description: '', hasSoul: true },
   ...{ skills: [{ id: 'notes', name: 'notes', bundled: false }], mcp: [{ name: 'files', needsKeys: true, usesSourcePath: false }], memories: { files: 1, nisso: 0 } },
-  ...{ sessions: { people: 3, automatic: 0, people90d: 3 }, sessionsError: null, schedules: 1, tasks: id === 'default' ? 2 : 0, telegram: true, channels: [], problems: [], hindsight: null },
+  ...{ sessions: { people: 3, automatic: 0, people90d: 3 }, sessionsError: null, schedules: 1, tasks: id === 'default' ? 2 : 0, channels: [], problems: [], hindsight: null },
   ...o
 })
 let scanned: ImportAgent[]
 const choose = (id: string, o: Partial<AgentChoice> = {}): AgentChoice => ({
-  ...{ id, persona: false, skills: ['notes'], mcp: ['files'], memories: true, conversations: 'all', automatic: false, schedules: true, tasks: id === 'default', telegram: true },
+  ...{ id, persona: false, skills: ['notes'], mcp: ['files'], memories: true, conversations: 'all', automatic: false, schedules: true, tasks: id === 'default' },
   ...o
 })
-const only = (id: string, o: Partial<AgentChoice> = {}): AgentChoice => choose(id, { skills: [], mcp: [], memories: false, conversations: 'none', schedules: false, tasks: false, telegram: false, ...o })
+const only = (id: string, o: Partial<AgentChoice> = {}): AgentChoice => choose(id, { skills: [], mcp: [], memories: false, conversations: 'none', schedules: false, tasks: false, ...o })
 const choice = (agents = [choose('default'), choose('dev')], keys = false): ImportChoice => ({ source, agents, keys })
 const dirOf = (bot: string) => (bot === 'default' ? layout.home : join(layout.home, 'profiles', bot))
 const journalFile = () => join(userData, 'import-run.json')
@@ -79,7 +78,6 @@ const helper: ImportHelper = {
     put('SOUL.md', `I am ${id}`)
     put('config.json', { description: `About ${id}`, toolsets: null, mcp_servers: { files: { command: 'npx', env: { API_KEY: keys ? SECRET : null } } }, missing_keys: keys ? {} : { files: ['env.API_KEY'] } })
     put('cron.json', { jobs: [{ id: 'j1', name: 'Morning', prompt: 'Say hello', schedule: { kind: 'cron', expr: '0 8 * * *' } }], missing_keys: {}, missing_scripts: [] })
-    put('telegram.json', { env: { TELEGRAM_BOT_TOKEN: keys ? SECRET : null }, missing_keys: keys ? [] : ['TELEGRAM_BOT_TOKEN'] })
     put('skills/notes/SKILL.md', '---\nname: notes\n---\nTake notes.')
     put('memories/MEMORY.md', PRIVATE)
     put('memories/entries.jsonl', JSON.stringify({ content: PRIVATE, file: 'MEMORY.md' }))
@@ -132,9 +130,7 @@ const admin = {
   addMcpServer: async (name: string, entry: Json, bot: string) => {
     of(servers, bot).push({ name, enabled: entry.enabled !== false, command: entry.command })
     fs.writeFileSync(join(dirOf(bot), 'config.yaml'), stringify({ mcp_servers: { [name]: entry } }))
-  },
-  messagingPlatforms: async (bot: string) => [{ id: 'telegram', envVars: [{ key: 'TELEGRAM_BOT_TOKEN', isSet: telegram.has(bot) }] }],
-  updatePlatform: async (_id: string, v: { env?: Json }, bot: string) => void (v.env && telegram.add(bot))
+  }
 } as unknown as RunDeps['admin']
 const cron = {
   cronJobs: async (bot: string) => of(jobs, bot),
@@ -182,7 +178,6 @@ function fakes(o: Partial<Writers> = {}): Writers {
     writeMcp: note('mcp'),
     writeSchedules: note('schedules'),
     writeTasks: async () => (calls.push('tasks'), { done: 1, skipped: [] }),
-    writeTelegram: note('telegram'),
     writeMemories: note('memories'),
     writeConversations: note('conversations') as Writers['writeConversations'],
     ...o
@@ -219,7 +214,6 @@ beforeEach(() => {
   conversations = new Map()
   servers = new Map()
   jobs = new Map()
-  telegram = new Set()
   exported = 3
   scanned = [agent('default'), agent('dev')]
   tasksCame = false
@@ -326,28 +320,29 @@ describe('a run', () => {
     const run = await full(choice([choose('dev')]), {
       writers: fakes({ writeSkills: async (...a) => (fs.rmSync(dirOf('dev-nisso'), { recursive: true }), base.writeSkills(...a)) })
     })
-    expect(resultOf(run, 'dev').skipped.map((s) => `${s.phase} ${s.reason}`)).toEqual(['mcp', 'schedules', 'telegram', 'memories', 'conversations'].map((p) => `${p} failed`))
+    expect(resultOf(run, 'dev').skipped.map((s) => `${s.phase} ${s.reason}`)).toEqual(['mcp', 'schedules', 'memories', 'conversations'].map((p) => `${p} failed`))
     expect(fs.existsSync(dirOf('dev-nisso'))).toBe(false)
   })
 
-  it('tells what the stage could not bring, what has no place and what to set up again', async () => {
-    scanned = [agent('default', { channels: ['discord'], skills: [{ id: 'notes', name: 'n', bundled: false }, { id: 'stock', name: 's', bundled: true }, { id: 'lost', name: 'l', bundled: false }] })]
+  it('tells what the stage could not bring, what has no place and which channels stay behind', async () => {
+    scanned = [agent('default', { channels: ['discord', 'telegram'], skills: [{ id: 'notes', name: 'n', bundled: false }, { id: 'stock', name: 's', bundled: true }, { id: 'lost', name: 'l', bundled: false }] })]
     stageReport = {
       problems: ['config', 'cron', 'hindsight'],
       leftOut: [{ skill: 'notes', path: 'out' }, { skill: 'lost', path: 'SKILL.md' }, { skill: 'other', path: 'x' }],
-      notBrought: ['TOOLS.md', 'mcp_oauth:files', 'mcp_oauth:unchosen', 'telegram_groups']
+      notBrought: ['TOOLS.md', 'mcp_oauth:files', 'mcp_oauth:unchosen']
     }
     const run = await full(choice([choose('default', { skills: ['lost', 'notes', 'stock'], schedules: false, conversations: 'all' })]), {
       helper: { ...helper, sessions: async (...a) => ({ ...(await helper.sessions(...a)), failed: ['x', 'y'], error: 'newerVersion' }) }
     })
     const { skipped } = resultOf(run, 'default')
     const of = (phase: string) => skipped.filter((s) => s.phase === phase).map((s) => [s.name, s.reason, s.count])
-    expect(of('agents')).toEqual([['config', 'unreadable', undefined], ['TOOLS.md', 'noCounterpart', undefined]])
+    expect(of('agents')).toEqual([
+      ['config', 'unreadable', undefined], ['TOOLS.md', 'noCounterpart', undefined], ['discord', 'channels', undefined], ['telegram', 'channels', undefined]
+    ])
     expect(of('skills')).toEqual([['lost', 'unreadable', undefined], ['stock', 'exists', undefined], ['notes/out', 'unreadable', undefined]])
     expect(of('schedules')).toEqual([])
     expect(of('mcp')).toContainEqual(['mcp_oauth:files', 'noCounterpart', undefined])
     expect(JSON.stringify(skipped)).not.toContain('unchosen')
-    expect(of('telegram')).toEqual(expect.arrayContaining([['telegram_groups', 'noCounterpart', undefined], ['discord', 'setUpAgain', undefined]]))
     expect(of('memories')).toContainEqual(['hindsight', 'unreadable', undefined])
     expect(of('conversations')).toEqual([['conversations', 'unreadable', 2], ['conversations', 'newerVersion', undefined]])
   })
@@ -601,7 +596,7 @@ describe('quit, cancel and resume', () => {
     const run = open({ writers: fakes(), now: () => 1_000 * 200 * DAY })
     await run.resume()
     await ended(run)
-    expect(calls).toEqual(['skills agent-0', 'mcp agent-0', 'schedules agent-0', 'tasks', 'telegram agent-0', 'memories agent-0', `sessions default ${10 * DAY}`, expect.stringMatching(/^conversations/)])
+    expect(calls).toEqual(['skills agent-0', 'mcp agent-0', 'schedules agent-0', 'tasks', 'memories agent-0', `sessions default ${10 * DAY}`, expect.stringMatching(/^conversations/)])
     expect(staged()).toEqual([])
   })
 
@@ -701,6 +696,51 @@ describe('with the real writers', () => {
     expect(fs.existsSync(`${journalFile()}.damaged`)).toBe(false)
   })
 
+  it('a source with a Telegram bot: the bot comes without its token, its job goes to the app, and the channels are named', async () => {
+    scanned = [agent('default', { channels: ['discord', 'telegram'] })]
+    const stage = helper.stage
+    const run = await full(choice([only('default', { schedules: true })], true), {
+      helper: { ...helper, stage: async (s, id, out, keys) => {
+        const r = await stage(s, id, out, keys)
+        const job = { id: 'j1', name: 'Morning', prompt: 'Say hello', schedule: { kind: 'cron', expr: '0 8 * * *' }, deliver: 'telegram:42', origin: { platform: 'telegram', chat_id: '42' } }
+        fs.writeFileSync(join(out, 'cron.json'), JSON.stringify({ jobs: [job], missing_keys: {}, missing_scripts: [] }))
+        return r
+      } }
+    })
+    expect(jobs.get('default')!.map((j) => j.deliver)).toEqual(['local'])
+    const r = resultOf(run, 'default')
+    expect(r.skipped.filter((x) => x.reason === 'channels')).toEqual([{ phase: 'agents', name: 'discord', reason: 'channels' }, { phase: 'agents', name: 'telegram', reason: 'channels' }])
+    expect(r.warnings).toContainEqual({ phase: 'schedules', name: 'Morning', code: 'fieldsDropped', detail: 'deliver' })
+    expect(Object.keys(r.done)).not.toContain('telegram')
+    const env = join(dirOf('default'), '.env')
+    expect(fs.existsSync(env) ? fs.readFileSync(env, 'utf8') : '').not.toMatch(/TELEGRAM/)
+  })
+
+  it('a journal from when Telegram came along is still read, and its channels are named', async () => {
+    scanned = [agent('default', { channels: ['discord'] }), agent('dev')]
+    await full(choice([only('default', { schedules: true }), only('dev')]))
+    const old = journal() as unknown as Json & { phase: string; choice: { agents: Json[] }; result: { agents: Json[] } }
+    for (const a of old.choice.agents) a.telegram = a.id === 'default'
+    old.status = 'running'
+    old.phase = 'telegram'
+    const [main] = old.result.agents as { done: Json; skipped: Json[]; warnings: Json[] }[]
+    main.done.telegram = 1
+    main.skipped = [{ phase: 'telegram', name: 'Telegram', reason: 'needsKeys', missing: ['TELEGRAM_BOT_TOKEN'] }, { phase: 'telegram', name: 'discord', reason: 'setUpAgain' }]
+    main.warnings = [{ phase: 'telegram', name: 'Telegram', code: 'allowedUsersKept' }]
+    const [first] = old.agents as { stage: Json }[]
+    first.stage = { problems: [], leftOut: [], notBrought: ['TOOLS.md', 'telegram_groups'] }
+    fs.writeFileSync(journalFile(), JSON.stringify(old))
+    const run = open({ writers: fakes() })
+    expect(fs.existsSync(`${journalFile()}.damaged`)).toBe(false)
+    await run.resume()
+    await ended(run)
+    const r = resultOf(run, 'default')
+    expect(run.state().status).toBe('done')
+    expect(r.skipped).toEqual([{ phase: 'agents', name: 'discord', reason: 'channels' }, { phase: 'agents', name: 'telegram', reason: 'channels' }])
+    expect([r.warnings, Object.keys(r.done)]).toEqual([[], ['agents', 'schedules']])
+    expect(JSON.stringify(journal())).not.toMatch(/"phase":"telegram"|"telegram":|TELEGRAM|telegram_|allowedUsersKept/)
+  })
+
   it('no secret from the fixture appears in the journal, the state or the console', async () => {
     const all = [log, vi.spyOn(console, 'log'), vi.spyOn(console, 'warn').mockImplementation(() => {})]
     const run = open()
@@ -709,7 +749,6 @@ describe('with the real writers', () => {
     run.on('state', (s: ImportState) => (seen.push(structuredClone(s)), written.push(fs.readFileSync(journalFile(), 'utf8'))))
     await run.start(choice(undefined, true))
     await ended(run)
-    expect([...telegram]).toEqual(['default', 'dev-nisso'])
     const text = JSON.stringify([seen, written, journal(), run.state(), all.map((s) => s.mock.calls)])
     expect(seen.length).toBeGreaterThan(0)
     expect(text).not.toContain(SECRET)
@@ -746,7 +785,7 @@ describe('with the real writers', () => {
 
   it('a second full run reports done 0 everywhere', async () => {
     const first = await full()
-    expect(resultOf(first, 'dev').done).toEqual({ agents: 1, skills: 1, mcp: 1, schedules: 1, telegram: 0, memories: 1, conversations: 3 })
+    expect(resultOf(first, 'dev').done).toEqual({ agents: 1, skills: 1, mcp: 1, schedules: 1, memories: 1, conversations: 3 })
     expect(calls).toContain('description dev-nisso: About dev')
     const before = [conversations.size, profiles.length, jobs.get('dev-nisso')!.length]
     const second = await full()
@@ -795,24 +834,24 @@ describe('review round 1', () => {
     const run = open({ writers: fakes({ writeAgent: async (...a) => {
       const r = await base.writeAgent(...a)
       void run.stop()
-      return { ...r, warnings: ['gateway', 'toolset:web'] }
+      return { ...r, warnings: ['routine', 'toolset:web'] }
     } }) })
     await run.start(choice([only('dev'), only('default')]))
     await run.stop()
     expect(journal().finished).toEqual(['dev/agents'])
     const next = await resumed({ writers: fakes({ writeAgent: known }) })
-    expect(resultOf(next, 'dev')).toMatchObject({ done: { agents: 1 }, skipped: [], warnings: [{ code: 'gateway' }, { code: 'toolset', detail: 'web' }] })
+    expect(resultOf(next, 'dev')).toMatchObject({ done: { agents: 1 }, skipped: [], warnings: [{ code: 'routine' }, { code: 'toolset', detail: 'web' }] })
   })
 
-  it('a quit while Telegram is written keeps what its writer said', async () => {
-    const report: WriterReport = { done: 1, skipped: [{ name: 'Telegram', reason: 'needsKeys', missing: ['A'] }, { name: 'B', reason: 'noCounterpart' }] }
-    const run = open({ writers: fakes({ writeTelegram: async () => (void run.stop(), report) }) })
-    await run.start(choice([only('default', { telegram: true }), only('dev', { telegram: true })]))
-    await vi.waitFor(() => expect(journal().finished).toContain('default/telegram'))
+  it('a quit while the schedules are written keeps what its writer said', async () => {
+    const report: WriterReport = { done: 1, skipped: [{ name: 'Morning', reason: 'needsKeys', missing: ['A'] }, { name: 'B', reason: 'unreadable' }] }
+    const run = open({ writers: fakes({ writeSchedules: async () => (void run.stop(), report) }) })
+    await run.start(choice([only('default', { schedules: true }), only('dev', { schedules: true })]))
+    await vi.waitFor(() => expect(journal().finished).toContain('default/schedules'))
     await run.stop()
-    const next = await resumed({ writers: fakes({ writeTelegram: async () => ({ done: 0, skipped: [{ name: 'Telegram', reason: 'exists' }] }) }) })
-    expect(resultOf(next, 'default')).toMatchObject({ done: { telegram: 1 }, skipped: report.skipped })
-    expect(resultOf(next, 'dev').done.telegram).toBe(0)
+    const next = await resumed({ writers: fakes({ writeSchedules: async () => ({ done: 0, skipped: [{ name: 'Morning', reason: 'exists' }] }) }) })
+    expect(resultOf(next, 'default')).toMatchObject({ done: { schedules: 1 }, skipped: report.skipped })
+    expect(resultOf(next, 'dev').done.schedules).toBe(0)
   })
 
   it('a bot that was made right before a crash counts as made by this run', async () => {
@@ -880,11 +919,11 @@ describe('review round 1', () => {
         asked.push([a[2].id, a[0].finishes])
         const r = await base.writeAgent(...a)
         if (a[2].id === 'third') return { ...r, warnings: ['access'] }
-        return { ...r, warnings: asked.length === 1 ? ['soul', 'channel', 'toolset:web'] : ['toolset:web'] }
+        return { ...r, warnings: asked.length === 1 ? ['soul', 'profile', 'toolset:web'] : ['toolset:web'] }
       } })
     })
     expect(asked).toEqual([['dev', true], ['dev', true], ['third', true], ['third', true]])
-    expect(resultOf(run, 'dev').warnings.map((w) => w.code)).toEqual(['toolset', 'channel'])
+    expect(resultOf(run, 'dev').warnings.map((w) => w.code)).toEqual(['toolset', 'profile'])
     expect(resultOf(run, 'third').warnings.map((w) => w.code)).toEqual(['access'])
     expect(resultOf(run, 'dev').done.agents).toBe(1)
     // A bot that an earlier run made is left alone.
@@ -946,7 +985,7 @@ describe('review round 1', () => {
     ['the source is staged', () => ({ helper: { ...helper, stage: never } })],
     ['conversations are read', () => ({ helper: { ...helper, sessions: never } })],
     ['the memory is not chosen', () => ({ backend: never })],
-    ...(['writeAgent', 'writeSkills', 'writeMcp', 'writeSchedules', 'writeTasks', 'writeTelegram', 'writeMemories', 'writeConversations'] as const).map((w): [string, () => Partial<RunDeps>] => [`${w} works`, () => ({ writers: fakes({ [w]: never }) })])
+    ...(['writeAgent', 'writeSkills', 'writeMcp', 'writeSchedules', 'writeTasks', 'writeMemories', 'writeConversations'] as const).map((w): [string, () => Partial<RunDeps>] => [`${w} works`, () => ({ writers: fakes({ [w]: never }) })])
   ]
   it.each(hangs)('stop() settles soon while %s', async (_what, o) => {
     const run = open({ writers: fakes(), ...o() })
@@ -980,14 +1019,14 @@ describe('review round 1', () => {
   })
 
   it('an unexpected error costs one phase, not the run', async () => {
-    const run = await full(choice([only('default', { mcp: ['files'], telegram: true })]), {
+    const run = await full(choice([only('default', { mcp: ['files'], schedules: true })]), {
       wait: () => {
         throw new Error(SECRET)
       },
       writers: fakes({ writeMcp: async () => { throw new EngineHttpError(503, '') } })
     })
     expect(run.state().status).toBe('done')
-    expect(resultOf(run, 'default')).toMatchObject({ done: { telegram: 1 }, skipped: [{ phase: 'mcp', name: 'mcp', reason: 'failed' }] })
+    expect(resultOf(run, 'default')).toMatchObject({ done: { schedules: 1 }, skipped: [{ phase: 'mcp', name: 'mcp', reason: 'failed' }] })
     expect(JSON.stringify(log.mock.calls)).not.toContain(SECRET)
   })
 
@@ -1018,10 +1057,10 @@ describe('review round 1', () => {
     let tries = 0
     const skipped = [{ name: 'a', reason: 'failed' as const }]
     const restart = () => (starts++, stops++)
-    const run = await full(choice([only('dev', { mcp: ['a'], telegram: true })]), {
+    const run = await full(choice([only('dev', { mcp: ['a'], schedules: true })]), {
       writers: fakes({
         writeMcp: async () => (++tries <= 5 ? (restart(), { done: 0, skipped }) : { done: 1, skipped: [] }),
-        writeTelegram: async () => {
+        writeSchedules: async () => {
           // On its way down it still looks up.
           if (++tries <= 11) throw (stops++, new EngineHttpError(404, ''))
           return { done: 1, skipped: [] }
@@ -1029,7 +1068,7 @@ describe('review round 1', () => {
       })
     })
     expect(tries).toBe(12)
-    expect(resultOf(run, 'dev')).toMatchObject({ done: { mcp: 1, telegram: 1 }, skipped: [] })
+    expect(resultOf(run, 'dev')).toMatchObject({ done: { mcp: 1, schedules: 1 }, skipped: [] })
   })
 
   it('a move of the home refuses a run, and one that is under way waits', async () => {

@@ -26,4 +26,6 @@ export interface FileContent {
 export interface Place {
   label: string
   path: string
+  /** Over the phone's bridge only: a document folder, where the phone may write. Absent on the Mac's own window. */
+  docs?: boolean
 }

@@ -5,7 +5,7 @@ import type { Lang } from '../../shared/i18n'
 import { formatDate, formatTime } from '../../shared/i18n/format'
 import { SkillLearnedCard } from '../chat/parts/SkillLearnedCard'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Clock, Cpu, MessageSquare, UserPlus } from 'lucide-react'
+import { Check, Clock, Cpu, Info, MessageSquare, UserPlus } from 'lucide-react'
 import { actionsForItem, canDiscuss as canDiscussItem, isQuestion, isTodo, itemSummary, itemTitle, SEVERITY_KEY, STUCK_KIND_KEY, isButtonReply, type InboxItem, type InboxKind } from '../../shared/inbox'
 import type { TaskDetail } from '../../shared/home'
 import { botNamesOf, useBots } from '../hooks/useBotNames'
@@ -100,7 +100,9 @@ const STATUS_CHIP: Record<InboxKind, { labelKey: string; tone: Tone }> = {
   engine: { labelKey: 'home.status.failed', tone: 'bad' },
   homebase: { labelKey: 'home.status.stuck', tone: 'bad' },
   'guest-join': { labelKey: 'home.status.awaitingApproval', tone: 'warn' },
-  project: { labelKey: 'home.status.awaitingApproval', tone: 'warn' }
+  project: { labelKey: 'home.status.awaitingApproval', tone: 'warn' },
+  cronMissed: { labelKey: 'home.status.missedRun', tone: 'warn' },
+  notice: { labelKey: 'home.status.notice', tone: 'neutral' }
 }
 function statusChipForTask(status: string): { labelKey: string; tone: Tone } | null {
   if (status === 'review') return STATUS_CHIP.approval
@@ -458,6 +460,9 @@ export function ItemDetail({ item, task, onClose, onTitle, onSent, resolved = fa
         </div>
       )}
       {stuckDetail?.tasks && stuckDetail.tasks.length > 0 && !resolved && <StrandedTasks tasks={stuckDetail.tasks} nameOf={nameOf} />}
+      {target?.kind === 'cronMissed' && target.cronMissed && (
+        <p className="muted-line">{t('inbox.cronMissed.due', { time: `${formatDate(new Date(target.cronMissed.due), lang, 'shortMonth')} ${formatTime(new Date(target.cronMissed.due), lang)}` })}</p>
+      )}
       {reasonText && <Markdown>{reasonText}</Markdown>}
       {questionText && <Markdown>{questionText}</Markdown>}
       {isProposal && item.proposal && <ProposalCard key={item.proposal} id={item.proposal} profile={item.who} />}
@@ -535,6 +540,8 @@ export function ItemDetail({ item, task, onClose, onTitle, onSent, resolved = fa
             <span className="th-av th-av-sys" aria-hidden="true"><UserPlus size={16} strokeWidth={1.7} /></span>
           ) : target?.kind === 'engine' || target?.kind === 'homebase' ? (
             <span className="th-av th-av-sys" aria-hidden="true"><Cpu size={16} strokeWidth={1.7} /></span>
+          ) : target?.kind === 'notice' ? (
+            <span className="th-av th-av-sys" aria-hidden="true"><Info size={16} strokeWidth={1.7} /></span>
           ) : (
             <BotAvatar profile={botProfile} label={sender} size={32} />
           )}

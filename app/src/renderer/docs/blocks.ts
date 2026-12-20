@@ -184,6 +184,37 @@ export function assemble<T>(split: SplitBody, loaded: T[], current: T[], eq: (a:
     }
   }
   for (let k = tail; k > 0; k--) out.push({ orig: m - k })
+  return render(split, out)
+}
+
+/**
+ * As assemble(), but blocks may have changed places (a block moved or duplicated by a command): every current node that
+ * is a loaded one (by identity, else by `eq`) is written from its original source, wherever it now stands. Separators
+ * are kept only between blocks that are still neighbours in the original order.
+ */
+export function assembleAnyOrder<T>(split: SplitBody, loaded: T[], current: T[], eq: (a: T, b: T) => boolean, serialize: (n: T) => string): string {
+  const eol = split.eol ?? '\n'
+  const toEol = (s: string) => (eol === '\n' ? s : s.replace(/\r?\n/g, eol))
+  const at = new Map<T, number>()
+  loaded.forEach((n, j) => at.set(n, j))
+  const used = new Set<number>()
+  const out: OutBlock[] = current.map((c) => {
+    let j = at.get(c)
+    if (j === undefined) {
+      const k = loaded.findIndex((l, i) => !used.has(i) && eq(c, l))
+      j = k < 0 ? undefined : k
+    }
+    if (j !== undefined) {
+      used.add(j)
+      return { orig: j }
+    }
+    return { src: toEol(keepBareLinks(serialize(c).replace(/\n+$/, ''), split.bare)) }
+  })
+  return render(split, out)
+}
+
+function render(split: SplitBody, out: OutBlock[]): string {
+  const eol = split.eol ?? '\n'
   let text = split.bom ?? ''
   out.forEach((b, k) => {
     if (k === 0) text += 'orig' in b && b.orig === 0 ? split.lead : ''

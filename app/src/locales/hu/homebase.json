@@ -112,10 +112,6 @@
       "title": "Induláskor nem értem el a VPS-t",
       "summary": "A helyi állapot szerint indultam; a következő indításkor újra megnézem."
     },
-    "gatewayOther": {
-      "title": "Egy üzenetküldő bot két gépen fut",
-      "summary": "Ezt az üzenetküldő botot egy másik program is használja. Egy botot csak egy helyről lehet figyelni."
-    },
     "syncSkew": {
       "title": "A Mac és a VPS Nissója más verziójú",
       "summary": "Frissítsd a VPS-t. Addig a botok nem egyeznek a két gépen."
@@ -127,7 +123,7 @@
     "shared": {
       "both": "A Mac és a VPS is fut",
       "title": "Két gép",
-      "desc": "Mindkét gép fut. A botok és az ütemezett feladatok azon a gépen futnak, amelyiket a bal felső sarokban kiválasztod.",
+      "desc": "Mindkét gép fut. Minden ütemezett feladat azon a gépen fut, ahol létrehoztad. A bal felső sarokban lévő gépváltó csak azt választja ki, melyik gépet látod.",
       "mac": "Mac",
       "vps": "VPS",
       "skew": "A Mac és a VPS Nissója más verziójú. Frissítsd a VPS-t.",
@@ -141,11 +137,6 @@
       "keepBody": "A VPS-en már vannak botok. A másik gép eltérő fájljait félreteszem, nem törlöm.",
       "keepMac": "A Mac botjai",
       "keepVps": "A VPS botjai",
-      "runsOn": "A botok és az ütemezett feladatok most itt futnak: {{machine}}",
-      "runsOnUnknown": "A botok és az ütemezett feladatok helye még nem ismert.",
-      "backTitle": "Visszaváltasz a Macre?",
-      "backBody": "A VPS most nem érhető el, és a botok, ütemezett feladatok ott futnak. Ha visszaváltasz, ezen a Macen futnak tovább. Amikor a VPS újra elérhető, ott először ellenőrzi ezt, és nem indítja el őket.",
-      "back": "Visszaváltok a Macre",
       "conflictsTitle": "Mindkét gépen módosítva",
       "conflictsDesc": "Ugyanazt a fájlt a Macen és a VPS-en is elmentetted. A később mentett változat maradt meg; a másikat visszaállíthatod.",
       "conflictRow": "{{file}} · megmaradt: {{kept}}",
@@ -184,7 +175,11 @@
     },
     "cronRefused": {
       "title": "A(z) {{job}} ütemezett feladat ezen a gépen nem tud futni: {{machine}}",
-      "summary": "A(z) {{bot}} bot feladatának olyasmi kell, ami itt nincs meg, többnyire egy mappa vagy egy szkript. Másold ide ugyanarra a helyre, vagy módosítsd a feladatot úgy, hogy ne legyen rá szüksége. Óránként újra megpróbálom. Addig a feladat csak akkor fut úgy, ahogy beállítottad, ha a másik gép van kiválasztva."
+      "summary": "A(z) {{bot}} bot feladatának olyasmi kell, ami itt nincs meg, többnyire egy mappa vagy egy szkript. Másold ide ugyanarra a helyre, vagy módosítsd a feladatot úgy, hogy ne legyen rá szüksége. Óránként újra megpróbálom. Addig a feladat itt nem úgy fut, ahogy beállítottad."
+    },
+    "cronMoveFailed": {
+      "title": "A(z) {{job}} ütemezett feladat nem tudott ide költözni: {{machine}}",
+      "summary": "A(z) {{bot}} bot feladatának olyasmi kell, ami ezen a gépen nincs meg, többnyire egy mappa vagy egy szkript. Ezért visszakerült a másik gépre, és ott fut tovább. Ha itt kell futnia, másold ide ugyanarra a helyre, ami hiányzik, és költöztesd át újra."
     },
     "memoryDiffers": {
       "title": "A két gép más memóriát használ",

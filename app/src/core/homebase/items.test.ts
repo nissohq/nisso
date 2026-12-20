@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import type { InboxItem } from '../../shared/inbox'
-import { clearHomebaseItem, HOMEBASE_ITEM_KEY, raiseHomebaseItem, syncConflictItem } from './items'
+import { clearHomebaseItem, clearRetiredHomebaseItems, HOMEBASE_ITEM_KEY, raiseHomebaseItem, syncConflictItem } from './items'
 
 function fakeInbox() {
   let items: InboxItem[] = []
@@ -67,5 +67,16 @@ describe('homebase inbox items', () => {
     expect(inbox.items().map((i) => i.key)).toEqual([HOMEBASE_ITEM_KEY.conflict])
     syncConflictItem(inbox, false, 2)
     expect(inbox.items()).toEqual([])
+  })
+
+  it('the messaging bot conflict item of an older Nisso is cleared once; nothing is written when it is not there', () => {
+    const inbox = fakeInbox()
+    clearRetiredHomebaseItems(inbox)
+    expect(inbox.writes).toBe(0)
+    inbox.upsertExternal({ key: 'homebase:gatewayOther', kind: 'homebase', title: 'x', titleKey: 'homebase.gatewayOther.title', who: 'homebase', at: 1 })
+    raiseHomebaseItem(inbox, 'resting', 1)
+    clearRetiredHomebaseItems(inbox)
+    expect(inbox.items().map((i) => i.key)).toEqual([HOMEBASE_ITEM_KEY.resting])
+    expect('gatewayOther' in HOMEBASE_ITEM_KEY).toBe(false)
   })
 })

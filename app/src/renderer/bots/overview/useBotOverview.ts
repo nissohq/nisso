@@ -37,7 +37,6 @@ async function loadRaw(name: string): Promise<{ raw: Raw; allFailed: boolean }> 
     call(() => api.inbox() as Promise<unknown>),
     call(() => api.cronJobs(name)),
     call(() => api.adminSkills(name)),
-    call(() => api.adminMessagingPlatforms(name)),
     call(() => api.adminMcpServers(name)),
     call(() => api.adminToolsets(name)),
     call(() => api.adminEnvKeys(name)),
@@ -49,21 +48,20 @@ async function loadRaw(name: string): Promise<{ raw: Raw; allFailed: boolean }> 
   ])
   const inbox = ok(r[0]) as import('../../../shared/inbox').InboxItem[] | null
   const nowS = Math.floor(Date.now() / 1000)
-  const usageAll = ok(r[8])
-  const sessions = soft(r[9], [])
-  const soul = soft(r[10], { content: '', exists: false })
-  const profile = ok(r[11])?.find((p) => p.name === name)
+  const usageAll = ok(r[7])
+  const sessions = soft(r[8], [])
+  const soul = soft(r[9], { content: '', exists: false })
+  const profile = ok(r[10])?.find((p) => p.name === name)
   // A bot that has not run this week has no usage row: zero, not missing.
   const usage = usageAll ? (usageAll.find((u) => u.profile === name) ?? { profile: name, sessions: 0, toolCalls: 0, tokens: 0, costUsd: 0, daily: [] }) : null
   const raw: Raw = {
     waiting: Array.isArray(inbox) ? inbox.filter((i) => i.who === name && countsTowardBadge(i, nowS)) : null,
     cron: soft(r[1], []),
     skills: soft(r[2], []),
-    platforms: soft(r[3], []),
-    mcp: soft(r[4], []),
-    toolsets: soft(r[5], []),
-    keys: soft(r[6], []),
-    allowlist: soft(r[7], []),
+    mcp: soft(r[3], []),
+    toolsets: soft(r[4], []),
+    keys: soft(r[5], []),
+    allowlist: soft(r[6], []),
     usage,
     sessions: Array.isArray(sessions) ? sessions : null,
     soul: soul ? (soul.exists ? soul.content : '') : null,

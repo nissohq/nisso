@@ -1,21 +1,61 @@
+import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { join } from 'node:path'
+import fs from 'node:fs'
+import { dirname, join } from 'node:path'
 import type { Exec } from '../exec'
 import { childEnv } from '../../main/engine/env'
 import { applyEnginePolicy } from '../../main/engine/builtin-config'
 import { readPackManifest } from '../../main/engine/pack-manifest'
+import { SERVE_TOKEN_ENV, type ServeAuth } from '../../main/engine/builtin'
 import type { BuiltinLayout } from '../../main/engine/paths'
 import { readEngineState } from '../../main/engine/state'
 import type { CliResult, Engine, EngineStatus, EngineVersion } from '../../main/engine/types'
 import type { MemoryBackend } from '../../shared/engine'
 import { LocalizedError } from '../../shared/i18n/errors'
-import { engineSystemctl, VPS_PORTS } from './units'
+import { engineSystemctl, SERVE_TOKEN_FILE, VPS_PORTS } from './units'
+
+const TOKEN_LINE = new RegExp(`^${SERVE_TOKEN_ENV}=([0-9a-f]{64})\\s*$`, 'm')
+
+const tokenFileOf = (layout: BuiltinLayout): string => join(layout.root, SERVE_TOKEN_FILE)
+
+function readServeToken(file: string): string | null {
+  try {
+    return TOKEN_LINE.exec(fs.readFileSync(file, 'utf8'))?.[1] ?? null
+  } catch {
+    return null
+  }
+}
+
+function writeServeToken(file: string, t: string): void {
+  fs.mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
+  const tmp = `${file}.${process.pid}.tmp`
+  try {
+    fs.writeFileSync(tmp, `${SERVE_TOKEN_ENV}=${t}\n`, { mode: 0o600 })
+    fs.renameSync(tmp, file)
+  } catch (e) {
+    fs.rmSync(tmp, { force: true })
+    throw e
+  }
+}
+
+/**
+ * B1: serve's token on the VPS, the engine unit's EnvironmentFile (`VPS_PATHS.serveToken`). The install writes it; when
+ * it is missing or broken the brain writes a new one (0600) before it starts the engine, so both agree.
+ */
+export function vpsServeToken(layout: BuiltinLayout): string {
+  const file = tokenFileOf(layout)
+  const t = readServeToken(file)
+  if (t) return t
+  const fresh = randomBytes(32).toString('hex')
+  writeServeToken(file, fresh)
+  return fresh
+}
 
 /**
  * The VPS engine: the same built-in layout, but systemd supervises it (`<appId>-engine` with its gateway, and
  * `<appId>-hindsight`). The brain only asks systemd through the sudoers drop-in's exact commands.
  */
-export function systemdEngine(o: { layout: BuiltinLayout; exec: Exec; appId: string; memoryBackend?: () => MemoryBackend; packDir?: string }): Engine {
+export function systemdEngine(o: { layout: BuiltinLayout; exec: Exec; appId: string; memoryBackend?: () => MemoryBackend; packDir?: string }): Engine & { serveAuth(): ServeAuth } {
   const { layout, exec, appId } = o
   const events = new EventEmitter()
   let status: EngineStatus = 'stopped'
@@ -44,6 +84,15 @@ export function systemdEngine(o: { layout: BuiltinLayout; exec: Exec; appId: str
     return { dir, hermes: m.hermes }
   }
   const ports = () => readEngineState(layout).ports
+  let token: string | null = null
+  const currentToken = (): string => (token ??= vpsServeToken(layout))
+  const serveAuth = (): ServeAuth => ({ token: currentToken() })
+  /** Review M1: before every start or restart the file holds the token this brain uses (deleted or changed meanwhile). */
+  const ensureToken = (): void => {
+    const t = currentToken()
+    const file = tokenFileOf(layout)
+    if (readServeToken(file) !== t) writeServeToken(file, t)
+  }
 
   return {
     mode: 'builtin',
@@ -54,6 +103,7 @@ export function systemdEngine(o: { layout: BuiltinLayout; exec: Exec; appId: str
     hindsight: async (profile = 'default') => ({ apiUrl: `http://127.0.0.1:${ports().hindsight ?? VPS_PORTS.hindsight}`, bankId: `${profile}-default` }),
     status: () => status,
     statusDetail: () => null,
+    serveAuth,
     on(_ev, cb) {
       events.on('status', cb)
       return () => events.off('status', cb)
@@ -76,6 +126,8 @@ export function systemdEngine(o: { layout: BuiltinLayout; exec: Exec; appId: str
         hindsightPlugin: !!plugins.hindsight,
         hindsightPack: readEngineState(layout).memory.active !== null || o.memoryBackend?.() === 'hindsight'
       })
+      // B1: the unit reads the token file; it is there before serve starts.
+      ensureToken()
       // The gateway unit has its own ExecCondition (home only); a move's trial leaves it out entirely (spec §4.6).
       await systemctl(opts.gateway === false ? cmd().startCore : cmd().start)
       set('running')
@@ -85,6 +137,7 @@ export function systemdEngine(o: { layout: BuiltinLayout; exec: Exec; appId: str
       set('stopped')
     },
     async restartBackend() {
+      ensureToken()
       await systemctl(cmd().restart)
       set('running')
     },

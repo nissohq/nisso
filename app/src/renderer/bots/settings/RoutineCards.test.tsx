@@ -33,3 +33,48 @@ test('card rows: Run now, the switch, and ⋯ › Delete with a confirm', async 
   fireEvent.click(screen.getByRole('button', { name: 'Yes' }))
   await waitFor(() => expect(api.cronDelete).toHaveBeenCalledWith('j1', 'vesper'))
 })
+
+test('each job says which machine runs it, and moving it is on its ⋯ menu; the list is read again after the move', async () => {
+  expect(routineLine(job({ runs_on: 'mac' }), now)).toContain('runs on the Mac')
+  expect(routineLine(job({ runs_on: 'vps', enabled: false, state: 'paused' }), now)).toContain('runs on the VPS')
+  expect(routineLine(job({ runs_on: 'vps', moving: true }), now)).toContain('moving to the VPS…')
+  const api = { cronMove: vi.fn(async () => undefined) }
+  window.nisso = api as unknown as NissoApi
+  const onChanged = vi.fn()
+  render(<RoutineCards jobs={[job({ runs_on: 'mac' })]} onChanged={onChanged} onEdit={vi.fn()} onNew={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'More: Weekly SEO-report' }))
+  expect(within(screen.getByRole('menu')).queryByRole('menuitem', { name: 'Move to the Mac' })).toBeNull()
+  fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Move to the VPS' }))
+  await waitFor(() => expect(api.cronMove).toHaveBeenCalledWith('j1', 'vps', 'vesper'))
+  await waitFor(() => expect(onChanged).toHaveBeenCalled())
+})
+
+test('with one machine (no runs_on) there is no machine label and no move item; a moving job has no move item', () => {
+  window.nisso = {} as unknown as NissoApi
+  expect(routineLine(job({}), now)).not.toMatch(/runs on|moving/)
+  const { unmount } = render(<RoutineCards jobs={[job({})]} onChanged={vi.fn()} onEdit={vi.fn()} onNew={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'More: Weekly SEO-report' }))
+  expect(within(screen.getByRole('menu')).queryByRole('menuitem', { name: /Move to/ })).toBeNull()
+  unmount()
+  render(<RoutineCards jobs={[job({ runs_on: 'vps', moving: true })]} onChanged={vi.fn()} onEdit={vi.fn()} onNew={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'More: Weekly SEO-report' }))
+  expect(within(screen.getByRole('menu')).queryByRole('menuitem', { name: /Move to/ })).toBeNull()
+})
+
+test('a move cannot be sent twice while on its way, and the list is read again after a failed one too', async () => {
+  let fail: (e: Error) => void = () => undefined
+  const api = { cronMove: vi.fn(() => new Promise<void>((_r, j) => (fail = j))) }
+  window.nisso = api as unknown as NissoApi
+  const onChanged = vi.fn()
+  render(<RoutineCards jobs={[job({ runs_on: 'mac' })]} onChanged={onChanged} onEdit={vi.fn()} onNew={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'More: Weekly SEO-report' }))
+  fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Move to the VPS' }))
+  fireEvent.click(screen.getByRole('button', { name: 'More: Weekly SEO-report' }))
+  const again = within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Move to the VPS' })
+  expect(again).toBeDisabled()
+  fireEvent.click(again)
+  expect(api.cronMove).toHaveBeenCalledTimes(1)
+  fail(new Error('away'))
+  await waitFor(() => expect(onChanged).toHaveBeenCalled())
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+})

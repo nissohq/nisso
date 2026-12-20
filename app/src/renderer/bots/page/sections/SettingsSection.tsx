@@ -8,7 +8,6 @@ import { SkillsTab } from '../../../manage/SkillsTab'
 import { isMobile } from '../../../mobile/platform'
 import { Btn } from '../../../settings/ui'
 import { AllowlistSection } from '../../settings/AllowlistSection'
-import { ChannelsTab } from '../../settings/ChannelsTab'
 import { CronTab } from '../../settings/CronTab'
 import { KeysTab } from '../../settings/KeysTab'
 import { ProfileTab } from '../../settings/ProfileTab'
@@ -94,13 +93,10 @@ export function SettingsSection({ section, meta, onReloadLife }: { section: BotS
       intro = t('bots.settings.intro.mcp', { name: N })
       body = <McpTab cards />
       break
-    case 'messaging':
-      intro = t('bots.settings.intro.messaging', { name: N })
-      banner = <GatewayBanner meta={meta} onChanged={onReloadLife} />
-      body = <ChannelsTab cards />
-      break
     case 'cron':
       intro = t('bots.settings.intro.cron', { name: N })
+      // The gateway runs the bot's scheduled jobs: when it is down, they wait.
+      banner = <GatewayBanner meta={meta} onChanged={onReloadLife} />
       body = <CronTab />
       break
     case 'keys':

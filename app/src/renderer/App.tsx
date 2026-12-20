@@ -176,7 +176,7 @@ export function App() {
     [openItem, store, activeTab, homeItem]
   )
 
-  const tabCtx = useMemo<TabContext>(() => ({ items, close: store.close, retitle: store.retitle, retarget: store.retarget, giveTo: store.giveTo }), [items, store])
+  const tabCtx = useMemo<TabContext>(() => ({ items, close: store.close, retitle: store.retitle, retarget: store.retarget, repath: store.repath, giveTo: store.giveTo }), [items, store])
 
   const navValue = useMemo<Nav>(
     () => ({

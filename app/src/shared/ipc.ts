@@ -2,14 +2,12 @@ import type { EdgeState, EdgeTarget, EdgeView } from './edge'
 import type { UpdateState } from './updates'
 import type { MobileDevice, MobilePairing, MobileStatus } from './mobile'
 import type { HsBank, HsBucket, HsEntity, HsGraph, HsMemoryPage, HsStats } from './hindsight'
-import type { CronJob, CronJobInput, CronJobUpdates, CronRun, DeliveryTarget } from './cron'
+import type { CronJob, CronJobInput, CronJobUpdates, CronRun } from './cron'
 import type {
   AdminProfile,
   AdminSkill,
   BotUsage,
   EnvKey,
-  MessagingPlatform,
-  PlatformUpdate,
   ProfileSoul,
   Toolset,
   AppPrefs,
@@ -86,6 +84,10 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   inboxAnswerBlocked(key: string, text: string): Promise<void>
   inboxRestartStuck(key: string): Promise<void>
   inboxReleaseStuck(key: string): Promise<void>
+  /** A missed run (`cronMissed`): run the job once on this machine; it stays on its home. */
+  inboxRunHere(key: string): Promise<void>
+  /** A missed run: the job moves to this machine. */
+  inboxMoveHere(key: string): Promise<void>
   /** Answer an `ask` item (a bot's question): delivered as a kanban comment, or into the conversation that asked (else kept for `get_owner_answer`).
    * `seen` (`questionId`): the question that the owner saw; refused when another one has its key by now. Older clients send none. */
   inboxAnswerAsk(key: string, text: string, seen?: string): Promise<void>
@@ -254,9 +256,6 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   adminRenameProfile(profile: string, newName: string): Promise<{ name: string }>
   adminToolsets(profile?: string): Promise<Toolset[] | null>
   adminSetToolset(name: string, enabled: boolean, profile: string): Promise<void>
-  adminMessagingPlatforms(profile?: string): Promise<MessagingPlatform[] | null>
-  adminUpdatePlatform(id: string, update: PlatformUpdate, profile: string): Promise<void>
-  adminTestPlatform(id: string, profile: string): Promise<{ ok: boolean; message: string }>
   adminEnvKeys(profile?: string): Promise<EnvKey[] | null>
   adminSetEnvKey(key: string, value: string, profile: string): Promise<void>
   adminDeleteEnvKey(key: string, profile: string): Promise<void>
@@ -283,7 +282,6 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   // ---- cron ----
   cronJobs(profile?: string): Promise<CronJob[]>
   cronRuns(jobId: string, limit?: number, profile?: string): Promise<CronRun[]>
-  cronDeliveryTargets(profile?: string): Promise<DeliveryTarget[]>
   /** `projectId` as at `chatCreate`. `notLinked`: the job is made, but it could not be put into the project. */
   cronCreate(input: CronJobInput, profile?: string, projectId?: string): Promise<CronJob & { notLinked?: true }>
   cronUpdate(id: string, updates: CronJobUpdates, profile?: string): Promise<CronJob>
@@ -291,6 +289,8 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   cronResume(id: string, profile?: string): Promise<void>
   cronTrigger(id: string, profile?: string): Promise<void>
   cronCancel(id: string, profile?: string): Promise<void>
+  /** Task 8: the job runs on `to` from now on. Errors `cron.move.same` (it runs there) and `cron.move.unpaired`. */
+  cronMove(id: string, to: 'mac' | 'vps', profile?: string): Promise<void>
   cronDelete(id: string, profile?: string): Promise<void>
   // ---- projects ----
   /** Every project with its numbers. Nothing else than `projectsSetEnabled` is accepted while the feature is off. */
@@ -362,6 +362,8 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   appsRename(slug: string, title: string): Promise<void>
   /** All published apps, newest first, with live facts (url, thumbnail, desktop install). */
   appsList(): Promise<PublishedAppView[]>
+  /** Phone only (the bridge answers it): a short-lived path, `/api/app/<ticket>/`, that opens this app's current version. */
+  appTicket(slug: string): Promise<{ path: string; expiresAt: number }>
   /** Shows the desktop app in Finder. */
   appsReveal(slug: string): Promise<void>
   /** Moves the desktop app to the Trash. */
@@ -405,7 +407,9 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   onEdgeTarget(cb: (target: EdgeTarget) => void): () => void
   /** The app settings were saved, from whichever window. */
   onAppPrefs(cb: (prefs: AppPrefs) => void): () => void
-  // ---- documents (writes are denied for the phone, see shared/remote.ts) ----
+  // ---- documents (the phone may use them too, see shared/remote.ts) ----
+  /** Whether this machine has documents: yes on the Mac, no on a server without a screen (a VPS; they stay on the Mac). */
+  docsAvailable(): Promise<boolean>
   /** The Documents places (the document folders, Downloads, home folder). */
   docsPlaces(): Promise<Place[]>
   /** A folder listing with document titles, icons, sizes, last author and live bot presence. */
@@ -441,6 +445,8 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   docShare(path: string, profile: string): Promise<void>
   /** Prints the given HTML to a PDF the user saves; false when cancelled. */
   docExportPdf(path: string, html: string): Promise<boolean>
+  /** The same PDF as `docExportPdf`, as bytes, without the save dialog (the phone shares it); at most 20 MB. */
+  docPdf(path: string, html: string): Promise<Uint8Array>
   onDocChanged(cb: (c: DocChange) => void): () => void
   onDocPresence(cb: (p: DocPresence) => void): () => void
   // ---- bot lifecycle, round 24 (every write is denied for the phone, see shared/remote.ts) ----
@@ -563,8 +569,8 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   homebaseVpsRepair(o: VpsRepairInput): Promise<VpsAddressResult | null>
   /** The two-machine sync's state (also on the VPS's own web UI). */
   syncStatus(): Promise<import('./sync').SyncStatus>
-  /** Selects the machine that runs every messaging bot and scheduled job; `force` only after the owner confirmed switching back while the other machine is away. */
-  syncSetActive(to: 'mac' | 'vps', force: boolean): Promise<import('./sync').SwitchResult>
+  /** Selects the machine the app shows (spec 2026-12-18): nothing is paused, resumed or moved by it. */
+  syncSetActive(to: 'mac' | 'vps'): Promise<import('./sync').SwitchResult>
   /** §5.6: the last week's files saved on both machines, not yet settled. */
   syncConflicts(): Promise<import('./sync').ConflictView[]>
   /** Settles a conflict: `restore` brings the other version back as a new save (Restore); otherwise OK. */
@@ -653,6 +659,8 @@ export const IPC = {
   inboxAnswerAsk: 'nisso:inboxAnswerAsk',
   inboxRestartStuck: 'nisso:inboxRestartStuck',
   inboxReleaseStuck: 'nisso:inboxReleaseStuck',
+  inboxRunHere: 'nisso:inboxRunHere',
+  inboxMoveHere: 'nisso:inboxMoveHere',
   inboxDiscussion: 'nisso:inboxDiscussion',
   inboxTalk: 'nisso:inboxTalk',
   inboxSay: 'nisso:inboxSay',
@@ -750,9 +758,6 @@ export const IPC = {
   adminRenameProfile: 'nisso:adminRenameProfile',
   adminToolsets: 'nisso:adminToolsets',
   adminSetToolset: 'nisso:adminSetToolset',
-  adminMessagingPlatforms: 'nisso:adminMessagingPlatforms',
-  adminUpdatePlatform: 'nisso:adminUpdatePlatform',
-  adminTestPlatform: 'nisso:adminTestPlatform',
   adminEnvKeys: 'nisso:adminEnvKeys',
   adminSetEnvKey: 'nisso:adminSetEnvKey',
   adminDeleteEnvKey: 'nisso:adminDeleteEnvKey',
@@ -769,12 +774,12 @@ export const IPC = {
   vaultRemove: 'nisso:vaultRemove',
   cronJobs: 'nisso:cronJobs',
   cronRuns: 'nisso:cronRuns',
-  cronDeliveryTargets: 'nisso:cronDeliveryTargets',
   cronCreate: 'nisso:cronCreate',
   cronUpdate: 'nisso:cronUpdate',
   cronPause: 'nisso:cronPause',
   cronResume: 'nisso:cronResume',
   cronTrigger: 'nisso:cronTrigger',
+  cronMove: 'nisso:cronMove',
   cronCancel: 'nisso:cronCancel',
   cronDelete: 'nisso:cronDelete',
   projects: 'nisso:projects',
@@ -816,6 +821,7 @@ export const IPC = {
   appsRemove: 'nisso:appsRemove',
   appsRename: 'nisso:appsRename',
   appsList: 'nisso:appsList',
+  appTicket: 'nisso:appTicket',
   appsReveal: 'nisso:appsReveal',
   appsUninstall: 'nisso:appsUninstall',
   appsInstall: 'nisso:appsInstall',
@@ -840,6 +846,7 @@ export const IPC = {
   edgeDrag: 'nisso:edgeDrag',
   edgeOpenInApp: 'nisso:edgeOpenInApp',
   edgeTarget: 'nisso:edgeTarget',
+  docsAvailable: 'nisso:docsAvailable',
   docsPlaces: 'nisso:docsPlaces',
   docsList: 'nisso:docsList',
   docOpen: 'nisso:docOpen',
@@ -864,6 +871,7 @@ export const IPC = {
   docSetFavorite: 'nisso:docSetFavorite',
   docShare: 'nisso:docShare',
   docExportPdf: 'nisso:docExportPdf',
+  docPdf: 'nisso:docPdf',
   docChanged: 'nisso:docChanged',
   docPresence: 'nisso:docPresence',
   botLifecycle: 'nisso:botLifecycle',

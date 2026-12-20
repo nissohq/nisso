@@ -57,7 +57,7 @@ beforeEach(async () => {
   const secrets = newPairSecrets()
   writeHubPair(vpsDir, fileSecretBox(join(vpsDir, 'secret.key')), { macId: MAC, ...secrets })
   store = openHubStore(vpsDir)
-  const hub = createHub({ dataDir: vpsDir, self: VPS, store, local: { list: async () => [], setEnabled: async () => undefined } as never, version: () => V, peer: () => MAC, log: () => undefined })
+  const hub = createHub({ dataDir: vpsDir, self: VPS, store, version: () => V, peer: () => MAC, log: () => undefined })
   devices = new DeviceStore(new StateFile(join(vpsDir, 'mobile-devices.json')))
   let origins: string[] = []
   auth = createBridgeAuth({ id: VPS, devices, origins: () => origins, log: authLog(join(vpsDir, 'auth-log.jsonl')) })
@@ -123,27 +123,27 @@ describe('Mac ↔ hub over the public address', () => {
   it('syncs with a device session and the sync token; a restarted VPS costs one refresh', async () => {
     const c = client()
     expect((await c.hello()).skew).toBeNull()
-    expect(await c.owners()).toEqual([])
+    expect(await c.active()).toBeNull()
     // Every session is gone (a brain restart): the 401 is followed by one fresh session.
     auth.sessions.dropAll()
-    expect(await c.owners()).toEqual([])
+    expect(await c.active()).toBeNull()
     expect(c.revoked?.()).toBe(false)
   })
 
   it('without the device key the sync token alone gets nothing; a revoked Mac hears it', async () => {
     const bare = hubClient({ pair, self: MAC, version: () => V, fetch: pinnedFetch(origin, pin) })
-    await expect(bare.owners()).rejects.toThrow(/http 401/)
+    await expect(bare.active()).rejects.toThrow(/http 401/)
     const c = client()
-    await c.owners()
+    await c.active()
     devices.revoke(pair.deviceId!)
-    await expect(c.owners()).rejects.toBeInstanceOf(HubRevoked)
+    await expect(c.active()).rejects.toBeInstanceOf(HubRevoked)
     expect(c.revoked?.()).toBe(true)
   })
 
   it('another Mac\'s key with this sync token is refused (D28)', async () => {
     const key = newMacDeviceKey()
     const other = devices.addKeyDevice({ name: 'Other', kind: 'mac', machineId: '33333333-3333-4333-8333-333333333333', alg: key.alg, publicKey: key.publicKey })
-    await expect(client({ ...pair, deviceId: other.id, deviceKey: key.privateKey }).owners()).rejects.toThrow(/auth/)
+    await expect(client({ ...pair, deviceId: other.id, deviceKey: key.privateKey }).active()).rejects.toThrow(/auth/)
   })
 
   it('a wrong pin never sends anything', async () => {

@@ -1,12 +1,14 @@
-import type { CronJob, CronJobInput, CronJobUpdates, CronRun, DeliveryTarget } from '../../shared/cron'
+import type { CronJob, CronJobInput, CronJobUpdates, CronRun } from '../../shared/cron'
 import { EngineHttpError, type EngineHttp } from '../engine-api/http'
 import { AdminError } from './admin'
 import { ownProfiles, SHARE_PROFILE } from '../../shared/sharing'
-import { cronElsewhere, cronOwnerPause } from '../../core/sync/guard'
+import { cronElsewhere, cronHome, cronMove as moveJob, cronMoving, cronOwnerPause } from '../../core/sync/guard'
 
 type Http = Pick<EngineHttp, 'get' | 'send'>
 
 const DEFAULT_PROFILE = 'default'
+/** Nisso has no messaging channels: a job's results and its failure notices go to the app, whatever was asked. */
+const APP_DELIVER = 'local'
 
 /** Same mapping as the other admin calls: 404 -> notfound, other HTTP errors -> http. */
 async function wrap<T>(p: Promise<T>): Promise<T> {
@@ -41,11 +43,19 @@ export function createCronAdmin(http: Http) {
     return own.map(asOwnerSees)
   }
 
-  /** Phase 3: a job the other machine runs is shown with the owner's own pause, and where it runs. */
+  /**
+   * Phase 3: each job says where it runs (its home); one the other machine runs is shown with the owner's own pause. One
+   * on its way to its new home says so (`moving`, its home already the new one) until that machine has taken it over.
+   */
   function asOwnerSees(j: CronJob): CronJob {
-    const where = cronElsewhere(j.profile || DEFAULT_PROFILE, j.id)
-    if (!where) return j
-    return { ...j, enabled: !where.paused, state: where.paused ? 'paused' : 'scheduled', next_run_at: null, runs_on: where.on, owner_paused: where.paused }
+    const profile = j.profile || DEFAULT_PROFILE
+    const moving = cronMoving(profile, j.id) ? { moving: true } : {}
+    const where = cronElsewhere(profile, j.id)
+    if (!where) {
+      const home = cronHome(profile, j.id)
+      return home ? { ...j, runs_on: home, ...moving } : j
+    }
+    return { ...j, enabled: !where.paused, state: where.paused ? 'paused' : 'scheduled', next_run_at: null, runs_on: where.on, owner_paused: where.paused, ...moving }
   }
 
   async function cronRuns(jobId: string, limit = 20, profile?: string): Promise<CronRun[]> {
@@ -53,16 +63,12 @@ export function createCronAdmin(http: Http) {
     return Array.isArray(r?.runs) ? r.runs : []
   }
 
-  async function cronDeliveryTargets(profile?: string): Promise<DeliveryTarget[]> {
-    const r = await wrap(http.get<{ targets?: DeliveryTarget[] }>('/api/cron/delivery-targets', q(profile)))
-    return Array.isArray(r?.targets) ? r.targets : []
-  }
-
   async function cronCreate(input: CronJobInput, profile?: string): Promise<CronJob> {
     assertOwnProfile(profile)
     const schedule = typeof input?.schedule === 'string' ? input.schedule.trim() : ''
     if (!schedule) throw new AdminError('http', 'admin.scheduleRequired')
-    const body = { ...input, schedule, deliver: input.deliver || 'local' }
+    const { failure_deliver: _f, ...rest } = input as CronJobInput & { failure_deliver?: unknown }
+    const body = { ...rest, schedule, deliver: APP_DELIVER }
     return wrap(http.send<CronJob>('POST', '/api/cron/jobs', body, q(profile)))
   }
 
@@ -93,6 +99,14 @@ export function createCronAdmin(http: Http) {
       const { enabled: _e, ...rest } = updates as Record<string, unknown>
       updates = rest as CronJobUpdates
     }
+    // What the listing adds (where it runs, a move on its way, the owner's pause there) is the app's, never the engine's.
+    if (updates) {
+      const { runs_on: _r, moving: _m, owner_paused: _o, ...rest } = updates as CronJobUpdates & Pick<CronJob, 'runs_on' | 'moving' | 'owner_paused'>
+      updates = rest
+    }
+    if (updates && Object.hasOwn(updates, 'deliver')) updates = { ...updates, deliver: APP_DELIVER }
+    // An empty one is cleared (failures then go where the results go); any other goes to the app.
+    if (updates && Object.hasOwn(updates, 'failure_deliver') && updates.failure_deliver) updates = { ...updates, failure_deliver: APP_DELIVER }
     return wrap(http.send<CronJob>('PUT', job(id), { updates }, q(profile)))
   }
 
@@ -100,6 +114,13 @@ export function createCronAdmin(http: Http) {
     await assertOwnJob(id, profile)
     if ((name === 'pause' || name === 'resume') && cronOwnerPause(profile || DEFAULT_PROFILE, id, name === 'pause')) return
     await wrap(http.send('POST', `${job(id)}/${name}`, undefined, q(profile)))
+  }
+
+  /** Task 8: the job's home becomes the other machine (`to`); the sync hands it over. */
+  async function cronMove(id: string, to: 'mac' | 'vps', profile?: string): Promise<void> {
+    if (to !== 'mac' && to !== 'vps') throw new AdminError('notfound', 'admin.notFound')
+    await assertOwnJob(id, profile)
+    await moveJob(profile || DEFAULT_PROFILE, String(id), to)
   }
 
   async function cronDelete(id: string, profile?: string): Promise<void> {
@@ -110,13 +131,13 @@ export function createCronAdmin(http: Http) {
   return {
     cronJobs,
     cronRuns,
-    cronDeliveryTargets,
     cronCreate,
     cronUpdate,
     cronPause: action('pause'),
     cronResume: action('resume'),
     cronTrigger: action('trigger'),
     cronCancel: action('cancel'),
+    cronMove,
     cronDelete
   }
 }

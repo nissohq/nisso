@@ -1,13 +1,11 @@
 import { join } from 'node:path'
 import type { CoreServices } from '../core/services'
-import { raiseHomebaseItem } from '../core/homebase/items'
+import { clearRetiredHomebaseItems } from '../core/homebase/items'
 import { machineId } from '../core/homebase/machine-id'
 import { readHomeState } from '../core/homebase/state'
-import { conflictPolicy, watchGatewayLog } from '../core/sync/conflict-watch'
-import { gateConfigs } from '../core/sync/gateway'
 import { createHub, type Hub } from '../core/sync/hub'
 import { openHubStore } from '../core/sync/hub-store'
-import { gatewaySync, engineLocalGateway } from '../core/sync/machine'
+import { selectionSync } from '../core/sync/machine'
 import { hubKey, hubMacId, hubPaired } from '../core/sync/pair'
 import { openDocStore, wireDoc } from '../core/sync/doc-store'
 import { openMemStore } from '../core/sync/memory-store'
@@ -15,61 +13,78 @@ import { projectSync } from '../core/sync/project-sync'
 import { engineMemorySync } from '../core/sync/memory-wiring'
 import { conflictViews, cronItems, engineConfigSync, mcpPlaceViews, settleConflict } from '../core/sync/config-wiring'
 import { setBotRenamedListener, setCronHook } from '../core/sync/guard'
-import { cronSync, httpCronApi } from '../core/sync/cron-sync'
+import { cronSync, httpCronApi, type Selection } from '../core/sync/cron-sync'
+import { onlineTracker } from '../core/sync/cron-missed'
+import { dropHeldRunTime } from '../core/sync/cron-back-hold'
+import { cronFlock } from './flock'
 import { SYNC_DIR } from '../core/sync/hub-store'
 import type { SecretBox } from '../core/host'
 import { serverHost } from './host'
 import { corePackId, syncVersion } from '../core/sync/version'
-import { nissoProfileHome } from '../core/move/nisso'
 import { builtinLayout } from '../main/engine/paths'
 import type { Engine } from '../main/engine/types'
 import { kanbanSwitch, questionsSwitch } from '../main/prefs'
 import { listProfiles } from '../main/vault/service'
 import { APP_VERSION } from '../shared/app-version'
 import { homeMode } from '../shared/homebase'
+import type { SkewReason } from '../shared/sync'
 import { hubGatewayControl, setGatewayControl } from '../core/sync/control'
+import { oneAtATime } from '../core/sync/one-at-a-time'
 
-/** How often the VPS reconciles its own platforms against its table (it is the hub: no network in between). */
+/** How often the VPS runs its own sync passes (it is the hub: no network in between). */
 const PASS_MS = 15_000
+
+/**
+ * The selection as the VPS's cron gate reads it, for jobs that have no home yet. While the Mac's last request was
+ * skewed (or it has not talked to this hub since the VPS was updated: unknown) the Mac pauses its own gate and keeps
+ * running what it ran, so a switch here must not give those jobs a home, resume or pause them (`frozen`).
+ */
+export function vpsSelection(sel: { machine: string | null; epoch: number | null }, self: string, macSkew: SkewReason | undefined): Selection {
+  return { self: sel.machine === self, epoch: sel.epoch, ...(macSkew !== null ? { frozen: true } : {}) }
+}
 
 export interface HubSide {
   hub: Hub
-  /** The start gate (§8), before the engine starts: every platform the Mac owns is switched off in the configs. */
-  gate(): void
-  /** The reconcile loop and the gateway log watch; after the engine started. */
+  /** The sync loop; after the engine started. */
   start(): void
   stop(): void
 }
 
 /**
  * The VPS's part of "Nisso on two machines" (spec 2026-12-12): only in shared mode with a paired Mac. The hub routes
- * go on the bridge; the VPS's own machine runs the same gateway loop as the Mac, in process.
+ * go on the bridge; the VPS's own machine runs the same sync as the Mac, in process. Its engine gateway runs whatever
+ * is selected (spec 2026-12-18): nothing here starts, stops or gates it.
  */
 export function hubSide(o: { dataDir: string; core: CoreServices; engine: Engine; packDir?: string; box?: SecretBox }): HubSide | null {
   if (homeMode(readHomeState(join(o.dataDir, 'homebase'))) !== 'shared' || !hubPaired(o.dataDir)) return null
   const self = machineId(o.dataDir)
   const store = openHubStore(o.dataDir)
-  const local = engineLocalGateway({ http: o.core.http, home: () => o.engine.home(), profiles: () => listProfiles(join(o.engine.home(), 'profiles')) })
   const version = () => syncVersion({ app: APP_VERSION, core: corePackId(builtinLayout(o.dataDir), o.packDir) })
   const docs = openDocStore(o.dataDir)
   const mem = openMemStore(o.dataDir)
-  const hub = createHub({ dataDir: o.dataDir, self, store, local, version, peer: () => hubMacId(o.dataDir), waiting: () => o.core.inbox.items().length, docs, mem })
+  const hub = createHub({ dataDir: o.dataDir, self, store, version, peer: () => hubMacId(o.dataDir), waiting: () => o.core.inbox.items().length, docs, mem })
   // Phase 2 (§5, §6): this machine's own config sync, against the hub in process.
   const key = hubKey(o.dataDir, o.box ?? serverHost(o.dataDir).secretBox)
   const kindOf = (id: string): 'mac' | 'vps' | null => (id === self ? 'vps' : id === hubMacId(o.dataDir) ? 'mac' : null)
   const syncDir = join(o.dataDir, SYNC_DIR)
   const profiles = () => listProfiles(join(o.engine.home(), 'profiles'))
+  // A server does not sleep: online since its start (one grace before a new item), only a restart resets it.
+  const vpsOnline = onlineTracker(Date.now(), true)
   const cron = key
     ? cronSync({
         syncDir,
         self,
+        selfName: 'vps',
         home: () => o.engine.home(),
         api: httpCronApi(o.core.http),
+        // B7: the run time of a job held at the start goes under the engine's own lock (util-linux flock).
+        dropRunTime: (profile, id) => dropHeldRunTime({ home: o.engine.home(), profile, id, lock: cronFlock }),
         events: cronItems(o.core.inbox, 'VPS'),
-        // No selection yet: the Mac runs the jobs, as before the VPS was added.
+        // Each job runs on its home (spec 2026-12-18). For a job without one yet: no selection means the Mac runs it,
+        // as before the VPS was added; while the Mac is on another version the selection decides nothing.
         selected: () => {
-          const s = loop.selection()
-          return { self: s.machine === self, epoch: s.epoch, forced: s.forced }
+          const mac = hubMacId(o.dataDir)
+          return vpsSelection(loop.selection(), self, mac ? store.lastSkew(mac) : undefined)
         }
       })
     : undefined
@@ -84,8 +99,14 @@ export function hubSide(o: { dataDir: string; core: CoreServices; engine: Engine
         profiles,
         inbox: o.core.inbox,
         kindOf,
-        owners: () => loop.state().owners,
         cron,
+        // A missed run of the Mac's jobs (spec 2026-12-18 decision 3): the Mac is seen when it talks to the hub.
+        homeSeenAt: () => {
+          const mac = hubMacId(o.dataDir)
+          return mac ? store.lastSeen(mac) : null
+        },
+        // The hub is in process, so "reached" says nothing of the Mac; the Mac's last-seen time decides.
+        watch: () => ({ reached: false, onlineSince: vpsOnline.since() }),
         projects: cron && projectSync({ store: o.core.projectStore, cron, questions: questionsSwitch(o.core.prefs), kanban: kanbanSwitch(o.core.prefs) }),
         // An import runs on the Mac only.
         between: (fn) => fn(),
@@ -117,10 +138,10 @@ export function hubSide(o: { dataDir: string; core: CoreServices; engine: Engine
     inbox: o.core.inbox
   })
   let configOk = false
-  const loop = gatewaySync({ dataDir: o.dataDir, self, hub: hub.forCaller(self), local })
+  const loop = selectionSync({ dataDir: o.dataDir, self, hub: hub.forCaller(self) })
   let timer: ReturnType<typeof setInterval> | null = null
-  let watch: { stop(): void } | null = null
-  const pass = async (): Promise<void> => {
+  // One at a time (the cron gate cannot run twice at once): a move's pass and the timer's share one.
+  const pass = oneAtATime(async (): Promise<void> => {
     await loop.pass().catch(() => undefined)
     if (!config) return
     try {
@@ -135,7 +156,7 @@ export function hubSide(o: { dataDir: string; core: CoreServices; engine: Engine
     } catch (e) {
       console.warn(`[sync] memory pass failed: ${e instanceof Error ? e.message : String(e)}`)
     }
-  }
+  })
   const gw = hubGatewayControl({ self, macId: () => hubMacId(o.dataDir), store, hub: hub.forCaller(self) })
   const control: typeof gw = {
     ...gw,
@@ -154,42 +175,39 @@ export function hubSide(o: { dataDir: string; core: CoreServices; engine: Engine
   }
   return {
     hub,
-    gate() {
-      const home = o.engine.home()
-      const homes = listProfiles(join(home, 'profiles')).map((profile) => ({ profile, home: nissoProfileHome(home, profile) }))
-      const stopped = gateConfigs(homes, store.owners(), self)
-      if (stopped.length) console.info(`[sync] start gate: ${stopped.length} platform(s) owned by the Mac switched off here`)
-    },
     start() {
       setGatewayControl(control)
+      clearRetiredHomebaseItems(o.core.inbox)
       if (config) setBotRenamedListener((from, to) => config.renamed(from, to))
       if (cron)
         setCronHook({
           elsewhere: (profile, id) => {
             const e = cron.elsewhere(profile, id)
-            return e ? { on: 'mac', paused: e.paused } : null
+            return e ? { on: cron.homeOf(profile, id) ?? 'mac', paused: e.paused } : null
           },
-          ownerPause: (profile, id, paused) => cron.ownerPause(profile, id, paused)
+          homeOf: (profile, id) => cron.homeOf(profile, id),
+          moving: (profile, id) => cron.moving(profile, id),
+          ownerPause: (profile, id, paused) => cron.ownerPause(profile, id, paused),
+          move: async (profile, id, to) => {
+            await cron.move(profile, id, to)
+            void pass().catch(() => undefined)
+          },
+          runHere: (profile, uid) => cron.runHere(profile, uid),
+          moveHere: async (profile, uid) => {
+            await cron.move(profile, uid, 'vps')
+            void pass().catch(() => undefined)
+          }
         })
       config?.sweep()
       void pass()
       timer = setInterval(() => void pass(), PASS_MS)
       timer.unref?.()
-      watch = watchGatewayLog({
-        home: o.engine.home(),
-        onConflict: conflictPolicy({
-          ownsPlatform: (p) => store.owners().some((r) => r.platform === p && r.owner === self),
-          pass,
-          tellOwner: () => void raiseHomebaseItem(o.core.inbox, 'gatewayOther')
-        })
-      })
     },
     stop() {
       setGatewayControl(null)
       setBotRenamedListener(null)
       setCronHook(null)
       if (timer) clearInterval(timer)
-      watch?.stop()
       store.close()
       docs.close()
       mem.close()

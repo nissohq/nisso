@@ -47,9 +47,6 @@ import { vpsApi } from './vps-api'
 import { forgetVpsSessions } from '../sync/vps-net'
 import { electronHost } from '../host-electron'
 import { applySeed, collectSeed, type SeedCounts, type SeedManifest } from '../../core/sync/seed'
-import { configPlatforms } from '../../core/sync/gateway'
-import { engineLocalGateway, UNOWNED_PLATFORMS } from '../../core/sync/machine'
-import { nissoProfileHome } from '../../core/move/nisso'
 import { listProfiles } from '../vault/service'
 import { bootMacSync } from '../sync/boot'
 import { currentMacSync } from '../sync/wiring'
@@ -286,23 +283,12 @@ export function homebaseDeps(s: Services, o: HomebaseWiringOptions): HomebaseIpc
     })
   }
 
-  /**
-   * Spec 2026-12-12 §13.1: this Mac's shared set (every own bot; no runs) with Nisso memory snapshots, and the
-   * messaging platforms it runs (from its engine, and from the configs when the engine does not answer).
-   */
+  /** Spec 2026-12-12 §13.1: this Mac's shared set (every own bot; no runs) with Nisso memory snapshots. */
   const seed = async (out: string, opts: { botsToo: boolean } = { botsToo: true }): Promise<SeedManifest> => {
     const home = s.engine.home()
     const profiles = listProfiles(join(home, 'profiles'))
-    const local = engineLocalGateway({ http: s.http, home: () => home, profiles: () => profiles })
-    const on = new Set<string>()
-    for (const p of await local.list().catch(() => [])) if (p.enabled) on.add(`${p.profile}\u0000${p.platform}`)
-    for (const p of profiles) for (const pl of configPlatforms(nissoProfileHome(home, p))) if (!UNOWNED_PLATFORMS.has(pl)) on.add(`${p}\u0000${pl}`)
-    const gateways = [...on].map((k) => {
-      const [profile, platform] = k.split('\u0000')
-      return { profile, platform }
-    })
     const nisso = nissoMoveTools(coreRunCli(layout, 300_000))
-    return collectSeed({ home, profiles: opts.botsToo ? profiles : [], out, snapshot: nisso.snapshot, nissoMemory: s.prefs.get().engine.memory === 'nisso', gateways })
+    return collectSeed({ home, profiles: opts.botsToo ? profiles : [], out, snapshot: nisso.snapshot, nissoMemory: s.prefs.get().engine.memory === 'nisso' })
   }
   /** §13.1 reinstall, "keep the VPS's bots": laid down here; this Mac's differing files go to `sync/seed-backup-<stamp>`. */
   const applyHere = (dir: string): Promise<SeedCounts> =>

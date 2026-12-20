@@ -26,7 +26,7 @@ from import_shared import (
     read_text, settle_secrets, stage_skills, texts_in, write_json,
 )
 from openclaw_sessions import count_sessions, export_sessions, has_transcripts
-from openclaw_settings import HOME_NAMES, load_env, load_json5, load_settings, missing_ref, plain_refs
+from openclaw_settings import HOME_NAMES, load_env, load_json5, load_settings, plain_refs
 
 _SCRIPT = Path(__file__).resolve().parent / "vendor" / "openclaw_to_hermes.py"
 _INCLUDE = "skills,shared-skills,mcp-servers"
@@ -35,8 +35,9 @@ _AGENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 _SYSTEM_AGENTS = {"openclaw", "crestodian"}  # OpenClaw's own, for its setup
 _PERSONA = ("SOUL.md", "IDENTITY.md", "AGENTS.md")
 _DAILY = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?:-.*)?\.md", re.I)
-# Under `channels` too, but no one chats there. Two have another name in the engine.
-_NO_CHANNEL = {"telegram", "defaults", "modelByChannel", "webchat"}
+# Under `channels` too, but no one chats there. Two have another name in the engine. Nisso has no channels, so they
+# are only named, and nothing of theirs is staged.
+_NO_CHANNEL = {"defaults", "modelByChannel", "webchat"}
 _CHANNEL_NAMES = {"msteams": "teams", "googlechat": "google_chat"}
 # A variable that switches a channel on without any settings, for its standard account.
 _CHANNEL_VARIABLES = {
@@ -44,7 +45,7 @@ _CHANNEL_VARIABLES = {
     "MATTERMOST_BOT_TOKEN": "mattermost", "LINE_CHANNEL_ACCESS_TOKEN": "line", "IRC_HOST": "irc", "MSTEAMS_APP_ID": "msteams",
     "GOOGLE_CHAT_SERVICE_ACCOUNT": "googlechat", "GOOGLE_CHAT_SERVICE_ACCOUNT_FILE": "googlechat", "QQBOT_APP_ID": "qqbot",
     "NOSTR_PRIVATE_KEY": "nostr", "ZALO_BOT_TOKEN": "zalo", "SYNOLOGY_CHAT_TOKEN": "synology-chat",
-    "NEXTCLOUD_TALK_BOT_SECRET": "nextcloud-talk",
+    "NEXTCLOUD_TALK_BOT_SECRET": "nextcloud-talk", "TELEGRAM_BOT_TOKEN": "telegram",
 }
 # A binding with one of these is about one chat, not about the bot.
 _ONE_CHAT = ("peer", "parentPeer", "guildId", "teamId", "roles")
@@ -102,7 +103,6 @@ class OpenClawSource:
         with tempfile.TemporaryDirectory(dir=out, prefix=".work-", ignore_cleanup_errors=True) as tmp:
             jobs = self._jobs(agent, Path(tmp), problems)
             converted, left_out, cut = _convert(skills, servers, Path(tmp), out / "skills", problems)
-            telegram, dropped = self._telegram(agent, Path(tmp), problems)
         settled, missing, secrets = {}, {}, {}
         for name, server in converted.items():
             with problems.part("config"):
@@ -113,14 +113,11 @@ class OpenClawSource:
                     secrets[name] = places
         write_json(out / "config.json", {**_label(agent, problems), "toolsets": None, "mcp_servers": settled, "missing_keys": missing, "secret_places": secrets})
         write_json(out / "cron.json", {"jobs": [], "missing_keys": {}, "missing_scripts": [], "importable": False, "names": jobs})
-        telegram, lost = settle_secrets(telegram, self._env, with_keys)
-        write_json(out / "telegram.json", {"env": telegram, "missing_keys": lost})
         not_brought = [
             *_other_texts(agent.workspace, problems),
             *self._skills_elsewhere(agent, problems),
             *(f"mcp_oauth:{name}" for name, s in servers.items() if s.oauth),
             *(f"mcp_fields:{name}" for name, s in servers.items() if s.unknown or name in cut),
-            *dropped,
             *(["session_store"] if self._has_own_store(agent) else []),
         ]
         return {"problems": problems, "left_out": left_out, "not_brought": not_brought}
@@ -216,8 +213,6 @@ class OpenClawSource:
                     "uses_source_path": names_folder(
                         [server, filled], [self.root, agent.workspace], ["OPENCLAW_STATE_DIR", "OPENCLAW_WORKSPACE_DIR"]),
                 })
-        telegram, _ = self._telegram(agent, work, problems)
-        has_bot = bool(settle_secrets(telegram, self._env, True)[0].get("TELEGRAM_BOT_TOKEN"))
         sessions, sessions_error = count_sessions(agent.id, agent.sessions, agent.transcripts, work)
         return {
             "id": agent.id,
@@ -231,8 +226,7 @@ class OpenClawSource:
             "sessions_error": sessions_error,
             "schedules": len(self._jobs(agent, work, problems)),
             "tasks": 0,
-            "telegram": has_bot,
-            "channels": sorted([*self._channels(agent, problems), *(["telegram"] if telegram and not has_bot else [])]),
+            "channels": sorted(self._channels(agent, problems)),
             "problems": problems,
         }
 
@@ -312,12 +306,16 @@ class OpenClawSource:
         out = []
         with problems.part("config"):
             by_variable = {channel for name, channel in _CHANNEL_VARIABLES.items() if self._env.get(name)}
-            for name, block in {**dict.fromkeys(sorted(by_variable), {}), **_dict(self._config.get("channels"))}.items():
+            listed = {k: v for k, v in _dict(self._config.get("channels")).items() if v is not None}
+            for name, block in {**dict.fromkeys(sorted(by_variable), {}), **listed}.items():
                 if not isinstance(block, dict) or not (block or name in by_variable):
                     continue
                 if name in _NO_CHANNEL or block.get("enabled") is False:
                     continue
-                accounts = list(_dict(block.get("accounts"))) or ["default"]
+                accounts = list(_dict(block.get("accounts")))
+                # The standard account is there too when settings of its own stand beside the others, or a variable is set.
+                if not accounts or name in by_variable or any(k in block for k in ("botToken", "tokenFile", "token")):
+                    accounts.append("default")
                 standard = _standard_account(block, accounts)
                 if any(self._owner(name, a, standard) == agent.id for a in accounts):
                     out.append(_CHANNEL_NAMES.get(name, name))
@@ -336,67 +334,6 @@ class OpenClawSource:
             if wanted == "*":
                 everywhere = everywhere or self._known(b.get("agentId"))
         return everywhere or self._known(None)
-
-    def _paired(self, account: str, work: Path, problems: Problems) -> list[Any]:
-        """Who was let in by pairing: rows in the newer versions' database, one file per account before."""
-        people: list[Any] = []
-        folder = self.root / "credentials"
-        for file in [folder / f"telegram-{account}-allowFrom.json", *([folder / "telegram-allowFrom.json"] if account == "default" else [])]:
-            with problems.part("config"):
-                people += _list(_dict(load_json5(read_text(file) or "{}")).get("allowFrom"))
-        with problems.part("config"):
-            db = self.root / "state" / "openclaw.sqlite"
-            if db.exists():
-                people += query_source(db, work, lambda conn: _database_paired(conn, account))
-        return people
-
-    def _telegram(self, agent: Agent, work: Path, problems: Problems) -> tuple[dict[str, str], list[str]]:
-        """The token of the agent's bot and who may write to it, in the engine's variables, and the codes of what cannot
-        come along. Empty without a bot."""
-        env: dict[str, str] = {}
-        dropped: list[str] = []
-        with problems.part("config"):
-            block = _dict(_dict(self._config.get("channels")).get("telegram"))
-            accounts = {name: _dict(a) for name, a in _dict(block.get("accounts")).items()}
-            if not accounts or self._token(block, {}, True):
-                accounts.setdefault("default", {})
-            standard = _standard_account(block, list(accounts))
-            # One bot per agent: one that is switched on and the standard one first.
-            for name, account in sorted(accounts.items(), key=lambda a: (a[1].get("enabled") is False, a[0] != standard)):
-                token = self._token(block, account, name == "default")
-                if not token or self._owner("telegram", name, standard) != agent.id:
-                    continue
-                if env:
-                    if token != env["TELEGRAM_BOT_TOKEN"]:
-                        dropped.insert(0, "telegram_second_bot")
-                        break
-                    continue
-                both = {**block, **account}
-                allowed = list(_list(both.get("allowFrom")))
-                if both.get("dmPolicy") not in ("allowlist", "disabled"):  # with these, pairing does not let anyone in
-                    allowed += self._paired(name, work, problems)
-                listed = [re.sub(r"^(?:telegram|tg):", "", str(p).strip(), flags=re.I) for p in allowed]
-                people = [p for p in dict.fromkeys(listed) if re.fullmatch(r"\d+", p)]  # the engine knows people by number only
-                if any(p not in people for p in listed if p):
-                    dropped.append("telegram_allowed_by_name")
-                if both.get("groupAllowFrom") or both.get("groups"):
-                    dropped.append("telegram_groups")
-                env = {"TELEGRAM_BOT_TOKEN": token, **({"TELEGRAM_ALLOWED_USERS": ",".join(people)} if people else {})}
-        return env, dropped
-
-    def _token(self, block: dict, account: dict, standard: bool) -> str | None:
-        """As OpenClaw looks for it. One that is set but cannot be had is a reference to nothing."""
-        for settings in (account, block):
-            if settings.get("tokenFile"):
-                for file in self._paths(settings["tokenFile"]):
-                    if file.is_file() and not file.is_symlink() and file.stat().st_size < 10_000:
-                        return read_text(file).strip() or missing_ref(f"file {file}")
-                return missing_ref(f"file {settings['tokenFile']}")
-            token = plain_refs(settings.get("botToken"))
-            if isinstance(token, str) and token.strip():
-                return re.sub(r"^\$([A-Z][A-Z0-9_]*)$", r"${\1}", token.strip())
-        return "${TELEGRAM_BOT_TOKEN}" if standard and self._env.get("TELEGRAM_BOT_TOKEN") else None
-
 
 def open_source(root: Path) -> OpenClawSource:
     return OpenClawSource(root)
@@ -489,14 +426,6 @@ def _persona(workspace: Path, problems: Problems) -> bytes:
             if raw.decode("utf-8-sig").strip():
                 texts.append(raw)
     return b"\n\n".join(texts)
-
-
-def _database_paired(conn: sqlite3.Connection, account: str) -> list[str]:
-    has = {r[1] for r in conn.execute("PRAGMA table_info(channel_pairing_allow_entries)")}
-    if not {"channel_key", "account_id", "entry"} <= has:
-        return []
-    query = "SELECT entry FROM channel_pairing_allow_entries WHERE channel_key = 'telegram' AND account_id = ? ORDER BY rowid"
-    return [r[0] for r in conn.execute(query, (account,))]
 
 
 def _holds_skill(place: Path) -> bool:

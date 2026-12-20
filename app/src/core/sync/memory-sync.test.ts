@@ -12,7 +12,6 @@ import { fts5Python, NISSO_CLI } from '../../main/memory/fixtures'
 import type { RunCli } from '../../main/memory/sink'
 import { fileSecretBox } from '../secret-box'
 import { hubClient, HubUnreachable } from './client'
-import type { LocalGateway } from './gateway'
 import { createHub } from './hub'
 import { openHubStore, type HubStore } from './hub-store'
 import { ENTRY_DELIMITER, memEntries, mergeMemFile, mergeMemory, type MemoryRow } from './memory-items'
@@ -323,7 +322,7 @@ describe('memory routes over HTTP', () => {
     const mem: MemStore = openMemStore(hubDir)
     stores.push(s, mem)
     const V = { protocol: SYNC_PROTOCOL, app: '1.0.0', core: 'core-4' }
-    const hub = createHub({ dataDir: hubDir, self: VPS, store: s, local: {} as LocalGateway, version: () => V, log: () => undefined, mem })
+    const hub = createHub({ dataDir: hubDir, self: VPS, store: s, version: () => V, log: () => undefined, mem })
     const server = http.createServer((req, res) => void hub.handle(req, res, (req.url ?? '').split('?')[0]))
     servers.push(server)
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))

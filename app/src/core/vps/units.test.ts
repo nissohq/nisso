@@ -172,4 +172,31 @@ describe('vps systemd units', () => {
   it('the engine the units start is the core pack entry under engine-pack/ (pack.json hermes.entry)', () => {
     expect(VPS_PATHS.engineBin).toBe(`${VPS_PATHS.enginePack}/hermes/bin/hermes`)
   })
+
+  it('B1: serve gets its stable token from an EnvironmentFile only; the unit text carries no token, the gateway none at all', () => {
+    const u = units('hermesapp', { hindsight: true })
+    const engine = u['hermesapp-engine.service']
+    expect(engine).toContain(`EnvironmentFile=${VPS_PATHS.serveToken}`)
+    expect(VPS_PATHS.serveToken).toBe('/home/hermesapp/brain/engine/serve-token.env')
+    for (const [name, text] of Object.entries(u)) expect(text, name).not.toContain('HERMES_DASHBOARD_SESSION_TOKEN')
+    for (const s of ['gateway', 'brain', 'hindsight', 'edge']) expect(u[`hermesapp-${s}.service`], s).not.toContain(VPS_PATHS.serveToken)
+  })
+
+  it('B3: every gateway start first takes the channels out of the bots\' files (also right after an update)', () => {
+    const u = units('hermesapp', { hindsight: true })
+    const gw = u['hermesapp-gateway.service']
+    const pre = '-/usr/bin/env HERMESAPP_DATA=/home/hermesapp/brain /home/hermesapp/node/bin/node /home/hermesapp/brain-app/index.mjs channels clean-files'
+    expect(gw).toContain(`ExecStartPre=${pre}`)
+    expect(gw.indexOf('ExecCondition=')).toBeLessThan(gw.indexOf('ExecStartPre='))
+    expect(gw.indexOf('ExecStartPre=')).toBeLessThan(gw.indexOf('ExecStart='))
+    for (const s of ['engine', 'brain', 'hindsight', 'edge']) expect(u[`hermesapp-${s}.service`], s).not.toContain('ExecStartPre')
+  })
+
+  it('B7: every gateway start first holds the runs it missed while away, after the channels step and before the gateway', () => {
+    const gw = units('hermesapp', {})['hermesapp-gateway.service']
+    const hold = 'ExecStartPre=-/usr/bin/env HERMESAPP_DATA=/home/hermesapp/brain /home/hermesapp/node/bin/node /home/hermesapp/brain-app/index.mjs cron hold-missed'
+    expect(gw).toContain(hold)
+    expect(gw.indexOf('channels clean-files')).toBeLessThan(gw.indexOf(hold))
+    expect(gw.indexOf(hold)).toBeLessThan(gw.indexOf('ExecStart='))
+  })
 })

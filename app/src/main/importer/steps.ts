@@ -16,24 +16,24 @@ import type { Exported, Staging } from './staging'
 import { writeAgent, type AgentDeps } from './write-agents'
 import { writeConversations, type ConversationDeps } from './write-conversations'
 import { writeMemories, type MemoryDeps } from './write-memories'
-import { writeMcp, writeSchedules, writeTelegram, type McpDeps, type ScheduleDeps, type TelegramDeps } from './write-settings'
+import { writeMcp, writeSchedules, type McpDeps, type ScheduleDeps } from './write-settings'
 import { writeSkills } from './write-skills'
 import { writeTasks } from './write-tasks'
 
-const WRITERS = { writeAgent, writeSkills, writeMcp, writeSchedules, writeTasks, writeTelegram, writeMemories, writeConversations }
+const WRITERS = { writeAgent, writeSkills, writeMcp, writeSchedules, writeTasks, writeMemories, writeConversations }
 export type Writers = typeof WRITERS
 
 /** Steps of an agent's writer that a repeated call does again and tells of anew. The others are only tried once, when the bot
  * is made. */
 export const REDONE: readonly string[] = ['soul', 'model', 'appMcp', 'description', 'name', 'access']
-const ONCE: readonly string[] = ['profile', 'channel', 'gateway', 'routine']
+const ONCE: readonly string[] = ['profile', 'routine']
 
 /** What the writers work with. Their own types say more about each. */
 export interface StepDeps {
   layout: BuiltinLayout
   map: BotMap
   helper: ImportHelper
-  admin: AgentDeps['admin'] & McpDeps['admin'] & TelegramDeps['admin']
+  admin: AgentDeps['admin'] & McpDeps['admin']
   cron: ScheduleDeps['cron']
   createBot: AgentDeps['createBot']
   appMcp: AgentDeps['appMcp']
@@ -111,8 +111,6 @@ export async function writePhase(d: StepDeps, s: Step): Promise<PhaseReport> {
       return w.writeMcp({ admin: d.admin, layout: d.layout, keys, usesSourcePath: agent.usesSourcePath }, stage, bot, c.mcp)
     case 'schedules':
       return w.writeSchedules({ cron: d.cron, layout: d.layout, sourcePath: source.path, skillNames: agent.renames }, stage, bot)
-    case 'telegram':
-      return w.writeTelegram({ admin: d.admin, layout: d.layout }, stage, bot, keys)
     case 'memories': {
       // Only agents that get their memories: a bank that they share with another one would not come at all.
       const ids = run.choice.agents.filter((a) => a.memories && run.result.agents.some((r) => r.id === a.id && r.bot)).map((a) => a.id)

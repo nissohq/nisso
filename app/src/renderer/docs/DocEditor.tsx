@@ -3,7 +3,7 @@ import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 // title, the Milkdown body (slash menu, selection toolbar, block handle, image paste/drop), autosave guarded by the
 // file hash, live reload of a bot's change (changed blocks highlighted), the conflict flow and the right panel.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { USER_AUTHOR, type DocFile, type DocVersion } from '../../shared/docs'
+import { DOC_EMOJIS, USER_AUTHOR, type DocVersion } from '../../shared/docs'
 import type { Place } from '../../shared/files'
 import type { Lang } from '../../shared/i18n'
 import { formatNumber, formatTime } from '../../shared/i18n/format'
@@ -16,13 +16,14 @@ import { useNav } from '../shell/Nav'
 import { usePaneHost } from '../shell/PaneHost'
 import { botColor } from '../ui/botColor'
 import { errorText } from '../ui/errorText'
-import { ConflictView, possessive, type Conflict } from './ConflictView'
+import { ConflictView, possessive } from './ConflictView'
 import { DocPanel, type PanelTab } from './DocPanel'
 import { eolOf } from './blocks'
 import { DocEngine, filterSlash, SLASH_ITEMS, type HoverBlock, type SelectionBox, type SlashState } from './engine'
-import { authorLabel, baseName, COVER_NAMES, coverCss, coverName, historyVerb, isCoverImage, stemOf, whenLabel } from './format'
+import { authorLabel, baseName, COVER_NAMES, coverCss, coverName, historyVerb, isCoverImage, printableDoc, stemOf, whenLabel } from './format'
 import { AuthorDot, PopMenu, type MenuEntry } from './parts'
 import { SharePopover } from './SharePopover'
+import { useDocFile, type LoadFrom } from './useDocFile'
 
 interface Props {
   path: string
@@ -32,18 +33,18 @@ interface Props {
   onCrumb(path: string): void
   onClose(): void
   onOpenDoc(path: string): void
+  /** The document was moved elsewhere (on the phone, or by a bot): the editor goes on under its new path. */
+  onMoved?(path: string): void
   /** Whether the folder tree beside the editor is shown; the toggle sits at the start of the header. */
   sideOpen?: boolean
   onToggleSide?(): void
 }
 
-type SaveState = 'loading' | 'saved' | 'dirty' | 'saving' | 'conflict' | 'error' | 'readonly'
-
 /** Above this size a live bot change is not diffed block by block for the highlight (keeps the UI responsive). */
 const HIGHLIGHT_MAX = 200_000
 
 const PANEL_KEY = 'nisso.docs.panel'
-const EMOJIS = ['🎯', '📌', '📈', '📊', '🗂️', '📝', '💡', '🚀', '✅', '📣', '🧭', '🏷️', '💰', '🛠️', '📅', '🔒', '🌱', '⭐', '📦', '🧾']
+const EMOJIS = DOC_EMOJIS
 const TITLE = /^#[ \t]+(.+?)[ \t#]*(\r?\n|$)/
 
 /** The body's leading `# Title` line (kept byte for byte while the title is unchanged). */
@@ -63,7 +64,7 @@ export function splitTitle(body: string): {
 const BLOCK_MENU_KINDS = ['text', 'h1', 'h2', 'h3', 'bullet', 'quote', 'callout'] as const
 const BLOCK_MENU = BLOCK_MENU_KINDS.map((k) => SLASH_ITEMS.find((i) => i.kind === k)!)
 
-export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose, onOpenDoc, sideOpen, onToggleSide }: Props) {
+export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose, onOpenDoc, onMoved, sideOpen, onToggleSide }: Props) {
   const { t, i18n } = useT()
   const lang = i18n.language as Lang
   const clock = (ms: number) => formatTime(new Date(ms), lang)
@@ -73,16 +74,11 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
   const bots = useBots()
   const mount = useRef<HTMLDivElement>(null)
   const engine = useRef<DocEngine | null>(null)
-  const [state, setState] = useState<SaveState>('loading')
-  const [error, setError] = useState<string | null>(null)
+  const [localError, setError] = useState<string | null>(null)
   const [fm, setFm] = useState('')
   const [title, setTitle] = useState('')
   const titleLine = useRef<{ line: string | null; title: string; gap: string }>({ line: null, title: '', gap: '' })
-  const hash = useRef<string | null>(null)
-  const saved = useRef('')
-  const [mtime, setMtime] = useState(0)
   const [words, setWords] = useState(0)
-  const [editing, setEditing] = useState<string | null>(null)
   const [versions, setVersions] = useState<DocVersion[]>([])
   const [panel, setPanel] = useState<PanelTab | null>(() => {
     const v = window.localStorage.getItem(PANEL_KEY)
@@ -90,7 +86,6 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
   })
   const [share, setShare] = useState<{ quote?: string } | null>(null)
   const [more, setMore] = useState<{ x: number; y: number } | null>(null)
-  const [conflict, setConflict] = useState<Conflict | null>(null)
   const [compare, setCompare] = useState(false)
   const [slash, setSlash] = useState<SlashState | null>(null)
   const [slashAt, setSlashAt] = useState(0)
@@ -102,21 +97,13 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
   const [iconPick, setIconPick] = useState(false)
   const [coverUrl, setCoverUrl] = useState<string | null>(null)
   const [preview, setPreview] = useState<DocVersion | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const stashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pathRef = useRef(path)
+  const movedRef = useRef(onMoved)
+  movedRef.current = onMoved
   pathRef.current = path
-  /** The document was opened for editing (not failed, not read-only): only then is anything ever saved. */
-  const writable = useRef(false)
-  const [readOnly, setReadOnly] = useState<string | null>(null)
   /** A leading BOM and the line ending of the loaded text (written back as they were). */
   const bom = useRef('')
   const eol = useRef<'\n' | '\r\n'>('\n')
-  /** Single-flight saves: the one in progress, and whether another is due after it. */
-  const inflight = useRef<Promise<void> | null>(null)
-  const again = useRef(false)
-  /** Hashes of our own saves (a push of one of them is not someone else's change). */
-  const own = useRef(new Set<string>())
 
   const fmData = useMemo(() => splitFrontMatter(fm).data, [fm])
   const icon = typeof fmData.icon === 'string' ? fmData.icon : undefined
@@ -155,7 +142,7 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
       .catch(() => undefined)
   }, [])
 
-  const apply = useCallback(async (full: string, h: string, before?: string, author?: string) => {
+  const apply = useCallback(async (full: string, from?: LoadFrom) => {
     // A BOM is set aside (remark would drop it) and written back first by compose().
     bom.current = full.startsWith('\uFEFF') ? '\uFEFF' : ''
     const text = bom.current ? full.slice(1) : full
@@ -168,11 +155,10 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
     const shown = t.line !== null ? t.title : ''
     setTitle(shown)
     titleRef.current = shown
-    hash.current = h
     await engine.current?.load(t.rest)
-    saved.current = full
     setWords(wordCount(text))
-    if (before !== undefined && author && full.length <= HIGHLIGHT_MAX) {
+    if (from && from.author && full.length <= HIGHLIGHT_MAX) {
+      const { before, author } = from
       const prevBody = splitTitle(splitFrontMatter(before.replace(/^\uFEFF/, '')).body).rest
       mount.current?.style.setProperty('--changed-c', author === '?' || author === USER_AUTHOR ? 'var(--accent-blue)' : botColor(author))
       engine.current?.highlightChanged(prevBody, () => changedBadge(author))
@@ -209,98 +195,19 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
   }
 
   // ---- save ----
-  const conflictRef = useRef(conflict)
-  conflictRef.current = conflict
-
-  /** Sets the unsaved text aside in the history ("You (unsaved)"): nothing typed is lost while a conflict is open. */
-  const stash = useCallback(
-    (text: string, p = pathRef.current) => {
-      if (!writable.current) return
-      void window.nisso
-        .docStash(p, text)
-        .then(() => {
-          if (p === pathRef.current) refreshVersions()
-        })
-        .catch(() => undefined)
+  const doc = useDocFile(path, {
+    compose,
+    onLoad: (text, _why, from) => apply(text, from),
+    onVersions: refreshVersions,
+    onSaved: (text) => setWords(wordCount(text)),
+    onMoved: (to) => {
+      if (to !== null) movedRef.current?.(to)
     },
-    [refreshVersions]
-  )
-
-  const raise = useCallback(
-    (c: Conflict) => {
-      if (timer.current) clearTimeout(timer.current)
-      timer.current = null
-      setConflict(c)
-      conflictRef.current = c
-      setState('conflict')
-      stash(c.mine)
-    },
-    [stash]
-  )
-
-  const saveRef = useRef<() => Promise<void>>(async () => undefined)
-  const save = useCallback(async (): Promise<void> => {
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = null
-    if (!engine.current || !writable.current || conflictRef.current) return
-    // One save at a time: another one waits and then runs with the new hash (never against our own save).
-    if (inflight.current) {
-      again.current = true
-      return inflight.current
-    }
-    const text = compose()
-    if (text === saved.current) {
-      setState((s) => (s === 'dirty' ? 'saved' : s))
-      return
-    }
-    const run = (async () => {
-      setState('saving')
-      try {
-        const r = await window.nisso.docWrite(pathRef.current, text, hash.current)
-        if (r.ok) {
-          own.current.add(r.hash)
-          hash.current = r.hash
-          saved.current = text
-          setMtime(r.mtime)
-          setWords(wordCount(text))
-          setState(compose() === text ? 'saved' : 'dirty')
-          refreshVersions()
-        } else raise({ mine: compose(), mineAt: Date.now(), text: r.conflict.text, hash: r.conflict.hash, author: r.conflict.author, at: r.conflict.at })
-      } catch (e) {
-        setError(errorText(e))
-        setState('error')
-      }
-    })()
-    inflight.current = run
-    try {
-      await run
-    } finally {
-      inflight.current = null
-    }
-    if (again.current) {
-      again.current = false
-      if (!conflictRef.current && compose() !== saved.current) await saveRef.current()
-    }
-  }, [compose, refreshVersions, raise])
-  saveRef.current = save
-
-  const changed = useCallback(() => {
-    if (!writable.current) return
-    if (conflictRef.current) {
-      // Autosave is paused; what is typed now is set aside again (and the comparison gets it).
-      if (stashTimer.current) clearTimeout(stashTimer.current)
-      stashTimer.current = setTimeout(() => {
-        stashTimer.current = null
-        const mine = compose()
-        setConflict((c) => (c ? { ...c, mine, mineAt: Date.now() } : c))
-        stash(mine)
-      }, 800)
-      return
-    }
-    setState('dirty')
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => void save(), 800)
-  }, [save, compose, stash])
+    keepWhenGone: true
+  })
+  const { state, editing, conflict, mtime, changed } = doc
+  const error = localError ?? doc.error
+  const writable = doc.writable
 
   // ---- engine ----
   const slashRef = useRef<{ s: SlashState | null; at: number }>({
@@ -343,96 +250,19 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
     engine.current = e
     // Nothing is editable (or saved) until the document is open; a failed open stays read-only.
     e.setEditable(false)
-    writable.current = false
-    setReadOnly(null)
-    setConflict(null)
-    conflictRef.current = null
-    let live = true
-    window.nisso
-      .docOpen(path)
-      .then(async (f: DocFile) => {
-        if (!live) return
-        if (f.error) {
-          setError(errorText(f.error))
-          setState('error')
-          return
-        }
-        await apply(f.text, f.hash)
-        setMtime(f.mtime)
-        setEditing(f.editing ?? null)
-        if (f.readOnly) {
-          setReadOnly(f.notice ? errorText(f.notice) : t('docs.editor.readOnlyDefault'))
-          setState('readonly')
-          return
-        }
-        writable.current = true
-        e.setEditable(true)
-        setState('saved')
-      })
-      .catch((err) => {
-        if (!live) return
-        setError(errorText(err))
-        setState('error')
-      })
-    refreshVersions()
-    void window.nisso.docWatch(path).catch(() => undefined)
     return () => {
-      live = false
-      if (timer.current) clearTimeout(timer.current)
-      timer.current = null
-      if (stashTimer.current) clearTimeout(stashTimer.current)
-      stashTimer.current = null
-      if (writable.current) {
-        // Leaving: the pending edit is saved (after a save in flight); if it cannot be, it is set aside in the history.
-        const text = compose()
-        const keep = () => window.nisso.docStash(path, text).catch(() => null)
-        if (conflictRef.current) void keep()
-        else if (text !== saved.current)
-          void (inflight.current ?? Promise.resolve())
-            .then(() => window.nisso.docWrite(path, text, hash.current))
-            .then((r) => (r.ok ? null : keep()))
-            .catch(keep)
-      }
-      writable.current = false
-      void window.nisso.docUnwatch(path).catch(() => undefined)
       e.destroy()
       engine.current = null
     }
   }, [path]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---- live changes and presence ----
+  // Editable once the document is open for editing; a conflict resolved closes the comparison.
   useEffect(() => {
-    const off1 = window.nisso.onDocChanged((c) => {
-      if (c.path !== pathRef.current || c.hash === hash.current || own.current.has(c.hash)) return
-      const dirty = compose() !== saved.current
-      if (writable.current && (dirty || conflictRef.current || inflight.current)) {
-        raise({ mine: compose(), mineAt: Date.now(), text: c.text, hash: c.hash, author: c.author, at: c.at })
-        return
-      }
-      if (timer.current) clearTimeout(timer.current)
-      timer.current = null
-      const before = saved.current
-      void apply(c.text, c.hash, before, c.author ?? '?')
-      setMtime(c.at)
-      refreshVersions()
-    })
-    const off2 = window.nisso.onDocPresence((p) => {
-      if (p.path === pathRef.current) setEditing(p.bot)
-    })
-    return () => {
-      off1()
-      off2()
-    }
-  }, [apply, compose, refreshVersions, raise])
-
-  // Quitting the app while a conflict is open: the newest unsaved text goes to the history first.
+    engine.current?.setEditable(writable)
+  }, [writable])
   useEffect(() => {
-    const onUnload = () => {
-      if (conflictRef.current && writable.current) void window.nisso.docStash(pathRef.current, compose()).catch(() => undefined)
-    }
-    window.addEventListener('beforeunload', onUnload)
-    return () => window.removeEventListener('beforeunload', onUnload)
-  }, [compose])
+    if (!conflict) setCompare(false)
+  }, [conflict])
 
   // Cover image (a relative path in front matter).
   useEffect(() => {
@@ -481,90 +311,22 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
   }
 
   const setMeta = (patch: Record<string, string | null>) => {
-    if (!writable.current) return
+    if (!doc.writable) return
     const next = patchFrontMatter(fm, patch)
     setFm(next)
     fmRef.current = next
     changed()
   }
 
-  /** The disk changed again meanwhile: the conflict is raised anew against the newest text (mine kept). */
-  const reraise = (mine: string, r: Exclude<Awaited<ReturnType<typeof window.nisso.docWrite>>, { ok: true }>) =>
-    raise({ mine, mineAt: Date.now(), text: r.conflict.text, hash: r.conflict.hash, author: r.conflict.author, at: r.conflict.at })
-
-  const resolveMine = async () => {
-    const c = conflict
-    if (!c) return
-    const text = compose()
-    const r = await window.nisso.docWrite(path, text, c.hash).catch((e) => {
-      setError(errorText(e))
-      return null
-    })
-    if (!r) return
-    if (!r.ok) return reraise(text, r)
-    own.current.add(r.hash)
-    hash.current = r.hash
-    saved.current = text
-    setConflict(null)
-    conflictRef.current = null
-    setCompare(false)
-    setState('saved')
-    refreshVersions()
-  }
-  const resolveTheirs = async () => {
-    const c = conflict
-    if (!c) return
-    setConflict(null)
-    conflictRef.current = null
-    setCompare(false)
-    await apply(c.text, c.hash)
-    setState('saved')
-  }
-  const resolveMerged = async (text: string) => {
-    const c = conflict
-    if (!c) return
-    const r = await window.nisso.docWrite(path, text, c.hash).catch((e) => {
-      setError(errorText(e))
-      return null
-    })
-    if (!r) return
-    if (!r.ok) return reraise(compose(), r)
-    own.current.add(r.hash)
-    setConflict(null)
-    conflictRef.current = null
-    setCompare(false)
-    await apply(text, r.hash)
-    setState('saved')
-    refreshVersions()
-  }
-
-  const restore = async (v: DocVersion) => {
-    if (!writable.current) return
-    if (timer.current || inflight.current) await save()
-    // During a conflict a restore is the user's explicit choice over the disk version (their unsaved text is stashed).
-    const open = conflictRef.current
-    if (open) stash(compose())
-    const r = await window.nisso.docRestore(path, v.id, open ? open.hash : hash.current).catch((e) => {
-      setError(errorText(e))
-      return null
-    })
-    if (!r) return
-    if (r.ok) {
-      own.current.add(r.hash)
-      setConflict(null)
-      conflictRef.current = null
-      setCompare(false)
-      const f = await window.nisso.docOpen(path)
-      await apply(f.text, f.hash)
-      setState('saved')
-      refreshVersions()
-    } else reraise(compose(), r)
-  }
+  const resolveMine = () => doc.settle('mine')
+  const resolveTheirs = () => doc.settle('theirs')
+  const resolveMerged = (text: string) => doc.merge(text)
+  const restore = (v: DocVersion) => doc.restore(v.id)
 
   const exportPdf = async () => {
     const body = mount.current?.querySelector('.doc-prose')?.innerHTML ?? ''
     const docTitle = title || fallbackTitle
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(docTitle)}</title><style>body{font:15px/1.7 -apple-system,system-ui,sans-serif;max-width:640px;margin:40px auto;color:#111}h1{font-size:30px}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px 10px}img{max-width:100%}pre{background:#f4f4f4;padding:10px}</style></head><body><h1>${esc(icon ? icon + ' ' : '')}${esc(docTitle)}</h1>${body}</body></html>`
+    const html = printableDoc(docTitle, icon, body)
     await window.nisso.docExportPdf(path, html).catch((e) => setError(errorText(e)))
   }
 
@@ -599,10 +361,10 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
       ? t('docs.editor.status.conflict')
       : state === 'saving'
         ? t('docs.editor.status.saving')
-        : state === 'dirty'
+        : state === 'dirty' || state === 'offline'
           ? t('docs.editor.status.dirty')
           : state === 'error'
-            ? writable.current
+            ? writable
               ? t('docs.editor.status.saveFailed')
               : t('docs.editor.status.openFailed')
             : state === 'readonly'
@@ -613,10 +375,11 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
   const coverBg = coverUrl ? `center / cover no-repeat url("${coverUrl}")` : coverCss(cover)
   const slashItems = slash ? filterSlash(slash.query, t) : []
   const theirName = conflict ? authorLabel(conflict.author, names, t) : ''
-  const canEdit = writable.current
+  const canEdit = writable
+  const readOnly = doc.readOnly === null ? null : doc.readOnly || t('docs.editor.readOnlyDefault')
   const insertDictated = (text: string): boolean => {
     const e = engine.current
-    if (!e || !writable.current) return false
+    if (!e || !doc.writable) return false
     e.insertText(text)
     if (mayFocus()) e.focus()
     return true
@@ -699,9 +462,9 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
             onGo={async (bot, msg) => {
               setShare(null)
               try {
-                await save()
+                await doc.flush()
                 await window.nisso.docShare(path, bot)
-                setEditing(bot)
+                doc.setEditing(bot)
                 nav.openSession('', bot, `${msg.trim()}\n\n${t('docs.editor.documentLine', { path })}`.trim())
               } catch (e) {
                 setError(errorText(e))
@@ -750,7 +513,14 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
           {error && state !== 'conflict' && (
             <p className="dc-error" role="alert">
               {error}
-              <button type="button" className="dc-link" onClick={() => setError(null)}>
+              <button
+                type="button"
+                className="dc-link"
+                onClick={() => {
+                  setError(null)
+                  doc.clearError()
+                }}
+              >
                 {t('common.close')}
               </button>
             </p>
@@ -830,7 +600,7 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
                 placeholder={fallbackTitle}
                 readOnly={!canEdit}
                 onChange={(e) => {
-                  if (!writable.current) return
+                  if (!doc.writable) return
                   setTitle(e.target.value)
                   titleRef.current = e.target.value
                   changed()
@@ -1002,4 +772,3 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
   )
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)

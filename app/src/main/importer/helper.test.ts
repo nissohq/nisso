@@ -70,7 +70,7 @@ const alive = (pid: number) => {
 const AGENT = {
   id: 'default', main: true, name: 'Main', description: 'd', has_soul: true, skills: [{ id: 'a/b', name: 'b', bundled: false }],
   mcp: [{ name: 'm', needs_keys: true, uses_source_path: false }], memories: { files: 2, nisso: 3 },
-  sessions: { people: 4, automatic: 5, people_90d: 1 }, sessions_error: null, schedules: 6, tasks: 7, telegram: true, channels: ['discord'], problems: ['cron']
+  sessions: { people: 4, automatic: 5, people_90d: 1 }, sessions_error: null, schedules: 6, tasks: 7, channels: ['discord', 'telegram'], problems: ['cron']
 }
 const answer = (a: object) => `print(json.dumps(json.loads(${JSON.stringify(JSON.stringify({ ok: true, ...a }))})))`
 
@@ -84,7 +84,7 @@ describe('the helper', () => {
     expect(agents[0]).toEqual({
       id: 'default', main: true, name: 'Main', description: 'd', hasSoul: true, skills: [{ id: 'a/b', name: 'b', bundled: false }],
       mcp: [{ name: 'm', needsKeys: true, usesSourcePath: false }], memories: { files: 2, nisso: 3 },
-      sessions: { people: 4, automatic: 5, people90d: 1 }, sessionsError: null, schedules: 6, tasks: 7, telegram: true, channels: ['discord'],
+      sessions: { people: 4, automatic: 5, people90d: 1 }, sessionsError: null, schedules: 6, tasks: 7, channels: ['discord', 'telegram'],
       problems: ['cron'], hindsight: null
     })
     expect(agents[1].sessionsError).toBe('newerVersion')

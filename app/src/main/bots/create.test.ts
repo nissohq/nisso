@@ -20,7 +20,6 @@ const input = (over: Partial<CreateBotInput> = {}): CreateBotInput => ({
   keepSkills: ['dataviz'],
   mcpEnabled: { clarity: true, gmail: false },
   appMcp: true,
-  telegram: { token: '123:abc', allowedUsers: '482113907' },
   routine: { name: 'Weekly campaign report', schedule: '0 8 * * 1', prompt: 'Review it.' },
   ...over
 })
@@ -30,7 +29,6 @@ function extras(over: Partial<CreateExtras> = {}) {
   const x: CreateExtras = {
     setAvatar: vi.fn(async () => {}),
     appMcp: { gate: true, urlFor: () => (p: string) => `http://127.0.0.1:1/mcp/s/${p}`, register },
-    sleep: async () => {},
     ...over
   }
   return { x, register }
@@ -49,7 +47,7 @@ describe('createBot', () => {
     const { r, events } = await run(f, input(), x)
     expect(r.created).toBe(true)
     expect(r.steps.map((s) => `${s.step}:${s.status}`)).toEqual([
-      'profile:done', 'soul:done', 'model:done', 'access:done', 'channel:done', 'gateway:done', 'routine:done', 'appMcp:done'
+      'profile:done', 'soul:done', 'model:done', 'access:done', 'routine:done', 'appMcp:done'
     ])
     expect(r.warnings).toEqual([])
     expect(f.admin.createProfile).toHaveBeenCalledWith({
@@ -74,17 +72,18 @@ describe('createBot', () => {
     expect(f.calls).toContain('setToolset terminal false piper')
     expect(f.calls).not.toContain('setToolset web true piper') // already on
     expect(f.calls).toContain('setMcpEnabled gmail false piper')
-    expect(f.calls).toContain('updatePlatform telegram piper')
-    expect(f.calls).toContain('gatewayStart piper')
+    expect(f.calls).not.toContain('gatewayStart piper')
     expect(f.calls).toContain('cronCreate Weekly campaign report piper')
     expect(register).toHaveBeenCalledWith(expect.any(Function), ['piper'])
-    expect(f.admin.updatePlatform.mock.calls[0][1]).toEqual({ enabled: true, env: { TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_ALLOWED_USERS: '482113907' } })
   })
 
-  it('the Home channel goes into the Telegram env', async () => {
+  it('writes no channel: no platform call, no TELEGRAM_* anywhere, the routine goes to the app', async () => {
     const f = fakeDeps()
-    await run(f, input({ telegramHomeChannel: ' 482113907 ' }), extras().x)
-    expect((f.admin.updatePlatform.mock.calls[0][1] as { env: object }).env).toMatchObject({ TELEGRAM_HOME_CHANNEL: '482113907' })
+    const { r } = await run(f, { ...input(), telegram: { token: '123:abc', allowedUsers: '1' }, telegramHomeChannel: '1', routineDeliver: 'telegram' } as CreateBotInput, extras().x)
+    expect(r.steps.map((s) => s.step)).toEqual(['profile', 'soul', 'model', 'access', 'routine', 'appMcp'])
+    expect(f.calls.filter((c) => /Platform/.test(c))).toEqual([])
+    expect(JSON.stringify([f.admin.createProfile.mock.calls, f.cron.cronCreate.mock.calls])).not.toMatch(/TELEGRAM_|123:abc/)
+    expect(f.cron.cronCreate.mock.calls[0][0]).toMatchObject({ deliver: 'local' })
   })
 
   it('a taken name makes no POST and stops', async () => {
@@ -154,53 +153,8 @@ describe('createBot', () => {
     f.admin.createProfile.mockRejectedValueOnce(new AdminError('http', 'admin.engineHttpDetail', { status: 400, detail: "Profile 'piper' already exists" }))
     const { r } = await run(f, input(), extras().x)
     expect(r.created).toBe(false)
-    expect(r.steps.map((s) => s.status)).toEqual(['failed', 'pending', 'pending', 'pending', 'pending', 'pending', 'pending', 'pending'])
+    expect(r.steps.map((s) => s.status)).toEqual(['failed', 'pending', 'pending', 'pending', 'pending', 'pending'])
     expect(f.calls).toEqual(['profiles'])
-  })
-
-  it('a Telegram error at the gateway: the rest still runs, created + warning', async () => {
-    const f = fakeDeps()
-    f.admin.messagingPlatforms.mockResolvedValue([
-      { id: 'telegram', name: 'Telegram', description: '', docsUrl: null, enabled: true, configured: true, gatewayRunning: false, state: 'fatal', errorMessage: 'Conflict: terminated by other getUpdates request', envVars: [] }
-    ])
-    const { r } = await run(f, input(), extras().x)
-    expect(r.created).toBe(true)
-    const gw = r.steps.find((s) => s.step === 'gateway')!
-    expect(gw.status).toBe('failed')
-    expect(gw.detail).toContain('another gateway is already listening on this token')
-    expect(r.steps.find((s) => s.step === 'routine')!.status).toBe('done')
-    expect(r.steps.find((s) => s.step === 'appMcp')!.status).toBe('done')
-    expect(r.warnings.some((w) => w.startsWith('Starting the gateway'))).toBe(true)
-  })
-
-  it('an engine refusal at the gateway start fails the step at once, in Hungarian (no 20 s wait)', async () => {
-    const f = fakeDeps()
-    f.admin.gatewayStart.mockRejectedValueOnce(new AdminError('refused', 'bots.gatewayNoOwn', {}, "Profile 'piper' does not get a gateway of its own"))
-    const sleep = vi.fn(async () => {})
-    const { r } = await run(f, input(), extras({ sleep }).x)
-    const gw = r.steps.find((s) => s.step === 'gateway')!
-    expect(gw.status).toBe('failed')
-    expect(gw.detail).toMatch(/^No separate gateway starts for this bot:/)
-    expect(sleep).not.toHaveBeenCalled()
-  })
-
-  it('the gateway waits for the channel to connect (polls), then gives up after the limit', async () => {
-    const f = fakeDeps()
-    f.admin.messagingPlatforms.mockResolvedValue([
-      { id: 'telegram', name: 'Telegram', description: '', docsUrl: null, enabled: true, configured: true, gatewayRunning: true, state: 'connecting', errorMessage: null, envVars: [] }
-    ])
-    const sleep = vi.fn(async () => {})
-    const { r } = await run(f, input(), extras({ sleep }).x)
-    expect(r.steps.find((s) => s.step === 'gateway')!.status).toBe('failed')
-    expect(sleep).toHaveBeenCalledTimes(10)
-  })
-
-  it('no channel: channel and gateway are skipped', async () => {
-    const f = fakeDeps()
-    const { r } = await run(f, input({ telegram: null }), extras().x)
-    expect(r.steps.find((s) => s.step === 'channel')!.status).toBe('skipped')
-    expect(r.steps.find((s) => s.step === 'gateway')!.status).toBe('skipped')
-    expect(f.calls).not.toContain('gatewayStart piper')
   })
 
   it('appMcp: dev (gate closed) is skipped, no CLI run', async () => {

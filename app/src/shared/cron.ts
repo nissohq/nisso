@@ -33,6 +33,8 @@ export interface CronJob {
   runs_on?: 'mac' | 'vps'
   /** Set by the cron listing for such a job: the owner's own pause. */
   owner_paused?: boolean
+  /** A move to `runs_on` that the new home has not taken over yet (the old home pauses it, the new one waits up to 3 min). */
+  moving?: boolean
 }
 
 /** A run is either session-backed (`source: 'session'`) or an output document; both share these fields. */
@@ -49,18 +51,11 @@ export interface CronRun {
   [extra: string]: unknown
 }
 
-export interface DeliveryTarget {
-  id: string
-  name: string
-  home_target_set: boolean
-  home_env_var?: string
-}
-
 export interface CronJobInput {
   schedule: string
   name?: string
   prompt?: string
-  /** Defaults to 'local'. */
+  /** Always the app's own ('local'): Nisso has no messaging channels. */
   deliver?: string
   model?: string
   provider?: string

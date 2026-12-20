@@ -2,7 +2,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, expect, it, vi } from 'vitest'
+import { parse } from 'yaml'
 import { machineId } from '../core/homebase/machine-id'
 import { writeHomeState } from '../core/homebase/state'
 import { fileSecretBox } from '../core/secret-box'
@@ -11,14 +13,14 @@ import { openDocStore } from '../core/sync/doc-store'
 import { sha256 } from '../core/sync/docs'
 import { newPairSecrets, writeHubPair } from '../core/sync/pair'
 import type { Engine } from '../main/engine/types'
-import { hubSide } from './sync-wiring'
+import { hubSide, vpsSelection } from './sync-wiring'
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
   for (const c of cleanup.splice(0).reverse()) c()
 })
 
-it('the questions switch of the Mac reaches the prefs and the engine of the VPS', async () => {
+it("the questions switch of the Mac reaches the prefs and the engine of the VPS; the VPS's gateway is never gated by an old owner table", async () => {
   const data = fs.mkdtempSync(join(os.tmpdir(), 'hub-side-'))
   cleanup.push(() => fs.rmSync(data, { recursive: true, force: true }))
   const home = join(data, 'engine-home')
@@ -38,9 +40,34 @@ it('the questions switch of the Mac reaches the prefs and the engine of the VPS'
   cleanup.push(() => hub.close())
   const text = '{"enabled":true}'
   hub.push('mac-1', Date.now(), [{ path: 'bot/default/projects/questions.json', baseRev: 0, sha256: sha256(text), content: Buffer.from(text).toString('base64') }])
+  // An older Nisso's hub.db: the Mac owned this bot's Telegram, and the Mac is selected.
+  fs.mkdirSync(join(home, 'profiles', 'finder'), { recursive: true })
+  const config = 'platforms:\n  telegram:\n    enabled: true\n'
+  fs.writeFileSync(join(home, 'profiles', 'finder', 'config.yaml'), config)
+  const old = new DatabaseSync(join(data, 'sync', 'hub.db'))
+  old.exec(`
+    CREATE TABLE machines (id TEXT PRIMARY KEY, kind TEXT NOT NULL, last_seen INTEGER NOT NULL);
+    CREATE TABLE gateway (profile TEXT NOT NULL, platform TEXT NOT NULL, owner TEXT NOT NULL, epoch INTEGER NOT NULL, pending_to TEXT, pending_at INTEGER, PRIMARY KEY (profile, platform));
+    CREATE TABLE active (id INTEGER PRIMARY KEY CHECK (id = 1), machine TEXT NOT NULL, epoch INTEGER NOT NULL);
+    INSERT INTO gateway VALUES ('finder', 'telegram', 'mac-1', 2, NULL, NULL);
+    INSERT INTO active VALUES (1, 'mac-1', 3);
+    PRAGMA user_version = 1;
+  `)
+  old.close()
   const side = hubSide({ dataDir: data, core, engine, box })!
+  expect('gate' in side).toBe(false)
   side.start()
   cleanup.push(() => side.stop())
   await vi.waitFor(() => expect(core.prefs.get().botsAnswerQuestions).toBe(true), { timeout: 4000 })
   expect(fs.readFileSync(file, 'utf8')).toBe('{"v":1,"enabled":true}')
+  // The config sync may write the file in its own form; the platform is still on.
+  expect(parse(fs.readFileSync(join(home, 'profiles', 'finder', 'config.yaml'), 'utf8'))).toEqual({ platforms: { telegram: { enabled: true } } })
+})
+
+it("the VPS's selection for jobs without a home decides nothing while the Mac's last request was skewed, or the Mac has not talked to it since its update", () => {
+  const sel = { machine: 'vps-1', epoch: 4 }
+  expect(vpsSelection(sel, 'vps-1', null)).toEqual({ self: true, epoch: 4 })
+  expect(vpsSelection({ machine: 'mac-1', epoch: 5 }, 'vps-1', null)).toEqual({ self: false, epoch: 5 })
+  expect(vpsSelection({ machine: null, epoch: null }, 'vps-1', null)).toEqual({ self: false, epoch: null })
+  for (const skew of ['protocol', 'core', undefined] as const) expect(vpsSelection(sel, 'vps-1', skew)).toEqual({ self: true, epoch: 4, frozen: true })
 })

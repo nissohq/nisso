@@ -12,7 +12,6 @@ export interface AgentPick {
   automatic: boolean
   schedules: boolean
   tasks: boolean
-  telegram: boolean
 }
 /** By agent id. */
 export type Picks = Record<string, AgentPick>
@@ -34,8 +33,7 @@ const fullPick = (a: ImportAgent, isOn: boolean): AgentPick => ({
   range: 'all',
   automatic: false,
   schedules: true,
-  tasks: true,
-  telegram: false
+  tasks: true
 })
 
 export const defaultPicks = (agents: ImportAgent[]): Picks => Object.fromEntries(agents.map((a) => [a.id, fullPick(a, !a.isGone)]))
@@ -71,7 +69,7 @@ const partTicks = (a: ImportAgent, p: AgentPick, kind?: ImportKind): Tick[] => [
 ]
 
 /** The main agent makes no bot of its own, so without any part nothing of it would come. */
-const isEmptyMain = (a: ImportAgent, p: AgentPick, kind?: ImportKind): boolean => a.main && !p.persona && !p.telegram && partTicks(a, p, kind).every((t) => t === 'off')
+const isEmptyMain = (a: ImportAgent, p: AgentPick, kind?: ImportKind): boolean => a.main && !p.persona && partTicks(a, p, kind).every((t) => t === 'off')
 
 export function agentTick(a: ImportAgent, p: AgentPick, kind?: ImportKind): Tick {
   if (!p.isOn || isEmptyMain(a, p, kind)) return 'off'
@@ -100,8 +98,7 @@ export function toChoice(source: ImportSource, agents: ImportAgent[], picks: Pic
       automatic: conversations && p.automatic,
       // Those of OpenClaw cannot come: they are only listed in the result, so there is nothing to untick.
       schedules: a.schedules > 0 && (p.schedules || source.kind === 'openclaw'),
-      tasks: a.tasks > 0 && p.tasks,
-      telegram: a.telegram && keys && p.telegram
+      tasks: a.tasks > 0 && p.tasks
     }
   }
   return { source, keys, agents: agents.filter((a) => agentTick(a, picks[a.id], source.kind) !== 'off').map(one) }

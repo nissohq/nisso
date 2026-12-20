@@ -60,8 +60,9 @@ test('the page has the header and the section nav with counts', async () => {
   await openBot(/Nim/)
   expect(await screen.findByRole('heading', { name: 'Nim' })).toBeInTheDocument()
   expect(screen.getByText(/Working: Build in the article/)).toBeInTheDocument()
-  for (const s of ['Overview', 'Conversations', 'Runs', 'Usage', 'Personality', 'Model', 'Tools', 'Skills', 'MCP', 'Messaging', 'Scheduled jobs', 'Keys', 'Memory'])
+  for (const s of ['Overview', 'Conversations', 'Runs', 'Usage', 'Personality', 'Model', 'Tools', 'Skills', 'MCP', 'Scheduled jobs', 'Keys', 'Memory'])
     expect(within(nav()).getByRole('button', { name: new RegExp(`^${s}`) })).toBeInTheDocument()
+  expect(within(nav()).queryByRole('button', { name: /^Messaging/ })).toBeNull()
   expect(within(nav()).getByText('Settings')).toBeInTheDocument()
   await waitFor(() => expect(within(nav()).getByRole('button', { name: /^Conversations\s*2$/ })).toBeInTheDocument())
   expect(within(nav()).getByRole('button', { name: /^Runs\s*2$/ })).toBeInTheDocument()
@@ -177,17 +178,17 @@ test('a paused bot shows the paused header and Resume resumes it', async () => {
   expect(botResume).toHaveBeenCalledWith('nim')
 })
 
-test('a sleeping bot: Messaging offers Start gateway', async () => {
+test('a sleeping bot: Scheduled jobs offers Start gateway', async () => {
   const botGatewayStart = vi.fn(async () => ({ ok: true, already: true }))
   mount({
     botGatewayStart,
-    adminMessagingPlatforms: vi.fn(async () => []),
     botLifecycle: vi.fn(async () => [{ name: 'mira', paused: false, pausedAt: null, pausedJobs: [], gatewayRunning: false }])
   })
   render(<App />)
   await openBot(/Mira/)
   expect(await screen.findByText(/Asleep · the gateway is not/)).toBeInTheDocument()
-  await userEvent.click(within(nav()).getByRole('button', { name: /^Messaging/ }))
+  await userEvent.click(within(nav()).getByRole('button', { name: /^Scheduled jobs/ }))
+  expect(await screen.findByText(/gateway is not running now, so its scheduled jobs do not run/)).toBeInTheDocument()
   await userEvent.click(await screen.findByRole('button', { name: 'Start gateway' }))
   expect(botGatewayStart).toHaveBeenCalledWith('mira')
   expect(await screen.findByText(/Already running\./)).toBeInTheDocument()
@@ -242,7 +243,6 @@ test('every section of the nav loads its data for the bot', async () => {
     adminMemory: vi.fn(async () => []),
     adminModelInfo: vi.fn(async () => ({ model: 'm', provider: 'p', effectiveContextLength: 0, capabilities: {} })),
     adminModelOptions: vi.fn(async () => ({ model: 'm', provider: 'p', providers: [] })),
-    adminMessagingPlatforms: vi.fn(async () => []),
     adminEnvKeys: vi.fn(async () => []),
     usage: vi.fn(async () => [])
   }

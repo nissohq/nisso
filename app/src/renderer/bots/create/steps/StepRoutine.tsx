@@ -1,6 +1,6 @@
 import { describeNext } from '../when'
-import { channelOn, deliverOf, EVERY, EVERY_LABEL_KEYS, scheduleExpr, type Every } from '../draft'
-import { Field, Head, Row, Rows, Seg } from '../ui'
+import { EVERY, EVERY_LABEL_KEYS, scheduleExpr, type Every } from '../draft'
+import { Field, Head, Seg } from '../ui'
 import type { StepProps } from './types'
 import type { Lang } from '../../../../shared/i18n'
 import { weekdayName } from '../../../cron/dateLabels'
@@ -13,8 +13,6 @@ export function StepRoutine({ d, set }: StepProps) {
   const { t, i18n } = useT()
   const lang = i18n.language as Lang
   const expr = scheduleExpr(d)
-  const tg = channelOn(d)
-  const to = deliverOf(d)
   return (
     <>
       <Head title={t('bots.wizard.routine.title')} desc={t('bots.wizard.routine.desc')} />
@@ -52,17 +50,6 @@ export function StepRoutine({ d, set }: StepProps) {
           </>
         )}
       </Field>
-      <Rows title={t('bots.wizard.routine.where')}>
-        <Row radio={to === 'local'} sel={to === 'local'} onPick={() => set({ deliver: 'local' })} label={t('bots.wizard.routine.localOnly')} desc={t('bots.wizard.routine.localOnlyDesc')} />
-        <Row
-          radio={to === 'telegram'}
-          sel={to === 'telegram'}
-          dim={!tg}
-          onPick={tg ? () => set({ deliver: 'telegram' }) : undefined}
-          label={t('bots.wizard.routine.runsTelegram')}
-          desc={tg ? t('bots.wizard.routine.telegramDesc') : t('bots.wizard.routine.needsToken')}
-        />
-      </Rows>
     </>
   )
 }

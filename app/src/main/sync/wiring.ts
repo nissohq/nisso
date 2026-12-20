@@ -1,18 +1,17 @@
 import { join } from 'node:path'
 import type { SecretBox } from '../../core/host'
-import { clearHomebaseItem, raiseHomebaseItem } from '../../core/homebase/items'
+import { clearHomebaseItem, clearRetiredHomebaseItems, raiseHomebaseItem } from '../../core/homebase/items'
 import { machineId } from '../../core/homebase/machine-id'
 import { readHomeState } from '../../core/homebase/state'
 import { hubClient, type HubClient } from '../../core/sync/client'
-import { conflictPolicy, watchGatewayLog } from '../../core/sync/conflict-watch'
-import { setBotRenamedListener, setCronHook, setGatewayGuard } from '../../core/sync/guard'
+import { setBotRenamedListener, setCronHook } from '../../core/sync/guard'
 import { cronSync, httpCronApi } from '../../core/sync/cron-sync'
+import { onlineTracker } from '../../core/sync/cron-missed'
 import { projectSync } from '../../core/sync/project-sync'
 import { engineMemorySync } from '../../core/sync/memory-wiring'
 import { conflictViews, cronItems, engineConfigSync, mcpPlaceViews, settleConflict } from '../../core/sync/config-wiring'
 import { SYNC_DIR } from '../../core/sync/hub-store'
-import { ownerOf } from '../../core/sync/gateway'
-import { gatewayStartGate, gatewaySync, engineLocalGateway, type GatewaySync } from '../../core/sync/machine'
+import { selectionSync, type SelectionSync } from '../../core/sync/machine'
 import { readClientPair } from '../../core/sync/pair'
 import { certNotAfter } from '../../core/auth/ping'
 import { vpsNet } from './vps-net'
@@ -21,6 +20,7 @@ import { APP_VERSION } from '../../shared/app-version'
 import { homeMode } from '../../shared/homebase'
 import { NOT_PAIRED, type SwitchResult, type SyncStatus } from '../../shared/sync'
 import { setGatewayControl, type GatewayControl } from '../../core/sync/control'
+import { oneAtATime } from '../../core/sync/one-at-a-time'
 import type { InboxStore } from '../inbox/store'
 import { builtinLayout } from '../engine/paths'
 import type { Engine } from '../engine/types'
@@ -42,22 +42,21 @@ const CERT_LOOK_MS = 6 * 3600_000
 const CERT_WARN_MS = 48 * 3600_000
 
 export interface MacSync extends GatewayControl {
-  /** §8 start gate: before the engine (and its gateway) starts. Bounded by 10 s. */
-  gate(): Promise<void>
   start(): void
   stop(): void
   status(): SyncStatus
-  switchTo(to: 'mac' | 'vps', force: boolean): Promise<SwitchResult>
+  switchTo(to: 'mac' | 'vps'): Promise<SwitchResult>
   /** One pass now (after the VPS was updated, or the switcher saw it come back). */
   poke(): Promise<void>
 }
 
 
 /**
- * The Mac's part of "Nisso on two machines" (spec 2026-12-12), phase 1: the gateway owners (§8) and the version check
- * (§12) against the hub on the VPS. Null unless home.json is in shared mode and the pairing can be opened.
+ * The Mac's part of "Nisso on two machines" (spec 2026-12-12): the version check (§12) and the selected machine against
+ * the hub on the VPS, then the config, cron and memory sync. The Mac's engine gateway runs whatever is selected (spec
+ * 2026-12-18): nothing here starts or stops it. Null unless home.json is in shared mode and the pairing can be opened.
  */
-export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp; engine: Engine; inbox: Pick<InboxStore, 'items' | 'upsertExternal' | 'resolve'>; projects: ProjectStore; importer: Pick<Importer, 'run' | 'map'> | null; prefs: Pick<Prefs, 'botRenamed' | 'botDeleted'>; questions: SyncedSwitch; kanban: SyncedSwitch; fetch?: typeof fetch; certNotAfter?: (origin: string) => Promise<number | null> }): MacSync | null {
+export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp; engine: Engine; inbox: Pick<InboxStore, 'items' | 'upsertExternal' | 'resolve'>; projects: ProjectStore; importer: Pick<Importer, 'run' | 'map'> | null; prefs: Pick<Prefs, 'botRenamed' | 'botDeleted'>; questions: SyncedSwitch; kanban: SyncedSwitch; fetch?: typeof fetch; certNotAfter?: (origin: string) => Promise<number | null>; isOnline?: () => boolean; power?: PowerEvents }): MacSync | null {
   const st = readHomeState(join(o.userData, 'homebase'))
   if (homeMode(st) !== 'shared') return null
   const pair = readClientPair(o.userData, o.box)
@@ -73,21 +72,23 @@ export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp;
     auth: net.auth
   })
   const profiles = () => listProfiles(join(o.engine.home(), 'profiles'))
-  const local = engineLocalGateway({ http: o.http, home: () => o.engine.home(), profiles })
-  const loop: GatewaySync = gatewaySync({ dataDir: o.userData, self, hub: client, local })
+  const loop: SelectionSync = selectionSync({ dataDir: o.userData, self, hub: client })
   const kindOf = (id: string): 'mac' | 'vps' | null => (id === self ? 'mac' : id === pair.hubId ? 'vps' : null)
   const syncDir = join(o.userData, SYNC_DIR)
   // Phase 2 (§5, §6): the bots' files and secrets, both ways.
-  // Phase 3: one job list; only the selected machine runs the jobs (no selection yet: this Mac, as before the VPS).
+  // Phase 3: one job list; each job runs on its home (spec 2026-12-18). The selection (none yet: this Mac, as before the
+  // VPS) only decides for jobs that have no home yet.
   const cron = cronSync({
     syncDir,
     self,
+    selfName: 'mac',
     home: () => o.engine.home(),
     api: httpCronApi(o.http),
     events: cronItems(o.inbox, 'Mac'),
     selected: () => {
       const s = loop.selection()
-      return { self: (s.machine ?? self) === self, epoch: s.epoch, forced: s.forced }
+      // A VPS on the old protocol (this Mac updated first) runs every job by the selection: so does this Mac until then.
+      return { self: (s.machine ?? self) === self, epoch: s.epoch, ...(loop.hubOlder() ? { older: true } : {}) }
     }
   })
   // Not while an import fills the bots: the two would write the same files, and half a bot would travel.
@@ -111,24 +112,36 @@ export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp;
       o.importer?.map.remove(bot)
     }
   }
-  const config = engineConfigSync({ between, bots, syncDir, self, isVps: false, key: Buffer.from(pair.key, 'base64'), hub: client, engine: o.engine, profiles, inbox: o.inbox, kindOf, owners: () => loop.state().owners, cron, projects: projectSync({ store: o.projects, cron, questions: o.questions, kanban: o.kanban }) })
+  // A missed run of the VPS's jobs (spec 2026-12-18 decision 3): the VPS is seen when the hub answers. Not reached, the
+  // Mac tells it only while it is online itself (the local network state: nothing outside is asked), and one grace after
+  // it woke or came online; both followed apart from the passes.
+  let online: MacOnline | null = null
+  const watch = () => ({ reached: loop.state().reachable, onlineSince: online?.since() ?? null })
+  const config = engineConfigSync({ between, bots, syncDir, self, isVps: false, key: Buffer.from(pair.key, 'base64'), hub: client, engine: o.engine, profiles, inbox: o.inbox, kindOf, cron, homeSeenAt: () => client.lastContact(), watch, projects: projectSync({ store: o.projects, cron, questions: o.questions, kanban: o.kanban }) })
   setBotRenamedListener((from, to) => config.renamed(from, to))
   // Phase 4 (§7): the bots' memory, both ways; the VPS's copy is the reference.
   const memory = engineMemorySync({ syncDir, self, isVps: false, hub: client, home: () => o.engine.home(), profiles, layout: builtinLayout(o.userData), dataDir: o.userData, inbox: o.inbox })
   setCronHook({
     elsewhere: (profile, id) => {
       const e = cron.elsewhere(profile, id)
-      return e ? { on: 'vps', paused: e.paused } : null
+      return e ? { on: cron.homeOf(profile, id) ?? 'vps', paused: e.paused } : null
     },
-    ownerPause: (profile, id, paused) => cron.ownerPause(profile, id, paused)
+    homeOf: (profile, id) => cron.homeOf(profile, id),
+    moving: (profile, id) => cron.moving(profile, id),
+    ownerPause: (profile, id, paused) => cron.ownerPause(profile, id, paused),
+    // The move is noted at once; a pass now pauses or holds the job here and sends it (not awaited: the VPS may be away).
+    move: async (profile, id, to) => {
+      await cron.move(profile, id, to)
+      void pass().catch(() => undefined)
+    },
+    runHere: (profile, uid) => cron.runHere(profile, uid),
+    moveHere: async (profile, uid) => {
+      await cron.move(profile, uid, 'mac')
+      void pass().catch(() => undefined)
+    }
   })
   let configOk = false
-  setGatewayGuard((profile, platform) => {
-    const row = ownerOf(loop.state().owners, profile, platform)
-    return row && row.owner !== self ? kindOf(row.owner) : null
-  })
   let timer: ReturnType<typeof setTimeout> | null = null
-  let watch: { stop(): void } | null = null
   let stopped = false
 
   const afterPass = (): void => {
@@ -156,7 +169,8 @@ export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp;
     if (until - Date.now() < CERT_WARN_MS) raiseHomebaseItem(o.inbox, 'certFailing')
     else clearHomebaseItem(o.inbox, 'certFailing')
   }
-  const pass = async (): Promise<void> => {
+  // One at a time (the cron gate cannot run twice at once): a move's pass and the timer's share one.
+  const pass = oneAtATime(async (): Promise<void> => {
     await loop.pass()
     afterPass()
     void checkCert().catch(() => undefined)
@@ -175,8 +189,12 @@ export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp;
       } catch (e) {
         console.warn(`[sync] memory pass failed: ${e instanceof Error ? e.message : String(e)}`)
       }
+    } else if (loop.hubOlder()) {
+      // The Mac updated first, the VPS not yet: nothing travels, but the jobs here follow the old rule (the selection of
+      // the last contact), as the old VPS does; nothing is sent.
+      await config.gate({ push: false })
     }
-  }
+  })
   const schedule = (): void => {
     if (stopped) return
     const s = loop.state()
@@ -185,27 +203,16 @@ export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp;
   }
 
   return {
-    async gate() {
-      const r = await gatewayStartGate({ dataDir: o.userData, self, home: o.engine.home(), profiles: profiles(), pull: () => client.owners() })
-      if (r.stopped.length) console.info(`[sync] start gate: ${r.stopped.length} platform(s) owned by the VPS switched off here`)
-    },
     start() {
+      online = macOnline({ isOnline: o.isOnline ?? (() => true), power: o.power })
+      clearRetiredHomebaseItems(o.inbox)
       config.sweep()
       void pass().finally(schedule)
-      watch = watchGatewayLog({
-        home: o.engine.home(),
-        onConflict: conflictPolicy({
-          ownsPlatform: (p) => loop.state().owners.some((r) => r.platform === p && r.owner === self),
-          pass,
-          tellOwner: () => void raiseHomebaseItem(o.inbox, 'gatewayOther')
-        })
-      })
     },
     stop() {
       stopped = true
       if (timer) clearTimeout(timer)
-      watch?.stop()
-      setGatewayGuard(null)
+      online?.stop()
       setBotRenamedListener(null)
       setCronHook(null)
     },
@@ -213,8 +220,9 @@ export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp;
       const s = loop.state()
       return { paired: true, here: 'mac', reachable: s.reachable, skew: s.skew, lastContact: client.lastContact(), clockOffset: client.clockOffset(), configSync: configOk, importing, memorySync: memory.status(), otherWaiting: client.waiting(), active: kindOf(loop.active() ?? '') }
     },
-    async switchTo(to, force) {
-      const r = await loop.switchTo(to === 'mac' ? self : pair.hubId, { force })
+    // Only what the switcher shows (spec 2026-12-18): no job is paused, resumed or moved by it.
+    async switchTo(to) {
+      const r = await loop.switchTo(to === 'mac' ? self : pair.hubId)
       afterPass()
       return r
     },
@@ -232,6 +240,36 @@ export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp;
       await client.setMcpPlace(profile, server, macOnly ? 'here' : 'everywhere')
     },
     poke: () => pass()
+  }
+}
+
+/** Electron's powerMonitor, as far as the sync needs it. */
+export interface PowerEvents {
+  on(event: 'suspend' | 'resume', cb: () => void): void
+  off(event: 'suspend' | 'resume', cb: () => void): void
+}
+export type MacOnline = { since(): number | null; stop(): void }
+
+/**
+ * Since when the Mac is online, for its missed runs of VPS jobs: the network state sampled on a timer of its own (never
+ * from the passes, which take minutes while the VPS hangs), and the sleeps from the power monitor.
+ */
+export function macOnline(o: { isOnline: () => boolean; power?: PowerEvents; now?: () => number; everyMs?: number }): MacOnline {
+  const now = o.now ?? Date.now
+  const t = onlineTracker(now(), o.isOnline())
+  const suspend = () => t.suspend()
+  const resume = () => t.resume(now(), o.isOnline())
+  o.power?.on('suspend', suspend)
+  o.power?.on('resume', resume)
+  const timer = setInterval(() => t.sample(now(), o.isOnline()), o.everyMs ?? 5_000)
+  timer.unref?.()
+  return {
+    since: () => t.since(),
+    stop() {
+      clearInterval(timer)
+      o.power?.off('suspend', suspend)
+      o.power?.off('resume', resume)
+    }
   }
 }
 

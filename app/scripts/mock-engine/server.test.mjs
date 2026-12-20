@@ -105,8 +105,8 @@ describe('mock engine', () => {
     }
     expect(working.sort()).toEqual(['abby', 'rowan', 'vesper'])
     expect(open).toEqual({ default: 2, vesper: 1, mira: 1 })
-    const basil = await get('/api/messaging/platforms?profile=basil')
-    expect(basil.platforms.find((x) => x.id === 'telegram')).toMatchObject({ enabled: true, gateway_running: false })
+    // Like the engine pack without messaging adapters: no channel at all.
+    expect(await get('/api/messaging/platforms?profile=basil')).toEqual({ platforms: [] })
   })
 
   it('PATCH done emits completed on the events ws', async () => {
@@ -476,15 +476,10 @@ describe('round 24: bot lifecycle endpoints', () => {
     expect((await send('/api/cron/jobs/missing/pause', 'POST')).status).toBe(404)
   })
 
-  it('a created profile has its own toolsets and Telegram; a 409conflict token fails at the gateway', async () => {
+  it('a created profile has its own toolsets and no channel', async () => {
     await send('/api/tools/toolsets/terminal?profile=piper', 'PUT', { enabled: false, profile: 'piper' })
     expect((await get('/api/tools/toolsets?profile=piper')).find((t) => t.name === 'terminal').enabled).toBe(false)
-    await send('/api/messaging/platforms/telegram?profile=piper', 'PUT', { enabled: true, env: { TELEGRAM_BOT_TOKEN: '1:409conflict' } })
-    const tg = (await get('/api/messaging/platforms?profile=piper')).platforms.find((x) => x.id === 'telegram')
-    expect(tg).toMatchObject({ enabled: true, state: 'fatal' })
-    expect(tg.error_message).toContain('Conflict')
-    await send('/api/messaging/platforms/telegram?profile=piper', 'PUT', { enabled: true, env: { TELEGRAM_BOT_TOKEN: '1:jo' } })
-    expect((await get('/api/messaging/platforms?profile=piper')).platforms[0].state).toBe('connected')
+    expect(await get('/api/messaging/platforms?profile=piper')).toEqual({ platforms: [] })
   })
 
   it('export, delete (default refused, settlement_pending for sage-pending)', async () => {

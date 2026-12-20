@@ -138,6 +138,7 @@
       "nameTooLong": "Túl hosszú név.",
       "invalidPath": "Érvénytelen útvonal.",
       "outside": "Ez a hely a Dokumentumokon kívül esik.",
+      "gone": "Ez a dokumentum már nincs itt: a Macen áthelyezték vagy törölték.",
       "sensitive": "Ez a fájl érzékeny adatot tartalmazhat, ezért nem nyúlok hozzá.",
       "symlink": "Szimbolikus linkhez nem nyúlok.",
       "noFreeName": "Nem találtam szabad nevet.",
@@ -157,6 +158,7 @@
       "versionGone": "Ez a változat már nincs meg.",
       "writeFailed": "Nem sikerült írni.",
       "noPdf": "A PDF-export nem érhető el.",
+      "pdfTooLarge": "A PDF nagyobb 20 MB-nál, ezért nem küldhető a telefonra.",
       "notUtf8": "Ez a fájl nem UTF-8 kódolású, ezért csak olvasható.",
       "botScope": "Csak a Dokumentumok helyein lévő .md fájlt írhatod (rejtett mappát és CLAUDE.md/AGENTS.md-t nem).",
       "exists": "Már van ilyen nevű elem a célmappában: {{name}}"
@@ -176,6 +178,7 @@
       "pairInvalid": "Érvénytelen vagy lejárt kód.",
       "forbidden": "Ez az eszköz nem érheti el a Macet (Tailscale-fiók).",
       "macOffline": "A Mac nem elérhető",
+      "noAnswer": "Nem jött válasz időben. Próbáld újra.",
       "notPaired": "Nincs párosítva",
       "noPermissionShort": "Nincs jogosultság",
       "macOnly": "Csak a Macen",
@@ -238,6 +241,7 @@
     },
     "apps": {
       "noVersion": "Ilyen változat nincs.",
+      "macOnly": "A publikált appok a Mac Nisso appjában vannak, ezen a gépen nincsenek.",
       "unknownBot": "Ez a bot nem azonosítható, ezért nem tehet közzé appot.",
       "gone": "Ez az app már nincs meg.",
       "desktopNotInstalled": "Az asztali app nincs telepítve.",
@@ -533,7 +537,6 @@
       "notReachable": "A géped most nem érhető el a Tailscale-en, ezért nem készíthetsz meghívót."
     },
     "sync": {
-      "gatewayElsewhere": "Ez az üzenetküldő bot most a(z) {{machine}} gépen fut. Előbb költöztesd ide a Beállítások › Otthon alatt.",
       "notPaired": "Ehhez a Macnek és a VPS-nek párban kell lennie.",
       "conflictGone": "Ez az ütközés már nincs meg. Nézd meg újra."
     },
@@ -564,6 +567,17 @@
       "decided": "Erről a javaslatról már született döntés.",
       "proposalNotFound": "Ez a javaslat már nem létezik.",
       "contentsChanged": "Közben megváltozott, hogy mi kerülne bele. Nézd át újra, mielőtt létrehozod a projektet."
+    },
+    "cron": {
+      "move": {
+        "same": "Ez a feladat már ott fut.",
+        "updateVpsFirst": "Előbb frissítsd a VPS-t: addig a feladat nem helyezhető át.",
+        "unpaired": "Áthelyezni csak akkor lehet, ha a Mac és a VPS párban van.",
+        "cannotHold": "Ezen a gépen ez a feladat nem tud futni: hiányzik hozzá valami, többnyire egy mappa vagy egy szkript."
+      },
+      "missed": {
+        "notHeld": "Ez a feladat már ezen a gépen fut, nem kell itt külön elindítani."
+      }
     }
   }
 }

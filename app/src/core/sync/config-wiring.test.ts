@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { InboxItem } from '../../shared/inbox'
 import { IPC } from '../../shared/ipc'
-import { NOT_PAIRED, type GatewayOwner } from '../../shared/sync'
+import { NOT_PAIRED } from '../../shared/sync'
 import { CONFLICT_ITEM_EVERY_S, raiseSyncItem } from '../homebase/items'
 import { conflictViews, cronItems, engineConfigSync, mcpPlaceViews, settleConflict } from './config-wiring'
 import type { CronSync } from './cron-sync'
@@ -68,7 +68,6 @@ describe('config sync on a machine: engine commands and inbox items', () => {
       profiles: () => ['default', ...fs.readdirSync(join(home, 'profiles'))],
       inbox,
       kindOf,
-      owners: () => [],
       ...FREE,
       log: () => undefined
     })
@@ -86,24 +85,22 @@ describe('config sync on a machine: engine commands and inbox items', () => {
     expect(inbox.items().map((i) => [i.key, i.titleKey, i.titleParams])).toEqual([['sync:configConflict:finder', 'homebase.configConflict.title', { bot: 'finder', machine: 'VPS' }]])
   })
 
-  it('a token of a platform that is off and that no machine owns is not sent', async () => {
+  it('a token of a platform that is off here is not sent (no machine owns a messaging platform any more)', async () => {
     const store = openDocStore(tmp())
     stores.push(store)
     const home = tmp()
     fs.mkdirSync(join(home, 'profiles'))
     fs.writeFileSync(join(home, 'config.yaml'), 'platforms:\n  telegram:\n    enabled: false\n')
     fs.writeFileSync(join(home, '.env'), 'TELEGRAM_BOT_TOKEN=t1\n')
-    const owners: GatewayOwner[] = []
     const sync = engineConfigSync({
-      ...{ syncDir: tmp(), self: MAC, isVps: false, key: randomBytes(32), profiles: () => ['default'], inbox: fakeInbox(), kindOf, owners: () => owners, ...FREE, log: () => undefined },
+      ...{ syncDir: tmp(), self: MAC, isVps: false, key: randomBytes(32), profiles: () => ['default'], inbox: fakeInbox(), kindOf, ...FREE, log: () => undefined },
       hub: { push: async (at, f, ops) => store.push(MAC, at, f, ops), changes: async (s) => store.changes(s), mcpPlaces: async () => store.mcpPlaces(), doc: async (p) => wireDoc(store.doc(p)), now: Date.now },
       engine: { home: () => home, cli: async () => ({ code: 0 }) }
     })
     await sync.pass()
     expect(store.doc('bot/default/env')).toBeNull()
-    owners.push({ profile: 'default', platform: 'telegram', owner: MAC, epoch: 1, pendingTo: null, updatedAt: 0 } as GatewayOwner)
     await sync.pass()
-    expect(store.doc('bot/default/env')?.content.toString()).toContain('TELEGRAM_BOT_TOKEN')
+    expect(store.doc('bot/default/env')).toBeNull()
   })
 
   it('writes nothing while an import goes on, and tells it which bots the other machine renamed or deleted', async () => {
@@ -121,7 +118,7 @@ describe('config sync on a machine: engine commands and inbox items', () => {
     setBotWatcher({ renamed: (from, to) => watched.push(`${from} > ${to}`), deleted: (b) => watched.push(`- ${b}`) })
     const cron = { virtualDocs: () => [], writeVirtual: async () => undefined, gate: vi.fn(async () => true), renamed: vi.fn(), retry: async () => undefined } as unknown as CronSync
     const sync = engineConfigSync({
-      ...{ syncDir: tmp(), self: MAC, isVps: false, key: randomBytes(32), inbox: fakeInbox(), kindOf, owners: () => [], cron, log: () => undefined },
+      ...{ syncDir: tmp(), self: MAC, isVps: false, key: randomBytes(32), inbox: fakeInbox(), kindOf, cron, log: () => undefined },
       profiles: () => ['default', ...fs.readdirSync(join(home, 'profiles'))],
       hub: { push: async (at, f, ops) => store.push(MAC, at, f, ops), changes: async (s) => store.changes(s), mcpPlaces: async () => store.mcpPlaces(), doc: async (p) => wireDoc(store.doc(p)), now: Date.now },
       engine: { home: () => home, cli: async (args) => (args[1] === 'rename' && fs.renameSync(bot(args[2]), bot(args[3])), { code: 0 }) },
@@ -142,6 +139,17 @@ describe('config sync on a machine: engine commands and inbox items', () => {
     setBotWatcher(null)
   })
 
+  it('a move to this machine that it could not hold is told once, and stays until the owner dismisses it', () => {
+    const inbox = fakeInbox()
+    const items = cronItems(inbox, 'VPS')
+    items.moveFailed?.('kuto', 'm1', 'Reggeli')
+    items.moveFailed?.('kuto', 'm1', 'Reggeli')
+    items.settled('kuto', 'm1')
+    expect(inbox.items()).toMatchObject([{ key: 'sync:cronMoveFailed:kuto/m1', titleKey: 'homebase.cronMoveFailed.title', summaryParams: { bot: 'kuto', job: 'Reggeli', machine: 'VPS' } }])
+    expect(inbox.items()[0].title).toContain('Reggeli')
+    expect(inbox.items()[0].summary).not.toMatch(/hermes/i)
+  })
+
   it('a job that this machine cannot hold is one item, which goes when it is settled; what was refused is tried before a pass, not in an import', async () => {
     const inbox = fakeInbox()
     const items = cronItems(inbox, 'VPS')
@@ -159,7 +167,7 @@ describe('config sync on a machine: engine commands and inbox items', () => {
     const retry = vi.fn(async () => undefined)
     const cron = { virtualDocs: () => [], writeVirtual: async () => undefined, gate: async () => false, renamed: () => undefined, retry } as unknown as CronSync
     const sync = engineConfigSync({
-      ...{ syncDir: tmp(), self: MAC, isVps: false, key: randomBytes(32), inbox, kindOf, owners: () => [], cron, log: () => undefined, profiles: () => ['default'], bots: null },
+      ...{ syncDir: tmp(), self: MAC, isVps: false, key: randomBytes(32), inbox, kindOf, cron, log: () => undefined, profiles: () => ['default'], bots: null },
       hub: { push: async (at, f, ops) => store.push(MAC, at, f, ops), changes: async (s) => store.changes(s), mcpPlaces: async () => store.mcpPlaces(), doc: async (p) => wireDoc(store.doc(p)), now: Date.now },
       engine: { home: () => home, cli: async () => ({ code: 0 }) },
       between: async (pass) => (isImporting ? null : pass())
@@ -169,6 +177,43 @@ describe('config sync on a machine: engine commands and inbox items', () => {
     isImporting = false
     await sync.pass()
     expect(retry).toHaveBeenCalledExactlyOnceWith(['default'])
+  })
+
+  it('a missed run is one inbox item per job after the gate, named by the home machine; a later missed time updates it, and it goes when it is no longer missed', async () => {
+    const store = openDocStore(tmp())
+    stores.push(store)
+    const inbox = fakeInbox()
+    let open = [{ profile: 'kuto', uid: 'm1', due: 1_000_000, name: 'Reggeli' }]
+    const missed = vi.fn(async () => open)
+    const cron = { virtualDocs: () => [], writeVirtual: async () => undefined, gate: async () => false, renamed: () => undefined, retry: async () => undefined, missed } as unknown as CronSync
+    const sync = engineConfigSync({
+      ...{ syncDir: tmp(), self: VPS, isVps: true, key: randomBytes(32), inbox, kindOf, cron, log: () => undefined, profiles: () => ['kuto'], ...FREE },
+      hub: { push: async (at, f, ops) => store.push(VPS, at, f, ops), changes: async (s) => store.changes(s), mcpPlaces: async () => store.mcpPlaces(), doc: async (p) => wireDoc(store.doc(p)), now: Date.now },
+      engine: { home: () => tmp(), cli: async () => ({ code: 0 }) },
+      homeSeenAt: () => 42,
+      watch: () => watch
+    })
+    let watch = { reached: false, onlineSince: null as number | null }
+    await sync.gate()
+    // Whether this pass reached the other machine, and since when this one is online, go to the cron sync.
+    expect(missed).toHaveBeenLastCalledWith(['kuto'], 42, { reached: false, onlineSince: null })
+    watch = { reached: false, onlineSince: 7 }
+    await sync.gate()
+    expect(missed).toHaveBeenLastCalledWith(['kuto'], 42, { reached: false, onlineSince: 7 })
+    expect(inbox.items()).toMatchObject([
+      { key: 'cron-missed:kuto/m1', kind: 'cronMissed', who: 'cron', titleKey: 'inbox.cronMissed.title', titleParams: { job: 'Reggeli' }, summaryParams: { bot: 'kuto', machine: 'Mac' }, cronMissed: { profile: 'kuto', uid: 'm1', due: 1_000_000, home: 'mac' } }
+    ])
+    expect(inbox.items()[0].title).toContain('Reggeli')
+    expect(`${inbox.items()[0].title} ${inbox.items()[0].summary}`).not.toMatch(/hermes/i)
+    const first = inbox.items()[0]
+    await sync.gate()
+    expect(inbox.items()).toEqual([first])
+    open = [{ ...open[0], due: 2_000_000 }]
+    await sync.gate()
+    expect(inbox.items()).toMatchObject([{ key: 'cron-missed:kuto/m1', cronMissed: { due: 2_000_000 } }])
+    open = []
+    await sync.gate()
+    expect(inbox.items()).toEqual([])
   })
 
   it('raiseSyncItem: a conflict item comes back only after an hour; other items once', () => {

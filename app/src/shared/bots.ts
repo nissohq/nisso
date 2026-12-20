@@ -14,7 +14,6 @@ export type BotSection =
   | 'tools'
   | 'skills'
   | 'mcp'
-  | 'messaging'
   | 'cron'
   | 'keys'
   | 'memory'
@@ -30,7 +29,6 @@ export const BOT_SECTIONS: readonly BotSection[] = [
   'tools',
   'skills',
   'mcp',
-  'messaging',
   'cron',
   'keys',
   'memory'
@@ -46,7 +44,6 @@ export const BOT_SECTION_LABEL_KEYS: Record<BotSection, string> = {
   tools: 'bots.section.tools',
   skills: 'bots.section.skills',
   mcp: 'bots.section.mcp',
-  messaging: 'bots.section.messaging',
   cron: 'bots.section.cron',
   keys: 'bots.section.keys',
   memory: 'bots.section.memory'
@@ -191,26 +188,19 @@ export interface CreateBotInput {
   mcpEnabled: Record<string, boolean>
   /** "Writing Documents" (the app's MCP server) */
   appMcp: boolean
-  telegram: { token: string; allowedUsers: string } | null
   /** `label`: the schedule in words as the wizard shows it ("Monday · 8:00"), for the progress line. */
   routine: { name: string; schedule: string; prompt: string; label?: string } | null
   /** "Keys and accounts · Shared with the main bot" (mirror_credentials + share_auth); unset = true. */
   shareKeys?: boolean
-  /** The first routine's `deliver` target; unset = 'local'. */
-  routineDeliver?: string
-  /** Telegram "Home channel" (TELEGRAM_HOME_CHANNEL); unset = none. */
-  telegramHomeChannel?: string
 }
 
-export type CreateStep = 'profile' | 'soul' | 'model' | 'access' | 'channel' | 'gateway' | 'routine' | 'appMcp'
+export type CreateStep = 'profile' | 'soul' | 'model' | 'access' | 'routine' | 'appMcp'
 
 export const CREATE_STEP_LABEL_KEYS: Record<CreateStep, string> = {
   profile: 'bots.createStep.profile',
   soul: 'bots.createStep.soul',
   model: 'bots.createStep.model',
   access: 'bots.createStep.access',
-  channel: 'bots.createStep.channel',
-  gateway: 'bots.createStep.gateway',
   routine: 'bots.createStep.routine',
   appMcp: 'bots.createStep.appMcp'
 }
@@ -241,7 +231,6 @@ export interface DeleteBotPreview {
   sessions: number | null
   cronJobs: { id: string; name: string }[]
   skills: number | null
-  channels: { platform: string; label: string }[]
   alias: boolean
   kanbanTasks: number | null
 }
@@ -260,7 +249,7 @@ export type PauseOutcome =
 // ---- overview ----
 
 export interface OverviewRow {
-  kind: 'task' | 'waiting' | 'routine' | 'skills' | 'channel' | 'mcp' | 'toolsets' | 'keys' | 'approval' | 'paused'
+  kind: 'task' | 'waiting' | 'routine' | 'skills' | 'mcp' | 'toolsets' | 'keys' | 'approval' | 'paused'
   title: string
   sub?: string
   /** A "nothing here yet" placeholder row (drawn dimmed). */
@@ -272,7 +261,7 @@ export interface OverviewRow {
 
 /** One row of the new-bot checklist. `sub` = what is there when done; `job` = the routine "Run now" runs. */
 export interface SetupStep {
-  key: 'role' | 'soul' | 'model' | 'tools' | 'channel' | 'routine' | 'chat'
+  key: 'role' | 'soul' | 'model' | 'tools' | 'routine' | 'chat'
   label: string
   done: boolean
   section: BotSection

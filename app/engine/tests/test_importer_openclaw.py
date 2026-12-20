@@ -264,11 +264,11 @@ def test_scan_of_the_current_format(scan, oc):
         ],
         "memories": {"files": 4 + 1 + 3, "nisso": 0},
         "sessions": {"people": 1, "automatic": 2, "people_90d": 1 if time.time() - T / 1000 < 89 * 86_400 else 0},
-        "sessions_error": None, "schedules": 2, "tasks": 0, "telegram": True, "channels": ["discord"], "problems": [],
+        "sessions_error": None, "schedules": 2, "tasks": 0, "channels": ["discord", "telegram"], "problems": [],
     }
     assert (dev["id"], dev["main"], dev["name"], dev["has_soul"]) == ("dev", False, "Dev", True)
     assert [s["id"] for s in dev["skills"]] == ["learned", "review"]
-    assert (dev["schedules"], dev["telegram"], dev["channels"]) == (1, True, ["slack"])
+    assert (dev["schedules"], dev["channels"]) == (1, ["slack", "telegram"]) and "telegram" not in dev
     assert dev["sessions"]["people"] == 1 and dev["memories"]["files"] == 0
 
 
@@ -311,7 +311,7 @@ def test_settings_in_several_files(scan, oc):
     config["mcp"] = {"$include": ["./gone.json5"]}
     write(oc / "openclaw.json", json.dumps(config))
     main, dev = scan(oc)
-    assert main["name"] == "Clara" and main["mcp"] == [] and main["problems"] == ["config"] and main["telegram"] is True
+    assert main["name"] == "Clara" and main["mcp"] == [] and main["problems"] == ["config"] and "telegram" in main["channels"]
 
 
 def test_damaged_openclaw_json(scan, sessions, stage, oc):
@@ -364,7 +364,7 @@ def test_the_persona_is_the_three_files_joined(scan, stage, oc, tmp_path, files,
         (main / name).write_bytes(raw)
     out, answer = stage(oc)
     assert ((out / "SOUL.md").read_bytes() if (out / "SOUL.md").exists() else None) == expected
-    assert answer["problems"] == problems and answer["not_brought"] == ["telegram_allowed_by_name"]
+    assert answer["problems"] == problems and answer["not_brought"] == []
     agent = scan(oc)[0]
     assert (agent["has_soul"], agent["problems"]) == (expected is not None, problems)
 
@@ -490,7 +490,7 @@ def test_each_agent_gets_its_own_workspace(stage, oc):
 
 def test_the_stage_has_the_same_layout_as_the_other_source(stage, oc):
     out, _ = stage(oc)
-    assert sorted(p.name for p in out.iterdir()) == ["SOUL.md", "config.json", "cron.json", "memories", "skills", "telegram.json"]
+    assert sorted(p.name for p in out.iterdir()) == ["SOUL.md", "config.json", "cron.json", "memories", "skills"]
     assert (out / "skills/review/.env").read_text() == "X=1\n" and (out / "skills/plan/examples/SKILL.md").is_file()
     assert all(p.lstat().st_mode & 0o077 == 0 for p in (out, *out.rglob("*")))
 
@@ -551,7 +551,7 @@ def test_nothing_of_the_conversion_stays_when_it_fails(monkeypatch, oc, tmp_path
     answer = openclaw_source.open_source(oc).stage("main", out, True)
     assert answer["problems"] == ["skills", "config"]
     assert answer["left_out"] == [{"skill": s, "path": "SKILL.md"} for s in ("notes", "plan", "review", "shared")]
-    assert sorted(p.name for p in out.iterdir()) == ["SOUL.md", "config.json", "cron.json", "memories", "skills", "telegram.json"]
+    assert sorted(p.name for p in out.iterdir()) == ["SOUL.md", "config.json", "cron.json", "memories", "skills"]
     assert load(out / "config.json")["mcp_servers"] == {} and not any((out / "skills").iterdir())
 
 
@@ -687,7 +687,7 @@ def test_two_skills_in_folders_of_the_same_name(scan, stage, oc, tmp_path):
     assert "second plan" in (out / "skills/Plan-2/SKILL.md").read_text()
 
 
-# --- schedules, Telegram
+# --- schedules, messaging channels
 
 
 def test_schedules_are_only_named(stage, oc):
@@ -700,31 +700,35 @@ def test_jobs_of_both_places_count_once(scan, oc):
     assert scan(oc)[0]["schedules"] == 3
     write(oc / "state/openclaw.sqlite", "s3cret" * 1000)
     main = scan(oc)[0]
-    assert main["problems"] == ["config", "cron"] and main["schedules"] == 2 and main["sessions"]["people"] == 1
+    # Only the jobs are in it that are read here; who paired with a Telegram bot is not looked for any more.
+    assert main["problems"] == ["cron"] and main["schedules"] == 2 and main["sessions"]["people"] == 1
 
 
-def test_telegram_token_and_allowed_people(stage, oc):
-    env = {"TELEGRAM_BOT_TOKEN": None, "TELEGRAM_ALLOWED_USERS": "42,43"}
-    out, _ = stage(oc)
-    assert load(out / "telegram.json") == {"env": env, "missing_keys": ["TELEGRAM_BOT_TOKEN"]}
-    out, _ = stage(oc, "--with-keys", name="keys")
-    assert load(out / "telegram.json") == {"env": {**env, "TELEGRAM_BOT_TOKEN": "123456:tg-s3cret"}, "missing_keys": []}
-    out, _ = stage(oc, "--with-keys", agent="dev", name="dev")
-    assert load(out / "telegram.json")["env"]["TELEGRAM_BOT_TOKEN"] == "654321:work-s3cret"
+def test_telegram_comes_without_its_token_or_people(stage, oc):
+    write(oc / "credentials/telegram-default-allowFrom.json", "s3cret{")
+    config = load(oc / "openclaw.json")
+    config["channels"]["telegram"].update({"groups": {"-100": {}}, "accounts": {"a": {"tokenFile": "~/gone"}, "b": {"botToken": "9:s3cret"}}})
+    write(oc / "openclaw.json", json.dumps(config))
+    for agent in ("main", "dev"):
+        out, answer = stage(oc, "--with-keys", agent=agent, name=agent)
+        assert answer["not_brought"] == [] and answer["problems"] == []  # the pairing list is not even read
+        assert not (out / "telegram.json").exists()
+        everything = b"".join(p.read_bytes() for p in out.rglob("*") if p.is_file())
+        assert b"tg-s3cret" not in everything and b"9:s3cret" not in everything and b"TELEGRAM" not in everything
 
 
-@pytest.mark.parametrize("telegram, env, has, channels", [
-    ({"tokenFile": "~/.openclaw/tg"}, "", True, []), ({"tokenFile": "~/gone"}, "", False, ["telegram"]),
-    (None, "TELEGRAM_BOT_TOKEN=1:s3cret", True, []), ({"enabled": True}, "", False, []),
-    ({"botToken": "$TG"}, "TG=1:s3cret", True, []), ({"botToken": {"source": "store", "id": "TG"}}, "TG=1:s3cret", False, ["telegram"]),
-    ({"accounts": {"b": {"enabled": False, "botToken": "2:s3cret"}}}, "", True, []),
+@pytest.mark.parametrize("telegram, env, channels", [
+    ({"tokenFile": "~/.openclaw/tg"}, "", ["telegram"]), ({"tokenFile": "~/gone"}, "", ["telegram"]),
+    (None, "TELEGRAM_BOT_TOKEN=1:s3cret", ["telegram"]), (None, "", []), ({"enabled": False, "botToken": "1:s3cret"}, "", []),
+    ({"botToken": "$TG"}, "TG=1:s3cret", ["telegram"]), ({"botToken": {"source": "store", "id": "TG"}}, "TG=1:s3cret", ["telegram"]),
+    ({"accounts": {"b": {"enabled": False, "botToken": "2:s3cret"}}}, "", ["telegram"]),
 ])
-def test_where_a_telegram_token_can_stand(scan, oc, telegram, env, has, channels):
+def test_telegram_is_named_wherever_it_is_set_up(scan, oc, telegram, env, channels):
     write(oc / "tg", "1:s3cret\n")
     write(oc / ".env", env)
     write(oc / "openclaw.json", json.dumps({"channels": {"telegram": telegram}}))
     main = scan(oc)[0]
-    assert (main["telegram"], main["channels"]) == (has, channels)
+    assert main["channels"] == channels and "telegram" not in main
 
 
 def test_a_binding_of_one_chat_does_not_move_the_bot(scan, oc):
@@ -732,7 +736,7 @@ def test_a_binding_of_one_chat_does_not_move_the_bot(scan, oc):
     config["bindings"] = [{"agentId": "dev", "match": {"channel": "telegram", "peer": {"kind": "direct", "id": "42"}}}]
     del config["channels"]["telegram"]["accounts"]
     write(oc / "openclaw.json", json.dumps(config))
-    assert [a["telegram"] for a in scan(oc)] == [True, False]
+    assert [a["channels"] for a in scan(oc)] == [["discord", "slack", "telegram"], []]
 
 
 # --- what stays behind
@@ -748,52 +752,10 @@ def test_what_is_not_brought_is_named(stage, oc, tmp_path):
     config = load(oc / "openclaw.json")
     config["mcp"]["servers"]["notes"]["oauth"] = {"clientId": "s3cret"}
     config["mcp"]["servers"]["time"]["oauth"] = {}
-    config["channels"]["telegram"]["accounts"]["third"] = {"botToken": "9:s3cret", "enabled": False}
     write(oc / "openclaw.json", json.dumps(config))
-    assert stage(oc)[1]["not_brought"] == [
-        "HEARTBEAT.md", "my notes.md", "mcp_oauth:notes", "telegram_second_bot", "telegram_allowed_by_name"]
-    # The other agent has its own files and one bot; the servers and the allowed people are everyone's.
-    assert stage(oc, agent="dev", name="dev")[1]["not_brought"] == ["mcp_oauth:notes", "telegram_allowed_by_name"]
-
-
-def allowed(out: Path) -> str | None:
-    return load(out / "telegram.json")["env"].get("TELEGRAM_ALLOWED_USERS")
-
-
-def test_people_paired_with_the_bot_come(stage, oc):
-    write(oc / "credentials/telegram-default-allowFrom.json", json.dumps({"version": 1, "allowFrom": ["77", "tg:42", 78]}))
-    write(oc / "credentials/telegram-allowFrom.json", json.dumps({"allowFrom": ["79"]}))
-    write(oc / "credentials/telegram-work-allowFrom.json", json.dumps({"allowFrom": ["80", "@bela"]}))
-    with contextlib.closing(sqlite3.connect(oc / "state/openclaw.sqlite")) as c:
-        c.execute("CREATE TABLE channel_pairing_allow_entries (channel_key TEXT, account_id TEXT, entry TEXT, sort_order INTEGER)")
-        c.executemany("INSERT INTO channel_pairing_allow_entries VALUES (?, ?, ?, 0)",
-                      [("telegram", "default", "81"), ("telegram", "work", "82"), ("discord", "default", "83")])
-        c.commit()
-    config = load(oc / "openclaw.json")
-    config["channels"]["telegram"]["allowFrom"] = [42]
-    write(oc / "openclaw.json", json.dumps(config))
-    out, answer = stage(oc)
-    assert allowed(out) == "42,77,78,79,81" and "telegram_allowed_by_name" not in answer["not_brought"]
-    out, answer = stage(oc, agent="dev", name="dev")
-    assert allowed(out) == "42,80,82" and "telegram_allowed_by_name" in answer["not_brought"]
-    # With a fixed list OpenClaw does not look at who paired, so neither may the new bot.
-    config["channels"]["telegram"]["dmPolicy"] = "allowlist"
-    write(oc / "openclaw.json", json.dumps(config))
-    assert allowed(stage(oc, name="fixed")[0]) == "42"
-
-
-def test_a_damaged_list_of_paired_people_costs_only_itself(stage, oc):
-    write(oc / "credentials/telegram-default-allowFrom.json", "s3cret{")
-    out, answer = stage(oc)
-    assert allowed(out) == "42,43" and answer["problems"] == ["config"]
-
-
-@pytest.mark.parametrize("more, named", [
-    ({"groupAllowFrom": [42]}, True), ({"groups": {"-100": {}}}, True), ({"groupAllowFrom": [], "groups": {}}, False),
-    ({"accounts": {"default": {"groupAllowFrom": ["42"]}}}, True)])
-def test_telegram_groups_are_named(stage, oc, more, named):
-    write(oc / "openclaw.json", json.dumps({"channels": {"telegram": {"botToken": "1:s3cret", "allowFrom": [42], **more}}}))
-    assert stage(oc)[1]["not_brought"] == (["telegram_groups"] if named else [])
+    assert stage(oc)[1]["not_brought"] == ["HEARTBEAT.md", "my notes.md", "mcp_oauth:notes"]
+    # The other agent has its own files; the servers are everyone's.
+    assert stage(oc, agent="dev", name="dev")[1]["not_brought"] == ["mcp_oauth:notes"]
 
 
 def test_skills_outside_the_install_are_named(stage, old, tmp_path):
@@ -817,27 +779,13 @@ def test_conversations_kept_elsewhere_are_named(stage, old, store, named):
 def test_channels_set_up_only_by_variables_are_listed(scan, oc):
     write(oc / ".env", "MSTEAMS_APP_ID=x\nMATRIX_ACCESS_TOKEN=s3cret\nDISCORD_BOT_TOKEN=s3cret\nLINE_CHANNEL_SECRET=s3cret\n")
     main, dev = scan(oc)
-    assert main["channels"] == ["discord", "teams"] and dev["channels"] == ["slack", "telegram"]  # matrix is switched off
+    assert main["channels"] == ["discord", "teams", "telegram"] and dev["channels"] == ["slack", "telegram"]  # matrix is switched off
 
 
 def test_nothing_is_named_when_everything_came(stage, old):
     write(old / "workspace/MEMORY.md", "# a")
     write(old / "workspace/USER.md", "b")
     assert stage(old, agent="anna")[1] == {"problems": [], "left_out": [], "not_brought": []}
-
-
-def test_accounts_that_share_a_token_are_one_bot(stage, oc):
-    write(oc / "openclaw.json", json.dumps({"channels": {"telegram": {"botToken": "1:s3cret", "allowFrom": [42], "accounts": {"a": {}, "b": {}}}}}))
-    assert stage(oc)[1]["not_brought"] == []
-
-
-def test_two_bots_whose_tokens_cannot_be_read_are_still_two(stage, oc):
-    accounts = {"a": {"tokenFile": "~/gone-1"}, "b": {"tokenFile": "~/gone-2"}}
-    write(oc / "openclaw.json", json.dumps({"bindings": [{"agentId": "main", "match": {"channel": "telegram", "accountId": "*"}}],
-                                            "channels": {"telegram": {"accounts": accounts}}}))
-    out, answer = stage(oc, "--with-keys")
-    assert answer["not_brought"] == ["telegram_second_bot"]
-    assert load(out / "telegram.json") == {"env": {"TELEGRAM_BOT_TOKEN": None}, "missing_keys": ["TELEGRAM_BOT_TOKEN"]}
 
 
 # --- conversations

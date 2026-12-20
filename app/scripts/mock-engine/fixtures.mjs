@@ -14,7 +14,7 @@ export const BOTS = [
 ]
 
 /**
- * Gateway asleep (round 24 Bots mock pages): Basil and Sage sleep, Nim is the half-set-up bot (no channel, no
+ * Gateway asleep (round 24 Bots mock pages): Basil and Sage sleep, Nim is the half-set-up bot (no
  * routine, never ran). Hidden bots (Nim, Rowan, Sage on the mock pages) are app prefs: set them in the dev slot.
  */
 const ASLEEP = new Set(['basil', 'nim', 'sage'])

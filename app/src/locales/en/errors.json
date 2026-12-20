@@ -138,6 +138,7 @@
       "nameTooLong": "The name is too long.",
       "invalidPath": "Invalid path.",
       "outside": "This location is outside Documents.",
+      "gone": "This document is no longer here: it was moved or deleted on the Mac.",
       "sensitive": "This file may contain sensitive data, so I will not touch it.",
       "symlink": "I will not touch a symbolic link.",
       "noFreeName": "Could not find a free name.",
@@ -157,6 +158,7 @@
       "versionGone": "This version no longer exists.",
       "writeFailed": "Could not write.",
       "noPdf": "PDF export is not available.",
+      "pdfTooLarge": "The PDF is larger than 20 MB, so it cannot go to the phone.",
       "notUtf8": "This file is not UTF-8 encoded, so it is read-only.",
       "botScope": "You can only write .md files in the Documents locations (not hidden folders or CLAUDE.md/AGENTS.md).",
       "exists": "An item with that name already exists in the destination folder: {{name}}"
@@ -176,6 +178,7 @@
       "pairInvalid": "Invalid or expired code.",
       "forbidden": "This device cannot reach the Mac (Tailscale account).",
       "macOffline": "The Mac is not reachable",
+      "noAnswer": "No answer in time. Try again.",
       "notPaired": "Not paired",
       "noPermissionShort": "Not authorized",
       "macOnly": "Mac only",
@@ -238,6 +241,7 @@
     },
     "apps": {
       "noVersion": "There is no such version.",
+      "macOnly": "Published apps live in the Nisso app on a Mac. This machine has none.",
       "unknownBot": "This bot cannot be identified, so it cannot publish an app.",
       "gone": "This app no longer exists.",
       "desktopNotInstalled": "The desktop app is not installed.",
@@ -533,7 +537,6 @@
       "notReachable": "Your Mac can't be reached over Tailscale right now, so you can't make an invite."
     },
     "sync": {
-      "gatewayElsewhere": "This messaging bot runs on {{machine}} now. Move it here first in Settings › Home.",
       "notPaired": "This needs the Mac and the VPS to be paired.",
       "conflictGone": "This conflict is gone. Look again."
     },
@@ -564,6 +567,17 @@
       "decided": "This proposal has already been decided.",
       "proposalNotFound": "This proposal no longer exists.",
       "contentsChanged": "What would go in has changed. Look at it again before you create the project."
+    },
+    "cron": {
+      "move": {
+        "same": "This job already runs there.",
+        "updateVpsFirst": "Update the VPS first: until then a job cannot be moved.",
+        "unpaired": "A job can only be moved when the Mac and the VPS are paired.",
+        "cannotHold": "This job cannot run on this machine: something it needs is missing here, most often a folder or a script."
+      },
+      "missed": {
+        "notHeld": "This job runs on this machine already: there is nothing to run here once."
+      }
     }
   }
 }

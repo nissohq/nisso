@@ -1,5 +1,5 @@
-import type { GatewayOwner, SkewReason, SyncVersion } from '../../shared/sync'
-import type { GatewayHub, HandoverResult, PairingFile } from './gateway'
+import type { SkewReason, SyncVersion } from '../../shared/sync'
+import type { SelectionHub } from './machine'
 import type { ClientPair } from './pair'
 import type { ConfigHub } from './config-sync'
 import type { Change, ConflictRow, HistoryRow, PushResult, WireDoc } from './doc-store'
@@ -32,7 +32,7 @@ export class HubSkew extends Error {
   }
 }
 
-export interface HubClient extends GatewayHub, ConfigHub, MemoryHub {
+export interface HubClient extends SelectionHub, ConfigHub, MemoryHub {
   history(path: string): Promise<HistoryRow[]>
   conflicts(since: number): Promise<ConflictRow[]>
   restore(path: string, rev: number): Promise<number | null>
@@ -146,17 +146,6 @@ export function hubClient(o: {
     waiting: () => waiting,
     lastContact: () => contact,
     revoked: () => refused,
-    owners: async () => (await call<{ owners: GatewayOwner[] }>('GET', '/api/sync/gateway')).owners,
-    claim: async (profile, platform) => (await call<{ owner: GatewayOwner }>('POST', '/api/sync/gateway/claim', { profile, platform })).owner,
-    async handover(profile, platform, to, epoch): Promise<HandoverResult> {
-      // Over HTTP the target is named relative to the two ends: the hub's machine or this one.
-      const rel = to === o.self ? 'caller' : 'hub'
-      return (await call<{ result: HandoverResult }>('POST', '/api/sync/gateway/handover', { profile, platform, to: rel, epoch })).result
-    },
-    release: async (profile, platform, epoch, pairing: PairingFile[]) =>
-      (await call<{ owner: GatewayOwner | null }>('POST', '/api/sync/gateway/release', { profile, platform, epoch, pairing })).owner,
-    force: async (profile, platform, epoch) => (await call<{ owner: GatewayOwner | null }>('POST', '/api/sync/gateway/force', { profile, platform, epoch })).owner,
-    pairing: async (profile, platform) => (await call<{ pairing: PairingFile[] }>('POST', '/api/sync/gateway/pairing', { profile, platform })).pairing ?? [],
     now: () => now() + (offset ?? 0),
     push: async (at, files, ops) => (await call<{ result: PushResult }>('POST', '/api/sync/push', { at, files, ops }, BULK_TIMEOUT_MS)).result,
     changes: async (since) => {

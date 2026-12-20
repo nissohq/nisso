@@ -22,7 +22,9 @@ export { BOT_NAME }
 
 /**
  * §5.3 the overlay: the keys of config.yaml that are this machine's own. Never pushed; kept from the local file when a
- * shared form is written. `platforms.<p>.enabled` is the gateway owner switch (§8), `terminal.cwd` a machine path.
+ * shared form is written. `platforms.<p>.enabled` is each machine's own switch (its local listeners such as
+ * `api_server`, and an older Nisso's messaging channels, which must not start on the other machine), `terminal.cwd` a
+ * machine path.
  */
 export const OVERLAY_PATHS: readonly (readonly string[])[] = [['terminal', 'cwd']]
 
@@ -32,7 +34,7 @@ export const sha256 = (b: Buffer | string): string => createHash('sha256').updat
 export const PROJECT_DOC = /^projects\/([A-Za-z0-9_-]{1,64})\.json$/
 
 /** Docs without a file of their own: a cron job's definition and the handover's last-run note (phase 3), the projects. */
-export const isVirtualRel = (rel: string): boolean => rel === 'cronrun.json' || /^cron\/[A-Za-z0-9_-]{1,64}\.json$/.test(rel) || PROJECT_DOC.test(rel)
+export const isVirtualRel = (rel: string): boolean => rel === 'cronrun.json' || /^cronlast-(mac|vps)\.json$/.test(rel) || /^cron\/[A-Za-z0-9_-]{1,64}\.json$/.test(rel) || PROJECT_DOC.test(rel)
 
 export const docPath = (profile: string, rel: string): string => `bot/${profile}/${rel}`
 

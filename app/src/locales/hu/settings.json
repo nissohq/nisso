@@ -87,8 +87,8 @@
         "intro": "Jelszavak és kulcsok, amiket a botok használhatnak. Kulcsonként állítod, melyik bot férhet hozzá."
       },
       "bots": {
-        "label": "Botok és csatornák",
-        "intro": "Botonként: hol érhető el (Telegram), milyen modellel fut. A részletek a bot oldalán, a Beállítások › Üzenetküldés fülön vannak."
+        "label": "Csapat",
+        "intro": "A botjaid, és hogy épp futnak-e. A beállításaik a bot saját oldalán vannak."
       },
       "perms": {
         "label": "Engedélyek",
@@ -149,9 +149,8 @@
     },
     "bots": {
       "team": "Csapat",
-      "teamDesc": "A csatorna-változás a bot gatewayének újraindítása után él.",
+      "list": "A botjaid",
       "none": "Nincs bot.",
-      "noChannel": "Nincs bekötött csatorna.",
       "running": "fut",
       "asleep": "alszik",
       "open": "Megnyitás ›",

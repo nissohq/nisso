@@ -18,6 +18,7 @@ Subcommands:
                                                    checks only, nothing imported) and this Python's sqlite3 has FTS5
   selftest-backend-plugin <plugin_dir>             a bundled engine plugin of kind backend is one that the engine
                                                    loads by itself (static checks only)
+  patch-no-channels <repo_dir>                     removes the messaging channel adapters (CHANNEL_PLATFORMS)
 """
 from __future__ import annotations
 
@@ -776,6 +777,138 @@ def patch_mcp_launcher(repo: str) -> None:
     f.write_text(text.replace(LAUNCHER_ANCHOR, LAUNCHER_PATCH), encoding="utf-8")
 
 
+# ---------- no messaging channels (build-pack.sh, after patch-board) ----------
+# Nisso talks to its bots in its own app (and the phone app), not through Telegram and the other messaging platforms:
+# the pack ships none of their adapters, so no profile can activate one, and the route the app read them from answers
+# an empty list. The gateway itself stays: it ticks the cron scheduler and serves the API (gateway/platforms/api_server*)
+# and the webhooks. Read in the pinned engine (v0.23.6): buzz (Nostr community relay channels and DMs), raft (a Raft
+# workspace's chat) and ntfy (push messages to a topic people subscribe to) message people, so they go; a2a (other
+# agents over the A2A protocol, imported by gateway/session_a2a.py) and gateway/platforms/msgraph_webhook.py (Microsoft
+# Graph change notifications in, nothing sent) do not, so they stay. A platform this list does not know stops the build:
+# a new engine's adapter is classified before it ships.
+CHANNEL_PLATFORMS = ("telegram", "discord", "slack", "whatsapp", "whatsapp_cloud", "signal", "matrix", "mattermost",
+                     "email", "sms", "teams", "google_chat", "irc", "line", "bluebubbles", "simplex", "photon",
+                     "buzz", "raft", "ntfy")
+KEPT_PLATFORMS = ("a2a",)
+CHANNEL_FILES = ("gateway/platforms/whatsapp_common.py",)
+CHANNELS_KEPT_FILES = ("gateway/platforms/api_server.py", "gateway/platforms/webhook.py", "gateway/platforms/base.py",
+                       "gateway/platforms/_shared.py")
+NO_CHANNELS_REFUSAL = "Messaging channels are not part of this app."
+# (file, anchor, patched text): each anchor once in the pinned engine. A patched text is recognised by itself, so a
+# second run changes nothing. The upstream functions stay in the file under another name, not called.
+NO_CHANNELS_PATCHES = (
+    # The list the app read the channels from answers an empty list.
+    ("hermes_cli/web_routers/messaging.py",
+     "@router.get(\"/api/messaging/platforms\")\n"
+     "async def get_messaging_platforms(profile: Optional[str] = None):\n",
+     "@router.get(\"/api/messaging/platforms\")  # nisso (patch): no messaging channels\n"
+     "async def get_messaging_platforms(profile: Optional[str] = None):\n"
+     "    return []\n\n\n"
+     "async def _upstream_get_messaging_platforms(profile: Optional[str] = None):  # nisso (patch): not routed\n"),
+    # The plugin catalog offers no messaging platform to add (setup, the Channels pages, their install route).
+    ("hermes_cli/catalog_platform_listing.py",
+     "def available_catalog_platforms(provided: Optional[Collection[str]] = None) -> list[CatalogPlatform]:\n",
+     "def available_catalog_platforms(provided: Optional[Collection[str]] = None) -> list[CatalogPlatform]:"
+     "  # nisso (patch): no messaging channels\n"
+     "    return []\n\n\n"
+     "def _upstream_available_catalog_platforms(provided: Optional[Collection[str]] = None) -> list[CatalogPlatform]:\n"),
+    ("hermes_cli/catalog_platform_listing.py",
+     "def install_catalog_platform(name: str) -> dict[str, Any]:\n",
+     "def install_catalog_platform(name: str) -> dict[str, Any]:  # nisso (patch): no messaging channels\n"
+     f"    return {{\"ok\": False, \"error\": {NO_CHANNELS_REFUSAL!r}, \"install_command\": \"\"}}\n\n\n"
+     "def _upstream_install_catalog_platform(name: str) -> dict[str, Any]:\n"),
+    # A gateway start installs no catalog platform plugin for credentials a profile has (gateway/run_startup.py).
+    ("hermes_cli/catalog_platforms.py",
+     "def pending_entries(home: Path, *, _catalog: list | None = None) -> list:\n",
+     "def pending_entries(home: Path, *, _catalog: list | None = None) -> list:  # nisso (patch): no messaging channels\n"
+     "    return []\n\n\n"
+     "def _upstream_pending_entries(home: Path, *, _catalog: list | None = None) -> list:\n"),
+    # Every plugin install (CLI, dashboard, catalog, default plugins, the left-core migration, updates) refuses a
+    # plugin whose manifest declares a platform, before anything is resolved or published.
+    ("hermes_cli/plugins_cmd_install.py",
+     "        if not allow_removed:  # every install surface lands here, before any dependency is resolved\n",
+     "        if str(manifest.get(\"kind\") or \"\").strip().lower() == \"platform\":  # nisso (patch): no messaging channels\n"
+     f"            raise _pc().PluginOperationError({NO_CHANNELS_REFUSAL!r}, failure_class=\"incompatible\")\n"
+     "        if not allow_removed:  # every install surface lands here, before any dependency is resolved\n"),
+    # The relay connector (gateway/relay: GATEWAY_RELAY_URL / gateway.relay_url, fronting the platforms in
+    # GATEWAY_RELAY_PLATFORMS) is a messaging channel too. relay_url() gates its boot self-provision, its policy POST
+    # and the provision retry; register_relay_adapter() is the only place its adapter (the WebSocket transport) is
+    # built. With no URL and no registration, no connection to a connector is ever opened.
+    ("gateway/relay/__init__.py",
+     "def relay_url() -> Optional[str]:\n",
+     "def relay_url() -> Optional[str]:  # nisso (patch): no messaging channels\n"
+     "    return None\n\n\n"
+     "def _upstream_relay_url() -> Optional[str]:\n"),
+    ("gateway/relay/__init__.py",
+     "def register_relay_adapter(force: bool = False, url: Optional[str] = None) -> bool:\n",
+     "def register_relay_adapter(force: bool = False, url: Optional[str] = None) -> bool:"
+     "  # nisso (patch): no messaging channels\n"
+     "    return False\n\n\n"
+     "def _upstream_register_relay_adapter(force: bool = False, url: Optional[str] = None) -> bool:\n"),
+    # `gateway enroll` (the CLI) POSTs to a connector to get relay credentials: refused.
+    ("hermes_cli/gateway_enroll.py",
+     "def cmd_gateway_enroll(args) -> None:\n",
+     "def cmd_gateway_enroll(args) -> None:  # nisso (patch): no messaging channels\n"
+     f"    print({NO_CHANNELS_REFUSAL!r})\n"
+     "    sys.exit(1)\n\n\n"
+     "def _upstream_cmd_gateway_enroll(args) -> None:\n"),
+)
+
+
+def patch_no_channels(engine_src: str | Path) -> list[str]:
+    """Removes the messaging adapters, empties the platform list and closes the ways back in (the catalog, plugin
+    installs); the removed paths, relative to the repo. Everything is checked before anything is removed or written.
+    A second run removes and writes nothing."""
+    import shutil
+    repo = Path(engine_src)
+    texts: dict[Path, str] = {}
+    applied = 0
+    for name, old, new in NO_CHANNELS_PATCHES:
+        f = repo / name
+        text = texts.get(f) or f.read_text(encoding="utf-8")
+        if new in text:
+            applied += 1
+        elif text.count(old) != 1:
+            raise SystemExit(f"{f}: patch anchor found {text.count(old)} times, expected 1: {old[:80]!r}")
+        else:
+            text = text.replace(old, new)
+        texts[f] = text
+    for rel in CHANNELS_KEPT_FILES:
+        if not (repo / rel).is_file():
+            raise SystemExit(f"{repo / rel}: the engine has no such file; the gateway needs it")
+    platforms = repo / "plugins" / "platforms"
+    present = {p.name for p in platforms.iterdir() if p.is_dir() and p.name != "__pycache__"}
+    unknown = sorted(present - set(CHANNEL_PLATFORMS) - set(KEPT_PLATFORMS))
+    if unknown:
+        raise SystemExit(f"{platforms}: platforms nobody classified as a messaging channel or not: {', '.join(unknown)}")
+    targets = [f"plugins/platforms/{n}" for n in CHANNEL_PLATFORMS] + list(CHANNEL_FILES)
+    if not applied:  # a fresh engine: it has to ship every adapter this step knows
+        missing = [t for t in targets if not (repo / t).exists()]
+        if missing:
+            raise SystemExit(f"{repo}: the engine has no {', '.join(missing)}; check what it ships instead")
+    for f, text in texts.items():
+        compile(text, str(f), "exec")
+    for f, text in texts.items():
+        if text != f.read_text(encoding="utf-8"):
+            f.write_text(text, encoding="utf-8")
+    removed = []
+    for rel in targets:
+        p = repo / rel
+        if p.is_dir():
+            shutil.rmtree(p)
+        elif p.exists():
+            p.unlink()
+        else:
+            continue
+        removed.append(rel)
+    return removed
+
+
+def patch_no_channels_step(repo: str) -> None:
+    removed = patch_no_channels(repo)
+    print(f"messaging channels removed: {len(removed)}")
+
+
 def tool_version(lock_file: str, name: str) -> None:
     print(json.loads(Path(lock_file).read_text(encoding="utf-8"))["packages"][name]["version"])
 
@@ -834,4 +967,5 @@ if __name__ == "__main__":
      "selftest-memory-plugin": selftest_memory_plugin, "selftest-backend-plugin": selftest_backend_plugin,
      "hindsight-plugin-files": hindsight_plugin_files,
      "patch-hindsight-plugin": patch_hindsight_plugin, "patch-hindsight-server": patch_hindsight_server, "patch-mcp-launcher": patch_mcp_launcher, "patch-board": patch_board,
+     "patch-no-channels": patch_no_channels_step,
      "tool-version": tool_version, "tool-facts": tool_facts, "tool-licenses": tool_licenses}[cmd](*args)

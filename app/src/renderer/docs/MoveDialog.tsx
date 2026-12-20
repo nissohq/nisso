@@ -1,5 +1,6 @@
 // "Move N items": folder picker of the current place with search and "+ New folder here".
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { within } from '../../shared/docs'
 import type { Place } from '../../shared/files'
 import type { DirEntry } from '../../shared/files'
 import { useT } from '../i18n/I18nProvider'
@@ -15,7 +16,6 @@ interface Props {
   onMkdir(parent: string, name: string): Promise<string | null>
 }
 
-const within = (p: string, root: string) => p === root || p.startsWith(root + '/')
 
 export function MoveDialog({ paths, names, place, current, onCancel, onMove, onMkdir }: Props) {
   const { t } = useT()

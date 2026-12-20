@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { chooseEdge, edgeConfig, HTTPS_FIREWALL, type EdgeChoice, type EdgeProbe } from './edge'
-import { COEXIST_CHECK, FIREWALL, installPlan, INSTALL_STEP_KEYS, PORTS_CHECK, TAILSCALE_REPO, TAILSCALE_UP, updateSteps } from './install-plan'
+import { COEXIST_CHECK, FIREWALL, installPlan, INSTALL_STEP_KEYS, PACK_DIRS, PORTS_CHECK, SERVE_TOKEN_STEP, TAILSCALE_REPO, TAILSCALE_UP, updateSteps } from './install-plan'
+import { VPS_PATHS } from './units'
 
 const SHA = 'a'.repeat(64)
 const O = { appId: 'hermesapp', arch: 'x64' as const, hostname: 'anna', packFile: '/root/hermesapp-server-x64.tar.zst', packSha256: SHA, publicSshFrom: '203.0.113.7', ownerLogin: 'anna@example.com' }
@@ -204,7 +205,7 @@ describe('vps install plan', () => {
       execFileSync('/bin/sh', ['-c', argv[2], 'sh', good, pack, d, ...argv.slice(7)], { env: { PATH: `${bin}:/usr/bin:/bin` }, stdio: 'pipe' })
       const args = fs.readFileSync(join(d, 'tar-args'), 'utf8').trim()
       expect(args).toMatch(/^--zstd --no-same-owner --exclude=engine-pack\/memory -xf \S+\/pack -C /)
-      expect(args.endsWith(`-C ${d}`)).toBe(true)
+      expect(args.endsWith(`-C ${d}/.pack-new`)).toBe(true)
     } finally {
       fs.rmSync(d, { recursive: true, force: true })
     }
@@ -287,5 +288,148 @@ describe('vps install plan', () => {
         'ufw --force enable'
       ])
     })
+  })
+})
+
+describe('B1: the serve token on the VPS', () => {
+  const probe: EdgeProbe = { p443: false, p80: false, ts443: false, p47843: false, p47805: false, p47880: false, ips: ['203.0.113.9'], ufw: false, publicListeners: false, passwordAuth: false }
+  const edge = { choice: chooseEdge({ probe, publicIp: '203.0.113.9' }) as EdgeChoice, host: '203.0.113.9' }
+  const plans = {
+    tailnet: installPlan(O),
+    https: installPlan({ ...O, ownerLogin: null, transport: 'https', edge }),
+    update: updateSteps({ appId: 'hermesapp', packFile: O.packFile, packSha256: SHA, edge: true }),
+    tailnetUpdate: installPlan(O).filter((s) => s.label === INSTALL_STEP_KEYS.unpack || s.label === INSTALL_STEP_KEYS.units)
+  }
+
+  it.each(Object.entries(plans))('%s: one step, as the app\'s user (never root in its home), makes it after the data dir and before the units start; nothing secret in argv or stdin', (_name, plan) => {
+    const i = plan.findIndex((s) => s.argv.includes(SERVE_TOKEN_STEP))
+    expect(i).toBeGreaterThan(-1)
+    expect(plan[i].argv).toEqual(['runuser', '-u', 'hermesapp', '--', 'sh', '-c', SERVE_TOKEN_STEP, 'sh', VPS_PATHS.serveToken])
+    expect(plan[i].stdin).toBeUndefined()
+    expect(i).toBeGreaterThan(plan.findIndex((s) => s.argv.at(-1) === VPS_PATHS.brainData))
+    const start = plan.findIndex((s) => s.argv[0] === 'systemctl' && s.argv[1] !== 'daemon-reload')
+    if (start >= 0) expect(i).toBeLessThan(start)
+  })
+
+  it('the step makes a 0600 token once, keeps a good one, replaces a broken one or a symlink (never writing through it) and prints nothing', async () => {
+    const { spawnSync } = await import('node:child_process')
+    const fs = (await import('node:fs')).default
+    const os = (await import('node:os')).default
+    const { join } = await import('node:path')
+    const d = fs.mkdtempSync(join(os.tmpdir(), 'serve-token-'))
+    try {
+      const file = join(d, 'brain', 'engine', 'serve-token.env')
+      const run = () => spawnSync('/bin/sh', ['-c', SERVE_TOKEN_STEP, 'sh', file], { env: { PATH: '/usr/bin:/bin' }, encoding: 'utf8' })
+      const first = run()
+      expect(first.status).toBe(0)
+      const text = fs.readFileSync(file, 'utf8')
+      const m = /^HERMES_DASHBOARD_SESSION_TOKEN=([0-9a-f]{64})\n$/.exec(text)
+      expect(m).not.toBeNull()
+      expect(fs.statSync(file).mode & 0o777).toBe(0o600)
+      expect(first.stdout + first.stderr).toBe('')
+      expect(run().status).toBe(0)
+      expect(fs.readFileSync(file, 'utf8')).toBe(text)
+      fs.writeFileSync(file, 'HERMES_DASHBOARD_SESSION_TOKEN=\n', { mode: 0o644 })
+      expect(run().status).toBe(0)
+      const again = fs.readFileSync(file, 'utf8')
+      expect(again).toMatch(/^HERMES_DASHBOARD_SESSION_TOKEN=[0-9a-f]{64}\n$/)
+      expect(again).not.toBe(text)
+      expect(fs.statSync(file).mode & 0o777).toBe(0o600)
+      expect(fs.readdirSync(join(d, 'brain', 'engine'))).toEqual(['serve-token.env'])
+      // A symlink put in its place (by anything running as the app's user): replaced by a file, its target untouched.
+      const victim = join(d, 'victim')
+      fs.writeFileSync(victim, 'HERMES_DASHBOARD_SESSION_TOKEN=' + 'b'.repeat(64) + '\n', { mode: 0o644 })
+      fs.rmSync(file)
+      fs.symlinkSync(victim, file)
+      expect(run().status).toBe(0)
+      expect(fs.lstatSync(file).isSymbolicLink()).toBe(false)
+      expect(fs.readFileSync(victim, 'utf8')).toBe('HERMES_DASHBOARD_SESSION_TOKEN=' + 'b'.repeat(64) + '\n')
+      expect(fs.statSync(victim).mode & 0o777).toBe(0o644)
+      expect(fs.readFileSync(file, 'utf8')).toMatch(/^HERMES_DASHBOARD_SESSION_TOKEN=[0-9a-f]{64}\n$/)
+    } finally {
+      fs.rmSync(d, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('B2: an update replaces the pack dirs, it does not lay the new pack over the old one', () => {
+  const run = async (o: { tarFails?: boolean; before?: (root: string) => void }) => {
+    const { spawnSync } = await import('node:child_process')
+    const fs = (await import('node:fs')).default
+    const os = (await import('node:os')).default
+    const { join } = await import('node:path')
+    const d = fs.mkdtempSync(join(os.tmpdir(), 'swap-'))
+    const bin = join(d, 'bin')
+    const root = join(d, 'home')
+    fs.mkdirSync(bin)
+    fs.mkdirSync(root)
+    fs.writeFileSync(join(bin, 'install'), '#!/bin/sh\nwhile [ $# -gt 2 ]; do shift; done\ncp "$1" "$2"\n', { mode: 0o755 })
+    fs.writeFileSync(join(bin, 'sha256sum'), '#!/bin/sh\nexec shasum -a 256 -c --status -\n', { mode: 0o755 })
+    // A stand-in tar that "extracts" the new pack: the pack dirs with new files only, into its -C dir.
+    const tar = o.tarFails
+      ? '#!/bin/sh\nexit 2\n'
+      : '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -C ] && c="$2"; shift; done\n' +
+        'for x in brain-app node engine-pack/hermes/plugins/platforms/api_server units edge; do mkdir -p "$c/$x"; echo new > "$c/$x/NEW"; done\n'
+    fs.writeFileSync(join(bin, 'tar'), tar, { mode: 0o755 })
+    // The old pack, with files the new pack dropped; and the data dirs, which are never the pack's.
+    for (const x of ['brain-app', 'node', 'engine-pack/hermes/plugins/platforms/telegram', 'engine-pack/hermes/plugins/platforms/api_server', 'units', 'edge', 'brain/engine/home', 'edge-data', '.ssh']) {
+      fs.mkdirSync(join(root, x), { recursive: true })
+      fs.writeFileSync(join(root, x, 'OLD'), 'old')
+    }
+    o.before?.(root)
+    const pack = join(d, 'pack.tar.zst')
+    fs.writeFileSync(pack, 'pack bytes')
+    const sha = (await import('node:crypto')).createHash('sha256').update('pack bytes').digest('hex')
+    const argv = updateSteps({ appId: 'hermesapp', packFile: '/root/p.tar.zst', packSha256: SHA, edge: true }).find((s) => s.argv.some((a) => a.includes('sha256sum')))!.argv
+    const r = spawnSync('/bin/sh', ['-c', argv[2], 'sh', sha, pack, root, ...argv.slice(7)], { env: { PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf8' })
+    const has = (p: string) => fs.existsSync(join(root, p))
+    const list = (p: string) => fs.readdirSync(join(root, p)).sort()
+    return { code: r.status, has, list, root, done: () => fs.rmSync(d, { recursive: true, force: true }), again: () => spawnSync('/bin/sh', ['-c', argv[2], 'sh', sha, pack, root, ...argv.slice(7)], { env: { PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf8' }) }
+  }
+
+  it('only the pack dirs are named, never a data dir', () => {
+    expect([...PACK_DIRS].sort()).toEqual(['brain-app', 'edge', 'engine-pack', 'node', 'units'])
+  })
+
+  it('files a newer pack dropped are gone; the data dirs stay as they are; nothing is left behind', async () => {
+    const r = await run({})
+    try {
+      expect(r.code).toBe(0)
+      expect(r.has('engine-pack/hermes/plugins/platforms/telegram')).toBe(false)
+      expect(r.list('engine-pack/hermes/plugins/platforms')).toEqual(['api_server'])
+      for (const x of PACK_DIRS) expect(r.list(x === 'engine-pack' ? 'engine-pack/hermes/plugins/platforms/api_server' : x), x).toEqual(['NEW'])
+      for (const x of ['brain/engine/home', 'edge-data', '.ssh']) expect(r.list(x), x).toEqual(['OLD'])
+      expect(r.list('.').filter((n) => n.startsWith('.pack'))).toEqual([])
+    } finally {
+      r.done()
+    }
+  })
+
+  it('a failed extract leaves the old pack in place, startable; a run after a cut-off swap first puts the old dir back', async () => {
+    const r = await run({ tarFails: true })
+    try {
+      expect(r.code).not.toBe(0)
+      expect(r.list('engine-pack/hermes/plugins/platforms')).toEqual(['api_server', 'telegram'])
+      expect(r.list('brain-app')).toEqual(['OLD'])
+    } finally {
+      r.done()
+    }
+    // Cut off between moving engine-pack out and the new one in: the next run restores it before anything else.
+    const fs = (await import('node:fs')).default
+    const { join } = await import('node:path')
+    const cut = await run({
+      tarFails: true,
+      before: (root) => {
+        fs.mkdirSync(join(root, '.pack-old'), { recursive: true })
+        fs.renameSync(join(root, 'engine-pack'), join(root, '.pack-old', 'engine-pack'))
+      }
+    })
+    try {
+      expect(cut.code).not.toBe(0)
+      expect(cut.has('engine-pack/hermes/plugins/platforms/telegram')).toBe(true)
+      expect(cut.has('.pack-old')).toBe(false)
+    } finally {
+      cut.done()
+    }
   })
 })

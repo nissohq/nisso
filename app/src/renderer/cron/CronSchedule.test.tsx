@@ -24,7 +24,7 @@ function setup(over: Record<string, unknown> = {}, rs: CronRun[] = []) {
   clearRunsCache()
   const api = {
     cronJobs: vi.fn(async () => jobs), cronRuns: vi.fn(async () => rs), cronPause: vi.fn(async () => {}), cronResume: vi.fn(async () => {}),
-    cronTrigger: vi.fn(async () => {}), cronDelete: vi.fn(async () => {}), cronDeliveryTargets: vi.fn(async () => []), adminProfiles: vi.fn(async () => []), ...over
+    cronTrigger: vi.fn(async () => {}), cronDelete: vi.fn(async () => {}), adminProfiles: vi.fn(async () => []), ...over
   }
   window.nisso = api as unknown as NissoApi
   render(<PaneHostProvider value={{ openItem: vi.fn(), openTask: vi.fn(), open: vi.fn(), close: vi.fn(), selectedKey: null }}><Cron /></PaneHostProvider>)
@@ -137,6 +137,10 @@ test('the List | Calendar choice is remembered', async () => {
 })
 
 test('Calendar shows blocks; clicking one opens the detail panel', async () => {
+  // A Wednesday morning: the week view starts on Monday, so on a Sunday after 9:00 no 9:00 block would be left.
+  vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true })
+  vi.setSystemTime(new Date(2026, 11, 16, 8, 0))
+  onTestFinished(() => { vi.useRealTimers() })
   setup()
   await screen.findByText('job-ok')
   fireEvent.click(screen.getByRole('button', { name: 'Calendar' }))
@@ -179,4 +183,66 @@ test('opens on the job that was asked for, once', async () => {
   setup()
   expect(await screen.findByRole('button', { name: 'Close' })).toBeInTheDocument()
   expect(takeCronJob()).toBeNull()
+})
+
+test('two machines: each row and the panel say which machine runs the job; Move to the VPS calls cronMove, then the list is read again', async () => {
+  const two = [mk('ok', 'ember', '0 9 * * *', { runs_on: 'mac' }), mk('w', 'abby', '0 8 * * 1', { runs_on: 'vps' })]
+  let moved = false
+  const api = setup({
+    cronJobs: vi.fn(async () => (moved ? [{ ...two[0], runs_on: 'vps', moving: true }, two[1]] : two)),
+    cronMove: vi.fn(async () => void (moved = true))
+  })
+  await screen.findByText('job-ok')
+  expect(screen.getByText('runs on the Mac')).toBeInTheDocument()
+  expect(screen.getByText('runs on the VPS')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /job-ok/ }))
+  const panel = await screen.findByRole('region', { name: 'Job details' })
+  expect(within(panel).getByText(/runs on the Mac/)).toBeInTheDocument()
+  expect(within(panel).queryByRole('button', { name: 'Move to the Mac' })).toBeNull()
+  const calls = api.cronJobs.mock.calls.length
+  fireEvent.click(within(panel).getByRole('button', { name: 'Move to the VPS' }))
+  await waitFor(() => expect((api as unknown as { cronMove: ReturnType<typeof vi.fn> }).cronMove).toHaveBeenCalledWith('ok', 'vps', 'ember'))
+  // Not trusted from here: the list is read again, and it says the job is on its way.
+  await waitFor(() => expect(api.cronJobs.mock.calls.length).toBeGreaterThan(calls))
+  expect(await within(panel).findByText(/moving to the VPS…/)).toBeInTheDocument()
+  expect(within(panel).queryByRole('button', { name: /Move to/ })).toBeNull()
+})
+
+test('one machine: no machine label and no Move button', async () => {
+  setup({ cronMove: vi.fn() })
+  fireEvent.click(await screen.findByRole('button', { name: /job-ok/ }))
+  const panel = await screen.findByRole('region', { name: 'Job details' })
+  expect(screen.queryByText(/runs on the|moving to the/)).toBeNull()
+  expect(within(panel).queryByRole('button', { name: /Move to/ })).toBeNull()
+})
+
+test('a refused move says why', async () => {
+  const { LocalizedError } = await import('../../shared/i18n/errors')
+  setup({
+    cronJobs: vi.fn(async () => [mk('ok', 'ember', '0 9 * * *', { runs_on: 'vps' })]),
+    cronMove: vi.fn(async () => {
+      throw new LocalizedError('cron.move.cannotHold')
+    })
+  })
+  fireEvent.click(await screen.findByRole('button', { name: /job-ok/ }))
+  const panel = await screen.findByRole('region', { name: 'Job details' })
+  fireEvent.click(within(panel).getByRole('button', { name: 'Move to the Mac' }))
+  expect(await within(panel).findByRole('alert')).toHaveTextContent(/Could not move the job.*cannot run on this machine/)
+})
+
+test('Move cannot be clicked twice: the button is off while the move is on its way', async () => {
+  let done: () => void = () => undefined
+  const api = setup({
+    cronJobs: vi.fn(async () => [mk('ok', 'ember', '0 9 * * *', { runs_on: 'mac' })]),
+    cronMove: vi.fn(() => new Promise<void>((r) => (done = r)))
+  })
+  fireEvent.click(await screen.findByRole('button', { name: /job-ok/ }))
+  const panel = await screen.findByRole('region', { name: 'Job details' })
+  const btn = within(panel).getByRole('button', { name: 'Move to the VPS' })
+  fireEvent.click(btn)
+  fireEvent.click(btn)
+  expect((api as unknown as { cronMove: ReturnType<typeof vi.fn> }).cronMove).toHaveBeenCalledTimes(1)
+  expect(btn).toBeDisabled()
+  done()
+  await waitFor(() => expect(btn).not.toBeDisabled())
 })

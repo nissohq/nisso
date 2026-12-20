@@ -243,10 +243,10 @@ describe('prompts added by main rounds 24 + 25', () => {
     const input: CreateBotInput = {
       id: 'piper', displayName: 'Piper', role: '', blurb: '', source: { kind: 'template', templateId: 'ppc' }, avatar: null,
       soul: '# Piper\n\nYou work for {owner}.', model: { provider: 'anthropic', model: 'm' }, reasoningEffort: null,
-      toolsets: {}, keepSkills: null, mcpEnabled: {}, appMcp: false, telegram: null,
+      toolsets: {}, keepSkills: null, mcpEnabled: {}, appMcp: false,
       routine: { name: 'Weekly', schedule: '0 8 * * 1', prompt: said }
     }
-    await createBot(f.deps, { setAvatar: async () => {}, appMcp: { gate: false, urlFor: () => () => '', register: async () => ({ changed: [], failed: [] }) }, sleep: async () => {} }, input, () => {})
+    await createBot(f.deps, { setAvatar: async () => {}, appMcp: { gate: false, urlFor: () => () => '', register: async () => ({ changed: [], failed: [] }) } }, input, () => {})
     expect((f.cron.cronCreate as ReturnType<typeof vi.fn>).mock.calls[0][0].prompt).toBe(said)
     expect((f.admin.createProfile as ReturnType<typeof vi.fn>).mock.calls[0][0].soul).toBe('# Piper\n\nYou work for Alex.')
   })

@@ -19,13 +19,11 @@ import { APP_NAMES } from '../../shared/coexist'
 const PROVIDER_NAMES: Record<string, string> = { anthropic: 'Anthropic', openai: 'OpenAI', openrouter: 'OpenRouter', google: 'Google', nous: 'Nous', ollama: 'Ollama' }
 export const providerLabel = (p: string | null | undefined): string => (p ? PROVIDER_NAMES[p] ?? p : '')
 
-export const CREATE_STEPS: readonly CreateStep[] = ['profile', 'soul', 'model', 'access', 'channel', 'gateway', 'routine', 'appMcp']
+export const CREATE_STEPS: readonly CreateStep[] = ['profile', 'soul', 'model', 'access', 'routine', 'appMcp']
 
 /** The app's own MCP server key in an engine profile (main/mcp/register.ts). */
 const APP_MCP = APP_NAMES.appMcp
 const EFFORT_KEYS: Record<string, string> = { low: 'bots.effort.low', medium: 'bots.effort.medium', high: 'bots.effort.high' }
-const GATEWAY_POLLS = 10
-const GATEWAY_POLL_MS = 2_000
 
 export interface CreateExtras {
   setAvatar(profile: string, dataUrl: string | null): Promise<void>
@@ -36,7 +34,6 @@ export interface CreateExtras {
     urlFor(): ((profile: string) => string) | null
     register(urlFor: (profile: string) => string, profiles: string[]): Promise<{ changed: string[]; failed: string[] }>
   }
-  sleep?(ms: number): Promise<void>
 }
 
 type Outcome = { status: 'done' | 'skipped' | 'failed'; detail?: string }
@@ -51,18 +48,6 @@ const describe = (role: string, blurb: string): string =>
     .map((x) => `${x}.`)
     .join(' ')
 
-/** The Telegram platform after the gateway start: connected, a terminal error, or still coming up. */
-function telegramState(p: { state: string; errorMessage: string | null; enabled: boolean } | undefined): 'ok' | 'wait' | { error: string } {
-  if (!p) return 'wait'
-  if (p.state === 'connected') return 'ok'
-  if (p.errorMessage || /fatal|error|failed/i.test(p.state)) {
-    const msg = p.errorMessage || p.state
-    if (/conflict/i.test(msg)) return { error: tMain('bots.create.telegramConflict', { message: msg }) }
-    return { error: tMain('bots.create.telegramStopped', { message: msg }) }
-  }
-  return 'wait'
-}
-
 /**
  * Creates a bot step by step, pushing each step's progress. Only the profile step can stop the run (`created: false`):
  * after it the profile exists, so every later step is best-effort and a failure becomes a warning, never a rollback.
@@ -71,7 +56,6 @@ export async function createBot(d: BotDeps, x: CreateExtras, input: CreateBotInp
   const id = String(input?.id ?? '')
   const steps: CreateProgress[] = CREATE_STEPS.map((step) => ({ id, step, status: 'pending' }))
   const warnings: string[] = []
-  const sleep = x.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const set = (p: CreateProgress) => {
     steps[CREATE_STEPS.indexOf(p.step)] = p
     emit(p)
@@ -161,46 +145,19 @@ export async function createBot(d: BotDeps, x: CreateExtras, input: CreateBotInp
     return { status: 'done', detail: parts.join(' · ') }
   })
 
-  // 5. channel
-  const tg = input.telegram
-  await run('channel', async () => {
-    if (!tg) return { status: 'skipped', detail: tMain('bots.create.noChannel') }
-    const env: Record<string, string> = { TELEGRAM_BOT_TOKEN: tg.token.trim() }
-    if (tg.allowedUsers.trim()) env.TELEGRAM_ALLOWED_USERS = tg.allowedUsers.trim()
-    if (input.telegramHomeChannel?.trim()) env.TELEGRAM_HOME_CHANNEL = input.telegramHomeChannel.trim()
-    await d.admin.updatePlatform('telegram', { enabled: true, env }, id)
-    const t = await d.admin.testPlatform('telegram', id)
-    if (!t.ok) throw new StepFailed(t.message || tMain('bots.create.tokenRejected'))
-    return { status: 'done', detail: tMain('bots.create.tokenSaved') }
-  })
-
-  // 6. gateway — only a channel needs it; then wait for Telegram to connect (or fail).
-  await run('gateway', async () => {
-    if (!tg) return { status: 'skipped', detail: tMain('bots.create.gatewayNotNeeded') }
-    await d.guard()
-    await d.admin.gatewayStart(id)
-    for (let i = 0; i < GATEWAY_POLLS; i++) {
-      await sleep(GATEWAY_POLL_MS)
-      const st = telegramState((await d.admin.messagingPlatforms(id).catch(() => [])).find((p) => p.id === 'telegram'))
-      if (st === 'ok') return { status: 'done', detail: tMain('bots.create.telegramConnected') }
-      if (st !== 'wait') throw new StepFailed(st.error)
-    }
-    throw new StepFailed(tMain('bots.create.telegramTimeout'))
-  })
-
-  // 7. routine
+  // 5. routine (to the app's own runs: messaging channels are gone)
   const routine = input.routine
   await run('routine', async () => {
     if (!routine) return { status: 'skipped', detail: tMain('bots.create.skipped') }
     // The owner's routine text as written, like a Routines-page job: no stored reply-language line (it would freeze the
     // name and language and show up as the owner's text); the prompt is in the owner's language anyway.
-    const job = await d.cron.cronCreate({ name: routine.name, schedule: routine.schedule, prompt: routine.prompt, deliver: input.routineDeliver || 'local' }, id)
+    const job = await d.cron.cronCreate({ name: routine.name, schedule: routine.schedule, prompt: routine.prompt, deliver: 'local' }, id)
     // The wizard's words ("Monday · 8:00") over the server's display, which may be the bare cron expression.
     const when = (typeof routine.label === 'string' && routine.label.trim()) || (job as { schedule_display?: string })?.schedule_display || routine.schedule
     return { status: 'done', detail: [routine.name, when].join(' · ') }
   })
 
-  // 8. the app's MCP (inbox and document tools), without an app restart.
+  // 6. the app's MCP (inbox and document tools), without an app restart.
   await run('appMcp', async () => {
     if (!x.appMcp.gate) return { status: 'skipped', detail: tMain('bots.create.skippedDev') }
     // A clone (or a template copied from a profile) inherits the source's entry, with the source's URL and secret:

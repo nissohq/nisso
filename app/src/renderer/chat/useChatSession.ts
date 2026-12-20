@@ -123,7 +123,7 @@ const lastAssistant = (msgs: ChatMessage[]) => {
 function isNotKnown(e: unknown): boolean {
   const d = decodeError(e)
   if (!d) return false
-  if (d.params.mayBeSent || ['mobile.macOffline', 'mobile.genericError', 'homebase.homeUnreachable'].includes(d.code)) return true
+  if (d.params.mayBeSent || ['mobile.macOffline', 'mobile.noAnswer', 'mobile.genericError', 'homebase.homeUnreachable'].includes(d.code)) return true
   // An answer that broke off, or one of what stands in front of the machine.
   const status = Number(d.params.status)
   return d.code === 'mobile.httpError' && (status < 400 || status === 408 || status >= 500)

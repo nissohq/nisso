@@ -69,6 +69,8 @@ export interface PaneStore {
   retitle(tabId: string, title: string): void
   /** A new-conversation chat tab adopts its created session id in place (same tab id and position). */
   retarget(tabId: string, sessionId: string): void
+  /** A file tab follows its file to `path` (moved or renamed elsewhere), with the new name as its title. */
+  repath(tabId: string, path: string): void
   /** An empty new conversation goes to another bot, with what was written so far. Its view is mounted anew. */
   giveTo(tabId: string, profile: string, kept: { draft?: string; start?: ChatStart }): void
   /** Moves a tab into a new column right of its own (split). False when it cannot (alone in its column, or no room). */
@@ -295,6 +297,21 @@ export function createPaneStore(storage: Storage | null): PaneStore {
       const dup = state.tabs.find((t) => t.id !== tabId && identity(t) === key)
       if (dup) {
         // The conversation is already open elsewhere: keep that tab, drop this duplicate.
+        focus(dup.id)
+        store.close(tabId)
+        return
+      }
+      set({ ...state, columns: state.columns.map((c) => (c === col ? { ...c, tabs: c.tabs.map((t) => (t.id === tabId ? next : t)) } : c)) })
+    },
+    repath(tabId, path) {
+      const col = find(tabId)
+      const tab = col?.tabs.find((t) => t.id === tabId)
+      if (!col || !tab || tab.kind !== 'file' || tab.path === path) return
+      const next = { ...tab, path, title: path.split('/').pop() || path }
+      const key = identity(next)
+      const dup = state.tabs.find((t) => t.id !== tabId && identity(t) === key)
+      if (dup) {
+        // Already open there: keep that tab, drop this one.
         focus(dup.id)
         store.close(tabId)
         return

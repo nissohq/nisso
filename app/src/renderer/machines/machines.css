@@ -26,6 +26,7 @@
 .mc-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; display: flex; width: 330px; box-sizing: border-box; flex-direction: column; gap: 2px; padding: 8px; border-radius: var(--r-xl); background: var(--popover); box-shadow: var(--shadow-pop); animation: rise var(--dur) var(--ease-out); }
 .mc-group { display: flex; flex-direction: column; gap: 2px; }
 .mc-label { padding: 6px 10px 4px; color: var(--muted-foreground); font-size: 11px; font-weight: var(--fw-semibold); letter-spacing: .04em; text-transform: uppercase; }
+.mc-hint { display: block; padding: 4px 10px 2px; color: var(--muted-foreground); font-size: 12px; line-height: 1.35; }
 .mc-sep { height: .5px; margin: 6px 4px; background: var(--edge); }
 .sb .mc-item { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 8px 10px; border: 0; border-radius: var(--r-lg); background: transparent; }
 .sb .mc-item:hover, .sb .mc-item:focus-visible { background: color-mix(in srgb, var(--foreground) 5%, transparent); }

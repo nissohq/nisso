@@ -20,10 +20,10 @@ let h: ReturnType<typeof importHandlers>
 
 const agent = (id: string): ImportAgent => ({
   ...{ id, main: id === 'default', name: id, description: '', hasSoul: true, skills: [{ id: 'notes', name: 'Notes', bundled: false }], mcp: [{ name: 'files', needsKeys: false, usesSourcePath: false }] },
-  ...{ memories: { files: 0, nisso: 0 }, sessions: { people: 0, automatic: 0, people90d: 0 }, sessionsError: null, schedules: 0, tasks: 0, telegram: false, channels: [], problems: [], hindsight: null }
+  ...{ memories: { files: 0, nisso: 0 }, sessions: { people: 0, automatic: 0, people90d: 0 }, sessionsError: null, schedules: 0, tasks: 0, channels: [], problems: [], hindsight: null }
 })
 const one = (o: object = {}): AgentChoice => ({
-  ...{ id: 'default', persona: false, skills: ['notes'], mcp: ['files'], memories: true, conversations: 'all', automatic: false, schedules: true, tasks: false, telegram: false },
+  ...{ id: 'default', persona: false, skills: ['notes'], mcp: ['files'], memories: true, conversations: 'all', automatic: false, schedules: true, tasks: false },
   ...o
 })
 const choice = (o: object = {}): ImportChoice => ({ source, agents: [one()], keys: false, ...o })

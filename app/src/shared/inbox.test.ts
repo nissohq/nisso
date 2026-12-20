@@ -267,3 +267,35 @@ describe('project', () => {
     expect([reasonOf(proposal), subjectOf(proposal), previewOf(proposal)]).toEqual(['Waiting for your approval', 'New project: Webshop', 'Sells bread.'])
   })
 })
+
+describe('cronMissed (spec 2026-12-18 decision 3)', () => {
+  const missed = it('cronMissed', 'cron-missed:kuto/m1', 1, { who: 'cron', titleKey: 'inbox.cronMissed.title', titleParams: { job: 'Reggeli' }, summaryKey: 'inbox.cronMissed.summary', summaryParams: { bot: 'kuto', machine: 'Mac' }, cronMissed: { profile: 'kuto', uid: 'm1', due: 1_000, home: 'mac' } })
+  test('a to-do with its two buttons and a snooze; it cannot be closed without an answer or talked over', () => {
+    expect(isTodo(missed)).toBe(true)
+    expect(priorityOf(missed)).toBe(2)
+    expect(actionsForItem(missed)).toEqual(['runHere', 'moveHere', 'snooze'])
+    expect([canCloseWithoutAnswer(missed), canDiscuss(missed)]).toEqual([false, false])
+  })
+  test('says what was missed, in plain words, without the engine', () => {
+    expect([reasonOf(missed), subjectOf(missed), senderOf(missed, (n) => n)]).toEqual(['Missed a run', 'A run was missed: Reggeli', 'Scheduled job'])
+    expect(previewOf(missed)).toMatch(/kuto.*Mac/)
+    expect(previewOf(missed)).not.toMatch(/hermes/i)
+  })
+})
+
+describe('notice items', () => {
+  const notice = it('notice', 'notice:channels-removed', at(2026, 10, 20, 9, 0), { who: 'nisso', title: 'T', summary: 'S' })
+  test('are information only: read is the one action, no badge', () => {
+    expect(isTodo(notice)).toBe(false)
+    expect(priorityOf(notice)).toBeNull()
+    expect(actionsForItem(notice)).toEqual(['read'])
+    expect(badgeCount([notice], NOW)).toBe(0)
+  })
+  test('stay among the information until read, also after the day they came', () => {
+    expect(groupInbox([notice], NOW).info).toEqual([notice])
+    expect(groupInbox([{ ...notice, kind: 'skill' }], NOW).info).toEqual([])
+  })
+  test('come from the app', () => {
+    expect([reasonOf(notice), senderOf(notice, (n) => n)]).toEqual(['Notice', 'Nisso'])
+  })
+})

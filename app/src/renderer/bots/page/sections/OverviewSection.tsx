@@ -1,4 +1,4 @@
-import { AlertCircle, BookKey, Check, Circle, Clock, Plug, Send, Sparkles, SquareTerminal, type LucideIcon } from 'lucide-react'
+import { AlertCircle, BookKey, Check, Circle, Clock, Plug, Sparkles, SquareTerminal, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { adminErrorText } from '../../../../shared/admin'
@@ -17,7 +17,6 @@ import { useT } from '../../../i18n/I18nProvider'
 const KIND_ICON: Partial<Record<OverviewRow['kind'], LucideIcon>> = {
   routine: Clock,
   skills: Sparkles,
-  channel: Send,
   mcp: Plug,
   toolsets: SquareTerminal,
   keys: BookKey,
@@ -67,11 +66,9 @@ function OvRow({ row, onAct }: { row: OverviewRow; onAct: (r: OverviewRow) => vo
 export const article = (n: number): string => (n === 1 || String(n).startsWith('5') || (n >= 1000 && n < 2000) || (n >= 1e6 && n < 2e6) ? 'az' : 'a')
 
 /** The paused banner (BotCreate-16): counts the routines the pause actually stopped. */
-export function pausedText(name: string, data: BotOverview | null, pausedJobs: number, t: RelativeT = translateLive): string {
-  const channel = data?.reaches.some((r) => r.kind === 'channel' && r.badge)
-  const parts = [channel ? t('bots.paused.channel') : '', pausedJobs > 0 ? t('bots.paused.jobs', { article: article(pausedJobs), count: pausedJobs }) : ''].filter(Boolean)
-  const head = parts.length === 2 ? t('bots.paused.both', { a: parts[0], b: parts[1] }) : parts[0]
-  return head ? t('bots.paused.textWith', { name, head }) : t('bots.paused.text', { name })
+export function pausedText(name: string, pausedJobs: number, t: RelativeT = translateLive): string {
+  if (pausedJobs <= 0) return t('bots.paused.text', { name })
+  return t('bots.paused.textWith', { name, head: t('bots.paused.jobs', { article: article(pausedJobs), count: pausedJobs }) })
 }
 
 /** The count as a word up to seven ("Two steps left"). */
@@ -81,7 +78,6 @@ const SETUP_HINT_KEYS: Record<SetupStep['key'], string> = {
   soul: 'bots.setupHint.soul',
   model: 'bots.setupHint.model',
   tools: 'bots.setupHint.tools',
-  channel: 'bots.setupHint.channel',
   routine: 'bots.setupHint.routine',
   chat: 'bots.setupHint.chat'
 }
@@ -90,7 +86,6 @@ const SETUP_BTN: Record<SetupStep['key'], { labelKey: string; primary?: boolean 
   soul: { labelKey: 'bots.setupBtn.write', primary: true },
   model: { labelKey: 'bots.wizard.summary.setUp' },
   tools: { labelKey: 'bots.wizard.summary.setUp' },
-  channel: { labelKey: 'bots.setupBtn.connect' },
   routine: { labelKey: 'pages.cron.new' },
   chat: { labelKey: 'bots.setupBtn.try', primary: true }
 }
@@ -163,7 +158,7 @@ export function OverviewSection({ meta, onSection, onResume, conversations }: { 
   const startChat = () => nav.openSession('', meta.name)
   const banner: ReactNode = paused ? (
     <div className="bp-banner bp-banner-warn">
-      <span>{pausedText(meta.displayName, data, meta.life?.pausedJobs.length ?? 0, tr)}</span>
+      <span>{pausedText(meta.displayName, meta.life?.pausedJobs.length ?? 0, tr)}</span>
       <Btn onClick={onResume}>{tr('bots.actions.resume')}</Btn>
     </div>
   ) : fresh ? null : data?.setup && left > 0 ? (
@@ -183,7 +178,7 @@ export function OverviewSection({ meta, onSection, onResume, conversations }: { 
       // The paused banner already says it and holds the one Resume.
       { title: tr('bots.overview.now'), rows: paused ? data.now.filter((r) => r.kind !== 'paused') : data.now },
       { title: tr('bots.panel.does'), rows: data.does, action: link(tr('bots.overview.cronLink'), 'cron'), empty: tr('bots.overview.doesEmpty') },
-      { title: tr('bots.panel.reaches'), rows: data.reaches, action: link(tr('bots.panel.settingsLink'), 'messaging'), empty: tr('bots.overview.noChannel') },
+      { title: tr('bots.panel.reaches'), rows: data.reaches, action: link(tr('bots.panel.settingsLink'), 'tools') },
       { title: tr('bots.panel.asksBefore'), rows: data.asksBefore, action: link(tr('bots.panel.toolsLink'), 'tools') }
     ]
     return (

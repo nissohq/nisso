@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { countsTowardBadge } from '../../shared/inbox'
-import type { MessagingPlatform, Toolset } from '../../shared/admin'
-import { useBots } from '../hooks/useBotNames'
+import type { Toolset } from '../../shared/admin'
+import { useBotLifecycle, useBots } from '../hooks/useBotNames'
 import { useT } from '../i18n/I18nProvider'
 import { useInbox } from '../hooks/useInbox'
 import { useNav } from '../shell/Nav'
@@ -14,25 +14,20 @@ const defaultFirst = <T extends { name: string }>(bots: readonly T[]): T[] => [.
 const botLabel = (b: { name: string; displayName: string }): string => labelOf(b.name, b.displayName)
 
 interface Facts {
-  platforms: MessagingPlatform[] | null
   toolsets: Toolset[] | null
   keys: number | null
 }
 
-/** Per-bot channel, tool and key facts, loaded in parallel; a failed read leaves that fact unknown (null). */
-function useBotFacts(names: string[], want: { platforms?: boolean; perms?: boolean }): Record<string, Facts> {
+/** Per-bot tool and key facts, loaded in parallel; a failed read leaves that fact unknown (null). */
+function useBotFacts(names: string[]): Record<string, Facts> {
   const [facts, setFacts] = useState<Record<string, Facts>>({})
-  const key = names.join('|') + (want.platforms ? ':p' : '') + (want.perms ? ':t' : '')
+  const key = names.join('|')
   useEffect(() => {
     let live = true
     for (const name of names) {
       const one = <T,>(f: () => Promise<T>): Promise<T | null> => Promise.resolve().then(f).catch(() => null)
-      void Promise.all([
-        want.platforms ? one(() => window.nisso.adminMessagingPlatforms(name)) : null,
-        want.perms ? one(() => window.nisso.adminToolsets(name)) : null,
-        want.perms ? one(() => window.nisso.adminEnvKeys(name)) : null
-      ]).then(([platforms, toolsets, keys]) => {
-        if (live) setFacts((f) => ({ ...f, [name]: { platforms, toolsets, keys: keys ? keys.filter((k) => k.isSet).length : null } }))
+      void Promise.all([one(() => window.nisso.adminToolsets(name)), one(() => window.nisso.adminEnvKeys(name))]).then(([toolsets, keys]) => {
+        if (live) setFacts((f) => ({ ...f, [name]: { toolsets, keys: keys ? keys.filter((k) => k.isSet).length : null } }))
       })
     }
     return () => {
@@ -43,31 +38,28 @@ function useBotFacts(names: string[], want: { platforms?: boolean; perms?: boole
   return facts
 }
 
-/** Bots and channels: one row per bot with its connected channels and whether its gateway runs. */
+/** Bots: one row per bot with whether its gateway (which runs its scheduled jobs) is up. */
 export function BotsSection() {
   const { t } = useT()
   const nav = useNav()
   const all = useBots()
+  const { life } = useBotLifecycle(0)
   const bots = useMemo(() => defaultFirst(all), [all])
-  const names = useMemo(() => bots.map((b) => b.name), [bots])
-  const facts = useBotFacts(names, { platforms: true })
   return (
-    <Group title={t('settings.bots.team')} desc={t('settings.bots.teamDesc')}>
+    <Group title={t('settings.bots.list')}>
       {bots.length === 0 && <Note>{t('settings.bots.none')}</Note>}
       {bots.map((b) => {
-        const f = facts[b.name]?.platforms
-        const channels = f?.filter((p) => p.enabled && p.configured).map((p) => p.name) ?? []
-        const running = f?.some((p) => p.gatewayRunning)
+        const l = life.get(b.name)
+        const running = l?.gatewayRunning === true
         return (
           <Row
             key={b.name}
             bot={b.name}
             label={botLabel(b)}
-            desc={f === undefined || f === null ? undefined : channels.length ? channels.join(' · ') : t('settings.bots.noChannel')}
-            meta={f ? (running ? t('settings.bots.running') : t('settings.bots.asleep')) : ''}
+            meta={l ? (running ? t('settings.bots.running') : t('settings.bots.asleep')) : ''}
             metaTone={running ? 'ok' : 'dim'}
           >
-            <Btn label={t('settings.bots.openBot', { name: botLabel(b) })} onClick={() => nav.openBot(b.name, 'messaging')}>
+            <Btn label={t('settings.bots.openBot', { name: botLabel(b) })} onClick={() => nav.openBot(b.name)}>
               {t('settings.bots.open')}
             </Btn>
           </Row>
@@ -85,7 +77,7 @@ export function PermsSection() {
   const bots = useMemo(() => defaultFirst(all), [all])
   const inbox = useInbox()
   const names = useMemo(() => bots.map((b) => b.name), [bots])
-  const facts = useBotFacts(names, { perms: true })
+  const facts = useBotFacts(names)
   const waiting = useMemo(() => {
     const now = Math.floor(Date.now() / 1000)
     return inbox.filter((i) => (i.kind === 'approval' || i.kind === 'chat-approval') && countsTowardBadge(i, now)).length

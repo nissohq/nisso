@@ -9,7 +9,6 @@ beforeEach(() => {
     adminProfiles: vi.fn(async () => []),
     adminModelInfo: vi.fn(async () => ({ model: 'm', provider: 'p', effort: 'medium', effectiveContextLength: 0, capabilities: {} })),
     adminModelOptions: vi.fn(async () => ({ model: 'm', provider: 'p', providers: [] })),
-    adminMessagingPlatforms: vi.fn(async () => []),
     adminSkills: vi.fn(async () => []),
     adminMcpServers: vi.fn(async () => []),
     adminSoul: vi.fn(async () => ({ content: '', exists: false })),
@@ -29,7 +28,7 @@ test('the open event opens the wizard anywhere in the app', async () => {
 })
 
 test('CreatedBanner shows on the new bot only', () => {
-  justCreated.mark({ id: 'piper', name: 'Piper', telegram: false, templateId: null })
+  justCreated.mark({ id: 'piper', name: 'Piper', templateId: null })
   render(
     <>
       <CreatedBanner profile="piper" />

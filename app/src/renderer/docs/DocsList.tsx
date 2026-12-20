@@ -1,6 +1,6 @@
 // The folder's entries as a list (checkbox, icon, name, ★, "<bot> is editing…", last author · when, size, ⋯) or a grid.
 import { FileText, Folder, Image } from 'lucide-react'
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type TouchEvent } from 'react'
 import { isDocPath, USER_AUTHOR, type DocEntry } from '../../shared/docs'
 import type { ProjectView } from '../../shared/projects'
 import { ProjectMark } from '../projects/ProjectMark'
@@ -82,6 +82,9 @@ const iconOf = (e: Pick<DocEntry, 'name' | 'isDir'>) => {
   return <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
 }
 
+/** How long a press on a row opens its menu on the phone (ms). */
+export const LONG_PRESS_MS = 500
+
 export function DocsList(p: Props) {
   const fixed = p.mobile || p.plain
   const sep = p.plain ? ', ' : ' · '
@@ -94,6 +97,39 @@ export function DocsList(p: Props) {
   const { t, i18n } = useT()
   const lang = i18n.language as Lang
   const listRef = useRef<HTMLDivElement>(null)
+  // The phone: a long press on a row opens its menu (and the tap that ends it does not open the row).
+  const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; fired: boolean }>({ timer: null, fired: false })
+  const endPress = () => {
+    if (press.current.timer) clearTimeout(press.current.timer)
+    press.current.timer = null
+  }
+  useEffect(() => endPress, [])
+  const longPress = (e: DocEntry) =>
+    p.mobile
+      ? {
+          onTouchStart: (ev: TouchEvent) => {
+            endPress()
+            press.current.fired = false
+            const tp = ev.touches[0]
+            const x = tp?.clientX ?? 0
+            const y = tp?.clientY ?? 0
+            press.current.timer = setTimeout(() => {
+              press.current.timer = null
+              press.current.fired = true
+              p.onMenu(e, x, y)
+            }, LONG_PRESS_MS)
+          },
+          onTouchMove: endPress,
+          onTouchEnd: endPress,
+          onTouchCancel: endPress,
+          onClickCapture: (ev: MouseEvent) => {
+            if (!press.current.fired) return
+            press.current.fired = false
+            ev.preventDefault()
+            ev.stopPropagation()
+          }
+        }
+      : {}
   useEffect(() => {
     if (!p.cursor) return
     const el = listRef.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(p.cursor)}"]`)
@@ -203,6 +239,7 @@ export function DocsList(p: Props) {
             onClick={(ev) => p.onClick(e, ev)}
             onDoubleClick={(ev) => p.onOpen(e, ev)}
             onContextMenu={(ev) => openMenu(e, ev)}
+            {...longPress(e)}
           >
             <span className="dc-col-check">
               {!fixed && (

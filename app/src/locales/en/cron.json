@@ -44,6 +44,8 @@
       "pause": "Pause",
       "resume": "Resume",
       "rerun": "Run again",
+      "moveToMac": "Move to the Mac",
+      "moveToVps": "Move to the VPS",
       "runNow": "Run now"
     },
     "bot": {
@@ -87,7 +89,6 @@
       "createdNotRunWhy": "The routine was created, but starting it failed: {{why}}",
       "day": "Day",
       "days": "Days",
-      "deliver": "Where should it send the result?",
       "editTitle": "Edit routine",
       "newTitle": "New routine",
       "errDay": "Pick at least one day.",
@@ -145,6 +146,7 @@
     },
     "err": {
       "delete": "Could not delete",
+      "move": "Could not move the job",
       "load": "Could not load.",
       "pause": "Could not pause",
       "resume": "Could not resume",
@@ -254,6 +256,7 @@
       "title": "Scheduled jobs",
       "view": "View"
     },
+    "moved": "On its way: it runs on the other machine within a few minutes.",
     "started": "Started",
     "status": {
       "lastFailed": "The last run failed",
@@ -266,7 +269,9 @@
     },
     "table": {
       "runsOnVps": "runs on the VPS",
-      "runsOnMac": "runs on the Mac"
+      "runsOnMac": "runs on the Mac",
+      "movingToMac": "moving to the Mac…",
+      "movingToVps": "moving to the VPS…"
     },
     "when": {
       "dateAt": "{{date}} at {{time}}",

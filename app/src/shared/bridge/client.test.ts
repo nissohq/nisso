@@ -430,7 +430,7 @@ describe('bridge client liveness', () => {
     expect(FakeWS.instances).toHaveLength(2)
   })
 
-  it('rpc times out after 20 s with The Mac is not reachable and aborts the request', async () => {
+  it('rpc times out after 20 s with a neutral "no answer in time" (not "Mac offline": a slow VPS answers too) and aborts the request', async () => {
     const fetchImpl = vi.fn((_u: string, _i: RequestInit) => new Promise<Response>(() => {}))
     const { client, store } = setup(fetchImpl as any)
     store.set('nisso.mobile.token', 'tok')
@@ -440,7 +440,7 @@ describe('bridge client liveness', () => {
     await vi.advanceTimersByTimeAsync(19_999)
     expect(settled).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
-    await expect(p).rejects.toThrow('⟦mobile.macOffline⟧{}')
+    await expect(p).rejects.toThrow('⟦mobile.noAnswer⟧{}')
     expect((fetchImpl.mock.calls[0][1].signal as AbortSignal).aborted).toBe(true)
   })
 
@@ -453,7 +453,7 @@ describe('bridge client liveness', () => {
     const p = (client.api as any).inbox()
     p.catch(() => {})
     await vi.advanceTimersByTimeAsync(20_000)
-    await expect(p).rejects.toThrow('⟦mobile.macOffline⟧{}')
+    await expect(p).rejects.toThrow('⟦mobile.noAnswer⟧{}')
   })
 
   it.each(['inboxTalk', 'inboxSay', 'inboxAnswerAsk'])('%s may take long: 120 s', async (method) => {
@@ -505,7 +505,7 @@ describe('bridge client liveness', () => {
     await vi.advanceTimersByTimeAsync(119_000)
     expect(settled).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1_000)
-    await expect(up).rejects.toThrow('⟦mobile.macOffline⟧{}')
+    await expect(up).rejects.toThrow('⟦mobile.noAnswer⟧{}')
     const pr = client.pair('ABCD2345', 'iPhone')
     pr.catch(() => {})
     await vi.advanceTimersByTimeAsync(20_000)

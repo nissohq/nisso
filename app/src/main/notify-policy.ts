@@ -3,7 +3,7 @@ import { tMain } from './i18n'
 
 export { badgeCount }
 
-/** `skill` has no title: a learned skill is background information, it never raises a notification. */
+/** `skill` and `notice` have no title: background information, they never raise a notification. */
 const TITLE_KEYS: Partial<Record<InboxKind, string>> = {
   approval: 'notify.title.approval',
   blocked: 'notify.title.blocked',
@@ -17,7 +17,8 @@ const TITLE_KEYS: Partial<Record<InboxKind, string>> = {
   engine: 'notify.title.engine',
   homebase: 'notify.title.homebase',
   'guest-join': 'notify.title.guestJoin',
-  project: 'notify.title.project'
+  project: 'notify.title.project',
+  cronMissed: 'notify.title.cronMissed'
 }
 
 /** Who the item is from, in a notification and in the tray. */
