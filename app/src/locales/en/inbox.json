@@ -79,7 +79,7 @@
       "engineDown": "The engine won't start"
     },
     "ask": {
-      "taskLine": "Task: {{id}}",
+      "taskLine": "Task: {{title}}",
       "unknownBot": "unknown bot"
     },
     "cronMissed": {

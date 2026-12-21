@@ -233,7 +233,7 @@ describe('invite', () => {
     const { api } = mount()
     await toRules(['Nim'], '  Anna ')
     expect(await screen.findByRole('heading', { name: 'Sharing Nim' })).toHaveFocus()
-    await userEvent.click(screen.getByRole('switch', { name: 'Web search' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Web search and reading pages' }))
     await userEvent.click(btn('Next: the invite'))
     expect(api.sharingInvite).toHaveBeenCalledWith({ guestName: 'Anna', accessUntil: null, shares: [{ sourceProfile: 'nim', rules: { ...RULES, webSearch: true } }] })
     const d = within(await screen.findByRole('dialog', { name: 'Invite: Anna' }))
@@ -310,11 +310,11 @@ describe('invite', () => {
   test('cancel asks before it drops rules that were changed', async () => {
     const { api } = mount()
     await toRules()
-    await userEvent.click(await screen.findByRole('switch', { name: 'Web search' }))
+    await userEvent.click(await screen.findByRole('switch', { name: 'Web search and reading pages' }))
     await userEvent.click(btn('Cancel'))
     const d = within(await screen.findByRole('dialog', { name: 'Drop this invite?' }))
     await userEvent.click(d.getByRole('button', { name: 'Keep going' }))
-    expect(screen.getByRole('switch', { name: 'Web search' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('switch', { name: 'Web search and reading pages' })).toHaveAttribute('aria-checked', 'true')
     await userEvent.click(btn('Cancel'))
     await userEvent.click(await screen.findByRole('button', { name: 'Drop it' }))
     await waitFor(() => expect(btn('Invite a guest')).toHaveFocus())
@@ -324,7 +324,7 @@ describe('invite', () => {
   test.each(['Cancel', '{Escape}'])('after going back too, it asks before it drops them (%s)', async (how) => {
     const { api } = mount()
     await toRules()
-    await userEvent.click(await screen.findByRole('switch', { name: 'Web search' }))
+    await userEvent.click(await screen.findByRole('switch', { name: 'Web search and reading pages' }))
     await userEvent.click(btn(/Back/))
     const leave = async () => (how === 'Cancel' ? userEvent.click(btn('Cancel')) : userEvent.keyboard(how))
     await screen.findByRole('dialog', { name: 'Invite a guest' })
@@ -346,7 +346,7 @@ describe('invite', () => {
     expect(btn('Next: the invite')).toBeDisabled()
     await act(async () => picked(null))
     await userEvent.click(btn('Next: the invite'))
-    expect(screen.getByRole('switch', { name: 'Web search' })).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'Web search and reading pages' })).toBeDisabled()
   })
 
   test('without a name or a bot it does not go on, and says why', async () => {

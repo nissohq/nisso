@@ -25,6 +25,8 @@ export interface AskInfo {
   question: string
   /** What is missing and why the answer matters; absent on questions from before it was asked for, and on messages */
   why?: string
+  /** Where the owner reads the rest: a file path or an address */
+  details?: string
   options?: { label: string; description?: string; recommended?: boolean }[]
   multiSelect?: boolean
   /** false = message_owner (information only) */

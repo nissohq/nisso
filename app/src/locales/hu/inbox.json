@@ -79,7 +79,7 @@
       "engineDown": "A motor nem indul"
     },
     "ask": {
-      "taskLine": "Feladat: {{id}}",
+      "taskLine": "Feladat: {{title}}",
       "unknownBot": "ismeretlen bot"
     },
     "cronMissed": {

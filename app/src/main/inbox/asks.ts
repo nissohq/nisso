@@ -21,6 +21,7 @@ export interface AskRecord {
   profile: string
   question: string
   why?: string
+  details?: string
   origin?: AskOrigin
   options?: { label: string; description?: string; recommended?: boolean }[]
   multiSelect?: boolean
@@ -41,13 +42,14 @@ export interface AskRecord {
 export interface AskInput {
   question: string
   why?: string
+  details?: string
   origin?: AskOrigin
   options?: AskRecord['options']
   multiSelect?: boolean
   taskId?: string
   board?: string
 }
-export interface MessageInput { message: string; taskId?: string }
+export interface MessageInput { message: string; taskId?: string; board?: string }
 export interface AskAnswer {
   ask_id: string
   status: AskStatus
@@ -57,7 +59,7 @@ export interface AskAnswer {
   answered_at?: string
 }
 /** `runId`: the attempt that runs now. */
-export interface AskTask { status: string; assignee: string | null; runId?: number | null }
+export interface AskTask { status: string; assignee: string | null; runId?: number | null; title?: string }
 export interface AskKanban {
   /** Throws EngineHttpError 404 when the task is absent. */
   task(board: string, taskId: string): Promise<AskTask>
@@ -84,6 +86,8 @@ export interface AskDeps {
   tell?(origin: AskOrigin, text: string): Promise<void>
   now?: () => number
   newId?: () => string
+  /** Waits between two tries of a task lookup; tests pass one that does not wait. */
+  sleep?: (ms: number) => Promise<void>
 }
 
 /** What tells whether a block of the task is the question's own. */
@@ -91,24 +95,34 @@ type Asked = Pick<AskRecord, 'askId' | 'question' | 'taskId' | 'board' | 'attemp
 interface State { v: 1; asks: AskRecord[] }
 
 const KEEP_MS = 7 * 24 * 3600 * 1000
+/** Waits before each try of a task lookup: the engine may be busy or restarting for a moment. */
+const LOOKUP_WAITS_MS = [0, 500, 2000]
 const askTheGiver = (taskId: string): string =>
-  `The owner was not asked: the bot that gave you the task can answer. Block task ${taskId} with the question itself instead: kanban_block with kind "needs_input" and your whole question in plain text as the reason, without a signal ` +
+  `The owner was not asked: the bot that gave you the task can answer. Block task ${taskId} with the question itself instead: kanban_block with kind "needs_input" and the question in plain text as the reason, without a signal: the question in the first sentence, then at most two sentences of background and the path of a file with the details ` +
   `(on the command line: hermes kanban block ${taskId} --kind needs_input '<your question>'). That bot reads it first, and the owner gets it if that bot cannot answer.`
 const gone = (e: unknown): boolean => e instanceof EngineHttpError && e.status === 404
+/** The first line; a long one ends with its first sentence, or else at a word, never inside one. */
 const titleOf = (text: string): string => {
   const line = text.trim().split(/\r?\n/)[0]
-  return line.length > 120 ? line.slice(0, 119) + '…' : line
+  if (line.length <= 120) return line
+  const sentence = /^.{30,119}?[.!?](?=\s)/.exec(line)
+  if (sentence) return sentence[0]
+  const cut = line.slice(0, 119)
+  const space = cut.lastIndexOf(' ')
+  return (space >= 60 ? cut.slice(0, space) : cut) + '…'
 }
 
 export class AskService extends EventEmitter {
   private asks: AskRecord[]
   private readonly now: () => number
   private readonly newId: () => string
+  private readonly sleep: (ms: number) => Promise<void>
 
   constructor(private readonly deps: AskDeps) {
     super()
     this.now = deps.now ?? Date.now
     this.newId = deps.newId ?? (() => 'ask_' + crypto.randomBytes(6).toString('hex'))
+    this.sleep = deps.sleep ?? ((ms) => new Promise((done) => setTimeout(done, ms)))
     const st = deps.file.read<State>({ v: 1, asks: [] })
     this.asks = Array.isArray(st?.asks) ? st.asks : []
     this.prune()
@@ -117,14 +131,18 @@ export class AskService extends EventEmitter {
   async message(profile: string, input: MessageInput): Promise<{ messageId: string }> {
     const messageId = this.newId()
     const text = input.message.trim()
+    // The card names the task by its title, never by its id. A message goes out without it all the same.
+    const found = input.taskId ? await this.findTask(input.taskId, input.board).catch(() => undefined) : undefined
+    const board = found?.board
+    const taskTitle = found?.task?.title?.trim()
     const item: InboxItem = {
       key: `ask-msg:${profile}:${messageId}`,
       kind: 'ask',
       title: titleOf(text),
-      summary: input.taskId ? `${text}\n\n${tMain('inbox.ask.taskLine', { id: input.taskId })}` : text,
+      summary: taskTitle ? `${text}\n\n${tMain('inbox.ask.taskLine', { title: taskTitle })}` : text,
       who: this.who(profile),
       at: this.nowS(),
-      ask: { askId: messageId, question: text, expectsAnswer: false, profile, taskId: input.taskId }
+      ask: { askId: messageId, question: text, expectsAnswer: false, profile, taskId: input.taskId, ...(board ? { board } : {}) }
     } as InboxItem
     if (this.deps.inbox.upsertExternal(item)) this.emit('items', [item])
     return { messageId }
@@ -134,16 +152,19 @@ export class AskService extends EventEmitter {
   async ask(profile: string, input: AskInput): Promise<{ askId: string; supersededAskId?: string; passedOn?: true }> {
     const found = input.taskId ? await this.findTask(input.taskId, input.board) : undefined
     const board = found?.board
-    const look = found && input.taskId ? await this.look(found.board, input.taskId) : null
-    if (look?.giver && input.taskId && found?.task.status === 'running' && found.task.assignee === profile) throw new Error(askTheGiver(input.taskId))
+    // Unchecked (the engine did not answer): the question goes to the owner, as one that nobody else can answer.
+    const task = found?.task
+    const checked = found && task ? found.board : undefined
+    const look = checked && input.taskId ? await this.look(checked, input.taskId) : null
+    if (look?.giver && input.taskId && task?.status === 'running' && task.assignee === profile) throw new Error(askTheGiver(input.taskId))
     // The app's own question of the task ends here too, whatever the switch says by now.
-    const held = !!found && this.deps.inbox.isHeld(`kanban:${found.board}:${input.taskId}`)
-    const shown = !!found && this.showsQuestion(found.board, input.taskId)
-    const before = found ? this.passedOnAsks(found.board, input.taskId) : []
-    const open = look ? look.open : found?.task.status === 'blocked' && (held || shown || before.length > 0)
+    const held = !!checked && this.deps.inbox.isHeld(`kanban:${checked}:${input.taskId}`)
+    const shown = !!checked && this.showsQuestion(checked, input.taskId)
+    const before = checked ? this.passedOnAsks(checked, input.taskId) : []
+    const open = look ? look.open : task?.status === 'blocked' && (held || shown || before.length > 0)
     // The engine calls no question open in triage, where a task may also be just an idea, or put there by hand. One that is
     // held never came from there.
-    const triage = found?.task.status === 'triage' && (shown || before.some((i) => i.ask?.triage))
+    const triage = task?.status === 'triage' && (shown || before.some((i) => i.ask?.triage))
     const passedOn = open || triage
     const askId = this.newId()
     // Legacy path (profile 'unknown'): every bot shares it, so a task-less question gets its own thread instead of superseding another bot's.
@@ -161,7 +182,8 @@ export class AskService extends EventEmitter {
     const rec: AskRecord = {
       askId, key, profile, question: input.question, why: input.why, origin: input.origin, options: input.options, multiSelect: input.multiSelect,
       taskId: input.taskId, board, createdAt: now, status: 'waiting',
-      ...(found ? { attempt: this.attemptOf(profile, input, found.task) } : {})
+      ...(input.details ? { details: input.details } : {}),
+      ...(task ? { attempt: this.attemptOf(profile, input, task) } : {})
     }
     this.asks.push(rec)
     this.save()
@@ -172,7 +194,7 @@ export class AskService extends EventEmitter {
       summary: input.question,
       who: this.who(profile),
       at: Math.floor(now / 1000),
-      ask: { askId, question: input.question, why: input.why, options: input.options, multiSelect: input.multiSelect, expectsAnswer: true, profile, taskId: input.taskId, board, ...(triage ? { triage } : {}) },
+      ask: { askId, question: input.question, why: input.why, ...(input.details ? { details: input.details } : {}), options: input.options, multiSelect: input.multiSelect, expectsAnswer: true, profile, taskId: input.taskId, board, ...(triage ? { triage } : {}) },
       ...(passedOn ? { question: true } : {})
     } as InboxItem
     if (this.deps.inbox.upsertExternal(item)) this.emit('items', [item])
@@ -355,21 +377,44 @@ export class AskService extends EventEmitter {
     }
   }
 
-  private async findTask(taskId: string, board?: string): Promise<{ board: string; task: AskTask }> {
+  /**
+   * Tries again while the engine does not answer for a moment; a missing task is no such failure. The last failure is
+   * logged with its cause, which the bot does not see.
+   */
+  private async tried<T>(what: string, call: () => Promise<T>): Promise<T> {
+    let last: unknown
+    for (const wait of LOOKUP_WAITS_MS) {
+      if (wait) await this.sleep(wait)
+      try {
+        return await call()
+      } catch (e) {
+        if (gone(e)) throw e
+        last = e
+      }
+    }
+    console.error(`[inbox] ${what} failed`, last)
+    throw last
+  }
+
+  /**
+   * `task` is absent when the board was given but the engine could not be asked about the task: the question is taken all
+   * the same, and its answer finds the task when it comes (`deliver`).
+   */
+  private async findTask(taskId: string, board?: string): Promise<{ board: string; task?: AskTask }> {
     const k = this.deps.kanban
     if (board) {
       try {
-        return { board, task: await k.task(board, taskId) }
+        return { board, task: await this.tried(`looking up ${taskId} on ${board}`, () => k.task(board, taskId)) }
       } catch (e) {
         if (gone(e)) throw new LocalizedError('inbox.noTaskOnBoard', { board, taskId })
-        throw new LocalizedError('inbox.taskLookupFailed')
+        return { board }
       }
     }
     const hits: { board: string; task: AskTask }[] = []
     try {
-      for (const b of await k.boards()) {
+      for (const b of await this.tried('listing the boards', () => k.boards())) {
         try {
-          hits.push({ board: b, task: await k.task(b, taskId) })
+          hits.push({ board: b, task: await this.tried(`looking up ${taskId} on ${b}`, () => k.task(b, taskId)) })
         } catch (e) {
           if (!gone(e)) throw e
         }

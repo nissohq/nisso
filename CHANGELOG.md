@@ -6,6 +6,17 @@ All notable changes to Nisso are listed here, newest first. Dates are release da
 
 Nothing yet.
 
+## [0.1.5] - 2026-12-21
+
+### Improvements
+
+- Shared guests' bots can read web pages too when the share has web turned on. They can open only public pages, up to 200 a day, and never use your paid keys.
+
+### Bug fixes
+
+- Bots can read web pages without a key. Until now every page read failed when no web key was set; now Nisso downloads the page from your own machine and asks a free service only when that yields too little text.
+- Bots ask clear questions on the Needs you cards. If the engine does not answer for a moment, a bot's question still arrives properly, not as raw text that starts with an error message. A question is at most two sentences, with the reason and the file holding the details behind it, which opens from the card. If a bot still stops with a long text, the card shows the gist and folds the rest away. Cards name a task by its title, not by task ids or tool names.
+
 ## [0.1.4] - 2026-12-20
 
 ### New features
@@ -128,6 +139,7 @@ First public release.
 - There is no Slack or Gmail integration.
 
 [Unreleased]: https://github.com/nissohq/nisso-releases/releases
+[0.1.5]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.5
 [0.1.4]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.4
 [0.1.3]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.3
 [0.1.2]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.2

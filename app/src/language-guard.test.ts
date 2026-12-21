@@ -64,6 +64,7 @@ const ALLOWED: [file: RegExp, allowed: RegExp | 'all', reason: string][] = [
   [/^src\/main\/(?:mcp\/inbox-tools|chat\/slash)\.ts$|^src\/renderer\/bots\/create\/CreateProgress\.tsx$/, /jelsz\(\?:ó\|o\|av\)|\|kulcs\)|\(\?:használat\||\/másik gateway\|/g, 'patterns that know both languages'],
   [/^src\/main\/inbox\/cron-poller\.ts$|^src\/renderer\/(?:bots\/overview\/deriveOverview\.ts|tasks\/TaskPanel\.tsx)$/, /\|hiba\b/g, 'a status word of older bots'],
   [/^src\/shared\/bot-templates\.ts$/, /'magyar-humanizer'/g, 'the name of a skill'],
+  [/^engine\/plugins\/nisso_fetch\/selftest\.py$/, /Cím|árvíztűrő tükörfúrógép/g, 'the page reader self-test: a Hungarian page in a legacy encoding'],
   [/^engine\/plugins\/nisso_memory\//, 'all', 'the memory understands Hungarian: dates, stop words, guards and the evaluation corpus'],
   [/^engine\/tests\//, 'all', 'test the Hungarian side of the memory (see engine/tests/conftest.py)'],
   [/^scripts\/engine\/(?:memory_measure\.py|build-pack\.sh)$/, 'all', 'measure the multilingual embedder with Hungarian sentences'],

@@ -104,7 +104,7 @@ describe('the config', () => {
     expect(of({ terminal: true })).toEqual({ cli: [...base, 'no_mcp'] })
     expect(of({ folder: { path: '/f', write: true } })).toEqual({ cli: [...base, 'file', 'no_mcp'] })
     expect(of({ folder: { path: '/f', write: false }, terminal: true, webSearch: true, mcp: ['notes', 'plain', 'notes'] }))
-      .toEqual({ cli: [...base, 'file', 'terminal', 'search', 'notes', 'plain'] })
+      .toEqual({ cli: [...base, 'file', 'terminal', 'web', 'notes', 'plain'] })
   })
   it('turns off the toolsets a client adds, and never the memory', () => {
     expect(config().agent.disabled_toolsets).toEqual(['project', 'desktop_ui', 'catalog'])
@@ -120,8 +120,9 @@ describe('the config', () => {
       expect(all).not.toContain(w)
     }
   })
-  it('searches with the search provider of the source, and fetches no page', () => {
-    expect(config({ webSearch: true }).web).toEqual({ search_backend: 'brave-free', backend: 'exa', extract_backend: 'none' })
+  it('reads pages with the Nisso page reader, strictly', () => {
+    expect(config({ webSearch: true }).web).toEqual({ search_backend: 'brave-free', backend: 'exa', extract_backend: 'nisso', nisso_fetch: { strict: true } })
+    expect(toolsOf(share({ webSearch: true }))).toContain('web_extract')
     expect(config().web).toEqual({ extract_backend: 'none' })
   })
   it('refuses a source config it cannot read', () => {

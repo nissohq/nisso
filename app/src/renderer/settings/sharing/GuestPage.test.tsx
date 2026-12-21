@@ -56,7 +56,7 @@ describe('the page', () => {
   test('each bot with its rules and what is used of its limit', async () => {
     await mount({ shares: [share({ usedToday: 12, webSearch: true, terminal: true, folder: { path: '/Users/g/anna', write: true }, mcp: ['crm'] }), share({ id: 's2', botName: 'Tess', memory: 'own', terminal: true })] })
     const bots = group('Shared bots')
-    expect(bots.getByText('12 of 50 messages today · shared memory · reads and writes in anna · terminal · web search · crm')).toBeInTheDocument()
+    expect(bots.getByText('12 of 50 messages today · shared memory · reads and writes in anna · terminal · web search and reading pages · crm')).toBeInTheDocument()
     expect(bots.getByText('0 of 50 messages today · separate memory · no folder')).toBeInTheDocument()
   })
 
@@ -156,7 +156,7 @@ describe('rules and bots', () => {
     const { api } = await mount()
     await userEvent.click(btn('Rules: Nim'))
     expect(await screen.findByRole('heading', { name: 'Sharing Nim' })).toHaveFocus()
-    await userEvent.click(await screen.findByRole('switch', { name: 'Web search' }))
+    await userEvent.click(await screen.findByRole('switch', { name: 'Web search and reading pages' }))
     await userEvent.click(btn('Save'))
     expect(api.sharingUpdateShare).toHaveBeenCalledWith('s1', { ...RULES, webSearch: true }, 1)
     expect(await screen.findByRole('status')).toHaveTextContent('The rules are saved.')
@@ -165,7 +165,7 @@ describe('rules and bots', () => {
   test('leaving changed rules asks first', async () => {
     const { api } = await mount()
     await userEvent.click(btn('Rules: Nim'))
-    await userEvent.click(await screen.findByRole('switch', { name: 'Web search' }))
+    await userEvent.click(await screen.findByRole('switch', { name: 'Web search and reading pages' }))
     await userEvent.click(btn('Cancel'))
     await userEvent.click(await screen.findByRole('button', { name: 'Drop them' }))
     expect(await screen.findByRole('heading', { name: 'Ben' })).toBeInTheDocument()
@@ -175,10 +175,10 @@ describe('rules and bots', () => {
   test('rules that cannot be saved stay, and say why', async () => {
     await mount({}, { sharingUpdateShare: vi.fn(async () => Promise.reject(new LocalizedError('sharing.folderTaken'))) })
     await userEvent.click(btn('Rules: Nim'))
-    await userEvent.click(await screen.findByRole('switch', { name: 'Web search' }))
+    await userEvent.click(await screen.findByRole('switch', { name: 'Web search and reading pages' }))
     await userEvent.click(btn('Save'))
     expect(await screen.findByRole('alert')).toHaveTextContent(/Another share already uses this folder/)
-    expect(screen.getByRole('switch', { name: 'Web search' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('switch', { name: 'Web search and reading pages' })).toHaveAttribute('aria-checked', 'true')
   })
 
   test('adding a bot they do not have yet; one that is not ready says why', async () => {
@@ -197,7 +197,7 @@ describe('rules and bots', () => {
     let done: (v: unknown) => void = () => {}
     await mount({}, { sharingUpdateShare: vi.fn(() => new Promise((r) => (done = r))) })
     await userEvent.click(btn('Rules: Nim'))
-    const web = await screen.findByRole('switch', { name: 'Web search' })
+    const web = await screen.findByRole('switch', { name: 'Web search and reading pages' })
     await userEvent.click(web)
     await userEvent.click(btn('Save'))
     expect(await screen.findByRole('button', { name: 'Saving…' })).toBeDisabled()
@@ -215,7 +215,7 @@ describe('rules and bots', () => {
     let fail: (e: unknown) => void = () => {}
     const { api, now } = await mount({}, { sharingUpdateShare: vi.fn(() => new Promise((_r, j) => (fail = j))) })
     await userEvent.click(btn('Rules: Nim'))
-    await userEvent.click(await screen.findByRole('switch', { name: 'Web search' }))
+    await userEvent.click(await screen.findByRole('switch', { name: 'Web search and reading pages' }))
     await userEvent.click(btn('Save'))
     const pushed = { shares: [share({ revision: 2, state: 'preparing' as const, ...over })] }
     now(pushed)
@@ -223,7 +223,7 @@ describe('rules and bots', () => {
     api.sharingGet.mockResolvedValue(overview({ guests: [guest(pushed)] }))
     await act(async () => fail(new LocalizedError('sharing.inProgress')))
     expect(await screen.findByRole('alert')).not.toHaveTextContent(/have changed meanwhile/)
-    expect(screen.getByRole('switch', { name: 'Web search' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('switch', { name: 'Web search and reading pages' })).toHaveAttribute('aria-checked', 'true')
     await userEvent.click(btn('Save'))
     expect(api.sharingUpdateShare).toHaveBeenCalledTimes(2)
     expect(screen.queryByText(/have changed meanwhile/)).toBeNull()
@@ -233,7 +233,7 @@ describe('rules and bots', () => {
     let fail: (e: unknown) => void = () => {}
     const { api, now } = await mount({}, { sharingUpdateShare: vi.fn(() => new Promise((_r, j) => (fail = j))) })
     await userEvent.click(btn('Rules: Nim'))
-    await userEvent.click(await screen.findByRole('switch', { name: 'Web search' }))
+    await userEvent.click(await screen.findByRole('switch', { name: 'Web search and reading pages' }))
     await userEvent.click(btn('Save'))
     const pushed = { shares: [share({ revision: 3, dailyLimit: 10 })] }
     now(pushed)
@@ -245,7 +245,7 @@ describe('rules and bots', () => {
   test('rules that changed at the very moment of saving are offered too', async () => {
     const { api } = await mount({}, { sharingUpdateShare: vi.fn(async () => Promise.reject(new LocalizedError('sharing.changedMeanwhile'))) })
     await userEvent.click(btn('Rules: Nim'))
-    await userEvent.click(await screen.findByRole('switch', { name: 'Web search' }))
+    await userEvent.click(await screen.findByRole('switch', { name: 'Web search and reading pages' }))
     api.sharingGet.mockResolvedValueOnce(overview({ guests: [guest()] })).mockResolvedValue(overview({ guests: [guest({ shares: [share({ revision: 2, dailyLimit: 10 })] })] }))
     await userEvent.click(btn('Save'))
     expect(await screen.findByText(/have changed meanwhile/)).toBeInTheDocument()
@@ -269,13 +269,13 @@ describe('rules and bots', () => {
   test('rules that changed meanwhile are not overwritten, but offered', async () => {
     const { api, now } = await mount()
     await userEvent.click(btn('Rules: Nim'))
-    await userEvent.click(await screen.findByRole('switch', { name: 'Web search' }))
+    await userEvent.click(await screen.findByRole('switch', { name: 'Web search and reading pages' }))
     now({ shares: [share({ revision: 2, dailyLimit: 10 })] })
     expect(screen.getByRole('alert')).toHaveTextContent(/have changed meanwhile/)
     expect(btn('Save')).toBeDisabled()
     await userEvent.click(btn('Load the new ones'))
     expect(screen.queryByText(/have changed meanwhile/)).toBeNull()
-    expect(screen.getByRole('switch', { name: 'Web search' })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByRole('switch', { name: 'Web search and reading pages' })).toHaveAttribute('aria-checked', 'false')
     api.sharingGet.mockResolvedValue(overview({ guests: [guest({ shares: [share({ revision: 2, dailyLimit: 10 })] })] }))
     await userEvent.click(btn('Save'))
     expect(api.sharingUpdateShare).toHaveBeenCalledWith('s1', { ...RULES, dailyLimit: 10 }, 2)
@@ -284,7 +284,7 @@ describe('rules and bots', () => {
   test('a change that no push told of is found when saving', async () => {
     const { api } = await mount()
     await userEvent.click(btn('Rules: Nim'))
-    await userEvent.click(await screen.findByRole('switch', { name: 'Web search' }))
+    await userEvent.click(await screen.findByRole('switch', { name: 'Web search and reading pages' }))
     api.sharingGet.mockResolvedValue(overview({ guests: [guest({ shares: [share({ revision: 2, dailyLimit: 10 })] })] }))
     await userEvent.click(btn('Save'))
     expect(await screen.findByText(/have changed meanwhile/)).toBeInTheDocument()
@@ -294,7 +294,7 @@ describe('rules and bots', () => {
   test('a new revision with the same rules is no reason to stop', async () => {
     const { now } = await mount()
     await userEvent.click(btn('Rules: Nim'))
-    await screen.findByRole('switch', { name: 'Web search' })
+    await screen.findByRole('switch', { name: 'Web search and reading pages' })
     now({ shares: [share({ revision: 2 })] })
     expect(screen.queryByText(/have changed meanwhile/)).toBeNull()
   })

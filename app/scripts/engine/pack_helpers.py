@@ -909,6 +909,83 @@ def patch_no_channels_step(repo: str) -> None:
     print(f"messaging channels removed: {len(removed)}")
 
 
+# The Nisso page reader (app/engine/plugins/nisso_fetch, bundled at plugins/web/nisso_fetch) for web_extract. Without
+# it, an install with no key resolves web_extract to the search-only ddgs and every call fails. (file, anchor, patched
+# text) like NO_CHANNELS_PATCHES: each anchor once in the pinned engine, a patched text is recognised by itself.
+WEB_EXTRACT_MARK = "# nisso (patch): page reader"
+WEB_EXTRACT_PATCHES = (
+    # web_extract: an extract_backend pin as before; a shared backend that can extract when it was chosen or can run
+    # (a key, the managed gateway); a chosen backend that is not registered keeps its error; else a keyed extractor
+    # (spec "Resolution order" step 3); else the page reader.
+    ("tools/web_tools.py",
+     "    pin = _configured_backend(\"extract_backend\")\n"
+     "    return \"firecrawl\" if pin == NOUS_MANAGED_PROVIDER else pin or _get_backend()\n",
+     f"    pin = _configured_backend(\"extract_backend\")  {WEB_EXTRACT_MARK}\n"
+     "    if pin:\n"
+     "        return \"firecrawl\" if pin == NOUS_MANAGED_PROVIDER else pin\n"
+     "    _ensure_web_plugins_loaded()\n"
+     "    shared = _get_backend()\n"
+     "    chosen = bool(_configured_backend()) or read_selection(\"web\") is not None\n"
+     "    provider = _registered_web_provider(shared)\n"
+     "    if provider is None and chosen:\n"
+     "        return shared\n"
+     "    if provider is not None and _probe(provider, \"supports_extract\") and (\n"
+     "            chosen or _probe(provider, \"is_available\")\n"
+     "            or (shared == \"firecrawl\" and _is_tool_gateway_ready())):\n"
+     "        return shared\n"
+     "    # A keyed extractor beside a search-only shared backend (or an own extract-only plugin with a key): the\n"
+     "    # registry's legacy preference first, then the rest in registration order.\n"
+     "    try:\n"
+     "        from agent.web_search_registry import _LEGACY_PREFERENCE as order\n"
+     "    except Exception:\n"
+     "        order = ()\n"
+     "    keyed = [p for p in _list_registered_web_providers() if getattr(p, \"name\", \"\") != \"nisso\"\n"
+     "             and _probe(p, \"supports_extract\") and _probe(p, \"is_available\")]\n"
+     "    keyed.sort(key=lambda p: order.index(p.name) if p.name in order else len(order))\n"
+     "    return keyed[0].name if keyed else \"nisso\"\n"),
+    # web_search: the always-available, extract-only page reader never becomes the search backend.
+    ("tools/web_tools.py",
+     "        if provider.name not in _LEGACY_WEB_BACKENDS and _probe(provider, \"is_available\"):\n",
+     f"        if provider.name not in _LEGACY_WEB_BACKENDS and _probe(provider, \"supports_search\") \\\n"
+     f"                and _probe(provider, \"is_available\"):  {WEB_EXTRACT_MARK}\n"),
+    # The one-shot keyless rescue never targets the page reader: it asks the free tier itself, and only for URLs that
+    # passed its own address check.
+    ("tools/web_tools_rescue.py",
+     "    if not _keyless_rescue_enabled() or provider is None:\n        return False\n",
+     "    if not _keyless_rescue_enabled() or provider is None:\n        return False\n"
+     f"    if getattr(provider, \"name\", \"\") == \"nisso\":  {WEB_EXTRACT_MARK}\n        return False\n"),
+)
+
+
+def patch_web_extract(engine_src: str | Path) -> int:
+    """Applies WEB_EXTRACT_PATCHES; the number of patches applied now. Every anchor is checked and every patched file
+    compiled before anything is written; a second run writes nothing and answers 0."""
+    repo = Path(engine_src)
+    texts: dict[Path, str] = {}
+    applied = 0
+    for name, old, new in WEB_EXTRACT_PATCHES:
+        f = repo / name
+        text = texts.get(f) or f.read_text(encoding="utf-8")
+        if new in text:
+            pass
+        elif text.count(old) != 1:
+            raise SystemExit(f"{f}: patch anchor found {text.count(old)} times, expected 1: {old[:80]!r}")
+        else:
+            text = text.replace(old, new)
+            applied += 1
+        texts[f] = text
+    for f, text in texts.items():
+        compile(text, str(f), "exec")
+    for f, text in texts.items():
+        if text != f.read_text(encoding="utf-8"):
+            f.write_text(text, encoding="utf-8")
+    return applied
+
+
+def patch_web_extract_step(repo: str) -> None:
+    print(f"page reader patches applied: {patch_web_extract(repo)}")
+
+
 def tool_version(lock_file: str, name: str) -> None:
     print(json.loads(Path(lock_file).read_text(encoding="utf-8"))["packages"][name]["version"])
 
@@ -967,5 +1044,5 @@ if __name__ == "__main__":
      "selftest-memory-plugin": selftest_memory_plugin, "selftest-backend-plugin": selftest_backend_plugin,
      "hindsight-plugin-files": hindsight_plugin_files,
      "patch-hindsight-plugin": patch_hindsight_plugin, "patch-hindsight-server": patch_hindsight_server, "patch-mcp-launcher": patch_mcp_launcher, "patch-board": patch_board,
-     "patch-no-channels": patch_no_channels_step,
+     "patch-no-channels": patch_no_channels_step, "patch-web-extract": patch_web_extract_step,
      "tool-version": tool_version, "tool-facts": tool_facts, "tool-licenses": tool_licenses}[cmd](*args)

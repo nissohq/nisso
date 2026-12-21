@@ -64,7 +64,9 @@ the engine on the VPS needs them in plain text.
 and keeps; a guest invited over Tailscale needs their Tailscale login and a token instead. They
 reach only the bots you lent and their own conversations; not your chats, other guests, your bots or the phone
 interface. A lent bot works only in the folder you chose, and its commands run in a macOS sandbox without network; if
-the sandbox's self-test fails, the share stops. Approvals come to you, never to the guest. What this does not cover:
+the sandbox's self-test fails, the share stops. When the share has web turned on, the guest's bot can read web pages, but
+only public ones (ports 80 and 443, no local or private addresses, at most 200 pages a share a day), and never with your
+paid keys. Approvals come to you, never to the guest. What this does not cover:
 MCP servers you give a share run outside the sandbox with your rights; with shared memory, a guest can learn anything
 the bot remembers and can teach it things your own bot will later act on; you can read a guest's conversations. If a
 guest lends you their tools, the calls run on the guest's machine after the guest allows them.

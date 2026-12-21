@@ -18,9 +18,9 @@ LOADED_FILE = "nisso-jail.loaded"
 VERSION = 1
 # The tools that work on the share's folder: without one they are refused.
 JAILED_TOOLS = frozenset({"terminal", "process_manage", "read_file", "write_file", "patch", "search_files"})
-# Refused even when a share names them. The engine fetches web_extract's pages outside the jail, so it could reach the
-# owner's local services; the shell runs Python anyway.
-NEVER_TOOLS = frozenset({"execute_code", "web_extract"})
+# Refused even when a share names them: the shell runs Python anyway. Page reading (web_extract) is allowed when the
+# share names it; the page reader runs in strict mode for every share (public addresses only, ports 80/443, a daily cap).
+NEVER_TOOLS = frozenset({"execute_code"})
 _SHARE_HOME = re.compile(r"share-([0-9a-f]{16})")
 _MEMORY_MODES = ("shared", "read", "own")
 # The MCP server of the guest's own tools (guest_tools.GUEST_SERVER). Never one of the owner's that the share lends.

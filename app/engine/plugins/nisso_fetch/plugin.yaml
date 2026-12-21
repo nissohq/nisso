@@ -1,0 +1,7 @@
+name: web-nisso-fetch
+version: 1.0.0
+description: "Nisso page reader: reads web pages from this machine, no key needed."
+author: Nisso
+kind: backend
+provides_web_providers:
+  - nisso

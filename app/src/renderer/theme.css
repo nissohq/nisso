@@ -2294,6 +2294,9 @@ button.bot-card:hover {
 .qc-q .md p + p { margin-top: 8px; }
 /* Fades out where there is more; the last line scrolls clear of it. */
 .qc-q-long { flex: none; box-sizing: border-box; padding-bottom: 20px; mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent); }
+.qc-rest { font-size: 13px; line-height: 20px; color: var(--muted-text); }
+.qc-rest > summary { cursor: pointer; width: max-content; }
+.qc-rest[open] > summary { margin-bottom: 4px; }
 .qc-facts { display: flex; flex-direction: column; gap: 2px; margin: 0; font-size: 13px; line-height: 20px; }
 .qc-facts > div { display: grid; grid-template-columns: max-content 1fr; gap: 8px; }
 .qc-facts dt { color: var(--muted-text); }

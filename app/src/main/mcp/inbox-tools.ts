@@ -2,11 +2,12 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import * as z from 'zod'
 import type { AskService } from '../inbox/asks'
 import type { TalkService } from '../inbox/talks'
-import { currentOwnerName, currentToolAliasSlug } from '../prefs'
-import { uiNames } from '../reply-language'
+import { currentLanguage, currentOwnerName, currentToolAliasSlug } from '../prefs'
+import { englishLanguageName, uiNames } from '../reply-language'
 import { advertise, callOrigin, safe, type Args } from './tool-kit'
 import { IDENTITY } from '../../shared/identity'
 import { APP_NAMES } from '../../shared/coexist'
+import { MACHINE_TEXT } from '../../shared/owner-text'
 
 export type AskToolsService = Pick<AskService, 'message' | 'ask' | 'getAnswer' | 'pendingAnswers'>
 
@@ -33,7 +34,10 @@ const SECRET_REFUSAL =
   `You cannot ask for a password, key or token this way. Use the vault signal: block the task as the ${APP_NAMES.signalSkill} skill says (vault-key, access or 2fa).`
 
 const MAX_TEXT = 2000
+/** The headline of a card: one question, its background goes into `why` and the rest into a file. */
+const MAX_QUESTION = 400
 const MAX_WHY = 500
+const MAX_DETAILS = 500
 const MAX_LABEL = 120
 const MAX_DESCRIPTION = 300
 
@@ -71,6 +75,20 @@ export class RateLimiter {
 }
 
 const bad = (m: string): never => { throw new Error(m) }
+
+/** Refuses text for the owner that holds what only the bots read. */
+export function checkForOwner(field: string, value: string | undefined, owner: string): void {
+  if (value && MACHINE_TEXT.test(value))
+    bad(`\`${field}\` is read by ${owner} on a card. Write it without tool names, task or question ids, signals and error messages: name a task by its title. Then call again.`)
+}
+
+/** A file path or a web address that the card opens. */
+function details(v: unknown): string | undefined {
+  const d = optString(v, 'details')
+  if (!d) return undefined
+  if (d.length > MAX_DETAILS) return bad('`details` can be at most 500 characters.')
+  return /^(?:~\/|\/|https?:\/\/)\S/.test(d) ? d : bad('`details` is one file path (starting with / or ~/) or one web address (https://...).')
+}
 
 function text(v: unknown, empty: string, long: string): string {
   const t = typeof v === 'string' ? v.trim() : ''
@@ -114,12 +132,14 @@ function parseOptions(a: Args): Option[] | undefined {
 }
 
 const MESSAGE_SCHEMA = advertise({
-  message: z.string().describe('The message to the owner (non-empty, at most 2000 characters).'),
-  task_id: z.string().optional().describe('Id of the related kanban task (optional, reference only).')
+  message: z.string().describe('The message to the owner (non-empty, at most 2000 characters). The first sentence is the headline of the card: say in it what happened. No tool names, ids or error messages.'),
+  task_id: z.string().optional().describe('Id of the related kanban task (optional): the card names the task by its title.'),
+  board: z.string().optional().describe('The task\'s board, if you know it.')
 })
 const ASK_SCHEMA = advertise({
-  question: z.string().describe('The question (non-empty, at most 2000 characters).'),
+  question: z.string().describe('The question as the owner reads it on the card: one question in one or two sentences that make sense without opening the task, at most 400 characters. No tool names, ids or error messages; background goes into `why`, long text into a file named in `details`.'),
   why: z.string().describe('What is missing and why the answer matters, in one or two sentences the owner understands without opening the task. At most 500 characters.'),
+  details: z.string().optional().describe('Where the owner reads the rest: one file path (/... or ~/...) or one web address. The card opens it.'),
   options: z.array(z.object({
     label: z.string().describe('Option label (non-empty, at most 120 characters).'),
     description: z.string().optional().describe('Short explanation (at most 300 characters).')
@@ -155,6 +175,7 @@ export function registerInboxTools(server: McpServer, asks: AskToolsService, pro
   }
 
   const owner = currentOwnerName()
+  const language = englishLanguageName(currentLanguage())
   const needsYou = uiNames.needsYou()
   const aliases = legacyInboxToolAliases()
   /** The tool and, right after it, its owner-named legacy alias (if any). */
@@ -171,7 +192,9 @@ export function registerInboxTools(server: McpServer, asks: AskToolsService, pro
   const messageHandler = safe(async (a: Args) => {
     const message = text(a.message, 'The message cannot be empty.', 'The message can be at most 2000 characters.')
     const taskId = optString(a.task_id, 'task_id')
-    await guarded(() => asks.message(profile, { message, taskId }))
+    const board = optString(a.board, 'board')
+    checkForOwner('message', message, owner)
+    await guarded(() => asks.message(profile, { message, taskId, board }))
     return { ok: true }
   })
   register('message_owner', messageDescription, MESSAGE_SCHEMA, messageHandler)
@@ -179,12 +202,15 @@ export function registerInboxTools(server: McpServer, asks: AskToolsService, pro
   const askDescription =
     `Asks ${owner} a question: it shows up as a card on the ${needsYou} list, and they answer on the card. Use it when you need a decision or missing information and cannot go on at your own discretion. ` +
     'With options (2–6) the answer comes faster. If you give a task_id, block the task with the signal that the reply names, and you get the answer as a comment; without a task, it comes as a message into this conversation, and get_owner_answer returns one that could not. ' +
-    'If a question about your own task is refused, for whatever reason, block the task with the question itself, unless you really need a secret. ' +
+    `Write it for ${owner}, in ${language}: they see only the card. The question is its headline, \`why\` its background, and a long text goes into a file named in \`details\`. ` +
+    `If a question about your own task is refused, first fix what the error names and call again. If it is still refused, block the task with only the question as the reason, unless you really need a secret: in ${language}, the question in the first sentence, then at most two sentences of background and the path of the file with the details. Never write the error, a tool name or an id into it. ` +
     'If a bot asked you about a task that you gave it, give that task_id to pass the question on; the answer goes to the task by itself. ' +
     'A newer question on the same task (without a task: from the same bot) replaces the old one. At most 10 calls per hour (message_owner + ask_owner together). ' +
     `You NEVER ask for a password, key, token or code this way: use a vault signal (${APP_NAMES.signalSkill} skill: vault-key, access, 2fa).`
   const askHandler = safe(async (a: Args, extra) => {
     const question = text(a.question, 'The question cannot be empty.', 'The question can be at most 2000 characters.')
+    if (question.length > MAX_QUESTION) return bad(`The question can be at most ${MAX_QUESTION} characters: ask one question in one or two sentences, put the background into \`why\` and the long text into a file named in \`details\`. Then call again.`)
+    const more = details(a.details)
     const options = parseOptions(a)
     const taskId = optString(a.task_id, 'task_id')
     const board = optString(a.board, 'board')
@@ -192,7 +218,13 @@ export function registerInboxTools(server: McpServer, asks: AskToolsService, pro
     if (SECRET_REQUEST.test(question) || SECRET_REQUEST.test(why ?? '') || options?.some((o) => SECRET_REQUEST.test(o.label) || SECRET_REQUEST.test(o.description ?? ''))) return bad(SECRET_REFUSAL)
     if (!why) return bad('Say in `why` what is missing and why the answer matters, then ask again.')
     if (why.length > MAX_WHY) return bad('`why` can be at most 500 characters.')
-    const r = await guarded(() => asks.ask(profile, { question, why, origin: callOrigin(extra, profile), options, multiSelect: a.multi_select === true ? true : undefined, taskId, board }))
+    checkForOwner('question', question, owner)
+    checkForOwner('why', why, owner)
+    for (const o of options ?? []) {
+      checkForOwner('options.label', o.label, owner)
+      checkForOwner('options.description', o.description, owner)
+    }
+    const r = await guarded(() => asks.ask(profile, { question, why, ...(more ? { details: more } : {}), origin: callOrigin(extra, profile), options, multiSelect: a.multi_select === true ? true : undefined, taskId, board }))
     const out: Record<string, unknown> = { ask_id: r.askId, status: 'waiting' }
     if (r.supersededAskId) out.superseded_ask_id = r.supersededAskId
     out.note = r.passedOn

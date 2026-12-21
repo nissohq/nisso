@@ -363,8 +363,10 @@ function renderWeb(config: Obj, on: boolean): Obj {
     const v = own(web, key)
     if (v !== undefined && v !== null && typeof v !== 'object') out[key] = v
   }
-  // No such provider: a page's contents would be fetched by the engine, outside the jail.
-  return { ...out, extract_backend: 'none' }
+  if (!on) return { ...out, extract_backend: 'none' }
+  // Pages are read by the Nisso page reader, strictly: public addresses only, ports 80 and 443, a daily cap. The flag is
+  // written for the packs without the jail, which cannot tell a share by its folder. Never an owner's extract key.
+  return { ...out, extract_backend: 'nisso', nisso_fetch: { strict: true } }
 }
 
 function searchKeys(web: Obj, env: Record<string, string>): string[] {
@@ -445,7 +447,7 @@ export function renderShareProfile(share: Share, src: ShareSource, o: { guestNam
   const toolsets = ['clarify', 'skills', 'memory'] // `memory` in every mode: nisso_memory's tools belong to it
   if (share.folder) toolsets.push('file')
   if (share.folder && share.terminal) toolsets.push('terminal')
-  if (share.webSearch) toolsets.push('search') // `web` would bring web_extract too
+  if (share.webSearch) toolsets.push('web') // web_search and web_extract, nothing else (tools/toolsets.py)
 
   const model = renderModel(config, src.env)
   const out = {

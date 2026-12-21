@@ -163,6 +163,8 @@
     },
     "question": {
       "why": "Why it asks",
+      "rest": "Details",
+      "details": "Read more",
       "until": "Until you decide",
       "waits": "The task waits.",
       "options": "Your decision",

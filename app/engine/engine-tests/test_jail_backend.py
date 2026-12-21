@@ -1171,12 +1171,21 @@ def test_a_tool_the_share_does_not_name_is_refused(new_bot, tool):
 
 
 @pytest.mark.parametrize("folder", [True, False])
-@pytest.mark.parametrize("tool", ["execute_code", "web_extract"])
+@pytest.mark.parametrize("tool", ["execute_code"])
 def test_some_tools_are_never_allowed(new_bot, tool, folder):
     b = share(new_bot, folder, tools=["web_search", tool])
     with b.scope():
         assert hook(b, "web_search") is None
         assert hook(b, tool)
+
+
+def test_web_extract_comes_with_the_web_switch(new_bot):
+    b = share(new_bot, tools=["web_search", "web_extract"])
+    with b.scope():
+        assert hook(b, "web_extract") is None
+    b = share(new_bot, tools=["web_search"])
+    with b.scope():
+        assert hook(b, "web_extract")
 
 
 def test_an_old_name_of_a_jailed_tool_is_that_tool(new_bot):

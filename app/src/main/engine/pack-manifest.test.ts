@@ -107,6 +107,12 @@ describe('pack manifest', () => {
     expect(codeOf(() => parsePackManifest({ ...core, plugins: { nissoProjects: '../x' } }))).toBe('engine.packInvalid')
   })
 
+  it('core may declare nissoFetch; older packs without it still parse', () => {
+    const plugins = { nissoFetch: 'hermes/hermes-agent/plugins/web/nisso_fetch' }
+    expect(parsePackManifest({ ...core, plugins }).plugins?.nissoFetch).toBe(plugins.nissoFetch)
+    expect(codeOf(() => parsePackManifest({ ...core, plugins: { nissoFetch: '../x' } }))).toBe('engine.packInvalid')
+  })
+
   it('core may declare nissoJail; older packs without it still parse', () => {
     const plugins = { nissoJail: 'hermes/hermes-agent/plugins/nisso_jail' }
     expect(parsePackManifest({ ...core, plugins }).plugins?.nissoJail).toBe(plugins.nissoJail)

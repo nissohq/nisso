@@ -166,6 +166,25 @@ bundle_nisso_projects() {
   echo "nisso_projects: $(dir_size "$dest") $result"
 }
 
+# nisso_fetch (app/engine/plugins/nisso_fetch): the Nisso page reader, web_extract without a key. A bundled web provider
+# at plugins/web/nisso_fetch, on every platform; the engine finds it there by itself (key web/nisso_fetch).
+# patch-web-extract below makes web_extract use it when nothing keyed or chosen can extract. Refuses an engine that
+# already ships one of that name. Its self-test needs the venv's httpx and lxml, so it runs after step 3.
+NISSO_FETCH_REL="hermes-agent/plugins/web/nisso_fetch"
+bundle_nisso_fetch() {
+  local repo="$1" dest="$1/plugins/web/nisso_fetch"
+  [ -d "$repo/plugins/web" ] || { echo "the engine has no plugins/web dir" >&2; exit 1; }
+  [ ! -e "$dest" ] || { echo "the engine already bundles a web provider named nisso_fetch" >&2; exit 1; }
+  mkdir -p "$dest"
+  (cd "$APP/engine/plugins/nisso_fetch" && COPYFILE_DISABLE=1 tar -cf - --exclude __pycache__ --exclude '*.pyc' .) \
+    | tar -xf - -C "$dest"
+}
+selftest_nisso_fetch() {
+  local repo="$1" py="$2" dest="$1/plugins/web/nisso_fetch" result
+  result="$("$py" -I -B "$dest/selftest.py")" || { echo "nisso_fetch self-test failed: $result" >&2; exit 1; }
+  echo "nisso_fetch: $(dir_size "$dest") $result"
+}
+
 # The engine-side Hindsight provider (spec R3), vendored at the catalog-pinned commit (hindsight-plugin.lock.json: every
 # file sha256-checked, MIT) as a BUNDLED provider beside nisso_memory: it must live in the core pack, because the pack
 # launcher resets PYTHONPATH, so nothing outside the core venv and repo can reach the engine. Patched so it never reads or
@@ -253,8 +272,10 @@ build_core() {
   bundle_nisso_memory "$repo" "$py"
   bundle_nisso_jail "$repo" "$py"
   bundle_nisso_projects "$repo" "$py"
+  bundle_nisso_fetch "$repo"
   "$py" -I "$HERE/pack_helpers.py" patch-board "$repo"
   "$py" -I "$HERE/pack_helpers.py" patch-no-channels "$repo"
+  "$py" -I "$HERE/pack_helpers.py" patch-web-extract "$repo"
   bundle_hindsight_plugin "$repo" "$py"
   bundle_tools "$src" "$repo" "$py" "$payload/tools"
 
@@ -282,6 +303,8 @@ build_core() {
   # 3b. The bundled Hindsight provider's client, hash-locked, without dependencies (they are the engine's own).
   "$UV" pip install --python "$payload/venv/bin/python3" --require-hashes --no-deps --compile-bytecode \
     -r "$HERE/hindsight-plugin-requirements.txt"
+  # 3c. The page reader's self-test on the venv interpreter (httpx, lxml).
+  selftest_nisso_fetch "$repo" "$payload/venv/bin/python3"
 
   # 4. Metadata, stamp, manifest, launchers (pack_helpers.py runs in -I mode and imports no engine code).
   "$py" -I "$HERE/pack_helpers.py" dist-info "$repo/pyproject.toml" "$repo"
@@ -335,7 +358,7 @@ json.dump(rows,open(sys.argv[1],"w"),indent=1)' "$WORK/licenses-core-runtime.jso
   "id": "$PACK_ID",
   "kind": "core",
   "hermes": { "version": "$ENGINE_VERSION", "commit": "$full_commit", "entry": "hermes/bin/hermes", "python": "hermes/venv/bin/python3" },
-  "plugins": { "nissoMemory": "hermes/$NISSO_MEMORY_REL", ${jail_json}"nissoProjects": "hermes/$NISSO_PROJECTS_REL", "hindsight": "hermes/$HINDSIGHT_PLUGIN_REL", "llmBridge": true },
+  "plugins": { "nissoMemory": "hermes/$NISSO_MEMORY_REL", ${jail_json}"nissoProjects": "hermes/$NISSO_PROJECTS_REL", "nissoFetch": "hermes/$NISSO_FETCH_REL", "hindsight": "hermes/$HINDSIGHT_PLUGIN_REL", "llmBridge": true },
   "audit": { "gatewayFleetIsolated": $GATEWAY_ISOLATED },
   "updateMechanism": "external"
 }

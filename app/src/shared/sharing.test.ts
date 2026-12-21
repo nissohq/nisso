@@ -27,7 +27,7 @@ describe('toolsOf', () => {
     expect(toolsOf(rules({ terminal: true }))).toEqual(toolsOf(rules()))
   })
   it('gives web search only when it is on', () => {
-    expect(sorted(toolsOf(rules({ webSearch: true })))).toEqual(sorted([...toolsOf(rules()), 'web_search']))
+    expect(sorted(toolsOf(rules({ webSearch: true })))).toEqual(sorted([...toolsOf(rules()), 'web_search', 'web_extract']))
   })
 })
 

@@ -180,7 +180,59 @@ describe('inbox MCP tools', () => {
     const { tools } = await client.listTools()
     const d = tools.find((t) => t.name === 'ask_owner')!.description!
     expect(d).toContain('block the task with the signal that the reply names')
-    expect(d).toContain('If a question about your own task is refused, for whatever reason, block the task with the question itself, unless you really need a secret')
+    expect(d).toContain('If a question about your own task is refused, first fix what the error names and call again.')
+    expect(d).toContain('block the task with only the question as the reason, unless you really need a secret: in Hungarian, the question in the first sentence')
+    expect(d).toContain('Never write the error, a tool name or an id into it.')
+  })
+
+  it('ask_owner refuses a question that is too long for a card, and says where the rest goes', async () => {
+    const asks = fakeAsks()
+    const { call, limiter } = await connect(asks)
+    const r = await call('ask_owner', { question: 'Q'.repeat(401), why: 'W' })
+    expect(r.isError).toBe(true)
+    expect(r.text).toContain('at most 400 characters')
+    expect(r.text).toContain('`details`')
+    expect(asks.ask).not.toHaveBeenCalled()
+    expect(limiter.full('seo')).toBe(false)
+    expect((await call('ask_owner', { question: 'Q'.repeat(400), why: 'W' })).isError).toBe(false)
+  })
+
+  it.each([
+    ['question', { question: 'ask_owner failed twice, so this is the question itself. Go ahead?', why: 'W' }],
+    ['question', { question: 'Can the pack of t_252d1797 go out?', why: 'W' }],
+    ['why', { question: 'Go ahead?', why: 'The task_id was not found.' }],
+    ['options.label', { question: 'Go ahead?', why: 'W', options: [{ label: 'Yes, t_252d1797' }, { label: 'No' }] }],
+    ['options.description', { question: 'Go ahead?', why: 'W', options: [{ label: 'Yes', description: '{"type":"ask"}' }, { label: 'No' }] }]
+  ])('ask_owner refuses what only the bots read in %s', async (field, args) => {
+    const asks = fakeAsks()
+    const { call } = await connect(asks)
+    const r = await call('ask_owner', args)
+    expect(r.isError).toBe(true)
+    expect(r.text).toContain(`\`${field}\` is read by Anna on a card`)
+    expect(asks.ask).not.toHaveBeenCalled()
+  })
+
+  it('ask_owner passes on where the details are, and refuses anything but a path or an address', async () => {
+    const asks = fakeAsks()
+    const { call } = await connect(asks)
+    expect((await call('ask_owner', { question: 'Go ahead?', why: 'W', details: '~/Documents/daily/2026-12-19.md' })).isError).toBe(false)
+    expect(asks.ask).toHaveBeenLastCalledWith('seo', expect.objectContaining({ details: '~/Documents/daily/2026-12-19.md' }))
+    expect((await call('ask_owner', { question: 'Go ahead?', why: 'W', details: 'https://example.com/a' })).isError).toBe(false)
+    const r = await call('ask_owner', { question: 'Go ahead?', why: 'W', details: 'see the file' })
+    expect(r.isError).toBe(true)
+    expect(r.text).toContain('one file path')
+    expect(asks.ask).toHaveBeenCalledTimes(2)
+  })
+
+  it('message_owner refuses ids and tool names, and passes on the board', async () => {
+    const asks = fakeAsks()
+    const { call } = await connect(asks)
+    const r = await call('message_owner', { message: 't_bf99865f is done.' })
+    expect(r.isError).toBe(true)
+    expect(r.text).toContain('`message` is read by Anna on a card')
+    expect(asks.message).not.toHaveBeenCalled()
+    expect((await call('message_owner', { message: 'Done.', task_id: 't1', board: 'b' })).isError).toBe(false)
+    expect(asks.message).toHaveBeenCalledWith('seo', { message: 'Done.', taskId: 't1', board: 'b' })
   })
 
   it('the message alias returns ok and validates', async () => {

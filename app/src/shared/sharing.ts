@@ -62,6 +62,6 @@ export function toolsOf(r: ShareRules): string[] {
     if (r.folder.write) tools.push('write_file', 'patch')
     if (r.terminal) tools.push('terminal', 'process_manage')
   }
-  if (r.webSearch) tools.push('web_search')
+  if (r.webSearch) tools.push('web_search', 'web_extract')
   return tools
 }

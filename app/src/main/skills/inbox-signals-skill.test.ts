@@ -21,13 +21,17 @@ describe('the question switch in the skill text', () => {
   const WHY = ' Say in `why` what is missing and why the answer matters, in one or two sentences.'
   const NO_TASK = /The answer comes as a message into the conversation that you asked from\. .*\n/
   const NO_TASK_BEFORE = 'On your next run, call `get_owner_answer` without an id: you get every answer meant for you.\n'
-  // Taken from the text as it was before the switch existed. Only `why`, and how the answer without a task arrives, came since.
+  // How to write for the owner came later, as a section of its own and a word on the reason.
+  const WRITING = /## Writing for [^\n]+\n[\s\S]*?(?=## When to use which)/
+  // Taken from the text as it was before the switch existed. Only `why`, how the answer without a task arrives, and how
+  // to write for the owner came since.
   it('off is the text from before the switch, and why', () => {
     const off = (owner: string, lang: 'en' | 'hu') => {
       const text = inboxSignalsSkillMd(owner, lang, false)
       expect(text.split(WHY)).toHaveLength(2)
       expect(text).toMatch(NO_TASK)
-      return sha(text.replace(WHY, '').replace(NO_TASK, NO_TASK_BEFORE))
+      expect(text).toMatch(WRITING)
+      return sha(text.replace(WHY, '').replace(NO_TASK, NO_TASK_BEFORE).replace(WRITING, '').replace(`, written to ${owner}>`, '>'))
     }
     expect(off('Anna', 'en')).toBe('f26290690577541f8756d63bd8f96313721e2add521b72e0ebb9accb3d286de9')
     expect(off('Geza', 'hu')).toBe('51441ae4fdbb0ebeb4378013b00cd94f2b3ddb6b480400b0e4bda510772172a6')
@@ -49,7 +53,7 @@ describe('the question switch in the skill text', () => {
     expect(section).toContain('--kind needs_input')
     // First the call, which alone knows whether a bot can answer: a task given from a messaging channel, by a scheduled
     // run or on an older engine has nobody else to ask.
-    const order = ['Always call `ask_owner` with the `task_id` first', 'If it is refused, for whatever reason', 'without a signal', 'The bot that gave you the task reads it first', 'Only if you really need a password, key, token or code', 'If you get an ask_id', 'the signal is this one']
+    const order = ['Always call `ask_owner` with the `task_id` first', 'If it is refused, first fix what the error names', 'without a signal', 'The bot that gave you the task reads it first', 'Only if you really need a password, key, token or code', 'If you get an ask_id', 'the signal is this one']
     const at = order.map((s) => section.indexOf(s))
     expect(at).not.toContain(-1)
     expect(at).toEqual([...at].sort((a, b) => a - b))
@@ -142,10 +146,12 @@ describe('inboxSignalsSkillMd', () => {
   it('names the owner, the inbox page as the UI shows it and the reason language', () => {
     expect(INBOX_SIGNALS_SKILL_MD).toContain("you need Anna's decision")
     expect(INBOX_SIGNALS_SKILL_MD).toContain('# Needs you signals')
-    expect(INBOX_SIGNALS_SKILL_MD).toContain('<one-sentence reason in English>')
+    expect(INBOX_SIGNALS_SKILL_MD).toContain('<one-sentence reason in English, written to Anna>')
+    expect(INBOX_SIGNALS_SKILL_MD).toContain('## Writing for Anna')
+    expect(INBOX_SIGNALS_SKILL_MD).toContain('Never tool names, task or question ids, signals or error messages.')
     const hu = inboxSignalsSkillMd('Alex', 'hu')
     expect(hu).toContain("you need Alex's decision")
-    expect(hu).toContain('<one-sentence reason in Hungarian>')
+    expect(hu).toContain('<one-sentence reason in Hungarian, written to Alex>')
   })
   it(`has name ${APP_NAMES.signalSkill} frontmatter and all three type examples inside ${SIGNAL_FENCE} fences`, () => {
     expect(INBOX_SIGNALS_SKILL_MD.startsWith(`---\nname: ${APP_NAMES.signalSkill}\n`)).toBe(true)

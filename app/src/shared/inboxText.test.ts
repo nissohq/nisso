@@ -76,3 +76,14 @@ test('an unknown stuck kind never shows the generic "Stuck task"', () => {
   expect(previewOf(stuck)).toBe('It does not start')
   expect(subjectOf({ ...stuck, title: '' })).toBe('It does not start')
 })
+
+test('a long text of a bot shows its headline in the row, not its first 140 letters', () => {
+  const refused =
+    'ask_owner failed twice ("Looking up the task failed"), so this is the question itself. Daily pack 2026-12-19: tick what can go out. ' +
+    'Full texts: ~/Documents/daily/2026-12-19.md. To change something, change it in the file. R1 Reddit r/AI_Agents: undo-based approval line | R2 Reddit r/AI_Agents: rules that stuck.'
+  expect(previewOf(it({ kind: 'blocked', title: 'Daily pack', summary: refused }))).toBe('Daily pack 2026-12-19: tick what can go out.')
+  const message =
+    'Nisso posting 15:00: R3 is out, X1 and R1 went out in the morning. I left R2 out, because the text does not match the thread, and the OP already said the point. ' +
+    'If you want, Bard rewrites it, or we leave it, but then nothing goes to Reddit today and a new pack comes tomorrow.'
+  expect(subjectOf(it({ kind: 'ask', ask: ask(false, { question: message }) }))).toBe('Nisso posting 15:00: R3 is out, X1 and R1 went out in the morning.')
+})

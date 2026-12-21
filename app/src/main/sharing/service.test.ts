@@ -225,7 +225,7 @@ describe('start', () => {
   })
   it('tests the jail only for a folder, after the files are there', async () => {
     const s = await start({ folder: { path: '/f', write: true }, terminal: true, webSearch: true, mcp: ['notes'] })
-    does.offeredToolsets = () => ['clarify', 'skills', 'memory', 'file', 'terminal', 'search', 'notes']
+    does.offeredToolsets = () => ['clarify', 'skills', 'memory', 'file', 'terminal', 'web', 'notes']
     expect(await s.start(ID)).toMatchObject({ state: 'ready' })
     expect(calls).toEqual(['configIntact', 'writeFiles', 'stopProcesses', 'selfTest', 'loaded', 'offeredToolsets', 'configIntact'])
   })

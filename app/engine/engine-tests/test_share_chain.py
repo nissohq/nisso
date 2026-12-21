@@ -75,7 +75,7 @@ ALWAYS = {"clarify", "skills_list", "skill_view"} | MEMORY_READ
 #: The tools of each share, written out, and not taken from the files under test.
 ALLOWED = {
     "full": ALWAYS | MEMORY_WRITE | {"read_file", "search_files", "write_file", "patch", "terminal", "process_manage",
-                                     "web_search", "mcp__notes__look", "mcp__notes__change"},
+                                     "web_search", "web_extract", "mcp__notes__look", "mcp__notes__change"},
     "reader": ALWAYS | {"read_file", "search_files"},
     "bare": ALWAYS | MEMORY_WRITE,
     "broken": set(),
@@ -352,7 +352,8 @@ def test_engine_knows_every_setting_and_takes_it_as_written(name):
     # The engine has no list of these; the tests below look at what they do.
     elsewhere = ("model", "platform_toolsets", "platforms", "mcp_servers")
     for path, value in leaves(config_of(name)):
-        if path[0] not in elsewhere:
+        # nisso_fetch is the setting of our own page reader plugin, which the engine's defaults do not list.
+        if path[0] not in elsewhere and path[:2] != ("web", "nisso_fetch"):
             assert at(DEFAULT_CONFIG, path) is not KeyError, f"the engine has no setting {path}"
         if path != ("model", "api_key"):  # it names the variable
             assert at(config, path) == value, path

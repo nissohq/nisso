@@ -34,14 +34,14 @@ function setup(opts: { tasks?: Record<string, Record<string, string>>; file?: Me
   }
   const notFound = () => new EngineHttpError(404, '{}')
   const kanban = {
-    task: vi.fn(async (b: string, t: string) => { const s = tasks[b]?.[t]; if (!s) throw notFound(); return { status: s, assignee: null } }),
+    task: vi.fn(async (b: string, t: string) => { const s = tasks[b]?.[t]; if (!s) throw notFound(); return { status: s, assignee: null, title: `Title of ${t}` } }),
     comment: vi.fn(async (_b: string, _t: string, _x: string) => {}),
     ready: vi.fn(async (_b: string, _t: string) => {}),
     boards: vi.fn(async () => Object.keys(tasks))
   } satisfies AskKanban
   const tell = vi.fn(async (_o: AskOrigin, _text: string) => {})
   let n = 0
-  const mkSvc = () => new AskService({ file: file as never, inbox, kanban, ...(opts.tell ? { tell } : {}), now: () => clock.t, newId: () => `ask_${++n}` })
+  const mkSvc = () => new AskService({ file: file as never, inbox, kanban, ...(opts.tell ? { tell } : {}), now: () => clock.t, newId: () => `ask_${++n}`, sleep: async () => {} })
   const svc = mkSvc()
   const emitted: InboxItem[][] = []
   svc.on('items', (i: InboxItem[]) => emitted.push(i))
@@ -284,11 +284,13 @@ describe('AskService', () => {
     expect(s.mkSvc().pendingAnswers('seo')).toEqual([])
   })
   it('message makes an info ask item without a record', async () => {
-    const { svc, items, emitted } = setup()
+    const { svc, items, emitted } = setup({ tasks: { b: { t1: 'running' } } })
     const { messageId } = await svc.message('seo', { message: 'The report is done', taskId: 't1' })
     expect(items[0].key).toBe(`ask-msg:seo:${messageId}`)
     expect(items[0].ask?.expectsAnswer).toBe(false)
-    expect(items[0].summary).toBe('The report is done\n\nTask: t1')
+    // The task by its title, never by its id.
+    expect(items[0].summary).toBe('The report is done\n\nTask: Title of t1')
+    expect(items[0].ask?.board).toBe('b')
     expect(emitted).toHaveLength(1)
     expect(() => svc.getAnswer('seo', messageId)).toThrow()
   })
@@ -421,7 +423,7 @@ describe('AskService', () => {
     it('its worker is told to block with the question, and nothing is saved', async () => {
       const g = await given({ status: 'running' })
       await expect(g.svc.ask('seo', ASKED)).rejects.toThrow(
-        'The owner was not asked: the bot that gave you the task can answer. Block task t1 with the question itself instead: kanban_block with kind "needs_input" and your whole question in plain text as the reason, without a signal ' +
+        'The owner was not asked: the bot that gave you the task can answer. Block task t1 with the question itself instead: kanban_block with kind "needs_input" and the question in plain text as the reason, without a signal: the question in the first sentence, then at most two sentences of background and the path of a file with the details ' +
           "(on the command line: hermes kanban block t1 --kind needs_input '<your question>'). That bot reads it first, and the owner gets it if that bot cannot answer."
       )
       expect(g.keys()).toEqual([])
@@ -855,5 +857,49 @@ describe('AskService', () => {
       expect(g.kanban.comment).toHaveBeenCalledTimes(1)
       expect(g.kanban.ready).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('AskService when the engine does not answer for a moment', () => {
+  const busy = () => new Error('connect ECONNREFUSED 127.0.0.1:59500')
+  it('a message whose task cannot be looked up goes out all the same, without the task line', async () => {
+    const { svc, items } = setup()
+    await svc.message('seo', { message: 'Done', taskId: 't9' })
+    expect(items[0].summary).toBe('Done')
+  })
+  it('the lookup of a task is tried again, and the question goes its usual way', async () => {
+    const { svc, kanban, items } = setup({ tasks: { b: { t1: 'running' } } })
+    kanban.task.mockRejectedValueOnce(busy())
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const r = await svc.ask('seo', { question: 'Q', why: 'W', taskId: 't1', board: 'b' })
+    expect(r.askId).toBeTruthy()
+    expect(kanban.task).toHaveBeenCalledTimes(2)
+    expect(items[0].ask?.board).toBe('b')
+    expect(errors).not.toHaveBeenCalled()
+    errors.mockRestore()
+  })
+  it('with the board given, the question is taken even if the engine never answers, and the cause is logged', async () => {
+    const { svc, kanban, items } = setup({ tasks: { b: { t1: 'running' } } })
+    kanban.task.mockRejectedValue(busy())
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const r = await svc.ask('seo', { question: 'Go ahead?', why: 'W', details: '~/daily.md', taskId: 't1', board: 'b' })
+    expect(r.passedOn).toBeUndefined()
+    expect(kanban.task).toHaveBeenCalledTimes(3)
+    expect(items[0]).toMatchObject({ kind: 'ask', ask: { question: 'Go ahead?', details: '~/daily.md', taskId: 't1', board: 'b', expectsAnswer: true } })
+    expect(errors).toHaveBeenCalledWith('[inbox] looking up t1 on b failed', expect.objectContaining({ message: expect.stringContaining('ECONNREFUSED') }))
+    errors.mockRestore()
+  })
+  it('without the board it is refused as before, after the tries', async () => {
+    const { svc, kanban } = setup({ tasks: { b: { t1: 'running' } } })
+    kanban.boards.mockRejectedValue(busy())
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await expect(svc.ask('seo', { question: 'Q', why: 'W', taskId: 't1' })).rejects.toThrow('inbox.taskLookupFailed')
+    expect(kanban.boards).toHaveBeenCalledTimes(3)
+    errors.mockRestore()
+  })
+  it('a task that is not there is not tried again', async () => {
+    const { svc, kanban } = setup({ tasks: { b: {} } })
+    await expect(svc.ask('seo', { question: 'Q', why: 'W', taskId: 't1', board: 'b' })).rejects.toThrow('inbox.noTaskOnBoard')
+    expect(kanban.task).toHaveBeenCalledTimes(1)
   })
 })

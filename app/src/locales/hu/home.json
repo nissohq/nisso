@@ -163,6 +163,8 @@
     },
     "question": {
       "why": "Miért kérdezi",
+      "rest": "Részletek",
+      "details": "Bővebben",
       "until": "Ha nem döntesz",
       "waits": "A feladat vár.",
       "options": "Döntésed",

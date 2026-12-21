@@ -171,8 +171,8 @@
       "terminal": "Terminál",
       "terminalNoFolder": "Ehhez előbb válassz mappát.",
       "terminalDesc": "Parancsokat futtat, de csak ebben a mappában. Nincs internete. Nincs processzor- és lemezkorlátja sem: lelassíthatja a Macet, vagy megtöltheti a lemezét.",
-      "web": "Webkeresés",
-      "webDesc": "Keres az interneten, de oldalakat nem nyit meg.",
+      "web": "Webkeresés és oldalolvasás",
+      "webDesc": "Keres az interneten, és elolvassa a nyilvános oldalakat, naponta legfeljebb 200-at.",
       "mcp": "MCP-k",
       "mcpDesc": "Külső szolgáltatások, amiket ez a bot használ.",
       "mcpWarn": "A bekapcsolt MCP nem a megosztott mappában fut, hanem a te jogaiddal. Ha fájlt is tud írni, a vendég kérésére bárhová írhat, a projektjeidbe is. Csak olyat kapcsolj be, amelyik nem ír fájlt.",
@@ -200,7 +200,7 @@
       "reads": "Olvas ebben a mappában: {{folder}}",
       "writes": "Olvas és ír ebben a mappában: {{folder}}",
       "runs": "Parancsot futtat ebben a mappában: {{folder}}",
-      "searches": "Keres az interneten",
+      "searches": "Keres az interneten és elolvassa az oldalakat",
       "mcp": "A te jogaiddal használja: {{name}}",
       "guestMcp": "Használhatja a vendég saját MCP-it"
     },
@@ -211,7 +211,7 @@
       "reads": "Nem lát egyetlen mappát sem",
       "writes": "Nem ír a mappába",
       "runs": "Nem futtat parancsot",
-      "searches": "Nem keres az interneten",
+      "searches": "Nem keres az interneten és nem olvas oldalakat",
       "mcp": "Nem használja: {{name}}",
       "guestMcp": "Nem használhatja a vendég saját MCP-it"
     },
@@ -283,7 +283,7 @@
       "reads": "olvas ebben: {{folder}}",
       "writes": "olvas és ír ebben: {{folder}}",
       "terminal": "terminál",
-      "web": "webkeresés",
+      "web": "webkeresés és oldalolvasás",
       "guestMcp": "Használhatja a vendég saját MCP-it",
       "memoryNow": "A bot memóriája már megosztható. A Szabályok gombbal kapcsolhatod be.",
       "memory": {

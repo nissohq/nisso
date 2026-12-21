@@ -1,5 +1,6 @@
 #!/bin/bash
-# Runs app/engine/engine-tests against the pinned engine, with the nisso_jail, nisso_projects and nisso_memory plugins bundled into it and the boards patched.
+# Runs app/engine/engine-tests against the pinned engine, with the nisso_jail, nisso_projects, nisso_memory and nisso_fetch
+# (page reader) plugins bundled into it, the boards patched and web_extract patched to use the page reader.
 # ENGINE_SRC: a local engine clone to fetch the commit from; it is only read.
 # Arguments go to pytest. Nothing here can see the real ~/.hermes: HOME and HERMES_HOME are temp folders.
 set -euo pipefail
@@ -21,7 +22,9 @@ git -C "$work/hermes" checkout --quiet --detach "$commit"
 cp -R "$app/engine/plugins/nisso_jail" "$work/hermes/plugins/nisso_jail"
 cp -R "$app/engine/plugins/nisso_projects" "$work/hermes/plugins/nisso_projects"
 cp -R "$app/engine/plugins/nisso_memory" "$work/hermes/plugins/memory/nisso_memory"
+cp -R "$app/engine/plugins/nisso_fetch" "$work/hermes/plugins/web/nisso_fetch"
 python3 -I "$app/scripts/engine/pack_helpers.py" patch-board "$work/hermes"
+python3 -I "$app/scripts/engine/pack_helpers.py" patch-web-extract "$work/hermes"
 mkdir -p "$work/home/.hermes" "$work/tmp"
 
 # The pinned pyproject.toml needs a newer uv than the one that may be installed.
@@ -32,10 +35,11 @@ path="$(dirname "$(command -v uv)"):/usr/bin:/bin:/usr/sbin:/sbin"
 
 cd "$work/hermes"
 # env -i: no key, no TERMINAL_* and no HERMES_* of whoever runs this reaches the tests.
+# --extra documents: lxml, which the page reader needs. The pack has it through its extras (documents, ddgs).
 engine=(env -i PATH="$path" HOME="$work/home" TMPDIR="$work/tmp" LANG=en_US.UTF-8
   HERMES_HOME="$work/home/.hermes" NISSO_ENGINE_TESTS=1 PYTHONDONTWRITEBYTECODE=1
   UV_CACHE_DIR="$uv_cache" UV_PYTHON_INSTALL_DIR="$uv_python" NISSO_CHAIN="$work/chain.json"
-  uvx --quiet --from "uv==$uv_version" uv run --quiet --frozen --python "$python" --group dev python)
+  uvx --quiet --from "uv==$uv_version" uv run --quiet --frozen --python "$python" --group dev --extra documents python)
 # The app's own code makes shares for test_share_chain.py. It runs the plugins with the engine's Python, made first.
 "${engine[@]}" -c ''
 (cd "$app" && NODE_NO_WARNINGS=1 node --input-type=module -e "

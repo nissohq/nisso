@@ -336,3 +336,29 @@ test('a blocked question is named by its time', async () => {
   expect(api.inboxSay).toHaveBeenCalledWith(item.key, 'Why?', undefined, questionId(item))
   expect(questionId(item)).toContain('42')
 })
+
+test('a task blocked with a long text shows its headline, and the rest folds away', async () => {
+  setup(none)
+  const reason =
+    'ask_owner failed twice ("Looking up the task failed"), so this is the question itself. Daily pack 2026-12-19: tick what can go out. ' +
+    'Full texts: ~/Documents/daily/2026-12-19.md. To change something, change it in the file. R1 Reddit r/AI_Agents: undo-based approval line | R2 Reddit r/AI_Agents: rules that stuck.'
+  const item: InboxItem = { key: 'kanban:b:t1', kind: 'blocked', title: 'Daily pack', who: 'alfa', at: 100, board: 'b', taskId: 't1', summary: reason }
+  const { container } = render(card(item, { question: reason }))
+  await screen.findByRole('textbox', { name: WRITE })
+  expect(container.querySelector('.qc-q')?.textContent).toBe('Daily pack 2026-12-19: tick what can go out.')
+  const rest = container.querySelector('details.qc-rest')
+  expect(rest).not.toBeNull()
+  expect(rest?.hasAttribute('open')).toBe(false)
+  expect(within(rest as HTMLElement).getByText('Details')).toBeInTheDocument()
+  expect(rest?.textContent).toContain('ask_owner failed twice')
+})
+
+test('a question names where its details are', async () => {
+  setup(none)
+  render(card(askItem({ details: '~/Documents/daily/2026-12-19.md' })))
+  await screen.findByRole('textbox', { name: WRITE })
+  expect(screen.getByText('Read more')).toBeInTheDocument()
+  expect(screen.getByText('~/Documents/daily/2026-12-19.md')).toBeInTheDocument()
+  // A question asked with the tool is short: nothing of it folds away.
+  expect(document.querySelector('details.qc-rest')).toBeNull()
+})

@@ -151,7 +151,7 @@ export function createCoreServices(o: CoreServicesOptions): CoreServices {
     file: new StateFile(join(data, 'asks.json')),
     inbox,
     kanban: {
-      task: (b, id) => home.taskDetail(b, id).then(({ task }) => ({ status: task.status, assignee: task.assignee ?? null, runId: task.current_run_id })),
+      task: (b, id) => home.taskDetail(b, id).then(({ task }) => ({ status: task.status, assignee: task.assignee ?? null, runId: task.current_run_id, title: task.title })),
       // The relay text is already wrapped with the reply-language line.
       comment: (b, id, text) => home.commentTask(b, id, text, false),
       ready: (b, id) => home.updateTask(b, id, { status: 'ready' }).then(() => undefined),

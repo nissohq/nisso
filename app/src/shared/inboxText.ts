@@ -1,5 +1,6 @@
 import { translateLive, type ErrorT } from './i18n/errors'
 import { STUCK_KIND_KEY, itemSummary, itemTitle, type InboxItem } from './inbox'
+import { splitHeadline } from './owner-text'
 
 /** The diagnosis of a stuck item in the live UI language; '' for a kind we have no words for (never the generic fallback). */
 const stuckLabel = (i: InboxItem): string => (i.kind === 'stuck' && i.stuck ? (STUCK_KIND_KEY[i.stuck.kind] ? translateLive(STUCK_KIND_KEY[i.stuck.kind]) : '') : '')
@@ -46,6 +47,9 @@ export function reasonOf(i: InboxItem, t: ErrorT = translateLive): string {
   }
 }
 
+/** Letters in a row's line. */
+const ROW = 140
+
 /** One-line summary text (cron output headers and markdown noise stripped), at most 140 characters. */
 function clean(text: string): string {
   return text
@@ -54,12 +58,14 @@ function clean(text: string): string {
     .replace(/[#*`>_[\]]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 140)
+    .slice(0, ROW)
 }
 
 const lines = (s: string): string[] => s.split('\n').filter((l) => clean(l))
 const firstLine = (s: string): string => clean(lines(s)[0] ?? '')
 const restLines = (s: string): string => clean(lines(s).slice(1).join('\n'))
+/** The headline of a long first line (its first sentence written for the owner), not its first 140 letters. */
+const headLine = (s: string): string => clean(splitHeadline(lines(s)[0] ?? '', ROW).head)
 
 const isQuestion = (i: InboxItem): boolean => (i.kind === 'ask' && !!i.ask?.expectsAnswer) || (i.kind === 'chat-approval' && i.request?.method === 'clarify')
 
@@ -74,7 +80,7 @@ function ownTitle(i: InboxItem): string {
  * title, else the first line of its message. Never a generic kind label.
  */
 export function subjectOf(i: InboxItem): string {
-  if (i.kind === 'ask' && i.ask?.question) return firstLine(i.ask.question)
+  if (i.kind === 'ask' && i.ask?.question) return headLine(i.ask.question)
   if (i.kind === 'chat-approval' && i.request?.method === 'clarify') {
     const q = i.request.questions?.[0]?.question
     if (q) return firstLine(q)
@@ -93,6 +99,7 @@ export function previewOf(i: InboxItem): string | null {
     text = !label || subjectOf(i) === label ? clean(i.stuck.detail ?? '') : [label, clean(i.stuck.detail ?? '')].filter(Boolean).join(': ')
   }
   else if (i.kind === 'skill' && i.skill) text = translateLive(i.skill.action === 'created' ? 'inbox.skill.created' : 'inbox.skill.updated')
+  else if (i.kind === 'blocked') text = clean(splitHeadline(itemSummary(i) ?? '', ROW).head)
   else text = clean(itemSummary(i) ?? '')
   return text && text !== subjectOf(i) ? text : null
 }

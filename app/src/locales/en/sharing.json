@@ -171,8 +171,8 @@
       "terminal": "Terminal",
       "terminalNoFolder": "Choose a folder first.",
       "terminalDesc": "Runs commands, but only in this folder. It has no internet. There is no processor or disk limit either: it can slow this Mac down or fill up its disk.",
-      "web": "Web search",
-      "webDesc": "Searches the internet, but opens no pages.",
+      "web": "Web search and reading pages",
+      "webDesc": "Searches the internet and reads public pages, up to 200 a day.",
       "mcp": "MCPs",
       "mcpDesc": "Outside services that this bot uses.",
       "mcpWarn": "An MCP that is on does not run in the shared folder, but with your rights. If it can write files, it can write anywhere at the guest's request, into your projects too. Only turn on ones that don't write files.",
@@ -200,7 +200,7 @@
       "reads": "Reads in this folder: {{folder}}",
       "writes": "Reads and writes in this folder: {{folder}}",
       "runs": "Runs commands in this folder: {{folder}}",
-      "searches": "Searches the internet",
+      "searches": "Searches the internet and reads pages",
       "mcp": "Uses with your rights: {{name}}",
       "guestMcp": "Can use the guest's own MCPs"
     },
@@ -211,7 +211,7 @@
       "reads": "Sees none of your folders",
       "writes": "Does not write in the folder",
       "runs": "Runs no commands",
-      "searches": "Does not search the internet",
+      "searches": "Does not search the internet or read pages",
       "mcp": "Does not use: {{name}}",
       "guestMcp": "Cannot use the guest's own MCPs"
     },
@@ -283,7 +283,7 @@
       "reads": "reads in {{folder}}",
       "writes": "reads and writes in {{folder}}",
       "terminal": "terminal",
-      "web": "web search",
+      "web": "web search and reading pages",
       "guestMcp": "guest can use their own MCPs",
       "memoryNow": "This bot’s memory can be shared now. Turn it on under Rules.",
       "memory": {

@@ -26,7 +26,7 @@ export function inboxSignalsSkillMd(owner: string = currentOwnerName(), lang: La
   const questionIntro = botsAnswer
     ? `Always call \`ask_owner\` with the \`task_id\` first, also when a bot gave you the task. Its reply says who can answer.
 
-If it is refused, for whatever reason (also when you have reached the limit), block the task with the question itself in plain text, without a signal: \`hermes kanban block <task_id> --kind needs_input '<your question in ${language}>'\`. The bot that gave you the task reads it first and answers it, or passes it on to ${owner}. Only if you really need a password, key, token or code, block with its signal above instead.
+If it is refused, first fix what the error names and call it again. If it is still refused (also when you have reached the limit), block the task with the question itself in plain text, without a signal: \`hermes kanban block <task_id> --kind needs_input '<your question in ${language}>'\`. Write that reason as the card that ${owner} reads (see "Writing for ${owner}"), never the error you got. The bot that gave you the task reads it first and answers it, or passes it on to ${owner}. Only if you really need a password, key, token or code, block with its signal above instead.
 
 To pass on the question of a task that you gave to another bot, call it with the \`task_id\` of that task, and do not block or unblock that task.
 
@@ -46,7 +46,7 @@ If during the work a login key or an access is missing, or a site asks for a 2FA
 
 1. Run the block. The argument is ONE single-quoted, multi-line text with real line breaks: the first line is one sentence in ${language} (why you got stuck), then an empty line, then the signal block:
 
-   hermes kanban block <task_id> --kind needs_input '<one-sentence reason in ${language}>
+   hermes kanban block <task_id> --kind needs_input '<one-sentence reason in ${language}, written to ${owner}>
 
 ${F}
 {json}
@@ -79,6 +79,17 @@ A 2FA code is needed to log in:
 ${F}
 {"type": "2fa", "origin": "https://example.com"}
 \`\`\`
+
+## Writing for ${owner}
+
+Every question, message and block reason becomes a card on the ${needsYou} page. ${owner} reads only the card, not your task, your conversation or your files, so:
+
+- Write in ${language}, to ${owner} (not to another bot: a note for a bot goes into a task comment).
+- The first sentence is the headline: the question itself, or what happened. It makes sense without opening anything.
+- Then at most two sentences of background: what is missing, and what each answer leads to.
+- Long text (drafts, lists, reports) goes into a file; name its path (\`details\` in \`ask_owner\`).
+- Never tool names, task or question ids, signals or error messages. Name a task by its title.
+- Ask only what ${owner} has to decide. A report of finished work is a \`message_owner\`, not a block.
 
 ## When to use which
 

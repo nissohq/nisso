@@ -6,6 +6,9 @@ import { FieldMic } from '../dictation/MicButton'
 import { useT } from '../i18n/I18nProvider'
 import { errorText } from '../ui/errorText'
 import { Markdown } from '../ui/Markdown'
+import { PaneLinks } from '../artifacts/links'
+import { useNav } from '../shell/Nav'
+import { splitHeadline } from '../../shared/owner-text'
 import { QuestionOptions } from './QuestionOptions'
 
 interface Props {
@@ -120,22 +123,43 @@ export function QuestionCard({ item, title, question, nameOf, onDone, over, onKe
     setAttempt((a) => a + 1)
   }
 
-  const { why } = item.ask ?? {}
-  const long = question.length + question.split('\n').length * LINE > LONG
+  const nav = useNav()
+  const { why, details } = item.ask ?? {}
+  // A question asked with the tool is short; a task blocked with a long text shows its headline, and the rest folds away.
+  const { head, rest } = item.ask ? { head: question, rest: '' } : splitHeadline(question)
+  const long = head.length + head.split('\n').length * LINE > LONG
   const hasTask = !!(item.taskId ?? item.ask?.taskId)
   const name = talk.kind === 'open' ? nameOf(talk.profile) || talk.profile : ''
   return (
     <div className="qc" role="group" aria-label={title}>
       {/* A long one scrolls, so the keyboard has to reach it. */}
       <div className={long ? 'qc-q qc-q-long' : 'qc-q'} {...(long ? { tabIndex: 0, role: 'group', 'aria-label': t('home.thread.question') } : {})}>
-        <Markdown>{question}</Markdown>
+        <Markdown>{head}</Markdown>
       </div>
-      {(why || (hasTask && !isOver)) && (
+      {rest && (
+        <details className="qc-rest">
+          <summary>{t('home.question.rest')}</summary>
+          <PaneLinks codePaths openFile={nav.openFile}>
+            <Markdown>{rest}</Markdown>
+          </PaneLinks>
+        </details>
+      )}
+      {(why || details || (hasTask && !isOver)) && (
         <dl className="qc-facts">
           {why && (
             <div>
               <dt>{t('home.question.why')}</dt>
               <dd>{why}</dd>
+            </div>
+          )}
+          {details && (
+            <div>
+              <dt>{t('home.question.details')}</dt>
+              <dd>
+                <PaneLinks codePaths openFile={nav.openFile}>
+                  <Markdown>{/^https?:/.test(details) ? `<${details}>` : '`' + details + '`'}</Markdown>
+                </PaneLinks>
+              </dd>
             </div>
           )}
           {hasTask && !isOver && (
