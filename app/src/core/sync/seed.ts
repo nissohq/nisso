@@ -26,9 +26,41 @@ export const SHARED_FILES: readonly string[] = ['config.yaml', 'SOUL.md', 'profi
 /** Shared dirs, file by file. */
 export const SHARED_DIRS: readonly string[] = ['skills', 'skins']
 /** Never shared, wherever they are inside a shared dir. */
-const LOCAL_NAMES = new Set(['.curator_state', '.DS_Store'])
+const LOCAL_NAMES = new Set(['.curator_state', '.DS_Store', '__pycache__'])
+/**
+ * A Python environment a skill made for itself: built for this machine's system, hundreds of megabytes, useless on the
+ * other one, and it used up the bot's limit so that its real skills stayed behind. Each machine makes its own.
+ */
+export const isMachineEnv = (dir: string): boolean => fs.existsSync(join(dir, 'pyvenv.cfg'))
 /** config.yaml keys that belong to this machine (§5.3): the app MCP entry (its url holds this machine's secret). */
 export const APP_MCP_KEYS: readonly string[] = [APP_NAMES.appMcp, PREDECESSOR_APP_MCP]
+
+const CDP = ['browser', 'cdp_url'] as const
+/**
+ * A browser at this machine's own address: the app's relay on the Mac (`ws://`), the tunnel's end on the VPS (`http://`,
+ * `core/hands/profile.ts`). On the other machine nothing answers there, and a bot sent there has no browser at all. A
+ * browser elsewhere (a service the owner pays for) is a setting like any other.
+ */
+const OWN_ADDRESS = /^(?:ws|http)s?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::|\/|$)/i
+
+type Doc = ReturnType<typeof parseDocument>
+const ownBrowser = (doc: Doc): string | null => {
+  const v = doc.getIn(CDP)
+  return typeof v === 'string' && OWN_ADDRESS.test(v) ? v : null
+}
+
+export function dropOwnBrowser(doc: Doc): void {
+  if (!ownBrowser(doc)) return
+  doc.deleteIn(CDP)
+  const rest = doc.get('browser', true)
+  if (isMap(rest) && rest.items.length === 0) doc.delete('browser')
+}
+
+/** The receiving machine's own browser stays. On the VPS a `ws://` one is the Mac's, from before this was held back. */
+export function keepOwnBrowser(doc: Doc, mine: Doc, isVps: boolean): void {
+  const v = ownBrowser(mine)
+  if (v && !(isVps && v.startsWith('ws'))) doc.setIn(CDP, v)
+}
 
 export interface SeedFile {
   rel: string
@@ -63,6 +95,7 @@ export function sharedConfig(text: string): string {
   const doc = parseDocument(text)
   if (doc.errors.length || !isMap(doc.contents)) return text
   for (const name of APP_MCP_KEYS) if (doc.hasIn(['mcp_servers', name])) doc.deleteIn(['mcp_servers', name])
+  dropOwnBrowser(doc)
   return doc.toString()
 }
 
@@ -106,6 +139,7 @@ export function mergeConfig(local: string | null, seed: string): string {
     const entry = mine.getIn(['mcp_servers', name], true)
     if (entry !== undefined) doc.setIn(['mcp_servers', name], entry)
   }
+  keepOwnBrowser(doc, mine, process.platform !== 'darwin')
   return doc.toString()
 }
 
@@ -119,8 +153,9 @@ function walk(root: string, base = root, out: string[] = []): string[] {
   for (const e of entries) {
     if (LOCAL_NAMES.has(e.name)) continue
     const p = join(base, e.name)
-    if (e.isDirectory()) walk(root, p, out)
-    else if (e.isFile()) out.push(relative(root, p).split(sep).join('/'))
+    if (e.isDirectory()) {
+      if (!isMachineEnv(p)) walk(root, p, out)
+    } else if (e.isFile()) out.push(relative(root, p).split(sep).join('/'))
   }
   return out
 }
@@ -251,7 +286,12 @@ export async function applySeed(o: {
   let memories = 0
   for (const b of m.bots) {
     const home = nissoProfileHome(o.home, b.name)
-    if (b.name !== 'default' && !fs.existsSync(home)) await o.createProfile(b.name)
+    const wanted = new Set([...b.files.map((f) => f.rel), ...b.skipped])
+    if (b.name !== 'default' && !fs.existsSync(home)) {
+      await o.createProfile(b.name)
+      // The engine gives a new bot its bundled skills; one the owner had removed must not come back through the sync.
+      for (const rel of sharedPaths(home)) if (rel.startsWith('skills/') && !wanted.has(rel)) fs.rmSync(join(home, rel), { force: true })
+    }
     fs.mkdirSync(home, { recursive: true, mode: 0o700 })
     for (const f of b.files) {
       const target = join(home, f.rel)
@@ -262,7 +302,7 @@ export async function applySeed(o: {
       if (old !== null && old !== data.toString()) keep(target, join(b.name, f.rel))
       writeAtomic(target, data, f.rel === '.env' ? 0o600 : 0o644)
     }
-    skills += countSkills(sharedPaths(home))
+    skills += countSkills(sharedPaths(home).filter((rel) => wanted.has(rel) && !b.skipped.includes(rel)))
     const snap = join(o.dir, 'nisso-memory', `${b.name}.db`)
     if (fs.existsSync(snap)) {
       const db = nissoDb(home)

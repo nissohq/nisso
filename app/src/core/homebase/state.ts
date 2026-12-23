@@ -35,7 +35,8 @@ const HomeStateSchema = z.object({
   generation: z.number().int().nonnegative(),
   home: z.string().min(1),
   since: z.number(),
-  peers: z.array(PeerSchema)
+  peers: z.array(PeerSchema),
+  separate: z.object({ memory: z.enum(['nisso', 'hindsight', 'none']) }).optional()
 })
 
 export interface HomeStateDetail {

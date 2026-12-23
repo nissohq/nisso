@@ -373,7 +373,7 @@ describe('installPack', () => {
 
   it('readEngineState gives defaults for a missing or invalid file', () => {
     const d = readEngineState(layout)
-    expect(d).toEqual({ core: { active: null, previous: null, activatedAt: null, verifying: null, snapshot: null, rollingBack: false }, memory: { active: null }, memoryLocal: { active: null }, ports: { serve: null, hindsight: null, postgres: null, llmBridge: null }, lastHealthyAt: null, upgradeFailed: null, children: [] })
+    expect(d).toEqual({ core: { active: null, previous: null, activatedAt: null, verifying: null, snapshot: null, rollingBack: false }, memory: { active: null }, memoryLocal: { active: null }, ports: { serve: null, hindsight: null, postgres: null, llmBridge: null, hindsightInner: null, peerGate: null, peerPostgres: null }, lastHealthyAt: null, upgradeFailed: null, children: [] })
     fs.mkdirSync(layout.root, { recursive: true })
     fs.writeFileSync(layout.stateFile, '{"core": 5}')
     expect(readEngineState(layout)).toEqual(d)
@@ -388,7 +388,7 @@ describe('engine state', () => {
     const old = { core: { active: 'e-1', previous: null, activatedAt: 1 }, memory: { active: null }, ports: { serve: 51001, hindsight: null }, lastHealthyAt: null }
     fs.writeFileSync(l.stateFile, JSON.stringify(old))
     // An older file has no postgres port: null (picked at the next start).
-    expect(readEngineState(l)).toEqual({ ...old, core: { ...old.core, verifying: null, snapshot: null, rollingBack: false }, memoryLocal: { active: null }, ports: { ...old.ports, postgres: null, llmBridge: null }, upgradeFailed: null, children: [] })
+    expect(readEngineState(l)).toEqual({ ...old, core: { ...old.core, verifying: null, snapshot: null, rollingBack: false }, memoryLocal: { active: null }, ports: { ...old.ports, postgres: null, llmBridge: null, hindsightInner: null, peerGate: null, peerPostgres: null }, upgradeFailed: null, children: [] })
   })
 })
 

@@ -139,6 +139,25 @@ describe('config sync on a machine: engine commands and inbox items', () => {
     setBotWatcher(null)
   })
 
+  it('tells `bots.created` of a bot that came from the other machine, once it is made here', async () => {
+    const store = openDocStore(tmp())
+    stores.push(store)
+    const home = tmp()
+    fs.mkdirSync(join(home, 'profiles'))
+    const told: string[] = []
+    const sync = engineConfigSync({
+      ...{ syncDir: tmp(), self: MAC, isVps: false, key: randomBytes(32), inbox: fakeInbox(), kindOf, log: () => undefined, between: FREE.between },
+      profiles: () => ['default', ...fs.readdirSync(join(home, 'profiles'))],
+      hub: { push: async (at, f, ops) => store.push(MAC, at, f, ops), changes: async (s) => store.changes(s), mcpPlaces: async () => store.mcpPlaces(), doc: async (p) => wireDoc(store.doc(p)), now: Date.now },
+      engine: { home: () => home, cli: async (args) => (args[1] === 'create' && (told.push(`made ${args[2]}`), fs.mkdirSync(join(home, 'profiles', args[2]))), { code: 0 }) },
+      bots: { created: (b) => told.push(`+ ${b}`), renamed: () => undefined, deleted: () => undefined }
+    })
+    const soul = 'Nova'
+    store.push(VPS, Date.now(), [{ path: 'bot/nova/SOUL.md', baseRev: 0, sha256: sha256(soul), content: Buffer.from(soul).toString('base64') }])
+    await sync.pass()
+    expect(told).toEqual(['made nova', '+ nova'])
+  })
+
   it('a move to this machine that it could not hold is told once, and stays until the owner dismisses it', () => {
     const inbox = fakeInbox()
     const items = cronItems(inbox, 'VPS')

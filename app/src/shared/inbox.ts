@@ -129,6 +129,8 @@ export interface InboxItem {
    * item per job (`cron-missed:<profile>/<uid>`); `due` (ms) is its latest missed run time, `home` the job's machine.
    */
   cronMissed?: { profile: string; uid: string; due: number; home: 'mac' | 'vps' }
+  /** Of another machine of the owner, shown in this one's lists only (shared/machines-inbox.ts); `bot`: the name of `who`. */
+  machine?: { id: string; kind: 'mac' | 'vps'; bot?: string }
 }
 
 /** notice (info item, never a to-do): something the app itself tells the owner once; `who` is NOTICE_WHO. */

@@ -15,7 +15,7 @@ import { ImportProgress } from '../importer/ImportProgress'
 import { isActive, openImport, useImport } from '../importer/importStore'
 import { projectsSwitched, useProjects } from '../projects/useProjects'
 import { errorText } from '../ui/errorText'
-import { isMobile } from '../mobile/platform'
+import { isMobile, isOnMac, isVpsView } from '../mobile/platform'
 import { DictationGroup } from './DictationGroup'
 import { Btn, Group, Note, Row, Select, Switch } from './ui'
 
@@ -29,6 +29,7 @@ function FolderList({
   addLabel,
   paths,
   readOnly,
+  mayAdd = true,
   disabled,
   onAdd,
   onRemove
@@ -37,6 +38,8 @@ function FolderList({
   addLabel: string
   paths: string[] | null
   readOnly: boolean
+  /** The folder is picked in macOS's own dialog. */
+  mayAdd?: boolean
   disabled: boolean
   onAdd: () => void
   onRemove: (path: string) => void
@@ -59,7 +62,7 @@ function FolderList({
           </li>
         ))}
       </ul>
-      {!readOnly && (
+      {!readOnly && mayAdd && (
         <Btn label={addLabel} disabled={disabled || paths === null} onClick={onAdd}>
           {t('settings.general.add')}
         </Btn>
@@ -264,20 +267,23 @@ function BasicsGroup({ prefs, busy, setPref }: { prefs: AppPrefs | null; busy: b
 
   return (
     <Group title={t('settings.general.title')} desc={readOnly ? t('settings.general.macOnly') : undefined}>
-      <Row label={t('settings.general.language')} desc={t('settings.general.languageDesc')}>
-        <Select
-          aria-label={t('settings.general.language')}
-          value={prefs?.language ?? 'auto'}
-          disabled={!prefs || busy || readOnly}
-          onChange={(e) => setPref({ language: e.target.value as LanguageSetting })}
-        >
-          {LANGUAGE_OPTIONS.map((v) => (
-            <option key={v} value={v}>
-              {v === 'auto' ? t('common.language.auto') : LANGUAGE_META[v].name}
-            </option>
-          ))}
-        </Select>
-      </Row>
+      {/* The VPS's page speaks as the app around it (desk/start.ts). */}
+      {!isVpsView() && (
+        <Row label={t('settings.general.language')} desc={t('settings.general.languageDesc')}>
+          <Select
+            aria-label={t('settings.general.language')}
+            value={prefs?.language ?? 'auto'}
+            disabled={!prefs || busy || readOnly}
+            onChange={(e) => setPref({ language: e.target.value as LanguageSetting })}
+          >
+            {LANGUAGE_OPTIONS.map((v) => (
+              <option key={v} value={v}>
+                {v === 'auto' ? t('common.language.auto') : LANGUAGE_META[v].name}
+              </option>
+            ))}
+          </Select>
+        </Row>
+      )}
       <Row label={t('settings.general.ownerName')} desc={t('settings.general.ownerNameDesc')}>
         <input
           type="text"
@@ -299,6 +305,7 @@ function BasicsGroup({ prefs, busy, setPref }: { prefs: AppPrefs | null; busy: b
         addLabel={t('settings.general.addDocumentRoot')}
         paths={prefs ? (prefs.documentRoots ?? []).map((r) => r.path) : null}
         readOnly={readOnly}
+        mayAdd={!isVpsView()}
         disabled={!prefs || busy}
         onAdd={addDocumentRoot}
         onRemove={(p) => prefs && setPref({ documentRoots: prefs.documentRoots.filter((r) => r.path !== p) })}
@@ -443,14 +450,16 @@ export function GeneralSection() {
       )}
 
       <Group title={t('settings.general.appTitle')}>
-        <Row label={t('settings.general.launchAtLogin')} desc={prefs && !prefs.launchAtLoginAvailable ? t('settings.general.launchUnavailable') : undefined}>
-          <Switch
-            label={t('settings.general.launchAtLogin')}
-            checked={prefs?.launchAtLogin ?? false}
-            disabled={!prefs || prefBusy || !prefs.launchAtLoginAvailable}
-            onChange={() => prefs && setPref({ launchAtLogin: !prefs.launchAtLogin })}
-          />
-        </Row>
+        {!isVpsView() && (
+          <Row label={t('settings.general.launchAtLogin')} desc={prefs && !prefs.launchAtLoginAvailable ? t('settings.general.launchUnavailable') : undefined}>
+            <Switch
+              label={t('settings.general.launchAtLogin')}
+              checked={prefs?.launchAtLogin ?? false}
+              disabled={!prefs || prefBusy || !prefs.launchAtLoginAvailable}
+              onChange={() => prefs && setPref({ launchAtLogin: !prefs.launchAtLogin })}
+            />
+          </Row>
+        )}
         <Row label={t('settings.general.notifications')}>
           <Switch label={t('settings.general.notifications')} checked={prefs?.notificationsEnabled ?? false} disabled={!prefs || prefBusy} onChange={() => prefs && setPref({ notificationsEnabled: !prefs.notificationsEnabled })} />
         </Row>
@@ -485,16 +494,16 @@ export function GeneralSection() {
             {prefError}
           </Note>
         )}
-        {!isMobile() && <LegacyLaunchers />}
-        {!isMobile() && <MigratedNote prefs={prefs} />}
+        {isOnMac() && <LegacyLaunchers />}
+        {isOnMac() && <MigratedNote prefs={prefs} />}
       </Group>
 
       <DictationGroup />
       <ProjectsGroup />
-      {!isMobile() && <ImportGroup />}
-      {!isMobile() && <RerunWizard />}
+      {isOnMac() && <ImportGroup />}
+      {isOnMac() && <RerunWizard />}
 
-      {!isMobile() && (
+      {isOnMac() && (
         <Group title={t('settings.general.accountTitle')}>
           <Row label={t('settings.general.signOut')} desc={t('settings.general.signOutDesc')}>
             <Btn danger onClick={() => setSigningOut(true)} disabled={signingOut}>

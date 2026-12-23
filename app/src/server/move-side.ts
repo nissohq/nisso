@@ -1,3 +1,4 @@
+import { providerPluginsDir } from './provider-plugins'
 import { SERVER_ENV, VPS_USER } from '../shared/legacy-names'
 import { join } from 'node:path'
 import { createBuiltinEngine } from '../main/engine/builtin'
@@ -35,7 +36,7 @@ export function defaultMoveSide(dataDir: string, env: NodeJS.ProcessEnv, o: { ex
   const systemd = env[SERVER_ENV.ENGINE] === 'systemd'
   const appId = env[SERVER_ENV.APP_ID] || VPS_USER
   const engine: Engine = systemd
-    ? systemdEngine({ layout, exec, appId, memoryBackend: () => prefs.get().engine.memory, packDir: VPS_PATHS.enginePack })
+    ? systemdEngine({ layout, exec, appId, memoryBackend: () => prefs.get().engine.memory, packDir: VPS_PATHS.enginePack, providerPluginsDir: providerPluginsDir() })
     : createBuiltinEngine({
         layout,
         memoryBackend: () => prefs.get().engine.memory,

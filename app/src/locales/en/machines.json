@@ -16,7 +16,8 @@
       "name": "VPS",
       "detailHome": "{{name}} · your home runs here",
       "detailConflict": "{{name}} · two homes, pick one in Settings",
-      "detailShared": "{{name}} · the same bots"
+      "detailShared": "{{name}} · the same bots",
+      "detailOwn": "{{name}} · a separate Nisso"
     },
     "guest": {
       "name": "{{host}}'s Nisso",
@@ -32,6 +33,13 @@
       "conflict": "conflict",
       "moving": "moving…"
     },
+    "work": {
+      "mac": "On your Mac",
+      "vps": "On the VPS",
+      "all": "All ({{count}})",
+      "fewer": "Fewer",
+      "untitled": "Conversation"
+    },
     "strip": {
       "vpsTitle": "You're working on the VPS.",
       "vpsText": "What you start here runs there.",
@@ -42,8 +50,7 @@
       "retry": "Retrying…",
       "macMeanwhile": "Meanwhile you can work on the Mac.",
       "toMac": "Switch to the Mac",
-      "sharedTitle": "You are working on the VPS.",
-      "sharedText": "What you start here runs there. The bots are the same on both machines."
+      "localModels": "These bots use a model on your Mac, so they can't answer here: {{names}}. Choose another model for them on their Model page."
     },
     "addDialog": {
       "title": "Add a machine",
@@ -59,7 +66,8 @@
       "joinIntro": "If someone shared their bots with you, they sent you an invite code. Enter it and their machine shows up in the switcher. You only see what they allowed.",
       "code": "Invite code",
       "joinUnavailable": "This app has no sharing.",
-      "vpsIntroHttps": "Nisso installs itself on a server that is always on, so your bots keep working while the Mac sleeps. The connection is encrypted, and only devices you pair can get in."
+      "vpsIntroHttps": "Nisso installs itself on a server that is always on, so your bots keep working while the Mac sleeps. The connection is encrypted, and only devices you pair can get in.",
+      "step3Fresh": "3. An empty Nisso starts there. Its page opens after the install, and you set it up there."
     },
     "waiting_one": "{{count}} waiting",
     "waiting_other": "{{count}} waiting"

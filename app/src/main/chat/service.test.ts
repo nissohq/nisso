@@ -1026,6 +1026,7 @@ describe('ChatService', () => {
     await svc.open('new1', 'default')
     svc.close('new1')
     await expect(svc.submit('new1', 'x')).resolves.toBeTruthy()
+    ev(sock, 'message.complete', (svc as any).records.get('new1').runtime)
     svc.close('new1')
     await expect(svc.submit('new1', 'x')).rejects.toThrow('⟦chat.notOpen⟧{}')
   })
@@ -1475,6 +1476,26 @@ describe('runningTurns (29: restart asks while a bot works)', () => {
     expect(svc.runningTurns()).toBe(2)
     ev(sock, 'message.complete', 'rt1')
     expect(svc.runningTurns()).toBe(1)
+  })
+
+  it('a message that the engine took counts before its turn begins, also when its viewer left at once', async () => {
+    const { svc, sock } = setup({ s1: { source: 'gui' } })
+    await svc.open('s1', 'default')
+    await svc.submit('s1', 'x')
+    svc.close('s1')
+    expect(svc.runningTurns()).toBe(1)
+    ev(sock, 'message.start', 'rt1')
+    expect(svc.runningTurns()).toBe(1)
+    ev(sock, 'message.complete', 'rt1')
+    expect(svc.runningTurns()).toBe(0)
+  })
+
+  it('an error instead of the turn ends it', async () => {
+    const { svc, sock } = setup({ s1: { source: 'gui' } })
+    await svc.open('s1', 'default')
+    await svc.submit('s1', 'x')
+    ev(sock, 'error', 'rt1')
+    expect(svc.runningTurns()).toBe(0)
   })
 })
 
@@ -2117,6 +2138,7 @@ describe("ChatService and a guest's conversation", () => {
       t.sock.emit('request', { id: `sudo-${profile}`, method: 'sudo', params: { session_id: 'rt-s1' } })
       expect(t.seen.at(-1).id).toBe(`sudo-${profile}`)
       t.svc.respond(`sudo-${profile}`, { value: 'x' })
+      ev(t.sock, 'message.complete', 'rt-s1')
       t.svc.close('s1')
       expect((t.svc as any).records.size).toBe(0)
     }

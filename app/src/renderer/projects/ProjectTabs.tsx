@@ -15,7 +15,7 @@ import { useBotNames } from '../hooks/useBotNames'
 import { useT } from '../i18n/I18nProvider'
 import { Board, type BoardColumn } from '../kanban/Board'
 import type { BoardCard } from '../kanban/Card'
-import { isMobile } from '../mobile/platform'
+import { isMobile, isOnMac } from '../mobile/platform'
 import { useUnread } from '../sessions/unread'
 import { useNav } from '../shell/Nav'
 import { usePaneHost } from '../shell/PaneHost'
@@ -250,7 +250,7 @@ export function DocsTab({ project, items, failed, reload, make, place }: TabProp
   }
   const menuFor = (e: DocEntry): MenuEntry[] => [
     { label: t('docs.menu.open'), ico: '↵', onSelect: () => open(e) },
-    ...(isMobile() ? [] : [{ label: t('docs.menu.reveal'), ico: '⌕', onSelect: () => void window.nisso.revealInFinder(e.path).catch(fail) }])
+    ...(!isOnMac() ? [] : [{ label: t('docs.menu.reveal'), ico: '⌕', onSelect: () => void window.nisso.revealInFinder(e.path).catch(fail) }])
   ]
 
   const path = [...pathParts(root, t('docs.page.title')), ...project.folder.split('/'), ...(sub?.names ?? [])]

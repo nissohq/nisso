@@ -11,7 +11,11 @@
       "notes": "Mi változott?",
       "later": "Később",
       "restart": "Újraindítás most",
-      "manual": "Ebbe a mappába a Nisso nem tudja magát frissíteni, ezért megnyitottam az új verziót. Húzd át a Nisso ikonját az Alkalmazások mappába."
+      "manual": "Ebbe a mappába a Nisso nem tudja magát frissíteni, ezért megnyitottam az új verziót. Húzd át a Nisso ikonját az Alkalmazások mappába.",
+      "downloadingEngine": "A hozzá tartozó motor töltődik le ({{version}})… {{percent}}%",
+      "readyEngineLater": "Az új motort most nem sikerült letölteni. Újraindítás után a Nisso letölti, és utána kér még egy újraindítást.",
+      "engineTitle": "Az új motor is megérkezett.",
+      "engineBody": "Újraindítás után már azzal dolgoznak a botok. A váltás pár percig tarthat."
     },
     "pill": "Új verzió",
     "pillLabel": "Új Nisso-verzió: Frissítések megnyitása",
@@ -34,14 +38,17 @@
         "idle": "Ez a legújabb verzió. Utoljára ellenőrizve: {{time}}.",
         "never": "Ez a legújabb verzió, amiről tudok. Még nem kerestem újat.",
         "error": "Most nem sikerült ellenőrizni. Később újra próbálom.",
-        "disabled": "Ez a Nisso nem frissíti magát (fejlesztői változat)."
+        "disabled": "Ez a Nisso nem frissíti magát (fejlesztői változat).",
+        "downloadingEngine": "A hozzá tartozó motor töltődik le ({{version}})… {{percent}}%",
+        "readyEngineLater": "Új verzió kész: {{version}}. A motorját most nem sikerült letölteni, ezért még egy újraindítás kell majd.",
+        "engineReady": "Az új motor is megérkezett. Egy újraindítás, és már az fut."
       },
       "check": "Frissítés keresése",
       "restart": "Újraindítás és frissítés",
       "download": "Letöltés",
       "autoTitle": "Automatikus letöltés",
       "auto": "Frissítések automatikus letöltése",
-      "autoDesc": "A Nisso naponta párszor megnézi, van-e új verzió, és a háttérben letölti. Csak akkor telepíti, amikor te újraindítod.",
+      "autoDesc": "A Nisso naponta párszor megnézi, van-e új verzió, és a motorral együtt a háttérben letölti. Csak akkor telepíti, amikor te újraindítod.",
       "autoFailed": "Nem sikerült menteni a beállítást.",
       "notesTitle": "Mi változott {{article}} {{version}}-{{suffix}}?"
     }

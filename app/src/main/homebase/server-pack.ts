@@ -10,7 +10,7 @@ import { verifyServerPack } from './add-vps'
 
 /** `<userData>/homebase/server-pack/<sha256>/`: one dir per pinned pack, holding only the pack and its `.sig`. */
 export const SERVER_PACK_DIR = 'server-pack'
-const FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.tar\.zst$/
+const FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.tar\.(zst|xz)$/
 
 /** The pack's file name: the last segment of its pinned url (`server-linux-x64.tar.zst`). */
 export function serverPackFileName(ref: Pick<ServerPackRef, 'url'>): string {
@@ -26,7 +26,9 @@ export function serverPackFileName(ref: Pick<ServerPackRef, 'url'>): string {
 
 export interface ServerPackOptions {
   userData: string
-  ref: ServerPackRef
+  ref: Pick<ServerPackRef, 'url' | 'sha256' | 'size'>
+  /** The dir under `homebase/`; each kind of pack has its own (older ones in it go). */
+  kind?: string
   fetch: typeof fetch
   /** The release key (`<url>.sig` is ed25519 over the pack's raw sha256, like the engine packs). */
   publicKey: string | null
@@ -42,7 +44,7 @@ export interface ServerPackOptions {
 export async function ensureServerPack(o: ServerPackOptions): Promise<{ dir: string; file: string }> {
   requireReleaseKey(o.publicKey)
   const file = serverPackFileName(o.ref)
-  const root = join(o.userData, 'homebase', SERVER_PACK_DIR)
+  const root = join(o.userData, 'homebase', o.kind ?? SERVER_PACK_DIR)
   const dir = join(root, o.ref.sha256)
   const dest = join(dir, file)
   fs.mkdirSync(dir, { recursive: true })

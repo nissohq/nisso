@@ -5,6 +5,7 @@ import type { AppVersion, PublishedApp, PublishedAppView } from '../../shared/ap
 import type { DocumentRoot } from '../../shared/admin'
 import type { StateFile } from '../state-file'
 import { startAppsServer, type AppsServer } from './server'
+import { askService, type LiveAsk, type LiveAnswer, type LiveSource } from '../../core/sync/live'
 import fs from 'node:fs'
 import type { InboxItem } from '../../shared/inbox'
 import type { InboxStore } from '../inbox/store'
@@ -33,6 +34,8 @@ export interface AppsServiceOptions {
   documentRoots?: () => readonly DocumentRoot[]
   port?: number
   port0?: boolean
+  /** False: this machine's own address is of no use to the owner, so nobody is given it. */
+  localLinks?: boolean
 }
 
 /** Folders a bot may publish from: its profile folder, the shared scratch, and every document root. */
@@ -96,10 +99,28 @@ export class AppsService extends EventEmitter implements AppToolsService {
       },
       service: (slug, v) => {
         const a = this.store.get(slug)
-        const port = a?.versions.find((x) => x.n === (v ?? a.currentVersion))?.service
-        return isServicePort(port) ? port : null
+        const it = a?.versions.find((x) => x.n === (v ?? a.currentVersion))
+        return !it?.away && isServicePort(it?.service) ? it.service : null
+      },
+      elsewhere: (slug, v) => {
+        const a = this.store.get(slug)
+        const it = a?.versions.find((x) => x.n === (v ?? a.currentVersion))
+        return it?.away ? async (ask) => (await this.other?.({ ...ask, slug, createdAt: it.createdAt })) ?? null : null
       }
     })
+  }
+
+  private other: LiveSource | null = null
+
+  /** The other machine, for the live data of the apps whose service runs there; null: there is none. */
+  setOther(source: LiveSource | null): void {
+    this.other = source
+  }
+
+  /** The other machine's page asks a service of this one: only the one that this version was published with here. */
+  async serveLive(ask: LiveAsk): Promise<LiveAnswer | null> {
+    const v = this.store.get(ask.slug)?.versions.find((x) => x.createdAt === ask.createdAt && !x.away)
+    return v && isServicePort(v.service) ? askService(v.service, ask) : null
   }
 
   /** Pending background thumbnails (tracked so stop() and tests can await them instead of polling). */
@@ -123,6 +144,10 @@ export class AppsService extends EventEmitter implements AppToolsService {
 
   urlFor(slug: string, version?: number): string | null {
     return this.server?.urlFor(slug, version) ?? null
+  }
+
+  private linkFor(slug: string): string | null {
+    return this.o.localLinks === false ? null : this.urlFor(slug)
   }
 
   open(slug: string, version?: number): void {
@@ -160,14 +185,14 @@ export class AppsService extends EventEmitter implements AppToolsService {
     const snap = this.snapshot(app.slug, version.n)
     this.snapshots.add(snap)
     void snap.finally(() => this.snapshots.delete(snap))
-    return { slug: app.slug, title: app.title, version: version.n, url: this.urlFor(app.slug) }
+    return { slug: app.slug, title: app.title, version: version.n, url: this.linkFor(app.slug) }
   }
 
   listApps(profile: string): BotApp[] {
     return this.store
       .list()
       .filter((a) => a.profile === profile)
-      .map((a) => ({ slug: a.slug, title: a.title, version: a.currentVersion, url: this.urlFor(a.slug), updated_at: new Date(a.updatedAt * 1000).toISOString() }))
+      .map((a) => ({ slug: a.slug, title: a.title, version: a.currentVersion, url: this.linkFor(a.slug), updated_at: new Date(a.updatedAt * 1000).toISOString() }))
   }
 
   async unpublishApp(profile: string, slug: string): Promise<void> {
@@ -251,7 +276,7 @@ export class AppsService extends EventEmitter implements AppToolsService {
         } catch {
           /* no thumbnail (yet) */
         }
-        return { ...a, url: this.urlFor(a.slug), thumbnail, installed: this.isInstalled(a.slug) }
+        return { ...a, url: this.linkFor(a.slug), thumbnail, installed: this.isInstalled(a.slug) }
       })
     )
   }

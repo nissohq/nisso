@@ -49,16 +49,20 @@ case "$(uname -s)-$(uname -m)" in
   *) echo "unsupported build platform: $(uname -s)-$(uname -m)" >&2; exit 2 ;;
 esac
 export NISSO_PACK_PLATFORM="$PLATFORM"
-if [ "$PLATFORM" != darwin-arm64 ] && [ "$KIND" = memory ]; then echo "the memory (Hindsight) pack is darwin-arm64 only for now" >&2; exit 2; fi
 # The few tools that differ between macOS and a Linux build container.
 if [ "$PLATFORM" = darwin-arm64 ]; then
   SYS_PY=/usr/bin/python3
   sha256_of() { shasum -a 256 "$1" | awk '{print $1}'; }
   file_size() { /usr/bin/stat -f %z "$1"; }
+  # Name, size and mode of everything under the current dir.
+  tree_listing() { /usr/bin/find . -print0 | sort -z | xargs -0 /usr/bin/stat -f '%N %z %p'; }
+  SHA256_STREAM="shasum -a 256"
 else
   SYS_PY="$(command -v python3)"
   sha256_of() { sha256sum "$1" | awk '{print $1}'; }
   file_size() { stat -c %s "$1"; }
+  tree_listing() { find . -print0 | sort -z | xargs -0 stat -c '%n %s %a'; }
+  SHA256_STREAM=sha256sum
 fi
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -387,12 +391,25 @@ HINDSIGHT_HEALTH='/health'
 
 build_memory() {
   local rel=20261021
-  local name="cpython-3.12.15+${rel}-aarch64-apple-darwin-install_only.tar.gz"
-  fetch "https://github.com/astral-sh/python-build-standalone/releases/download/$rel/$name" \
-    a18cc33862b53bd54a148c710def5375c1b47470cccedf817a19c2d211764584 "$DL/$name"
-  # uv from the core toolchain (same pin); build core first or point UV at a uv binary.
+  local triple pysha
+  case "$PLATFORM" in
+    darwin-arm64) triple=aarch64-apple-darwin; pysha=a18cc33862b53bd54a148c710def5375c1b47470cccedf817a19c2d211764584 ;;
+    linux-x64) triple=x86_64-unknown-linux-gnu; pysha=5ff9f0602ce964a529ed1e8555d3abab6341926d724402ba9a15e9e877191124 ;;
+    linux-arm64) triple=aarch64-unknown-linux-gnu; pysha=f53cca8fcd20805bddaa8bff1ef722a6918f8225d37561bd36ad901d13d580af ;;
+  esac
+  local name="cpython-3.12.15+${rel}-${triple}-install_only.tar.gz"
+  fetch "https://github.com/astral-sh/python-build-standalone/releases/download/$rel/$name" "$pysha" "$DL/$name"
+  # uv from the core toolchain (same pin); without a core build here, the engine source's own pin (--engine-src).
   UV="${UV:-$WORK/uv/uv}"
-  [ -x "$UV" ] || { echo "uv missing: build core first, or set UV=<path>" >&2; exit 1; }
+  if [ ! -x "$UV" ] && [ -n "$ENGINE_SRC" ]; then
+    local uv_url uv_sha
+    read -r uv_url uv_sha <<<"$(pm_artifact "$ENGINE_SRC" uv)"
+    fetch "$uv_url" "$uv_sha" "$DL/$(basename "$uv_url")"
+    mkdir -p "$WORK/uv"
+    tar -xzf "$DL/$(basename "$uv_url")" -C "$WORK/uv" --strip-components 1
+    UV="$WORK/uv/uv"
+  fi
+  [ -x "$UV" ] || { echo "uv missing: build core first, give --engine-src, or set UV=<path>" >&2; exit 1; }
   local hs="$STAGE/hindsight"; mkdir -p "$hs"
   tar -xzf "$DL/$name" -C "$hs"   # -> $hs/python
   local py="$hs/python/bin/python3"
@@ -427,14 +444,14 @@ json.dump([{"Name":"CPython (python-build-standalone)","Version":"3.12.15","Lice
   # impossible (offline flags + a dead proxy), then the dir must be byte-for-byte unchanged (nothing written).
   local before after chk="$WORK/models-check"
   rm -rf "$chk"; mkdir -p "$chk/home" "$chk/tmp"
-  before="$(cd "$models" && /usr/bin/find . -print0 | sort -z | xargs -0 /usr/bin/stat -f '%N %z %p' | shasum -a 256)"
+  before="$(cd "$models" && tree_listing | $SHA256_STREAM)"
   chmod -R a-w "$models"
   (cd "$chk/home" && env -i HOME="$chk/home" PATH=/usr/bin:/bin TMPDIR="$chk/tmp" HF_HOME="$chk/hf-home" \
     HF_HUB_CACHE="$models/hf-hub" TIKTOKEN_CACHE_DIR="$models/tiktoken" HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
     HTTPS_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 http_proxy=http://127.0.0.1:9 \
     "$py" -I "$HERE/models_selfcheck.py" "$models") || { chmod -R u+w "$models"; echo "bundled models self-check failed" >&2; exit 1; }
   chmod -R u+w "$models"
-  after="$(cd "$models" && /usr/bin/find . -print0 | sort -z | xargs -0 /usr/bin/stat -f '%N %z %p' | shasum -a 256)"
+  after="$(cd "$models" && tree_listing | $SHA256_STREAM)"
   [ "$before" = "$after" ] || { echo "the self-check wrote into the bundled models dir" >&2; exit 1; }
   echo "models: $(dir_size "$models")"
   cat > "$STAGE/pack.json" <<EOF

@@ -11,7 +11,7 @@ import {
   type AdvancePayload,
   type AdvanceResult,
   type ClaudeStatus,
-  type DeviceCodeStart,
+  type DeviceCodeStart, type LocalModelChoice,
   type DeviceCodeStatus,
   type OnboardingDraft,
   type OnboardingState,
@@ -50,6 +50,8 @@ export interface OnboardingDeps {
   claude?: Pick<ClaudeLogin, 'status' | 'login' | 'cancel' | 'loginUrl' | 'submitCode'>
   /** Built-in: a signed-in subscription provider becomes the main model (providers.ts useSubscription). */
   useSubscription?: (provider: string) => Promise<{ provider: string; model: string }>
+  /** Built-in: a model on a local server becomes the main model (local-models.ts). */
+  useLocal?: (choice: LocalModelChoice) => Promise<{ provider: string; model: string }>
   /** Built-in: the engine's device-code sign-in (ChatGPT). */
   device?: {
     start(provider: string): Promise<DeviceCodeStart>
@@ -383,6 +385,15 @@ export class OnboardingService extends EventEmitter {
     const use = this.d.useSubscription ?? fail('onboarding.wrongStep')
     if (provider === CLAUDE_SUBSCRIPTION_PROVIDER && !(await this.claudeLogin_().status()).loggedIn) fail('onboarding.claudeNotLoggedIn')
     const r = await use(String(provider ?? ''))
+    this.modelDone = true
+    this.modelProvider = r.provider
+    return r
+  }
+
+  /** A model on the user's own server becomes the main model. */
+  async useLocal(choice: LocalModelChoice): Promise<{ provider: string; model: string }> {
+    this.onModelStep()
+    const r = await (this.d.useLocal ?? fail('onboarding.wrongStep'))(choice)
     this.modelDone = true
     this.modelProvider = r.provider
     return r

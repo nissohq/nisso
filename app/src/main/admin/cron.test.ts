@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
 import { EngineHttpError } from '../engine-api/http'
-import { createCronAdmin } from './cron'
+import { createCronAdmin, TRIGGER_WAIT_MS } from './cron'
 
 type Call = { method: string; path: string; body?: unknown; query?: Record<string, unknown> }
 
@@ -141,6 +141,32 @@ describe('CronAdmin', () => {
       /^DELETE \/api\/cron\/jobs\/[^/]+$/
     ]
     for (const c of calls) expect(allowed.some((r) => r.test(`${c.method} ${c.path}`)), `${c.method} ${c.path}`).toBe(true)
+  })
+})
+
+describe('cronTrigger', () => {
+  const started = (send: () => Promise<unknown>) => createCronAdmin({ get: vi.fn(async () => JOB), send: vi.fn(send) } as never).cronTrigger('j1', 'nim')
+
+  it('a long run counts as started, and its late timeout is no error', async () => {
+    vi.useFakeTimers()
+    try {
+      let fail: (e: Error) => void = () => {}
+      let done = false
+      const p = started(() => new Promise((_r, reject) => (fail = reject))).then(() => (done = true))
+      await vi.advanceTimersByTimeAsync(TRIGGER_WAIT_MS - 1)
+      expect(done).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      await p
+      fail(new Error('The operation was aborted due to timeout'))
+      await vi.advanceTimersByTimeAsync(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a refusal and an engine that is not there are still errors', async () => {
+    await expect(started(async () => { throw new EngineHttpError(409, '{"detail":"Job is already running"}') })).rejects.toThrow()
+    await expect(started(async () => { throw new Error('connect ECONNREFUSED') })).rejects.toThrow('ECONNREFUSED')
   })
 })
 
@@ -289,5 +315,13 @@ describe('moving a job (task 8)', () => {
     } finally {
       setCronHook(null)
     }
+  })
+})
+
+describe('cronUpdate with a schedule', () => {
+  it('sends the time zone and the grace after it: the engine may fail on them together', async () => {
+    const { http, calls } = fakeHttp()
+    await createCronAdmin(http).cronUpdate('j1', { name: 'x', schedule: '0 8 * * *', grace_minutes: 60 } as never)
+    expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([{ updates: { name: 'x', schedule: '0 8 * * *' } }, { updates: { grace_minutes: 60 } }])
   })
 })

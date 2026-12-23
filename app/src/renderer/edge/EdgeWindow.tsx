@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useAllItems } from '../machines/others'
 import type { EdgeView } from '../../shared/edge'
 import { KeptDictation } from '../dictation/KeptDictation'
 import { useBotList, useBotNames } from '../hooks/useBotNames'
@@ -37,6 +38,7 @@ export function EdgeWindow() {
   const { t } = useT()
   const { open } = useEdgeState()
   const { items, loaded: inboxLoaded } = useInboxState()
+  const allWaiting = useAllItems(items)
   const { bots: all, refresh } = useBotList(open ? BOTS_POLL_MS : undefined)
   const { bots, loaded } = useSidebarBots(items, open ? BOTS_POLL_MS : 0)
   const [last, setLast] = useState<EdgeView | null>(open)
@@ -68,7 +70,7 @@ export function EdgeWindow() {
     return (
       <div className="edge-window">
         <EdgeHead title={t('shell.routes.inbox')} />
-        <EdgeInbox items={items} />
+        <EdgeInbox items={allWaiting} />
         <KeptDictation />
       </div>
     )

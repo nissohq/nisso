@@ -35,6 +35,7 @@ export function createEngine(mode: EngineMode, deps: { userData: string; memoryB
     const layout = builtinLayout(deps.userData)
     return createBuiltinEngine({
       layout,
+      memoryHomeDir: deps.userData,
       memoryBackend: deps.memoryBackend,
       lspExclude: () => everLentIn(deps.userData),
       tokenStore: deps.tokenCrypto ? serveTokenStore(layout, deps.tokenCrypto) : undefined,

@@ -5,7 +5,7 @@ import os from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EngineHttpError } from '../../main/engine-api/http'
-import { kanbanSwitch, onBotsAnswerChanged, Prefs, questionsSwitch } from '../../main/prefs'
+import { kanbanSwitch, onBotsAnswerChanged, ownerSetting, Prefs, questionsSwitch, type PrefsData } from '../../main/prefs'
 import { ProjectStore } from '../../main/projects/store'
 import { freezeStateFiles, StateFile } from '../../main/state-file'
 import type { InboxItem } from '../../shared/inbox'
@@ -40,7 +40,7 @@ type Job = Record<string, unknown> & { id: string }
  * Two machines with their real stores, job lists and config sync, and the hub's doc store in process. `older`: the one
  * whose Nisso does not know the switch of the questions.
  */
-function rig(older?: string) {
+function rig(older?: string, names = false) {
   const hub = openDocStore(tmp())
   stores.push(hub)
   const key = randomBytes(32)
@@ -89,7 +89,7 @@ function rig(older?: string) {
     let store = openStore()
     const prefsFile = new StateFile(join(tmp(), 'prefs.json'))
     let prefs = new Prefs(prefsFile)
-    const openProjects = () => projectSync({ store, cron, log: (m) => log.push(m), ...(self === older ? {} : { questions: questionsSwitch(prefs), kanban: kanbanSwitch(prefs) }) })
+    const openProjects = () => projectSync({ store, cron, log: (m) => log.push(m), ...(self === older ? {} : { questions: questionsSwitch(prefs), kanban: kanbanSwitch(prefs), ...(names ? { owner: ownerSetting(prefs, self === MAC ? { set: (p) => (prefs.set(p as Partial<PrefsData>), null as never) } : undefined) } : {}) }) })
     let projects = openProjects()
     const items: InboxItem[] = []
     const net = { down: false, duringPush: null as (() => void) | null, duringPull: null as (() => void) | null }
@@ -392,6 +392,29 @@ describe('the switch of the kanban', () => {
     await settle()
     expect(a.prefs.get().kanban).toBe(true)
     expect(conflicts()).toEqual([])
+  })
+})
+
+describe("the owner's name and language", () => {
+  const DOC = 'bot/default/projects/owner.json'
+  it('a VPS that nobody has told them takes the Mac\'s; a later change goes both ways', async () => {
+    const { a, b, hub, settle, conflicts } = rig(undefined, true)
+    a.prefs.set({ ownerName: 'Anna', language: 'hu' })
+    await settle()
+    expect(hub.doc(DOC)?.content.toString()).toBe('{"name":"Anna","language":"hu"}')
+    expect(b.prefs.get()).toMatchObject({ ownerName: 'Anna', language: 'hu' })
+    b.prefs.set({ ownerName: 'Anna B.', language: 'en' })
+    await settle()
+    expect(a.prefs.get()).toMatchObject({ ownerName: 'Anna B.', language: 'en' })
+    expect(conflicts()).toEqual([])
+  })
+
+  it('what is no name or language changes nothing', () => {
+    const { a } = rig(undefined, true)
+    a.prefs.set({ ownerName: 'Anna', language: 'hu' })
+    const s = ownerSetting(a.prefs)
+    for (const v of [{ name: '', language: 'hu' }, { name: 'B', language: 'xx' }, { name: 1, language: 'hu' }]) expect(s.set(v)).toBe(false)
+    expect(a.prefs.get()).toMatchObject({ ownerName: 'Anna', language: 'hu' })
   })
 })
 

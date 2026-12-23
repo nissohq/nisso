@@ -115,9 +115,9 @@ export function choicesOf(i: InboxItem): string | null {
 /** Display name of the sender; scheduled jobs have no bot profile. */
 export function senderOf(i: InboxItem, nameOf: (n: string) => string, t: ErrorT = translateLive): string {
   if (i.kind === 'engine') return t('inbox.sender.engine')
-  if (i.kind === 'notice') return t('inbox.sender.notice')
+  if (i.kind === 'notice' || i.kind === 'homebase') return t('inbox.sender.notice')
   if (i.kind === 'guest-join') return i.who
   if (i.guest) return `${i.guest.name} · ${i.guest.bot}`
-  return isCron(i) ? t('inbox.sender.cron') : nameOf(i.who)
+  return isCron(i) ? t('inbox.sender.cron') : (i.machine?.bot ?? nameOf(i.who))
 }
 

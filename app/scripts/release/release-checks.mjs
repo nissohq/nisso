@@ -8,6 +8,8 @@ const IDENTITY = 'app/src/shared/identity.json'
 /** Pack content that both the core and the memory pack take. */
 const SHARED = ['app/scripts/engine/build-pack.sh', 'app/scripts/engine/pack_helpers.py']
 
+const HINDSIGHT = ['app/scripts/engine/hindsight-models.json', 'app/scripts/engine/hindsight-plugin-requirements.txt', 'app/scripts/engine/hindsight-plugin.lock.json', 'app/scripts/engine/hindsight-requirements-all.txt', 'app/scripts/engine/hindsight-requirements-onnx.txt', 'app/scripts/engine/models_selfcheck.py', ...SHARED]
+
 /** Each pinned pack, where its hash is in engine.lock.json, and the files it is built from. */
 const PACKS = [
   {
@@ -18,7 +20,7 @@ const PACKS = [
   {
     name: 'memory pack',
     sha: (l) => l.packs?.['darwin-arm64']?.memory?.sha256,
-    paths: ['app/scripts/engine/hindsight-models.json', 'app/scripts/engine/hindsight-plugin-requirements.txt', 'app/scripts/engine/hindsight-plugin.lock.json', 'app/scripts/engine/hindsight-requirements-all.txt', 'app/scripts/engine/hindsight-requirements-onnx.txt', 'app/scripts/engine/models_selfcheck.py', ...SHARED]
+    paths: HINDSIGHT
   },
   {
     name: 'local memory pack',
@@ -36,10 +38,12 @@ const PACKS = [
     sha: (l) => l.server?.['linux-arm64']?.sha256,
     paths: ['app/scripts/server'],
     server: true
-  }
+  },
+  // Hindsight for a VPS: a file of its own, without which a Mac with Hindsight cannot add one.
+  ...['linux-x64', 'linux-arm64'].map((k) => ({ name: `memory pack of the VPS (${k.slice(6)})`, sha: (l) => l.serverMemory?.[k]?.sha256, paths: [...HINDSIGHT, 'app/scripts/engine/build-pack-linux.sh'] }))
 ]
 /** Server code in the pack; an older pack still works with a newer app while the sync protocol is the same. */
-const SERVER_CODE = ['app/src/server', 'app/src/core/vps', 'app/src/core/dictation', 'app/src/renderer/mobile', 'app/vite.server.config.ts']
+const SERVER_CODE = ['app/src/server', 'app/src/core/vps', 'app/src/core/dictation', 'app/src/core/memhome', 'app/src/core/sync', 'app/src/renderer/mobile', 'app/vite.server.config.ts']
 
 const isTest = (p) => /\.test\.[a-z]+$|(^|\/)(tests?|fixtures|__pycache__)\//.test(p)
 
@@ -122,7 +126,7 @@ export function packReport(git, ref) {
 const modelFiles = (lock) => lock.dictation?.files ?? []
 
 /** Every pinned file as `{ url, size }`. */
-export const pinnedFiles = (lock) => [...Object.values(lock.packs).flatMap((p) => Object.values(p)), ...Object.values(lock.server ?? {}), ...modelFiles(lock)].map(({ url, size }) => ({ url, size }))
+export const pinnedFiles = (lock) => [...Object.values(lock.packs).flatMap((p) => Object.values(p)), ...Object.values(lock.server ?? {}), ...Object.values(lock.serverMemory ?? {}), ...modelFiles(lock)].map(({ url, size }) => ({ url, size }))
 
 /** What the app is made of, for withoutNote. */
 const APP_CODE = ['app/src', 'app/native', 'app/engine', 'app/scripts/engine', 'app/scripts/server']

@@ -258,6 +258,14 @@ describe('EngineAdmin', () => {
     expect(calls).toHaveLength(2)
   })
 
+  it('setModel: LM Studio gets its window again, which the engine drops with every switch', async () => {
+    const { http, calls } = fakeHttp({ 'POST /api/model/set': () => ({ ok: true }), 'PUT /api/config': () => ({ ok: true }) })
+    await createAdmin(http).setModel('lmstudio', 'm', true, 'writer')
+    expect(calls[1]).toMatchObject({ method: 'PUT', path: '/api/config', body: { config: { model_context_length: 65536 } }, query: { profile: 'writer' } })
+    await createAdmin(http).setModel('p1', 'm', true, 'writer')
+    expect(calls).toHaveLength(3)
+  })
+
   it('setModel returns confirmRequired with message', async () => {
     const { http } = fakeHttp({
       'POST /api/model/set': (c) =>

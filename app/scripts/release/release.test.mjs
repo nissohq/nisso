@@ -83,7 +83,8 @@ describe('a failed test run', () => {
 describe('pack check', () => {
   const lock = (core, server = 's1') => ({
     packs: { 'darwin-arm64': { core: { sha256: core, url: 'u1', size: 1 }, memory: { sha256: 'm1', url: 'u2', size: 2 }, 'memory-local': { sha256: 'l1', url: 'u3', size: 3 } } },
-    server: { 'linux-x64': { sha256: server, url: 'u4', size: 4 }, 'linux-arm64': { sha256: `${server}a`, url: 'u5', size: 5 } }
+    server: { 'linux-x64': { sha256: server, url: 'u4', size: 4 }, 'linux-arm64': { sha256: `${server}a`, url: 'u5', size: 5 } },
+    serverMemory: { 'linux-x64': { sha256: 'sm1', url: 'u8', size: 8 }, 'linux-arm64': { sha256: 'sm2', url: 'u9', size: 9 } }
   })
   const sync = (n) => `export const SYNC_PROTOCOL = ${n}\n`
   const packageJson = (sherpa) => ({ dependencies: { 'sherpa-onnx-node': sherpa, zod: '1' } })
@@ -109,6 +110,13 @@ describe('pack check', () => {
     expect(packReport(r.git, 'HEAD').problems).toEqual([expect.stringMatching(/^engine core pack: .*plugins\/p\/__init__\.py/)])
     r.commit({ 'app/engine.lock.json': lock('c2') })
     expect(packReport(r.git, 'HEAD').problems).toEqual([])
+  })
+
+  it('the VPS\'s own memory pack must be pinned', () => {
+    const r = start()
+    const { serverMemory: _none, ...without } = lock('c1')
+    r.commit({ 'app/engine.lock.json': without })
+    expect(packReport(r.git, 'HEAD').broken).toEqual([expect.stringMatching(/^memory pack of the VPS \(x64\): not pinned/), expect.stringMatching(/^memory pack of the VPS \(arm64\): not pinned/)])
   })
 
   it('pinning another pack does not hide the change', () => {
@@ -137,7 +145,7 @@ describe('pack check', () => {
   it('what both engine packs are built with needs both', () => {
     const r = start()
     r.commit({ 'app/scripts/engine/pack_helpers.py': 'x' })
-    expect(packReport(r.git, 'HEAD').problems.map((p) => p.split(':')[0])).toEqual(['engine core pack', 'memory pack'])
+    expect(packReport(r.git, 'HEAD').problems.map((p) => p.split(':')[0])).toEqual(['engine core pack', 'memory pack', 'memory pack of the VPS (x64)', 'memory pack of the VPS (arm64)'])
   })
 
   it('a new sync protocol needs server packs; newer server code is only a warning', () => {
@@ -171,8 +179,8 @@ describe('pack check', () => {
   })
 
   it('lists every pinned file', () => {
-    expect(pinnedFiles(lock('c1')).map((f) => f.size)).toEqual([1, 2, 3, 4, 5])
-    expect(pinnedFiles({ ...lock('c1'), dictation: model(OURS) }).slice(5)).toEqual([{ url: `${OURS}a.onnx`, size: 6 }, { url: `${OURS}b.txt`, size: 7 }])
+    expect(pinnedFiles(lock('c1')).map((f) => f.size)).toEqual([1, 2, 3, 4, 5, 8, 9])
+    expect(pinnedFiles({ ...lock('c1'), dictation: model(OURS) }).slice(7)).toEqual([{ url: `${OURS}a.onnx`, size: 6 }, { url: `${OURS}b.txt`, size: 7 }])
   })
 })
 

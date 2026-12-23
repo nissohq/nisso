@@ -1,10 +1,14 @@
+import { deskHandlers } from './desk-handlers'
+import { providerPluginsDir } from './provider-plugins'
 import { SERVER_ENV, VPS_USER } from '../shared/legacy-names'
 import fs from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import webpush from 'web-push'
 import { botInfo } from '../main/bots/bot-info'
+import { createBoardChangeNotifier } from '../main/board-changes'
 import { createBroadcaster } from '../main/broadcast'
+import { passOn } from '../main/live'
 import { wireBackground } from '../main/background-wiring'
 import { ChatSocket } from '../main/chat/socket'
 import { SERVER_STAGING_DIR, setStagingDir } from '../main/chat/staging'
@@ -49,13 +53,18 @@ import { clearHomebaseItem, raiseHomebaseItem, syncConflictItem } from '../core/
 import { startCertWatch } from './edge'
 import { findResting, restingDue } from '../core/move/local-side'
 import { computeStartPlan, type StartPlan } from '../core/homebase/start-plan'
+import { machineWork } from '../core/machine-work'
+import { serverApps } from './apps'
 import { headlessHandlers, remoteHandlers } from '../core/remote-handlers'
 import { createCoreServices } from '../core/services'
 import { homeKanban, startHandsWatch } from './hands'
 import { bridgeHomebase } from '../main/mobile/home-route'
 import { serverHost } from './host'
+import { machineState } from './machine-state'
 import { hubSide } from './sync-wiring'
+import { engineRunner } from '../main/vault/cli'
 import { backHoldRelease } from './back-hold-release'
+import { RETRY_MS, vpsBotsMcp } from './bots-mcp'
 import { cronFlock } from './flock'
 import { cronSyncOn } from './cron-sync-on'
 import { startChannelsCleanup } from '../core/channels-cleanup'
@@ -131,7 +140,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     (() => {
       const layout = builtinLayout(dataDir)
       // The VPS units: systemd supervises the engine, the brain only asks it (sudoers drop-in).
-      if (o.env[SERVER_ENV.ENGINE] === 'systemd') return systemdEngine({ layout, exec: o.exec ?? nodeExec(), appId: o.env[SERVER_ENV.APP_ID] || VPS_USER, memoryBackend: () => prefs.get().engine.memory, packDir: VPS_PATHS.enginePack })
+      if (o.env[SERVER_ENV.ENGINE] === 'systemd') return systemdEngine({ layout, exec: o.exec ?? nodeExec(), appId: o.env[SERVER_ENV.APP_ID] || VPS_USER, memoryBackend: () => prefs.get().engine.memory, packDir: VPS_PATHS.enginePack, providerPluginsDir: providerPluginsDir() })
       return createBuiltinEngine({ layout, memoryBackend: () => prefs.get().engine.memory, tokenStore: serveTokenStore(layout, crypto) })
     })()
   setCurrentEngine(engine)
@@ -154,7 +163,9 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       restingDueNow = findResting(dataDir).some((r) => restingDue(r.at, Date.now()))
     }
   })
+  let published: ReturnType<typeof serverApps> | null = null
   const core = createCoreServices({
+    apps: () => published,
     host,
     engine,
     baseUrl: await engine.baseUrl(),
@@ -164,6 +175,8 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     packDir: o.env[SERVER_ENV.ENGINE] === 'systemd' ? VPS_PATHS.enginePack : undefined
   })
   syncConflictItem(core.inbox, plan.conflict)
+  const apps = (published = serverApps({ dataDir, engineHome: engine.home(), inbox: core.inbox }))
+  apps.on('removed', (slug: string) => core.projects.itemDeleted({ kind: 'app', key: slug }))
   // Nisso has no messaging channels: once per machine their tokens, platforms and pairings go before the engine starts,
   // and the jobs' channel deliveries once its API answers.
   let channelsCleanup: { stop(): void } | null = null
@@ -172,10 +185,15 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   } catch (e) {
     console.error('Channels cleanup failed:', e instanceof Error ? e.message : e)
   }
+  // The bots' entries for this machine's app MCP server (the sync leaves the Mac's out): written after each sync pass,
+  // once the server is up (set below).
+  let mcpUrlFor: ((profile: string) => string) | null = null
+  const botProfiles = () => listProfiles(join(engine.home(), 'profiles'))
+  const mcpBots = vpsBotsMcp({ urlFor: () => mcpUrlFor, profiles: botProfiles, run: engineRunner(() => engine) })
   // Spec 2026-12-12: shared mode with a paired Mac: the sync hub, and this machine's own gateway loop.
   let shared: ReturnType<typeof hubSide> = null
   try {
-    shared = hubSide({ dataDir, core, engine, packDir: o.env[SERVER_ENV.ENGINE] === 'systemd' ? VPS_PATHS.enginePack : undefined })
+    shared = hubSide({ apps, dataDir, core, engine, packDir: o.env[SERVER_ENV.ENGINE] === 'systemd' ? VPS_PATHS.enginePack : undefined, bots: mcpBots })
   } catch (e) {
     console.error('Sync hub setup failed:', e instanceof Error ? e.message : e)
   }
@@ -253,14 +271,19 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
 
   try {
     const broadcaster = createBroadcaster(() => [])
-    const onProjects = () => broadcaster.send(IPC.projectsChanged)
-    core.projects.on('changed', onProjects)
-    stops.push(() => void core.projects.off('changed', onProjects))
-    core.dictation.on('changed', (st) => broadcaster.send(IPC.dictationChanged, st))
+    stops.push(passOn({ ...core, apps }, broadcaster))
     stops.push(() => core.dictation.stop())
     void core.dictation.start()
+    await apps.start()
+    stops.push(() => apps.stop())
+    const home = createHome(core.http)
+    const work = machineWork({ profiles: () => listProfiles(join(engine.home(), 'profiles')), sessions: (profile) => core.chat.sessionsPage({ profile }), boards: () => home.boards(), board: (slug) => home.board(slug) })
+    const desk = deskHandlers({ core, apps, dataDir, env: o.env, broadcaster })
+    stops.push(() => desk.stop())
     bridge = await startBridge({
-      handlers: { ...remoteHandlers(core), ...headlessHandlers(core) },
+      handlers: { ...remoteHandlers(core), ...headlessHandlers(core), [IPC.appsList]: () => apps.views() },
+      apps: { currentVersion: (slug) => apps.store.get(slug)?.currentVersion ?? null, port: () => apps.port() },
+      deskHandlers: desk.handlers,
       headless: true,
       devices,
       broadcaster,
@@ -275,6 +298,15 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       legacyTokens: o.env[SERVER_ENV.LEGACY_TOKENS] !== 'off',
       push,
       uploads,
+      machineState: () =>
+        machineState({
+          items: () => core.inbox.items(),
+          nameOf: (id) => botInfo(engine.home(), id).name,
+          turns: () => core.chat.runningTurns(),
+          bots: () => home.bots(),
+          jobs: () => core.cron.cronJobs('all'),
+          work
+        }),
       // 30: /api/home; a guest server forwards the phone to the home (a home never proxies).
       ...bridgeHomebase(dataDir, guest),
       sync: shared ? (req, res, pathname, principal) => shared.hub.handle(req, res, pathname, principal) : null,
@@ -284,9 +316,12 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     const b = bridge
     stops.push(() => b.close())
 
+    // The VPS's bots get what the Mac's bots do: they ask and message the owner (the card is in the VPS's Needs you, which
+    // the Mac and the phone show too), work with projects and publish apps.
     const mcp = await startAppMcp({
       asks: core.asks,
       talks: core.talks,
+      apps,
       projects: core.botProjects,
       profiles: () => listProfiles(),
       config: loadMcpConfig(dataDir, undefined, mcpPort || DEFAULT_MCP_PORT),
@@ -295,6 +330,15 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     })
     stops.push(() => mcp.stop())
     const mcpListenPort = Number(new URL(mcp.url).port)
+    if (shared) {
+      mcpUrlFor = (p) => mcp.urlFor(p)
+      // Every own bot at start; after the first sync pass.
+      for (const p of botProfiles()) mcpBots.changed(p)
+      // A bot whose registration failed is tried again every hour.
+      const retry = setInterval(() => void mcpBots.retryFailed().catch(() => undefined), RETRY_MS)
+      retry.unref?.()
+      stops.push(() => clearInterval(retry))
+    }
 
     core.connection.start()
     stops.push(() => core.connection.stop())
@@ -319,6 +363,9 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       })
       core.projects.on('board', wiring.boardMade)
       stops.push(() => wiring.stop())
+      const boards = createBoardChangeNotifier((slug) => broadcaster.send(IPC.boardChanged, slug))
+      const offFeed = wiring.onFeedEvents((board, events) => boards.changed(board, events.length))
+      stops.push(() => (offFeed(), boards.dispose()))
       const onAskItems = (items: InboxItem[]) => notify(planNotifications(items))
       core.asks.on('items', onAskItems)
       stops.push(() => void core.asks.off('items', onAskItems))
@@ -380,5 +427,6 @@ function isEntry(): boolean {
 if (isEntry()) {
   void import('./cli')
     .then(({ main }) => main(process.argv.slice(2), { stdout: (s) => void process.stdout.write(s), env: process.env }))
-    .then((code) => process.exit(code))
+    // Only once all of it is out: into a pipe (SSH), a long answer was cut off at 8 KB.
+    .then((code) => void process.stdout.write('', () => process.exit(code)))
 }

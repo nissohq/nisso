@@ -1,21 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
 import type { BrandCard, BrandId, ClaudeStatus, DeviceCodeStart } from '../../../shared/onboarding'
 import { useT } from '../../i18n/I18nProvider'
+import { ProviderLogo } from '../../lib/providerLogos'
+import { isVpsView } from '../../mobile/platform'
 import { errorText } from '../../ui/errorText'
 import claudeLogo from '../logos/claude.svg?raw'
 import openaiLogo from '../logos/openai.svg?raw'
 import openrouterLogo from '../logos/openrouter.svg?raw'
 
 /** The full brand logos (icon + wordmark), monochrome parts in currentColor. */
-const LOGO: Record<BrandId, string> = { claude: claudeLogo, openai: openaiLogo, openrouter: openrouterLogo }
-export const BRAND_NAME: Record<BrandId, string> = { claude: 'Claude', openai: 'OpenAI', openrouter: 'OpenRouter' }
+const LOGO: Partial<Record<BrandId, string>> = { claude: claudeLogo, openai: openaiLogo, openrouter: openrouterLogo }
+export const BRAND_NAME: Record<BrandId, string> = { claude: 'Claude', openai: 'OpenAI', openrouter: 'OpenRouter', gemini: 'Google Gemini', deepseek: 'DeepSeek', kimi: 'Kimi' }
 
 export type Saved = { provider: string; model: string }
 type SetError = (e: string | null) => void
 
 export function BrandLogo({ brand }: { brand: BrandId }) {
+  const svg = LOGO[brand]
+  if (!svg)
+    return (
+      <span className="ob-logo is-named" aria-hidden="true">
+        <ProviderLogo slug={brand} size={22} />
+        {BRAND_NAME[brand]}
+      </span>
+    )
   // The SVGs are the app's own files (src/renderer/onboarding/logos), not user content.
-  return <span className="ob-logo" aria-hidden="true" dangerouslySetInnerHTML={{ __html: LOGO[brand] }} />
+  return <span className="ob-logo" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />
 }
 
 export function BrandButton({ card, picked, onPick }: { card: BrandCard; picked: boolean; onPick: () => void }) {
@@ -33,6 +43,8 @@ const openUrl = (url: string) =>
   void Promise.resolve()
     .then(() => window.nisso.openExternal(url))
     .catch(() => undefined)
+
+const forBot = (provider: string, profile?: string): [string, string?] => (profile ? [provider, profile] : [provider])
 
 const INSTALL_CMD = 'curl -fsSL https://claude.ai/install.sh | bash'
 
@@ -59,7 +71,7 @@ function CopyLine({ text }: { text: string }) {
 }
 
 /** Claude Pro/Max through the official `claude` CLI, logged in for the engine only (not the user's own Claude Code). */
-export function ClaudeSubscription({ provider, onSaved, setError }: { provider: string; onSaved: (s: Saved) => void; setError: SetError }) {
+export function ClaudeSubscription({ provider, profile, onSaved, setError }: { provider: string; /** Settings › Model on a VPS; without it the main bot's. */ profile?: string; onSaved: (s: Saved) => void; setError: SetError }) {
   const { t } = useT()
   const [status, setStatus] = useState<ClaudeStatus | null>(null)
   const [logging, setLogging] = useState(false)
@@ -87,6 +99,11 @@ export function ClaudeSubscription({ provider, onSaved, setError }: { provider: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // A server has no browser to open the page in: it opens here, once.
+  useEffect(() => {
+    if (url && isVpsView()) openUrl(url)
+  }, [url])
+
   // While the browser sign-in runs: the URL it printed, to open it again.
   useEffect(() => {
     if (!logging) return
@@ -103,7 +120,7 @@ export function ClaudeSubscription({ provider, onSaved, setError }: { provider: 
     setUsing(true)
     setError(null)
     try {
-      onSaved(await window.nisso.onboardingUseSubscription(provider))
+      onSaved(await window.nisso.onboardingUseSubscription(...forBot(provider, profile)))
     } catch (e) {
       if (live.current) setError(errorText(e))
     } finally {
@@ -233,7 +250,7 @@ export function ClaudeSubscription({ provider, onSaved, setError }: { provider: 
 }
 
 /** ChatGPT through the engine's device-code sign-in: a code to type on OpenAI's page, then the engine sees it. */
-export function DeviceSubscription({ provider, onSaved, setError }: { provider: string; onSaved: (s: Saved) => void; setError: SetError }) {
+export function DeviceSubscription({ provider, profile, onSaved, setError }: { provider: string; profile?: string; onSaved: (s: Saved) => void; setError: SetError }) {
   const { t } = useT()
   const [code, setCode] = useState<DeviceCodeStart | null>(null)
   const [phase, setPhase] = useState<'idle' | 'starting' | 'waiting' | 'expired' | 'failed'>('idle')
@@ -265,7 +282,7 @@ export function DeviceSubscription({ provider, onSaved, setError }: { provider: 
         if (st === 'pending') continue
         session.current = null
         if (st === 'approved') {
-          onSaved(await window.nisso.onboardingUseSubscription(provider))
+          onSaved(await window.nisso.onboardingUseSubscription(...forBot(provider, profile)))
           return
         }
         setPhase(st === 'expired' ? 'expired' : 'failed')

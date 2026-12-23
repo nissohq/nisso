@@ -113,3 +113,24 @@ test('confirm asks before restarting', async () => {
   fireEvent.click(within(again).getByRole('button', { name: 'Restart now' }))
   await waitFor(() => expect(api.updateRestart).toHaveBeenLastCalledWith(true))
 })
+
+test('the engine part of the download has its own words', async () => {
+  mount({ ...BASE, phase: 'downloading', version: '1.4.0', percent: 40, part: 'engine' })
+  expect(await screen.findByRole('status')).toHaveTextContent('Downloading the engine it needs (1.4.0)… 40%')
+})
+
+test('ready without its engine: the banner says one more restart will come', async () => {
+  mount({ ...READY, engineLater: true })
+  expect(await screen.findByRole('status')).toHaveTextContent('Nisso fetches it after the restart, then asks for one more.')
+})
+
+test('a new engine waits for a restart: the banner offers it, and Later hides only that', async () => {
+  const { api, push } = mount({ ...BASE, engineReady: true })
+  expect(await screen.findByRole('status')).toHaveTextContent('The new engine has arrived too. After a restart the bots work with it.')
+  fireEvent.click(screen.getByRole('button', { name: 'Restart now' }))
+  await waitFor(() => expect(api.updateRestart).toHaveBeenCalledWith(false))
+  fireEvent.click(screen.getByRole('button', { name: 'Later' }))
+  expect(screen.queryByRole('status')).toBeNull()
+  push({ ...READY, engineReady: true })
+  expect(screen.getByRole('status')).toHaveTextContent('New version ready (1.4.0).')
+})

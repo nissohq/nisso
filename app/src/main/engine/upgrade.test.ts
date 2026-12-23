@@ -8,7 +8,7 @@ import type { EngineLock, PackKind, PackRef } from './lock'
 import { builtinLayout, type BuiltinLayout } from './paths'
 import { defaultEngineState, readEngineState, writeEngineState, type EngineState } from './state'
 import { BACKUP_TIMEOUT_MS, type CliResult, type Engine, type EngineStatus } from './types'
-import { BACKUP_OUTPUT_FLAG, clearUpgradeFailure, prefetchMemory, prefetchPinned, runEngineUpgrade, switchMemoryPack, upgradeAtLaunch } from './upgrade'
+import { BACKUP_OUTPUT_FLAG, clearUpgradeFailure, prefetchForUpdate, prefetchMemory, prefetchPinned, runEngineUpgrade, switchMemoryPack, upgradeAtLaunch } from './upgrade'
 
 const DAY = 24 * 60 * 60 * 1000
 const PLATFORM = { platform: 'darwin', arch: 'arm64' }
@@ -466,6 +466,47 @@ describe('the memory pack', () => {
     expect(fs.existsSync(layout.runtime('e-mem-old'))).toBe(false)
     expect(readEngineState(layout).core.active).toBe('e-core')
     expect(switchMemoryPack(o())).toBe(false)
+  })
+
+  it('the local embedder is replaced the same way, but only for the same Python', async () => {
+    const local = (id: string, python = '3.14') => {
+      memoryPack(id)
+      fs.writeFileSync(join(layout.runtime(id), 'pack.json'), JSON.stringify({ id, kind: 'memory-local', local: { site: 'local/site', model: 'local/model', python }, audit: { gatewayFleetIsolated: false }, updateMechanism: 'external' }))
+    }
+    const l: EngineLock = { ...lockWith('e-core'), packs: { 'darwin-arm64': { core: REF('e-core'), memory: null, 'memory-local': REF('e-loc-new') } } }
+    const p = { layout, lock: l, platform: PLATFORM }
+    local('e-loc-old', '3.13')
+    setState({ active: 'e-core' }, { memoryLocal: { active: 'e-loc-old' } })
+    expect(await prefetchMemory({ ...p, install })).toBe(false)
+    local('e-loc-old')
+    expect(await prefetchMemory({ ...p, install })).toBe(true)
+    expect(calls).toEqual(['install:memory-local:e-loc-new'])
+    local('e-loc-new')
+    expect(switchMemoryPack(p)).toBe(true)
+    expect(readEngineState(layout).memoryLocal.active).toBe('e-loc-new')
+  })
+
+  it('for an app update every newer pack is fetched, one at a time, and nothing is switched', async () => {
+    memoryPack('e-mem-old')
+    setState({ active: 'e-core-old' }, { memory: { active: 'e-mem-old' } })
+    let running = 0
+    const slow = async (ref: PackRef, kind: PackKind) => {
+      expect(++running).toBe(1)
+      await new Promise((r) => setTimeout(r, 5))
+      running--
+      if (kind === 'core') pack(ref.id)
+      else memoryPack(ref.id)
+      return install(ref, kind)
+    }
+    expect(await Promise.all([prefetchForUpdate({ ...o(), install: slow }), prefetchForUpdate({ ...o(), install: slow })])).toEqual([true, false])
+    expect(calls).toEqual(['install:core:e-core', 'install:memory:e-mem-new'])
+    expect(readEngineState(layout).core.active).toBe('e-core-old')
+    expect(active()).toBe('e-mem-old')
+    // A failure reaches the caller and does not block the next download.
+    setState({ active: 'e-x' })
+    fs.rmSync(layout.runtime('e-core'), { recursive: true })
+    await expect(prefetchForUpdate({ ...o(), install: async () => Promise.reject(new Error('offline')) })).rejects.toThrow('offline')
+    expect(await prefetchForUpdate({ ...o(), install })).toBe(true)
   })
 
   it('is left alone without Hindsight and over another Hindsight version', async () => {

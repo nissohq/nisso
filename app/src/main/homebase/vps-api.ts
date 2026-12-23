@@ -4,7 +4,8 @@ import type { SecretBox } from '../../core/host'
 import { readHomeState } from '../../core/homebase/state'
 import { readClientPair } from '../../core/sync/pair'
 import type { VpsAuthLogEntry, VpsDevice, VpsPairingCode } from '../../shared/homebase'
-import { LocalizedError } from '../../shared/i18n/errors'
+import { decodeError, LocalizedError } from '../../shared/i18n/errors'
+import { readMachineState, type MachineState } from '../../shared/machines-inbox'
 import { vpsNet } from '../sync/vps-net'
 
 /**
@@ -12,10 +13,13 @@ import { vpsNet } from '../sync/vps-net'
  * `admin`): pairing codes, the device list, revoke, the audit log.
  */
 export interface VpsApi {
-  pairingCode(): Promise<VpsPairingCode>
+  /** `view`: for this Mac's own view of the VPS, which may do there what the Mac's window may do here. */
+  pairingCode(o?: { view?: boolean }): Promise<VpsPairingCode>
   devices(): Promise<VpsDevice[]>
   revoke(id: string): Promise<void>
   log(limit: number): Promise<VpsAuthLogEntry[]>
+  /** What waits there and whether a bot is at work. Null: an older server, which does not say. */
+  machine(): Promise<MachineState | null>
 }
 
 const TIMEOUT_MS = 10_000
@@ -50,8 +54,8 @@ export function vpsApi(o: { userData: string; box: SecretBox; fetch?: typeof fet
   }
 
   return {
-    async pairingCode() {
-      const { data, origin } = await call<{ code?: unknown; expiresAt?: unknown }>('POST', '/api/auth/pairing/start', {})
+    async pairingCode(o = {}) {
+      const { data, origin } = await call<{ code?: unknown; expiresAt?: unknown }>('POST', '/api/auth/pairing/start', o.view ? { view: true } : {})
       if (typeof data.code !== 'string' || typeof data.expiresAt !== 'number') throw new LocalizedError('homebase.edge.vpsDown')
       // The code rides in the fragment: it never reaches a server log (§6.3).
       return { code: data.code, expiresAt: data.expiresAt, url: `${origin}/pair#code=${encodeURIComponent(data.code)}` }
@@ -66,6 +70,15 @@ export function vpsApi(o: { userData: string; box: SecretBox; fetch?: typeof fet
     async log(limit) {
       const { data } = await call<{ entries?: VpsAuthLogEntry[] }>('GET', `/api/auth/log?limit=${limit}`)
       return data.entries ?? []
+    },
+    async machine() {
+      try {
+        return readMachineState((await call<unknown>('GET', '/api/auth/machine')).data)
+      } catch (e) {
+        const known = decodeError(e)
+        if (known?.code === 'homebase.remoteFailed' && Number(known.params?.code) === 404) return null
+        throw e
+      }
     }
   }
 }

@@ -147,6 +147,9 @@ export interface ChatServiceOptions {
 type Http = Pick<EngineHttp, 'get' | 'send'>
 type Store = Pick<InboxStore, 'upsertExternal' | 'resolve' | 'items'>
 
+/** A turn that has not begun this long after its message will not. */
+const BEGIN_MS = 120_000
+
 interface Rec {
   /** The stored id the renderer knows (stable for the record's life). */
   key: string
@@ -166,6 +169,8 @@ interface Rec {
   mediaNoted?: boolean
   /** A guest's message is on its way to the engine. */
   submitting?: boolean
+  /** When a message went to the engine whose turn has not begun yet (it may prepare for seconds): that is work too. */
+  handedAt?: number
   /** A message was handed to the engine, which may or may not have got it. */
   tried?: boolean
   /** Opened for a report (`wake`): kept until the turn that it starts has ended. */
@@ -303,8 +308,11 @@ export class ChatService extends EventEmitter {
   /** 29: how many stored sessions have a turn running (the update restart asks first while any does). */
   runningTurns(): number {
     let n = 0
-    for (const rec of this.records.values()) if (rec.running) n++
+    for (const rec of this.records.values()) if (this.atWork(rec)) n++
     return n
+  }
+  private atWork(rec: Rec): boolean {
+    return rec.running || (rec.handedAt !== undefined && Date.now() - rec.handedAt < BEGIN_MS)
   }
   /** Whether a turn of this one runs. */
   isRunning(storedId: string): boolean {
@@ -649,11 +657,13 @@ export class ChatService extends EventEmitter {
       if (noted) body = withMediaNote(body)
       rec.submitting = !!o.guest // the guest may leave before the answer
       rec.tried = isOut = true
+      if (!rec.running) rec.handedAt = Date.now()
       unmark = markSent(files)
       // A guest's message is never put into a turn that runs (the engine's default busy mode): it waits for it, and gets a
       // turn of its own, which the host ties to the message (Ruling R15).
       const r = await sock.call('prompt.submit', { session_id: rec.runtime, text: body, ...(o.guest || o.queued ? { queued: true } : {}) })
       rec.temp = false
+      if (r?.status !== undefined && r.status !== 'streaming') this.notBegun(rec)
       if (noted) rec.mediaNoted = true
       // Not before: a message that did not go is sent again, with the same files.
       await Promise.all(copied.map(dropStaged))
@@ -661,6 +671,7 @@ export class ChatService extends EventEmitter {
       if (r?.status === 'queued' && r?.forwarded === true) this.emitEvent(rec.key, 'forwarded', {})
       return { status: String(r?.status ?? 'streaming') }
     } catch (e) {
+      this.notBegun(rec)
       if (isCertain(e)) unmark()
       if (e instanceof RpcError && e.code === 4090 && reasonOf(e) === 'SESSION_NOT_OWNED') {
         rec.readOnly = 'elsewhere'
@@ -675,6 +686,13 @@ export class ChatService extends EventEmitter {
         if (rec.temp && !rec.open && this.records.get(rec.key) === rec) this.release(rec)
       }
     }
+  }
+
+  /** No turn comes of the message that was handed over. */
+  private notBegun(rec: Rec): void {
+    if (rec.handedAt === undefined) return
+    rec.handedAt = undefined
+    if (!rec.open && !rec.running && !rec.submitting && !this.keeps(rec) && this.records.get(rec.key) === rec) this.release(rec)
   }
 
   private async attachFile(sock: ChatSocketLike, runtime: string, path: string): Promise<any> {
@@ -908,12 +926,12 @@ export class ChatService extends EventEmitter {
     sock.reply(id, result && typeof result === 'object' ? result : {})
   }
 
-  /** Nobody views the session: mark it closed; release it unless a turn runs. */
+  /** Nobody views the session: mark it closed; release it unless a turn runs or is about to. */
   private closeRec(storedId: string): void {
     const rec = this.records.get(storedId)
     if (!rec) return
     rec.open = false
-    if (!rec.running && !this.keeps(rec)) this.release(rec)
+    if (!this.atWork(rec) && !this.keeps(rec)) this.release(rec)
   }
 
   /** The renderer left the session. The mapping stays until a running turn ends (its requests go to the inbox). */
@@ -1219,9 +1237,11 @@ export class ChatService extends EventEmitter {
     switch (e.type) {
       case 'message.start':
         rec.running = true
+        rec.handedAt = undefined
         break
       case 'message.complete':
         rec.running = false
+        rec.handedAt = undefined
         rec.waking = false
         break
       case 'session.title':
@@ -1240,6 +1260,7 @@ export class ChatService extends EventEmitter {
       }
     }
     this.emitEvent(rec.key, e.type, e.payload, e.seq)
+    if (e.type === 'error') this.notBegun(rec)
     if (e.type === 'message.complete' && !rec.open && !this.keeps(rec)) this.release(rec)
   }
 
@@ -1398,6 +1419,7 @@ export class ChatService extends EventEmitter {
       if (this.isGone(sock, rec, res)) return true
       this.bind(rec, String(res.session_id))
       rec.running = !!res?.running
+      if (rec.running) rec.handedAt = undefined
       for (const id of this.raiseOpen(rec, res?.open_requests)) listed.add(id)
       if (wasRunning || rec.running) this.emitEvent(rec.key, 'resync', { lastSeq: rec.lastSeq })
     } catch (e) {
@@ -1463,6 +1485,6 @@ export class ChatService extends EventEmitter {
       this.emitEvent(p.storedId, 'request.cancel', { id, reason: 'reconnect' })
     }
     // Closed sessions whose turn ended while we were away need no mapping any more.
-    for (const rec of [...this.records.values()]) if (!rec.open && !rec.running && !this.keeps(rec)) this.release(rec)
+    for (const rec of [...this.records.values()]) if (!rec.open && !this.atWork(rec) && !this.keeps(rec)) this.release(rec)
   }
 }

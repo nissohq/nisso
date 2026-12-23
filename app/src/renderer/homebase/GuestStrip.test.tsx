@@ -41,18 +41,11 @@ test('old one-home state with the home on the VPS: the strip; "Back to the Mac" 
   expect(m.onMoveBack).toHaveBeenCalled()
 })
 
-test('shared mode: no strip until the VPS is picked; then the shared text, and going back only hides the window', async () => {
+test('shared mode: no strip, also with the VPS on screen (the sidebar says which machine it is)', async () => {
   const m = mount({ role: 'home', home: MAC, self: MAC, peers: [MAC, VPS], homeMode: 'shared' })
-  await waitFor(() => expect(m.api.homebaseInfo).toHaveBeenCalled())
   await waitFor(() => expect(m.api.homebasePeerReachable).toHaveBeenCalled())
-  expect(screen.queryByRole('region')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'show' }))
-  expect(await screen.findByText('You are working on the VPS.')).toBeInTheDocument()
-  expect(screen.getByText(/The bots are the same on both machines\./)).toBeInTheDocument()
-  expect(m.api.homebaseGuestView).toHaveBeenCalledWith(true)
-  fireEvent.click(screen.getByRole('button', { name: 'Back to the Mac' }))
-  await waitFor(() => expect(m.api.homebaseGuestView).toHaveBeenLastCalledWith(false))
-  expect(m.onMoveBack).not.toHaveBeenCalled()
+  await waitFor(() => expect(m.api.homebaseGuestView).toHaveBeenCalledWith(true, 260))
   expect(screen.queryByRole('region')).toBeNull()
 })
 

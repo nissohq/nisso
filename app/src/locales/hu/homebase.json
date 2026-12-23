@@ -39,7 +39,10 @@
       "packages": "Csomagok telepítése",
       "edge": "A biztonságos cím beállítása",
       "device": "Ennek a Macnek a párosítása",
-      "reach": "A szerver elérése az internetről"
+      "reach": "A szerver elérése az internetről",
+      "memoryPack": "A memória programja",
+      "memory": "A botok emlékeinek másolása",
+      "browser": "A szerver saját böngészője"
     },
     "section": {
       "label": "Otthon",
@@ -127,7 +130,6 @@
       "mac": "Mac",
       "vps": "VPS",
       "skew": "A Mac és a VPS Nissója más verziójú. Frissítsd a VPS-t.",
-      "update": "A VPS frissítése",
       "repairTitle": "Javítás",
       "rebuild": "A VPS újraépítése erről a Macről",
       "rebuildDesc": "A Mac botjait újra átmásolom a VPS-re. A VPS beszélgetései és ütemezései megmaradnak.",
@@ -172,6 +174,30 @@
     "tooBig": {
       "title": "Néhány fájl túl nagy az átvitelhez",
       "summary": "A(z) {{bot}} bot {{count}} fájlja túl nagy (fájlonként 5 MB, botonként 100 MB a határ), ezért csak ezen a gépen marad."
+    },
+    "fileConflict": {
+      "title": "{{file}} mindkét gépen módosult",
+      "summary": "A Macen és a VPS-en is módosítottad. A később mentett változat maradt meg ezen a néven ({{machine}}). A másik mellette van, ezen a néven: {{copy}}."
+    },
+    "filesTooBig": {
+      "title": "Néhány dokumentum túl nagy az átvitelhez",
+      "summary": "{{count}} fájl nagyobb 100 MB-nál, ezért csak azon a gépen marad, ahol most van. Az egyik: {{file}}."
+    },
+    "filesOver": {
+      "title": "Túl sok a dokumentum az átvitelhez",
+      "summary": "A dokumentummappában több mint 5 GB vagy 20 000 fájl van, ezért nem másolom a két gép között. Ha kiveszel belőle valamennyit, magától elindul."
+    },
+    "filesEmpty": {
+      "title": "Az egyik gépről eltűntek a dokumentumok",
+      "summary": "Az eddigi fájlok közül egy sincs meg a dokumentummappában. A biztonság kedvéért a másik gépen semmit sem töröltem. Ha te ürítetted ki, a másik gépen is törölheted a fájlokat; ha nem, állítsd vissza őket."
+    },
+    "filesFull": {
+      "title": "Nincs elég hely a dokumentumoknak",
+      "summary": "Az egyik gép lemeze majdnem tele van, ezért a dokumentumok és az appok másolása megállt. Ha felszabadul hely, magától folytatódik."
+    },
+    "filesStuck": {
+      "title": "Néhány fájl vagy app nem másolható át",
+      "summary": "{{count}} elem többszöri próbára sem jutott át a másik gépre. Az egyik: {{file}}. Többnyire az az ok, hogy ott egy mappa vagy csak kis- és nagybetűben eltérő fájl van ezen a néven, vagy a fájl nem írható. A többi fájl rendben átmegy, ezeket később újra megpróbálom."
     },
     "cronRefused": {
       "title": "A(z) {{job}} ütemezett feladat ezen a gépen nem tud futni: {{machine}}",
@@ -236,7 +262,10 @@
         "certFailing": "a tanúsítvány nem újul meg",
         "edgeDown": "a nyilvános cím nem válaszolt"
       },
-      "pairPower": "Csak a saját telefonodat párosítsd: aki ezt a telefont használja, a VPS-en futó Nissót teljesen irányíthatja."
+      "pairPower": "Csak a saját telefonodat párosítsd: aki ezt a telefont használja, a VPS-en futó Nissót teljesen irányíthatja.",
+      "link": "Link a telefonra",
+      "copyLink": "Link másolása",
+      "linkCopied": "Másolva"
     },
     "repair": {
       "title": "Kapcsolat a VPS-sel",
@@ -302,6 +331,123 @@
       "cancelled": "Megszakítva.",
       "expired": "A javaslat lejárt. Kérd meg a botot, hogy küldje újra.",
       "step": "Most: {{step}}"
+    },
+    "memory": {
+      "title": "Memória",
+      "desc": "A botok emlékei mindkét gépen megvannak, és maguktól szinkronban maradnak. Az új emlékek ott készülnek el, ahol a memória otthona van.",
+      "where": "A memória otthona",
+      "mac": "Ez a Mac",
+      "vps": "VPS",
+      "none": "A VPS-en még nincsenek ott a botok emlékei.",
+      "send": "Átmásolás a VPS-re",
+      "retry": "Próbáld újra",
+      "synced": "A két gép emlékei egyformák.",
+      "behind": "A másik gép most zárkózik fel.",
+      "apart": "A két gép most nem éri el egymást. Mindkettő a saját példányából emlékszik, az új emlékek megvárják a kapcsolatot.",
+      "waiting_one": "{{count}} új emlék vár a másik gépre.",
+      "waiting_other": "{{count}} új emlék vár a másik gépre.",
+      "choose": "Hol legyen a memória?",
+      "chooseHint": "Mindkét gépen meglesz minden emlék. Itt azt választod ki, melyik gép dolgozza fel az újakat. Később a Beállítások › Otthon alatt bármikor átteheted.",
+      "moveTitle": "A memória otthona: {{machine}}",
+      "moveBody": "Előbb szinkronba kerül a két gép, utána vált át. Ez pár perc. A botok közben is dolgoznak; amit addig megjegyeznek, a váltás után kerül be.",
+      "moveGo": "Átteszem",
+      "withoutTitle": "A másik gép nem érhető el",
+      "withoutBody": "Szinkron nélkül is ideteheted a memóriát. Amit a másik gép az utolsó szinkron óta jegyzett meg, az elvész a közös memóriából. Ha a másik gép várhatóan visszajön, inkább várd meg.",
+      "withoutGo": "Ideteszem szinkron nélkül",
+      "step": {
+        "check": "A két gép ellenőrzése",
+        "copy": "Az emlékek kiírása",
+        "send": "Átküldés a másik gépre",
+        "restore": "Az emlékek betöltése a másik gépen",
+        "follow": "Felzárkózás",
+        "hold": "Az új emlékek várakoztatása",
+        "level": "Szinkron és összehasonlítás",
+        "turn": "Átváltás"
+      },
+      "held": "Egy félbeszakadt áttétel miatt az új emlékek várakoznak, amíg a VPS újra elérhető nem lesz."
+    },
+    "claude": {
+      "title": "Claude a VPS-en",
+      "desc": "Minden gépnek saját belépése van. Enélkül a Claude-dal dolgozó botok ott nem válaszolnak.",
+      "signIn": "Belépés a Claude-fiókba",
+      "signInDesc": "Ha kell, előbb felteszem a VPS-re a hivatalos Claude Code-ot. A belépés a Mac böngészőjében nyílik meg.",
+      "waiting": "Előkészítem, aztán megnyílik a böngésző. Lépj be, és a kapott kódot másold ide.",
+      "code": "Kód a böngészőből",
+      "again": "Újra ellenőrzöm"
+    },
+    "connect": {
+      "title": "Ugyanaz a VPS-en, mint a Macen",
+      "desc": "Nem kell elölről kezdened: a botok, a beállítások és a kulcsok átmennek a Macről, és utána is egyformák maradnak a két gépen.",
+      "keepDesc": "A másik gép eltérő fájljait félreteszem, nem törlöm.",
+      "go": "Összekötés",
+      "button": "Összekötöm",
+      "password": "Ha a macOS jelszót kér, a Mac jelszavát írd be, és válaszd a Mindig engedélyezés gombot.",
+      "busy": "Összekötöm a két gépet, ez pár percig tarthat…",
+      "phoneAfter": "Az összekötés után itt kapod a QR-kódot, a linket és a kódot."
+    },
+    "vpsNav": {
+      "label": "VPS",
+      "bots": "Botok és beszélgetések",
+      "setup": "Kapcsolat és beállítás",
+      "intro": "Minden, ami a VPS-hez kell, egy helyen.",
+      "opening": "A VPS felülete betöltődik…",
+      "here": "A telefonok, a kapcsolat és a memória helye. Ezt a Macről állítod be.",
+      "open": "Megnyitás"
+    },
+    "start": {
+      "question": "Mi legyen a VPS-en?",
+      "same": "Ugyanaz, mint ezen a Macen",
+      "sameDesc": "A botok, a beállítások, a kulcsok és a memória átmennek a Macről, és utána is egyformák maradnak a két gépen.",
+      "fresh": "Teljesen nulláról",
+      "freshDesc": "Üres, külön Nisso, saját botokkal, kulcsokkal és memóriával. Ezzel a Mackel semmit nem oszt meg.",
+      "change": "Módosítás"
+    },
+    "own": {
+      "both": "A Mac és a VPS is fut, egymástól külön",
+      "apart": "Külön Nisso",
+      "apartDesc": "Ez a VPS nem oszt meg semmit a Mackel: más botok, más kulcsok, más memória.",
+      "loading": "Várom a VPS motorját…",
+      "again": "Újra",
+      "assistant": "Fő asszisztens",
+      "assistantDesc": "Vele beszélsz először a VPS-en.",
+      "owner": "A te neved",
+      "tone": "Hangnem",
+      "save": "Mentés",
+      "saving": "Mentem…",
+      "saved": "Elmentve.",
+      "kept": "A nevet elmentettem. A személyiségét azóta kézzel módosítottad, ahhoz nem nyúltam.",
+      "model": "Modell",
+      "modelDesc": "Ezzel gondolkodnak a VPS botjai. Válassz egyet a lehetőségek közül.",
+      "now": "Most ezt használja: {{model}}",
+      "none": "Még nincs beállítva. Enélkül a botok nem válaszolnak.",
+      "useClaude": "A botok ezzel dolgozzanak",
+      "use": "Ezt használom",
+      "keyFor": "API-kulccsal",
+      "provider": "Szolgáltató",
+      "chatgpt": "ChatGPT-előfizetéssel",
+      "bots": "Botok",
+      "botsDesc": "A fő asszisztens mellé. Később is hozzáadhatsz.",
+      "add": "Hozzáadás",
+      "adding": "Létrehozom, ez egy percig is tarthat…",
+      "ownBot": "Saját bot",
+      "ownBotName": "A bot neve",
+      "ownBotAbout": "Mi a dolga?",
+      "needModel": "Előbb állíts be modellt.",
+      "warn": "{{name}} elkészült, de ez nem sikerült: {{what}}"
+    },
+    "vpsVersion": {
+      "label": "A VPS verziója",
+      "current": "Ugyanaz fut rajta, mint ezen a Macen. A Mac frissítése után a VPS magától is frissül.",
+      "waiting": "Új verzió vár. A VPS magától frissül, amint egyetlen bot sem dolgozik rajta.",
+      "updating": "A VPS most frissül. Ez néhány perc.",
+      "failed": "A VPS frissítése nem sikerült. Magától újra próbálom.",
+      "manual": "Új verzió vár. A VPS-en még olyan verzió fut, amely nem jelzi, dolgozik-e rajta bot, ezért ezt az egyet te indítsd el. A továbbiak már maguktól mennek.",
+      "go": "Frissítés most",
+      "again": "Frissítés újra"
+    },
+    "vpsUpdate": {
+      "title": "A VPS nem tudott frissülni",
+      "summary": "Többször próbáltam, de nem sikerült. Magától tovább próbálom; a Beállítások › Otthon alatt te is elindíthatod."
     }
   }
 }

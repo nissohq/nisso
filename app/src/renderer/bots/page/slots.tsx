@@ -1,3 +1,4 @@
+import { isOnMac } from '../../mobile/platform'
 import { BotPlaceSettings } from '../../chat/panel/BotPlaceSettings'
 /**
  * Named mount points on the bot page for other rounds. Round 25 lane C mounts the per-bot
@@ -5,5 +6,5 @@ import { BotPlaceSettings } from '../../chat/panel/BotPlaceSettings'
  * `BotToolsPlaceSlot`, which sits at the end of the Tools section. Keep the name and the `profile` prop.
  */
 export function BotToolsPlaceSlot({ profile }: { profile: string }) {
-  return <BotPlaceSettings profile={profile} />
+  return isOnMac() ? <BotPlaceSettings profile={profile} /> : null
 }

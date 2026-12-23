@@ -1,5 +1,5 @@
 // electron-builder config (29). The mode comes from env, never from a flag a person can forget:
-// - local   (no CSC_LINK, no CSC_NAME): today's unsigned `dir` build, sealed ad hoc (scripts/adhoc-sign.cjs);
+// - local   (no CSC_LINK, no CSC_NAME): today's unsigned `dir` build, sealed by us (scripts/seal-app.cjs);
 // - signed  (CSC_NAME or CSC_LINK, no NISSO_RELEASE): Developer ID + hardened runtime, dmg+zip, no notarization;
 // - release (NISSO_RELEASE=1): signed + notarized + a draft GitHub release. Fails loudly when a secret is missing.
 // PUBLISH_BUILD=1 (scripts/release/publish.mjs) is a local build that ships to users: it passes the same guards.
@@ -109,6 +109,8 @@ module.exports = (envArg, identity = IDENTITY_FILE, asarExcludes, scanOut, lockA
     // Electron's own UI strings: only the app's languages (the other ~50 .lproj locale packs are dead weight).
     electronLanguages: ['en', 'hu'],
     extraResources: [
+      // Read by the previous version's updater, which downloads the engine this app needs before it installs it.
+      { from: 'engine.lock.json', to: 'engine.lock.json' },
       { from: 'build/THIRD_PARTY_NOTICES.txt', to: 'THIRD_PARTY_NOTICES.txt' },
       // Liquid Glass behind the tab at the side of the screen (scripts/make-glass.sh).
       { from: 'build/glass.node', to: 'glass.node' },
@@ -119,8 +121,8 @@ module.exports = (envArg, identity = IDENTITY_FILE, asarExcludes, scanOut, lockA
       { from: 'engine/plugins/claude-subscription-directsdk', to: 'engine-plugins/claude-subscription-directsdk', filter: ['**/*', '!**/__pycache__/**'] },
       { from: 'engine/importer', to: 'engine-importer', filter: ['**/*', '!**/__pycache__/**'] }
     ],
-    // Local: seal ad hoc. Signed: only make node-pty's spawn-helper executable before electron-builder signs.
-    afterPack: signed ? 'scripts/chmod-pty-helper.cjs' : 'scripts/adhoc-sign.cjs',
+    // Local: seal it ourselves. Signed: only make node-pty's spawn-helper executable before electron-builder signs.
+    afterPack: signed ? 'scripts/chmod-pty-helper.cjs' : 'scripts/seal-app.cjs',
     // Signed and release: a failed signing (bad .p12, wrong password) stops the build instead of uploading an unsigned DMG.
     forceCodeSigning: signed,
     mac,

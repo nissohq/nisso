@@ -7,6 +7,7 @@ import { FailedLine, newestFirst } from '../projects/ProjectTabs'
 import { useProjectItems } from '../projects/useProjectItems'
 import { useProjects } from '../projects/useProjects'
 import { SidebarConversation } from '../shell/SidebarConversation'
+import { OtherWorkList } from '../machines/OtherWorkList'
 import { useUnread } from './unread'
 import { usePagedSessions } from './usePagedSessions'
 import '../projects/projects.css'
@@ -48,6 +49,7 @@ export function ConversationsPage({ bots, bot, onBot, isReady, ofBot }: {
         <ProjectFilter value={choice} onChange={setChoice} />
         <BotPicker bots={bots} value={bot} onChange={onBot} />
       </header>
+      <OtherWorkList of="sessions" bot={bot} />
       {bot ? (
         <div className="pj-conv-bot">
           {isFew}

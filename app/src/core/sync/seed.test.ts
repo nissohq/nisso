@@ -115,6 +115,25 @@ describe('seed: Mac -> VPS', () => {
     expect(fs.statSync(join(vps, '.env')).mode & 0o777).toBe(0o600)
   })
 
+  it('leaves a skill\'s own Python environment behind, and brings back no bundled skill the owner had removed', async () => {
+    const mac = macHome()
+    const env = join(mac, 'profiles', 'finder', 'skills', 'ads', '.venv')
+    put(join(env, 'pyvenv.cfg'), 'home = /opt/homebrew')
+    put(join(env, 'lib', 'SKILL.md'), 'not a skill')
+    put(join(mac, 'profiles', 'finder', 'skills', 'ads', 'SKILL.md'), 'ads')
+    const out = join(tmp(), 'seed')
+    const m = await collectSeed({ home: mac, profiles: ['finder'], out, snapshot, nissoMemory: false })
+    expect(m.bots[0].files.map((f) => f.rel).filter((r) => r.includes('ads'))).toEqual(['skills/ads/SKILL.md'])
+    const vps = tmp('vps-')
+    const createProfile = async (name: string) => put(join(vps, 'profiles', name, 'skills', 'bundled', 'SKILL.md'), 'bundled')
+    expect(await applySeed({ dir: out, home: vps, backupDir: tmp(), createProfile })).toEqual(seedCounts(m))
+    expect(fs.existsSync(join(vps, 'profiles', 'finder', 'skills', 'bundled', 'SKILL.md'))).toBe(false)
+    // Again onto the same VPS: what a bot there has more of is its own, and no reason to stop.
+    put(join(vps, 'profiles', 'finder', 'skills', 'own', 'SKILL.md'), 'made there')
+    expect(await applySeed({ dir: out, home: vps, backupDir: tmp(), createProfile })).toEqual(seedCounts(m))
+    expect(fs.existsSync(join(vps, 'profiles', 'finder', 'skills', 'own', 'SKILL.md'))).toBe(true)
+  })
+
   it('refuses a seed whose file does not match its manifest, or names a path outside the shared set', async () => {
     const mac = macHome()
     const out = join(tmp(), 'seed')

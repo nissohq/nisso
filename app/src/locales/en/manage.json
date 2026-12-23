@@ -232,7 +232,14 @@
       "tokens": "{{size}} tokens",
       "provider": "Provider",
       "model": "Model",
-      "saveDesc": "Asks for confirmation before saving."
+      "saveDesc": "Asks for confirmation before saving.",
+      "add": "Add a provider",
+      "addDesc": "With an API key, or a model on your own Mac.",
+      "addDescVps": "With a subscription, an API key, or your own model server.",
+      "addClose": "Close",
+      "added": "{{model}} is set. New conversations use it.",
+      "macOnly": "This model runs on your Mac. On the VPS this bot can't answer with it.",
+      "onVps": "This bot's model runs on your Mac, so it can't answer here on the VPS. Choose another model for it; the change applies on the Mac too."
     }
   }
 }

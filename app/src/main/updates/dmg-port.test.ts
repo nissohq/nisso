@@ -68,7 +68,7 @@ beforeEach(() => {
 })
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
 
-function mk(opts: { feed?: object; dmg?: Buffer; dmgRes?: Partial<FetchResponse>; feedRes?: Partial<FetchResponse>; current?: string; writable?: boolean; exe?: string; broken?: boolean; plist?: { id?: string; version?: string } } = {}) {
+function mk(opts: { feed?: object; dmg?: Buffer; dmgRes?: Partial<FetchResponse>; feedRes?: Partial<FetchResponse>; current?: string; writable?: boolean; exe?: string; broken?: boolean; plist?: { id?: string; version?: string }; lock?: object | null; prepareEngine?: (lock: unknown, onPercent: (n: number) => void) => Promise<void> } = {}) {
   const fetch = vi.fn(async (url: string) => (url === FEED_URL ? res(opts.feed ?? feedOf(), opts.feedRes) : res(opts.dmg ?? DMG, { url: CDN_URL, ...opts.dmgRes })))
   const calls: string[][] = []
   const run = vi.fn(async (cmd: string, args: string[]) => {
@@ -78,6 +78,10 @@ function mk(opts: { feed?: object; dmg?: Buffer; dmgRes?: Partial<FetchResponse>
       fs.mkdirSync(path.join(mp, 'Nisso.app', 'Contents'), { recursive: true })
       fs.writeFileSync(path.join(mp, 'Nisso.app', 'Contents', 'Info.plist'), 'plist')
       fs.symlinkSync('/Applications', path.join(mp, 'Applications'))
+      if (opts.lock !== null) {
+        fs.mkdirSync(path.join(mp, 'Nisso.app', 'Contents', 'Resources'), { recursive: true })
+        fs.writeFileSync(path.join(mp, 'Nisso.app', 'Contents', 'Resources', 'engine.lock.json'), JSON.stringify(opts.lock ?? { schema: 1 }))
+      }
     }
     if (cmd.endsWith('hdiutil') && args[0] === 'detach') {
       for (const n of fs.readdirSync(args.at(-1)!)) fs.rmSync(path.join(args.at(-1)!, n), { recursive: true, force: true })
@@ -107,7 +111,8 @@ function mk(opts: { feed?: object; dmg?: Buffer; dmgRes?: Partial<FetchResponse>
     openPath,
     quit,
     writable: async () => opts.writable ?? true,
-    tmpDir: root
+    tmpDir: root,
+    prepareEngine: opts.prepareEngine
   })
   const events: [string, unknown][] = []
   for (const ev of ['checking-for-update', 'update-available', 'update-not-available', 'download-progress', 'update-downloaded', 'error'] as const) port.on(ev, (a) => events.push([ev, a]))
@@ -248,6 +253,42 @@ describe('check and download', () => {
     expect(listUpdates()).toEqual(['update-1.4.0.dmg'])
     expect(fs.readFileSync(path.join(updatesDir(), 'update-1.4.0.dmg'))).toEqual(DMG)
     expect(m.fetch).toHaveBeenLastCalledWith(DMG_URL, expect.objectContaining({ signal: expect.any(AbortSignal) }))
+  })
+
+  it('the engine the new app pins is downloaded before the update counts as ready', async () => {
+    const seen: unknown[] = []
+    const m = mk({
+      lock: { schema: 1, packs: 'new' },
+      prepareEngine: async (lock, onPercent) => {
+        seen.push(lock)
+        expect(m.names()).not.toContain('update-downloaded')
+        onPercent(50)
+      }
+    })
+    await checkAndDownload(m)
+    expect(seen).toEqual([{ schema: 1, packs: 'new' }])
+    expect(m.events).toContainEqual(['download-progress', { percent: 50, part: 'engine' }])
+    expect(m.events.at(-1)).toEqual(['update-downloaded', expect.objectContaining({ version: '1.4.0', engineLater: false })])
+    // The DMG was mounted read-only for it, and is unmounted again.
+    expect(m.calls.filter((c) => c[1] === 'attach').every((c) => c.includes('-readonly'))).toBe(true)
+    expect(fs.readdirSync(root).filter((n) => n.startsWith('nisso-update-'))).toEqual([])
+  })
+
+  it('an engine that cannot be downloaded, or a DMG without a lock, never holds the app update back', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    for (const o of [{ prepareEngine: async () => Promise.reject(new Error('offline')) }, { lock: null }]) {
+      fs.rmSync(userData, { recursive: true, force: true })
+      const m = mk(o)
+      await checkAndDownload(m)
+      expect(m.names()).not.toContain('error')
+      expect(m.events.at(-1)).toEqual(['update-downloaded', expect.objectContaining({ engineLater: true })])
+      expect(fs.readdirSync(root).filter((n) => n.startsWith('nisso-update-'))).toEqual([])
+      // It installs all the same, and the next check still says so.
+      await m.port.checkForUpdates()
+      expect(m.events.at(-1)).toEqual(['update-downloaded', expect.objectContaining({ engineLater: true })])
+      expect(await m.port.quitAndInstall()).toBe('installing')
+    }
+    quiet.mockRestore()
   })
 
   it('automatic download off: available only, then downloadUpdate fetches it', async () => {
@@ -393,8 +434,9 @@ describe('install', () => {
     expect(m.spawnDetached).not.toHaveBeenCalled()
     expect(m.quit).not.toHaveBeenCalled()
     expect(beforeQuit).not.toHaveBeenCalled()
-    // Only the check's clean-up ran: nothing was mounted or copied.
-    expect(m.calls.filter((c) => c[0] !== '/bin/rm')).toEqual([])
+    // Mounted once, after the download, to read the engine lock; nothing was copied.
+    expect(m.calls.filter((c) => c[1] === 'attach')).toHaveLength(1)
+    expect(m.calls.some((c) => c[0].endsWith('ditto'))).toBe(false)
   })
 
   it('not running from an .app bundle: manual too', async () => {

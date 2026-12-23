@@ -60,7 +60,7 @@ export function pinnedFetch(origin: string, pin: string): typeof fetch {
     const socket = await pinnedSocket(host, port, pin)
     const headers: Record<string, string> = {}
     new Headers(init.headers).forEach((v, k) => (headers[k] = v))
-    const body = typeof init.body === 'string' ? init.body : init.body == null ? undefined : String(init.body)
+    const body = typeof init.body === 'string' || init.body instanceof Uint8Array ? init.body : init.body == null ? undefined : String(init.body)
     if (body !== undefined) headers['content-length'] = String(Buffer.byteLength(body))
     return new Promise<Response>((resolve, reject) => {
       // Plain HTTP over the socket that is already encrypted and verified (https.request would judge it by the CAs).

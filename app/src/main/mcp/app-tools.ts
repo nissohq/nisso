@@ -62,7 +62,7 @@ export function registerAppTools(server: McpServer, apps: AppToolsService, profi
       const r = await apps.publishApp(profile, { path, title, slug: str(a.slug, 'slug'), note: str(a.note, 'note'), ...(service === undefined ? {} : { service: service as number }) })
       // It is published already: the project must not turn that into an error.
       await projects?.appMade(profile, sessionArg(a), r, projectArg(a)).catch((e) => console.error('[projects] an app could not be linked', e instanceof Error ? e.message : e))
-      return { ...r, note: `Works only on ${owner}'s computer. The app's data stays on their computer.` }
+      return { ...r, note: r.url ? `Works only on ${owner}'s computer. The app's data stays on their computer.` : `${owner} opens it on the "${uiNames.publishedApps()}" page of ${IDENTITY.productName}; it has no link.` }
     })
   )
 

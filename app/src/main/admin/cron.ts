@@ -1,6 +1,7 @@
 import type { CronJob, CronJobInput, CronJobUpdates, CronRun } from '../../shared/cron'
 import { EngineHttpError, type EngineHttp } from '../engine-api/http'
 import { AdminError } from './admin'
+import { updateCronJob } from '../../core/cron-update'
 import { ownProfiles, SHARE_PROFILE } from '../../shared/sharing'
 import { cronElsewhere, cronHome, cronMove as moveJob, cronMoving, cronOwnerPause } from '../../core/sync/guard'
 
@@ -9,6 +10,8 @@ type Http = Pick<EngineHttp, 'get' | 'send'>
 const DEFAULT_PROFILE = 'default'
 /** Nisso has no messaging channels: a job's results and its failure notices go to the app, whatever was asked. */
 const APP_DELIVER = 'local'
+/** The engine answers a manual start only when the run is over; a refusal comes at once. No answer by then: it runs. */
+export const TRIGGER_WAIT_MS = 5_000
 
 /** Same mapping as the other admin calls: 404 -> notfound, other HTTP errors -> http. */
 async function wrap<T>(p: Promise<T>): Promise<T> {
@@ -107,13 +110,23 @@ export function createCronAdmin(http: Http) {
     if (updates && Object.hasOwn(updates, 'deliver')) updates = { ...updates, deliver: APP_DELIVER }
     // An empty one is cleared (failures then go where the results go); any other goes to the app.
     if (updates && Object.hasOwn(updates, 'failure_deliver') && updates.failure_deliver) updates = { ...updates, failure_deliver: APP_DELIVER }
-    return wrap(http.send<CronJob>('PUT', job(id), { updates }, q(profile)))
+    return wrap(updateCronJob<CronJob>(http, String(id), updates as Record<string, unknown>, q(profile)))
   }
 
-  const action = (name: 'pause' | 'resume' | 'trigger' | 'cancel') => async (id: string, profile?: string): Promise<void> => {
+  const action = (name: 'pause' | 'resume' | 'cancel') => async (id: string, profile?: string): Promise<void> => {
     await assertOwnJob(id, profile)
     if ((name === 'pause' || name === 'resume') && cronOwnerPause(profile || DEFAULT_PROFILE, id, name === 'pause')) return
     await wrap(http.send('POST', `${job(id)}/${name}`, undefined, q(profile)))
+  }
+
+  /** Resolves when the run has started (or is already over), rejects when the engine refused it or cannot be reached. */
+  async function cronTrigger(id: string, profile?: string): Promise<void> {
+    await assertOwnJob(id, profile)
+    const run = wrap(http.send('POST', `${job(id)}/trigger`, undefined, q(profile)))
+    let timer: NodeJS.Timeout | undefined
+    const runs = new Promise<void>((r) => (timer = setTimeout(r, TRIGGER_WAIT_MS)))
+    // Its later end (most often our own timeout) says nothing about the run: the job's own state does. The race handles it.
+    await Promise.race([run, runs]).finally(() => clearTimeout(timer))
   }
 
   /** Task 8: the job's home becomes the other machine (`to`); the sync hands it over. */
@@ -135,7 +148,7 @@ export function createCronAdmin(http: Http) {
     cronUpdate,
     cronPause: action('pause'),
     cronResume: action('resume'),
-    cronTrigger: action('trigger'),
+    cronTrigger,
     cronCancel: action('cancel'),
     cronMove,
     cronDelete

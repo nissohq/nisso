@@ -7,7 +7,10 @@ export const CHEAPEST_MODEL: Record<string, string> = {
   'openai-api': 'gpt-5-mini',
   // The Claude subscription plugin (its catalog lists Haiku 5.5).
   'claude-subscription-directsdk-experimental': 'claude-haiku-5-5',
-  openrouter: 'anthropic/claude-haiku-4.5'
+  openrouter: 'anthropic/claude-haiku-4.5',
+  // The engine's own picks for side work. Kimi has none: which models a key may use depends on the kind of key.
+  gemini: 'gemini-3.6-flash',
+  deepseek: 'deepseek-flash'
 }
 
 /** The cheapest model of `provider`, or null when the app has none for it. */

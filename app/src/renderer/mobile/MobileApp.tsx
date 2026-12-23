@@ -14,7 +14,7 @@ import { BackBar } from './BackBar'
 import { isHosted } from './platform'
 import { setFirstMessage } from './firstMessage'
 import { MoreScreen } from './MoreScreen'
-import { PairScreen } from './PairScreen'
+import { PairScreen, ViewPairScreen } from './PairScreen'
 import { resyncPush, syncAppBadge } from './push-client'
 import { ResumeKeyProvider } from './resume'
 import { DocScreen } from './docs/DocScreen'
@@ -113,7 +113,8 @@ export interface MobileScreens {
   more?: (route: Extract<MobileRoute, { tab: 'more' }>) => ReactNode
 }
 
-export function MobileApp({ bridge, screens, pairCode }: { bridge?: Bridge; screens?: MobileScreens; pairCode?: string }) {
+/** `view`: the Mac's own view of the VPS, which the Mac pairs. */
+export function MobileApp({ bridge, screens, pairCode, view = false }: { bridge?: Bridge; screens?: MobileScreens; pairCode?: string; view?: boolean }) {
   const client = bridge ?? (window as unknown as { __nissoBridge: Bridge }).__nissoBridge
   const [paired, setPaired] = useState(() => client.paired())
   const embedded = parseDocEmbed(useRawHash())
@@ -125,6 +126,7 @@ export function MobileApp({ bridge, screens, pairCode }: { bridge?: Bridge; scre
   if (!paired) {
     // The app around it goes to its own pairing.
     if (isHosted()) return null
+    if (view) return <ViewPairScreen />
     return (
       <PairScreen
         initialCode={pairCode}

@@ -42,6 +42,11 @@ const USAGE = [
   '  edge selfsign <host>  the self-signed certificate for the edge when no ACME challenge can reach this box',
   '  devices <op>     paired devices: add (stdin JSON, a Mac over SSH) | list | revoke <id> | revoke-all | pair-code',
   '  channels clean-files  remove the messaging channels from the bots\' files (the gateway unit\'s ExecStartPre); prints the count',
+  '  memory run       the memory service (Postgres, Hindsight, the gate); the hindsight unit runs it',
+  '  memory call <name>  one step of a copy or a switch (stdin: its argument as JSON) | drop-dir | expect-copy',
+  '  own <op>         a VPS with a Nisso of its own, set up from the Mac: init | state | choices | key | use | device | poll |',
+  '                   assistant | bot (stdin: the argument as JSON)',
+  '  engine providers  lay the app\'s model providers into every bot\'s home (the engine unit\'s ExecStartPre)',
   '  cron hold-missed  hold the runs missed while away until the brain heard from the Mac (the gateway unit\'s ExecStartPre)',
   '',
   `environment: ${SERVER_ENV.DATA} (the data dir, required), ${SERVER_ENV.BRIDGE_PORT}, ${SERVER_ENV.MCP_PORT},`,
@@ -141,7 +146,7 @@ export async function main(argv: string[], io: CliIo, deps: CliDeps = {}): Promi
   }
   const [cmd = 'serve', sub, ...rest] = argv
   const data = io.env[SERVER_ENV.DATA]
-  const known = cmd === 'serve' || cmd === 'homebase' || cmd === 'move' || cmd === 'hands' || cmd === 'sync' || cmd === 'devices' || cmd === 'edge' || cmd === 'channels' || cmd === 'cron' || cmd === 'help' || cmd === '--help'
+  const known = cmd === 'serve' || cmd === 'homebase' || cmd === 'move' || cmd === 'hands' || cmd === 'sync' || cmd === 'devices' || cmd === 'edge' || cmd === 'channels' || cmd === 'cron' || cmd === 'memory' || cmd === 'engine' || cmd === 'own' || cmd === 'help' || cmd === '--help'
   if (!known) return fail(`unknown command: ${cmd}`)
   if (cmd === 'help' || cmd === '--help') {
     io.stdout(`${USAGE}\n`)
@@ -214,6 +219,36 @@ export async function main(argv: string[], io: CliIo, deps: CliDeps = {}): Promi
         // Only the file steps (no engine API before the gateway); the brain does the jobs and tells the owner.
         const r = await cleanupChannels({ home: builtinLayout(data).home, dataDir: data, cron: null, log: (m) => err(`${m}\n`) })
         io.stdout(`${JSON.stringify({ removed: r.removed })}\n`)
+        return 0
+      }
+      case 'memory': {
+        if (sub === 'run' && !rest.length) {
+          const { runMemoryDaemon } = await import('./memory-daemon')
+          const stop = untilSignal()
+          const daemon = await runMemoryDaemon({ dataDir: data })
+          io.stdout(`${JSON.stringify({ ok: true })}\n`)
+          await stop
+          await daemon.stop()
+          return 0
+        }
+        const { memoryCommand } = await import('./memory-cli')
+        const r = await memoryCommand({ dataDir: data, stdin: io.stdin ?? readStdin }, sub ?? '', rest)
+        if (r === null) return fail(`unknown memory command: ${[sub, ...rest].join(' ')}`)
+        io.stdout(`${JSON.stringify(r.value)}\n`)
+        return 0
+      }
+      case 'own': {
+        const { ownCommand } = await import('./own-cli')
+        const r = await ownCommand({ dataDir: data, env: io.env, stdin: io.stdin ?? readStdin }, sub ?? '', rest)
+        if (r === null) return fail(`unknown own command: ${[sub, ...rest].join(' ')}`)
+        io.stdout(`${JSON.stringify(r)}\n`)
+        return 0
+      }
+      case 'engine': {
+        if (sub !== 'providers' || rest.length) return fail(`unknown engine command: ${[sub, ...rest].join(' ')}`)
+        const { ensureProviderPlugins } = await import('../main/engine/provider-plugins')
+        const { providerPluginsDir } = await import('./provider-plugins')
+        io.stdout(`${JSON.stringify({ written: ensureProviderPlugins(builtinLayout(data), providerPluginsDir()) })}\n`)
         return 0
       }
       case 'cron': {

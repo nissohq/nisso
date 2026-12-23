@@ -32,9 +32,14 @@ export function remoteHostOnScreen(pane: ReturnType<typeof usePane>, nav: { rout
   return profile && isRemote(profile) ? (parseRemote(profile)?.connection ?? null) : null
 }
 
+export type JoinedHost = Pick<ConnectionView, 'id' | 'hostName' | 'state'> & { bots: number; firstBot: string | null }
+
 /** The hosts shown in "Where I joined": every one that let this machine in (or did and ended); not those still asked. */
-export function useJoinedHosts(): ConnectionView[] {
-  return useGuestConnections().list.filter((c) => c.state !== 'joining')
+export function useJoinedHosts(): JoinedHost[] {
+  const { list } = useGuestConnections()
+  const { joined } = useHomeView()
+  if (joined) return joined.map((h) => ({ id: h.id, hostName: h.hostName, state: h.state as ConnectionView['state'], bots: h.bots, firstBot: null }))
+  return list.filter((c) => c.state !== 'joining').map((c) => ({ id: c.id, hostName: c.hostName, state: c.state, bots: c.bots.length, firstBot: c.bots[0]?.share ?? null }))
 }
 
 export type { HomeView }

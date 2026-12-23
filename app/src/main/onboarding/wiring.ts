@@ -16,6 +16,7 @@ import { StateFile } from '../state-file'
 import type { EnginePackKind } from '../../shared/engine'
 import { join } from 'node:path'
 import { deviceCancel, devicePoll, deviceStart, saveKeyAndModel, useSubscription } from './providers'
+import { useLocalModel } from './local-models'
 import { createClaudeLogin } from './claude-login'
 import { writeHindsightLlmFromMain } from '../engine/main-model'
 import { gatewayActiveAgents, idleRestarter } from '../engine/idle-restart'
@@ -55,6 +56,7 @@ export function createOnboarding(o: { prefs: Prefs; engine: Engine; http: Engine
       saveKeyAndModel({ http: o.http, admin, layout: o.engine.mode === 'builtin' ? layout : null, memory: o.prefs.get().engine.memory === 'hindsight' }, provider, key),
     claude: createClaudeLogin({ configDir: layout.claudeConfigDir, home: os.homedir() }),
     useSubscription: (provider) => useSubscription({ http: o.http, admin }, provider),
+    useLocal: (choice) => useLocalModel({ http: o.http, admin }, choice),
     device: {
       start: (provider) => deviceStart(o.http, provider),
       poll: (provider, sessionId) => devicePoll(o.http, provider, sessionId),

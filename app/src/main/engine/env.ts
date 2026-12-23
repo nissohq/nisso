@@ -73,7 +73,7 @@ export function childEnv(
   layout: BuiltinLayout,
   base: NodeJS.ProcessEnv = process.env,
   extra: Record<string, string> = {},
-  opts: { homeShim?: boolean; hindsightModels?: HindsightModelDirs; pg0Port?: number; memoryLocalDir?: string | null } = {}
+  opts: { homeShim?: boolean; hindsightModels?: HindsightModelDirs; pg0Port?: number; databaseUrl?: string; quiet?: boolean; memoryLocalDir?: string | null } = {}
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {}
   for (const [k, v] of Object.entries(base)) {
@@ -125,6 +125,16 @@ export function childEnv(
     // The engine's pg0 instance on the engine-picked port (hindsight_api/pg0.py parse_pg0_url: "pg0://<instance>:<port>"
     // -> pg0 start --name hindsight --port <port>): never pg0's own auto-pick, which may land on another postgres' port.
     if (opts.pg0Port !== undefined) env.HINDSIGHT_API_DATABASE_URL = `pg0://hindsight:${opts.pg0Port}`
+    // The VPS starts its Postgres itself (server/memory-daemon.ts).
+    if (opts.databaseUrl !== undefined) env.HINDSIGHT_API_DATABASE_URL = opts.databaseUrl
+    // A copy of the memory (core/memhome): it answers, but takes up no work and changes no table by itself.
+    if (opts.quiet) {
+      env.HINDSIGHT_API_WORKER_ENABLED = 'false'
+      env.HINDSIGHT_API_RUN_MIGRATIONS_ON_STARTUP = 'false'
+      // Its housekeeping queues work even without a worker: rows only the copy would have, so no switch could go through.
+      env.HINDSIGHT_API_CONSOLIDATION_RECONCILE_INTERVAL_SECONDS = '0'
+      env.HINDSIGHT_API_MENTAL_MODEL_REFRESH_TICK_SECONDS = '0'
+    }
     if (models) {
       env.HF_HUB_CACHE = models.hfHubCache
       env.HF_HUB_OFFLINE = '1'

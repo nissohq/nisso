@@ -38,10 +38,20 @@ describe('vps systemd units', () => {
     expect(u['hermesapp-hindsight.service']).not.toContain('ExecCondition')
   })
 
-  it('a dictation worker killed for memory does not take the brain with it; only the brain starts one', () => {
+  it('a child killed for memory does not take the brain or the memory service with it', () => {
     const u = units('hermesapp', { hindsight: true })
     expect(u['hermesapp-brain.service']).toMatch(/\[Service\]\n(?:.+\n)*OOMPolicy=continue\n/)
-    for (const s of ['engine', 'gateway', 'hindsight', 'edge']) expect(u[`hermesapp-${s}.service`], s).not.toContain('OOMPolicy')
+    expect(u['hermesapp-hindsight.service']).toContain('OOMPolicy=continue')
+    for (const s of ['engine', 'gateway', 'edge']) expect(u[`hermesapp-${s}.service`], s).not.toContain('OOMPolicy')
+  })
+
+  it('the memory service is run by the brain app, stops its own Postgres, and no engine restart touches it', () => {
+    const m = units('hermesapp', { hindsight: true })['hermesapp-hindsight.service']
+    expect(m).toContain('ExecStart=/home/hermesapp/node/bin/node /home/hermesapp/brain-app/index.mjs memory run')
+    expect(m).toContain('EnvironmentFile=/etc/default/hermesapp-brain')
+    expect(m).toContain('KillMode=mixed')
+    expect(engineSystemctl('hermesapp', { hindsight: true }).restart.join(' ')).not.toContain('hindsight')
+    expect(engineSystemctl('hermesapp', { hindsight: true }).stop.join(' ')).toContain('hermesapp-hindsight')
   })
 
   it('the brain env file carries the systemd engine, the app id, the ports and the owner login (gate 1)', () => {
@@ -93,10 +103,9 @@ describe('vps systemd units', () => {
       'hermesapp ALL=(root) NOPASSWD: /usr/bin/systemctl restart hermesapp-brain',
       'hermesapp ALL=(root) NOPASSWD: /usr/bin/systemctl start hermesapp-engine hermesapp-hindsight',
       'hermesapp ALL=(root) NOPASSWD: /usr/bin/systemctl start hermesapp-engine hermesapp-hindsight hermesapp-gateway',
-      'hermesapp ALL=(root) NOPASSWD: /usr/bin/systemctl stop hermesapp-gateway hermesapp-engine hermesapp-hindsight',
-      'hermesapp ALL=(root) NOPASSWD: /usr/bin/systemctl restart hermesapp-engine hermesapp-hindsight hermesapp-gateway'
+      'hermesapp ALL=(root) NOPASSWD: /usr/bin/systemctl stop hermesapp-gateway hermesapp-engine hermesapp-hindsight'
     ])
-    expect(Object.values(engineSystemctl('hermesapp')).length + 4).toBe(lines.length)
+    expect(Object.values(engineSystemctl('hermesapp')).length + 3).toBe(lines.length)
     expect(() => units('x y')).toThrow()
   })
 
@@ -189,7 +198,14 @@ describe('vps systemd units', () => {
     expect(gw).toContain(`ExecStartPre=${pre}`)
     expect(gw.indexOf('ExecCondition=')).toBeLessThan(gw.indexOf('ExecStartPre='))
     expect(gw.indexOf('ExecStartPre=')).toBeLessThan(gw.indexOf('ExecStart='))
-    for (const s of ['engine', 'brain', 'hindsight', 'edge']) expect(u[`hermesapp-${s}.service`], s).not.toContain('ExecStartPre')
+    for (const s of ['brain', 'hindsight', 'edge']) expect(u[`hermesapp-${s}.service`], s).not.toContain('ExecStartPre')
+  })
+
+  it('every engine start first gets the app\'s model providers, and starts without them when that fails', () => {
+    const e = units('hermesapp', { hindsight: true })['hermesapp-engine.service']
+    const pre = 'ExecStartPre=-/usr/bin/env -u HERMES_HOME HERMESAPP_DATA=/home/hermesapp/brain /home/hermesapp/node/bin/node /home/hermesapp/brain-app/index.mjs engine providers'
+    expect(e).toContain(pre)
+    expect(e.indexOf(pre)).toBeLessThan(e.indexOf('ExecStart='))
   })
 
   it('B7: every gateway start first holds the runs it missed while away, after the channels step and before the gateway', () => {

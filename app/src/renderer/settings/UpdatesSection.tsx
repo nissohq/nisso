@@ -57,15 +57,18 @@ export function UpdatesSection() {
       .finally(() => setBusy(false))
   }
 
+  const engineOnly = state.engineReady && (state.phase === 'idle' || state.phase === 'error' || state.phase === 'checking')
+
   const status = (): string => {
     if (!state.enabled) return t('updates.settings.status.disabled')
+    if (engineOnly) return t('updates.settings.status.engineReady')
     switch (state.phase) {
       case 'ready':
-        return t('updates.settings.status.ready', { version })
+        return t(state.engineLater ? 'updates.settings.status.readyEngineLater' : 'updates.settings.status.ready', { version })
       case 'checking':
         return t('updates.settings.status.checking')
       case 'downloading':
-        return t('updates.settings.status.downloading', { version, percent: state.percent ?? 0 })
+        return t(state.part === 'engine' ? 'updates.settings.status.downloadingEngine' : 'updates.settings.status.downloading', { version, percent: state.percent ?? 0 })
       case 'available':
         return t('updates.settings.status.available', { version })
       case 'error':
@@ -85,9 +88,9 @@ export function UpdatesSection() {
   }
 
   const action =
-    state.phase === 'ready' ? (
+    state.phase === 'ready' || engineOnly ? (
       <Btn disabled={busy || state.installing} onClick={() => restart(false)}>
-        {state.installing ? t('updates.banner.installing') : t('updates.settings.restart')}
+        {state.installing ? t('updates.banner.installing') : t(engineOnly ? 'updates.banner.restart' : 'updates.settings.restart')}
       </Btn>
     ) : state.phase === 'available' ? (
       <Btn disabled={busy} onClick={() => call(() => window.nisso.updateDownload())}>

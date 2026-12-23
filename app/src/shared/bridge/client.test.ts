@@ -45,7 +45,7 @@ const json = (status: number, body: unknown) =>
 
 const ownCalls = () => ({ openExternal: vi.fn(async () => {}), copyText: vi.fn(async () => {}) })
 
-function setup(fetchImpl = vi.fn(() => json(200, { ok: true, value: 1 }))) {
+function setup(fetchImpl = vi.fn(() => json(200, { ok: true, value: 1 })), more: { desk?: boolean } = {}) {
   const store = new Map<string, string>()
   const storage = {
     getItem: (k: string) => store.get(k) ?? null,
@@ -60,7 +60,8 @@ function setup(fetchImpl = vi.fn(() => json(200, { ok: true, value: 1 }))) {
     fetch: fetchImpl as unknown as typeof fetch,
     WebSocket: FakeWS as unknown as typeof WebSocket,
     client: own,
-    onUnauthorized
+    onUnauthorized,
+    ...more
   })
   return { client, store, fetchImpl, onUnauthorized, own }
 }
@@ -240,6 +241,21 @@ describe('bridge client', () => {
     expect(FakeWS.instances).toHaveLength(2)
     FakeWS.instances[1].open()
     expect(JSON.parse(FakeWS.instances[1].sent[0])).toEqual({ type: 'hello', token: 'tok', visible: true })
+  })
+
+  it('the Mac app\'s own view keeps its socket when its window shows again', () => {
+    const { client, store } = setup(undefined, { desk: true })
+    store.set('nisso.mobile.token', 'tok')
+    ;(client.api as any).onInbox(() => {})
+    const ws = FakeWS.instances[0]
+    ws.open()
+    client.setVisible(false)
+    client.setVisible(true)
+    expect(FakeWS.instances).toEqual([ws])
+    expect(JSON.parse(ws.sent.at(-1)!)).toEqual({ type: 'visibility', visible: true })
+    ws.drop()
+    client.setVisible(true)
+    expect(FakeWS.instances).toHaveLength(2)
   })
 
   it('403 without a body error shows the Tailscale message; with one shows it', async () => {

@@ -392,3 +392,21 @@ describe('projects', () => {
     expect(document.querySelector('.pj-tag')).toBeNull()
   })
 })
+
+test('an item of the VPS is in the list with its machine, cannot be put off here, and paging does not go to it', async () => {
+  window.nisso = { bots: vi.fn(async () => []), taskDetail: vi.fn(async () => ({ task: { id: 't1', title: 'First', status: 'blocked' }, comments: [], attachments: [], events: [] })), othersInbox: vi.fn(async () => [{ id: 'v', kind: 'vps', items: [], names: {} }]) } as unknown as NissoApi
+  const onSelect = vi.fn()
+  const host = { openItem: vi.fn(), openTask: vi.fn(), open: vi.fn(), close: vi.fn(), selectedKey: null }
+  const there = item({ key: '@v|kanban:main:t9', title: 'There', taskId: 't9', machine: { id: 'v', kind: 'vps', bot: 'Anna' } })
+  const view = (key: string | null) => <PaneHostProvider value={host}><InboxPage items={[item({}), there]} selectedKey={key} onSelect={onSelect} /></PaneHostProvider>
+  const { rerender } = render(view(null))
+  const row = (await screen.findByRole('button', { name: /There/ })).closest('li')!
+  expect(await within(row).findByText('VPS')).toBeInTheDocument()
+  expect(within(row).getByText('Anna')).toBeInTheDocument()
+  expect(within(screen.getByRole('button', { name: /First/ })).getByText('Mac')).toBeInTheDocument()
+  expect(within(row).queryByRole('button', { name: /snooze/i })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: /There/ }))
+  expect(onSelect).toHaveBeenCalledWith('@v|kanban:main:t9')
+  rerender(view('kanban:main:t1'))
+  expect(screen.getByText('1 / 1')).toBeInTheDocument()
+})

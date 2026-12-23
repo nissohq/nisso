@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Publishes an app update (29): builds the local (ad hoc signed) app, wraps it in a DMG, writes the update feed
+// Publishes an app update (29): builds the local app (sealed with Nisso's own key, scripts/seal-app.cjs), wraps it in a DMG, writes the update feed
 // (latest-nisso.json) and creates the GitHub release the app's updater reads (src/main/updates/dmg-port.ts).
 //
 //   ENGINE_SIGNING_KEY=<key.pem> pnpm release:publish --notes notes.json [--dry-run]

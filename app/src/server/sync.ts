@@ -1,3 +1,4 @@
+import { providerPluginsDir } from './provider-plugins'
 import { SERVER_ENV, VPS_USER } from '../shared/legacy-names'
 import fs from 'node:fs'
 import { join, sep } from 'node:path'
@@ -21,7 +22,7 @@ async function engineCreateProfile(dataDir: string, env: NodeJS.ProcessEnv, name
   const layout = builtinLayout(dataDir)
   const engine =
     env[SERVER_ENV.ENGINE] === 'systemd'
-      ? systemdEngine({ layout, exec: nodeExec(), appId: env[SERVER_ENV.APP_ID] || VPS_USER, packDir: VPS_PATHS.enginePack })
+      ? systemdEngine({ layout, exec: nodeExec(), appId: env[SERVER_ENV.APP_ID] || VPS_USER, packDir: VPS_PATHS.enginePack, providerPluginsDir: providerPluginsDir() })
       : (await import('../main/engine/builtin')).createBuiltinEngine({ layout, memoryBackend: () => 'nisso' })
   const r = await engine.cli(['profile', 'create', name, '--no-alias', '--no-credentials'])
   if (r.code !== 0) throw new Error(`profile create ${name} failed (${r.code})`)

@@ -232,7 +232,14 @@
       "tokens": "{{size}} token",
       "provider": "Provider",
       "model": "Modell",
-      "saveDesc": "Mentés előtt megerősítést kér."
+      "saveDesc": "Mentés előtt megerősítést kér.",
+      "add": "Szolgáltató hozzáadása",
+      "addDesc": "API-kulccsal, vagy a saját Maceden futó modellel.",
+      "addDescVps": "Előfizetéssel, API-kulccsal vagy saját modellszerverrel.",
+      "addClose": "Bezárás",
+      "added": "{{model}} beállítva. Az új beszélgetések már ezt használják.",
+      "macOnly": "Ez a modell a Maceden fut. A VPS-en ezzel nem tud válaszolni a bot.",
+      "onVps": "Ennek a botnak a modellje a Maceden fut, ezért itt, a VPS-en nem tud válaszolni. Válassz neki másik modellt; a csere a Macen is érvényes lesz."
     }
   }
 }

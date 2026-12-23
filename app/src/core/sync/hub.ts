@@ -1,4 +1,6 @@
 import type http from 'node:http'
+import { readLiveAnswer, readLiveAsk, type LiveQueue, type LiveSource } from './live'
+import { readRecord, type AppSide } from './apps-sync'
 import { wireDoc, type DocStore, type PushFile, type PushOp } from './doc-store'
 import { BOT_NAME, parseDocPath } from './docs'
 import type { SyncVersion } from '../../shared/sync'
@@ -8,6 +10,7 @@ import { MEM_FILES } from './memory-items'
 import type { MemStore } from './memory-store'
 import { MEMORY_BACKENDS, type MemoryBackend } from '../../shared/engine'
 import { hubCheckToken } from './pair'
+import { isTreePath, MAX_FILE, type Tree } from './tree'
 import { parseVersion, skewOf } from './version'
 
 export interface SyncDevice {
@@ -49,6 +52,38 @@ export interface HubOptions {
   docs?: DocStore
   /** The shared memory (§7); without it the memory routes answer 404. */
   mem?: MemStore
+  /** The folders that both machines have (spec 2026-12-23): this machine's side; without it these routes answer 404. */
+  trees?: Partial<Record<TreeName, Tree>>
+  /** The published apps here; without it their route answers 404. */
+  apps?: AppSide
+  /** Live data of the published apps: what this machine's pages ask the Mac, and this machine's own services. */
+  live?: { queue: LiveQueue; serve: LiveSource }
+}
+
+export const TREES = ['docs', 'apps'] as const
+export type TreeName = (typeof TREES)[number]
+
+/** What a file route is asked: in a header (base64url JSON), so that no file name is in an address, nor in a log of them. */
+export const FILE_HEADER = 'x-nisso-file'
+export interface FileAsk {
+  path: string
+  sha: string
+  expect?: string | null
+  at?: number
+}
+export const encodeAsk = (a: FileAsk): string => Buffer.from(JSON.stringify(a)).toString('base64url')
+
+function fileAsk(req: http.IncomingMessage): FileAsk {
+  const h = req.headers[FILE_HEADER]
+  let a: Partial<FileAsk> | null = null
+  try {
+    a = JSON.parse(Buffer.from(typeof h === 'string' ? h : '', 'base64url').toString('utf8')) as Partial<FileAsk>
+  } catch {
+    /* refused below */
+  }
+  const isSha = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v)
+  if (!a || !isTreePath(a.path) || !isSha(a.sha) || (a.expect != null && !isSha(a.expect))) throw new BadRequest('bad file')
+  return { path: a.path, sha: a.sha, expect: a.expect ?? null, at: typeof a.at === 'number' && Number.isFinite(a.at) ? a.at : Date.now() }
 }
 
 const MAX_BODY = 2 * 1024 * 1024
@@ -64,7 +99,7 @@ function send(res: http.ServerResponse, status: number, body: unknown): void {
   res.end(data)
 }
 
-function body(req: http.IncomingMessage, max = MAX_BODY): Promise<Record<string, unknown>> {
+function bytes(req: http.IncomingMessage, max: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
     let size = 0
@@ -77,16 +112,19 @@ function body(req: http.IncomingMessage, max = MAX_BODY): Promise<Record<string,
       }
       chunks.push(c)
     })
-    req.on('end', () => {
-      try {
-        const v = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}
-        resolve(v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
-      } catch {
-        reject(new BadRequest('bad json'))
-      }
-    })
+    req.on('end', () => resolve(Buffer.concat(chunks)))
     req.on('error', reject)
   })
+}
+
+async function body(req: http.IncomingMessage, max = MAX_BODY): Promise<Record<string, unknown>> {
+  const raw = await bytes(req, max)
+  try {
+    const v = raw.length ? JSON.parse(raw.toString('utf8')) : {}
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
+  } catch {
+    throw new BadRequest('bad json')
+  }
 }
 
 export function createHub(o: HubOptions): Hub {
@@ -147,6 +185,71 @@ export function createHub(o: HubOptions): Hub {
         const since = Number(q.get('since') ?? 0)
         send(res, 200, { time, ...docs.changes(Number.isFinite(since) && since >= 0 ? since : 0) })
         return true
+      }
+      const file = /^\/api\/sync\/files\/(docs|apps)\/(list|read|write|trash)$/.exec(pathname)
+      const tree = file && o.trees?.[file[1] as TreeName]
+      if (file && tree && req.method === (file[2] === 'list' ? 'GET' : 'POST')) {
+        if (file[2] === 'list') {
+          send(res, 200, { time, list: await tree.list() })
+          return true
+        }
+        const a = fileAsk(req)
+        const data = await bytes(req, file[2] === 'write' ? MAX_FILE : MAX_BODY)
+        if (device?.gone?.()) throw new Gone()
+        if (file[2] === 'write') send(res, 200, { time, answer: await tree.write(a.path, data, a.sha, a.expect ?? null, a.at as number) })
+        else if (file[2] === 'trash') send(res, 200, { time, ok: await tree.trash(a.path, a.sha) })
+        else {
+          const found = await tree.read(a.path, a.sha)
+          if (!found) send(res, 200, { time, gone: true })
+          else {
+            res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': found.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+            res.end(found)
+          }
+        }
+        return true
+      }
+      if (o.apps && req.method === 'POST' && pathname === '/api/sync/apps') {
+        const b = await read()
+        const slug = String(b.slug ?? '')
+        const expect = typeof b.expect === 'string' ? b.expect : null
+        const isSlug = (v: string): boolean => /^[a-z0-9][a-z0-9-]{0,63}$/.test(v)
+        const isN = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= 999_999
+        if (b.op === 'list') send(res, 200, { time, ...(await o.apps.records()) })
+        else if (b.op === 'put') {
+          const rec = readRecord(b.record)
+          if (!rec) throw new BadRequest('bad app')
+          send(res, 200, { time, ok: await o.apps.put(rec, expect) })
+        } else if (b.op === 'clear' && isSlug(slug) && isN(b.n)) send(res, 200, { time, ok: await o.apps.clear(slug, b.n) })
+        else if (!isSlug(slug) || expect === null) throw new BadRequest('bad app')
+        else if (b.op === 'renumber' && isN(b.from) && isN(b.to)) send(res, 200, { time, ok: await o.apps.renumber(slug, b.from, b.to, expect) })
+        else if (b.op === 'rename' && isSlug(String(b.to))) send(res, 200, { time, ok: await o.apps.rename(slug, String(b.to), expect) })
+        else if (b.op === 'remove') send(res, 200, { time, ok: await o.apps.remove(slug, expect) })
+        else throw new BadRequest('bad app')
+        return true
+      }
+      if (o.live && req.method === 'POST' && pathname.startsWith('/api/sync/live/')) {
+        if (pathname === '/api/sync/live/ask') {
+          const ask = readLiveAsk((await read()).ask)
+          if (!ask) throw new BadRequest('bad ask')
+          send(res, 200, { time, answer: await o.live.serve(ask) })
+          return true
+        }
+        if (pathname === '/api/sync/live/next') {
+          await read()
+          const gone = new AbortController()
+          res.on('close', () => gone.abort())
+          const work = await o.live.queue.next(undefined, gone.signal)
+          // The device may have been removed while it waited.
+          if (device?.gone?.()) throw new Gone()
+          send(res, 200, { time: now(), work })
+          return true
+        }
+        if (pathname === '/api/sync/live/answer') {
+          const b = await read(MAX_PUSH_BODY)
+          o.live.queue.answer(String(b.id ?? ''), readLiveAnswer(b.answer))
+          send(res, 200, { time, ok: true })
+          return true
+        }
       }
       const mem = o.mem
       const backendOf = (v: unknown): MemoryBackend | null => (MEMORY_BACKENDS.includes(v as MemoryBackend) ? (v as MemoryBackend) : null)

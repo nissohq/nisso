@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { HandsStatus } from '../../../shared/homebase'
 import { useT } from '../../i18n/I18nProvider'
-import { isMobile } from '../../mobile/platform'
+import { isOnMac } from '../../mobile/platform'
 import { errorText } from '../../ui/errorText'
 import { Group, Note, Row, Seg } from '../../settings/ui'
 
@@ -15,12 +15,12 @@ export function HandsPlace({ profile }: { profile: string }) {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    if (isMobile() || !window.nisso.homebaseInfo) return
+    if (!isOnMac() || !window.nisso.homebaseInfo) return
     let live = true
     void (async () => {
       const i = await window.nisso.homebaseInfo()
       // Shared mode (spec 2026-12-12): the VPS runs the same bots, so its runs may use the Mac's hands too.
-      const vpsRuns = i.home?.kind === 'vps' || (i.homeMode === 'shared' && i.peers.some((p) => p.kind === 'vps'))
+      const vpsRuns = i.home?.kind === 'vps' || (i.homeMode === 'shared' && !i.separate && i.peers.some((p) => p.kind === 'vps'))
       if (i.mode !== 'builtin' || !vpsRuns || i.self?.kind !== 'mac') return
       const h = await window.nisso.homebaseHandsStatus()
       if (live && h.enabled) setHands(h)

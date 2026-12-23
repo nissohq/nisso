@@ -41,6 +41,7 @@
       "groups": {
         "app": {
           "sub": "This Mac",
+          "subVps": "This VPS",
           "badge": "{{productInitial}}",
           "label": "{{product}}"
         },
@@ -56,7 +57,8 @@
       },
       "general": {
         "label": "General",
-        "intro": "How {{product}} behaves on this Mac."
+        "intro": "How {{product}} behaves on this Mac.",
+        "introVps": "How {{product}} behaves on this VPS."
       },
       "model": {
         "label": "Model",
@@ -100,6 +102,7 @@
       },
       "scope": {
         "mac": "This Mac",
+        "vps": "This VPS",
         "allProfiles": "Applies to every profile",
         "allBots": "Every bot, on this machine"
       }

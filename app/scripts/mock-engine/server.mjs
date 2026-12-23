@@ -707,10 +707,10 @@ if (process.env.MOCK_DEMO_SETTINGS === '1') applySettingsDemo(admin)
     if (p === '/api/providers/oauth' && m === 'GET') return json(res, 200, { providers: [{ slug: 'nous', name: 'Nous Portal' }] })
     if (p === '/api/providers/validate' && m === 'POST') {
       const b = await readBody(req)
-      const key = String(b.api_key ?? '').trim()
-      if (!key || key === 'bad') return json(res, 200, { ok: false, reason: 'invalid_key' })
-      if (key === 'nocredit') return json(res, 200, { ok: false, reason: 'insufficient_credit' })
-      return json(res, 200, { ok: true })
+      // The engine's own shape (EnvVarUpdate): anything else is a 422 there.
+      if (typeof b.key !== 'string' || typeof b.value !== 'string') return json(res, 422, { detail: 'key and value required' })
+      if (!b.value.trim() || b.value === 'bad') return json(res, 200, { ok: false, reachable: true, message: 'That API key was rejected. Double-check it and try again.' })
+      return json(res, 200, { ok: true, reachable: true, message: '' })
     }
     if (p === '/api/model/recommended-default' && m === 'GET') {
       const prov = admin.providers.find((x) => x.slug === (q.get('provider') || admin.model.provider))

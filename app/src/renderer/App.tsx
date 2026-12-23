@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useHomeView } from './machines/store'
+import { useAllItems } from './machines/others'
+import { readOpenKey, readOtherKey } from '../shared/machines-inbox'
 import { openSettings, setSettingsSection } from './settings/sectionStore'
 import { KeptDictation } from './dictation/KeptDictation'
 import { VpsSetupCard } from './homebase/VpsSetupCard'
+import { useOnVps, VpsShell } from './homebase/VpsShell'
 import { GuestStrip } from './homebase/GuestStrip'
 import { MachineStrip } from './machines/MachineStrip'
 import { badgeCount } from '../shared/inbox'
@@ -25,7 +29,7 @@ import { ConnectionBanner, FeedNotice } from './shell/ConnectionBanner'
 import { UpdateBanner } from './components/UpdateBanner'
 import { ImportBanner } from './importer/ImportProgress'
 import { ImportHost } from './importer/ImportHost'
-import { isMobile } from './mobile/platform'
+import { isMobile, isOnMac, isVpsView } from './mobile/platform'
 import { LoginScreen } from './shell/LoginScreen'
 import { TopTabs } from './shell/TopTabs'
 import { NavProvider, type Nav } from './shell/Nav'
@@ -66,6 +70,7 @@ function localStore(): Storage | null {
 }
 
 export function App() {
+  const onVps = useOnVps()
   const [nav, setNav] = useState<{ route: Route; bot?: string; botSection?: BotSection; project?: string; projectTab?: ProjectTab; reveal?: Nav['reveal'] }>(() => parseProjectHash(window.location.hash) ?? { route: 'home' })
   const route = nav.route
   const mainRef = useRef<HTMLElement>(null)
@@ -114,13 +119,37 @@ export function App() {
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [store])
+  // An item of another machine opens there: the VPS's page comes to the front, or on that page the Mac's own window.
+  const home = useHomeView()
+  const { shared: isShared, vpsShown, vpsUp, showVps, setWantVps } = home
+  const goThere = useCallback(
+    (key: string): boolean => {
+      const there = readOtherKey(key)
+      if (!there) return false
+      if (isVpsView()) window.nissoHost?.openThere?.(there.key)
+      else {
+        void Promise.resolve(window.nisso.homebaseGuestOpen(there.key)).catch(() => undefined)
+        if (vpsUp === false) setWantVps(true)
+        else showVps(true)
+      }
+      return true
+    },
+    [vpsUp, showVps, setWantVps]
+  )
+  const selectItem = useCallback((key: string | null) => void ((key !== null && goThere(key)) || setHomeItem(key)), [goThere])
+  const all = useAllItems(items)
   const openItem = useCallback(
     (key: string) => {
+      if (goThere(key)) return
+      // A row of the other machine's lists of this one's work.
+      const work = readOpenKey(key)
+      if (work?.kind === 'session') return store.open({ kind: 'chat', sessionId: work.id, profile: work.of, title: translateLive('pane.chatTitle') }, { inPlace: true })
+      if (work) return store.open({ kind: 'task', board: work.of, taskId: work.id, title: translateLive('pane.taskTitle') })
       setHomeItem(key)
       setNav((n) => ({ ...n, route: 'inbox' }))
       store.deselect()
     },
-    [store]
+    [store, goThere]
   )
 
   // An item resolved/dismissed elsewhere closes its tab; on start this also drops restored tabs of gone items.
@@ -225,21 +254,25 @@ export function App() {
     return () => window.removeEventListener('nisso:dev-open-file', onOpen)
   }, [store])
 
+  // The VPS's page covers this window: what is this Mac's own shows without it.
+  const uncover = useCallback(() => void (isShared && vpsShown && !isVpsView() && showVps(false)), [isShared, vpsShown, showVps])
   const openFromMain = useCallback((key: string) => {
+    if (!readOtherKey(key)) uncover()
     openItem(key)
-  }, [openItem])
+  }, [openItem, uncover])
   useEffect(() => api.onOpenItem(openFromMain), [api, openFromMain])
   // The small windows at the side of the screen open what is too much for them here.
   const openSessionFromMain = navValue.openSession
   useEffect(
     () =>
       api.onEdgeTarget?.((x) => {
-        if (x.kind === 'item') openItem(x.key)
-        else if (x.kind === 'session') openSessionFromMain(x.id, x.profile)
+        if (x.kind === 'item') return openFromMain(x.key)
+        uncover()
+        if (x.kind === 'session') openSessionFromMain(x.id, x.profile)
         else if (x.kind === 'task') host.openTask(x.board, x.taskId)
         else host.open({ kind: 'file', path: x.path, title: x.path.split('/').filter(Boolean).pop() ?? x.path })
       }),
-    [api, openItem, openSessionFromMain, host]
+    [api, openFromMain, uncover, openSessionFromMain, host]
   )
   useEffect(() => api.onOpenHome(() => navigate('home')), [api, navigate])
 
@@ -334,18 +367,20 @@ export function App() {
         <BotCreateHost />
         <ProjectDialogHost />
         <QuickSearchHost />
-        {!isMobile() && <ImportHost />}
+        {isOnMac() && <ImportHost />}
         <GuestToolStack />
-        {!isMobile() && <VpsSetupCard />}
+        {isOnMac() && <VpsSetupCard />}
         <KeptDictation />
-        <SessionSidebar route={route} onNavigate={navigate} badge={badgeCount(items)} items={items} />
+        <VpsShell />
+        <div className="app-own" inert={onVps} style={onVps ? { visibility: 'hidden' } : undefined}>
+        <SessionSidebar route={route} onNavigate={navigate} badge={badgeCount(all)} items={items} />
         <div className="app-right">
           <TopTabs contentRef={mainRef} />
           <main className={flush ? 'main main-flush' : 'main'} ref={mainRef}>
             {!isMobile() && <MachineStrip />}
             {banner}
-            {!isMobile() && <UpdateBanner />}
-            {!isMobile() && <ImportBanner />}
+            {isOnMac() && <UpdateBanner />}
+            {isOnMac() && <ImportBanner />}
             {!pane.page && pane.columns.length > 1 ? (
               <PaneColumns renderTab={(t) => renderTab(t, tabCtx)} />
             ) : activeTab ? (
@@ -356,10 +391,11 @@ export function App() {
             ) : (
               // keyed by route: a crashed page recovers when the user navigates away
               <ErrorBoundary key={route}>
-                {route === 'home' ? <Home items={items} server={conn.server} onSelect={setHomeItem} /> : route === 'inbox' ? <InboxPage items={items} selectedKey={homeItem} onSelect={setHomeItem} /> : route === 'tasks' ? <Tasks server={conn.server} /> : route === 'bots' ? <Bots /> : route === 'files' ? <Files /> : route === 'cron' ? <Cron /> : route === 'settings' ? <SettingsPage /> : route === 'apps' ? <PublishedAppsPage /> : route === 'sessions' ? <SessionsPage /> : route === 'profile' ? <Profile /> : route === 'projects' ? <ProjectsPage /> : route === 'project' ? <ProjectPage key={nav.project} /> : <h1 className="page-title">{ROUTE_LABELS[route]}</h1>}
+                {route === 'home' ? <Home items={all} server={conn.server} onSelect={selectItem} /> : route === 'inbox' ? <InboxPage items={all} selectedKey={homeItem} onSelect={selectItem} /> : route === 'tasks' ? <Tasks server={conn.server} /> : route === 'bots' ? <Bots /> : route === 'files' ? <Files /> : route === 'cron' ? <Cron /> : route === 'settings' ? <SettingsPage /> : route === 'apps' ? <PublishedAppsPage /> : route === 'sessions' ? <SessionsPage /> : route === 'profile' ? <Profile /> : route === 'projects' ? <ProjectsPage /> : route === 'project' ? <ProjectPage key={nav.project} /> : <h1 className="page-title">{ROUTE_LABELS[route]}</h1>}
               </ErrorBoundary>
             )}
           </main>
+        </div>
         </div>
       </div>
       </NavProvider>

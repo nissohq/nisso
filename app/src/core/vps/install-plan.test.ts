@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { chooseEdge, edgeConfig, HTTPS_FIREWALL, type EdgeChoice, type EdgeProbe } from './edge'
-import { COEXIST_CHECK, FIREWALL, installPlan, INSTALL_STEP_KEYS, PACK_DIRS, PORTS_CHECK, SERVE_TOKEN_STEP, TAILSCALE_REPO, TAILSCALE_UP, updateSteps } from './install-plan'
+import { EDGE_PROBE, chooseEdge, edgeConfig, HTTPS_FIREWALL, type EdgeChoice, type EdgeProbe } from './edge'
+import { STOP_OWN, COEXIST_CHECK, FIREWALL, installPlan, INSTALL_STEP_KEYS, PACK_DIRS, PORTS_CHECK, SERVE_TOKEN_STEP, TAILSCALE_REPO, TAILSCALE_UP, updateSteps } from './install-plan'
 import { VPS_PATHS } from './units'
 
 const SHA = 'a'.repeat(64)
@@ -20,8 +20,9 @@ describe('install plan over https (spec https pairing §7.1)', () => {
     expect(plan.some((s) => s.closePublicSsh || s.stdinFrom)).toBe(false)
     const K = INSTALL_STEP_KEYS
     expect([...new Set(plan.map((s) => s.label))]).toEqual([K.check, K.user, K.packages, K.firewall, K.unpack, K.units, K.edge, K.handsKey, K.sudoers])
-    expect(plan[0].argv).toEqual(['sh', '-c', PORTS_CHECK, 'sh', ...plan[0].argv.slice(4)])
-    expect(plan[0].argv).toContain('47805')
+    expect(plan[0].argv).toEqual(['sh', '-c', STOP_OWN, 'sh', 'hermesapp'])
+    expect(plan[1].argv).toEqual(['sh', '-c', PORTS_CHECK, 'sh', ...plan[1].argv.slice(4)])
+    expect(plan[1].argv).toContain('47805')
     expect(plan.find((s) => s.label === K.firewall)!.argv).toEqual(['sh', '-c', HTTPS_FIREWALL, 'sh', '443', '1'])
     expect(plan.find((s) => s.argv.at(-1) === '/etc/hermesapp-edge.caddyfile')!.stdin).toBe(edgeConfig(H.edge))
     expect(plan.find((s) => s.argv.at(-1) === '/etc/default/hermesapp-brain')!.stdin).toContain('HERMESAPP_PUBLIC_ORIGINS=https://203.0.113.9\n')
@@ -92,10 +93,10 @@ describe('vps install plan', () => {
       INSTALL_STEP_KEYS.sudoers,
       INSTALL_STEP_KEYS.closeSsh
     ])
-    expect(installPlan(O)[1].argv).toEqual(['useradd', '--system', '--create-home', 'hermesapp'])
+    expect(installPlan(O)[2].argv.join(' ')).toContain('useradd --system --create-home')
     expect(installPlan(O).map((s) => s.argv)).toContainEqual(['install', '-m', '0755', '/home/hermesapp/units/hermesapp-brain', '/usr/local/bin/hermesapp-brain'])
-    const keygen = installPlan(O).find((s) => s.argv.includes('ssh-keygen'))!
-    expect(keygen.argv.slice(-7)).toEqual(['ssh-keygen', '-t', 'ed25519', '-N', '', '-f', '/home/hermesapp/.ssh/hands'])
+    const keygen = installPlan(O).find((s) => s.argv.join(' ').includes('ssh-keygen'))!
+    expect(keygen.argv.at(-1)).toBe('/home/hermesapp/.ssh/hands')
     for (const s of installPlan(O).filter((x) => x.argv[0] === 'tailscale' && x.argv[1] === 'serve')) expect(s.argv.at(-1)).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
   })
 
@@ -179,7 +180,7 @@ describe('vps install plan', () => {
       const plan = installPlan({ ...O, memory })
       const unpack = plan.find((s) => s.argv.some((a) => a.includes('sha256sum')))!
       expect(unpack.argv.slice(7)).toEqual(['--exclude=engine-pack/memory'])
-      expect(plan.some((s) => s.argv.some((a) => a.includes('hindsight')))).toBe(false)
+      expect(plan.some((s) => s.argv[2] !== STOP_OWN && s.argv.some((a) => a.includes('hindsight')))).toBe(false)
     }
     const hs = installPlan({ ...O, memory: 'hindsight' })
     expect(hs.find((s) => s.argv.some((a) => a.includes('sha256sum')))!.argv.slice(7)).toEqual([])
@@ -225,12 +226,12 @@ describe('vps install plan', () => {
         fs.writeFileSync(log, '')
         for (const [name, body] of Object.entries(tools)) fs.writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> ${log}\n${body}\n`, { mode: 0o755 })
         const r = spawnSync('/bin/sh', ['-c', script, 'sh', ...args], { env: { PATH: `${bin}:/usr/bin:/bin` }, input: 'tskey-stdin', encoding: 'utf8' })
-        return { code: r.status, stderr: r.stderr, calls: fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) }
+        return { code: r.status, stdout: r.stdout, stderr: r.stderr, calls: fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) }
       } finally {
         fs.rmSync(d, { recursive: true, force: true })
       }
     }
-    const check = installPlan(O)[0]
+    const check = installPlan(O)[1]
     const serveJson = (target: string) => `cat <<'J'\n{"TCP":{"443":{"HTTPS":true}},"Web":{"x.ts.net:443":{"Handlers":{"/":{"Proxy":"${target}"}}}}}\nJ`
     const ssOut = (...addrs: string[]) => `cat <<'J'\n${addrs.map((a) => `LISTEN 0 4096 ${a} 0.0.0.0:*`).join('\n')}\nJ`
 
@@ -248,6 +249,20 @@ describe('vps install plan', () => {
       const taken = await sh(COEXIST_CHECK, check.argv.slice(4), { tailscale: 'echo "{}"', ss: ssOut('0.0.0.0:22', '127.0.0.1:47801') })
       expect(taken.code).toBe(3)
       expect(taken.stderr).toMatch(/47801/)
+    })
+
+    it('an install made again: the user is made once, and only Nisso\'s own services that are there are stopped', async () => {
+      const user = installPlan(O)[2].argv
+      expect((await sh(user[2], ['hermesapp'], { id: 'exit 0', useradd: 'exit 9' })).calls).toEqual(['id -u hermesapp'])
+      expect((await sh(user[2], ['hermesapp'], { id: 'exit 1', useradd: 'exit 0' })).calls).toEqual(['id -u hermesapp', 'useradd --system --create-home hermesapp'])
+      expect(await sh(STOP_OWN, ['hermesapp'], { systemctl: 'exit 0' })).toMatchObject({ code: 0, calls: [] })
+    })
+
+    it('the server check does not count Nisso\'s own listeners as taken', async () => {
+      const line = (a: string, unit: string) => `LISTEN 0 4096 ${a} 0.0.0.0:* ino:1 sk:1 cgroup:/system.slice/${unit} <->`
+      const probe = async (unit: string) => sh(EDGE_PROBE, [], { ss: `cat <<'J'\n${line('0.0.0.0:443', unit)}\nJ`, ip: 'exit 0', sshd: 'exit 0', ufw: 'exit 0' })
+      expect((await probe('hermesapp-edge.service')).stdout).toContain('"p443":false')
+      expect((await probe('nginx.service')).stdout).toContain('"p443":true')
     })
 
     it('a node that is already up keeps its name, tailnet and flags: no tailscale up', async () => {

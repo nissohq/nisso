@@ -28,6 +28,8 @@ export interface Device {
   /** Public listener only. */
   lastSeenIp?: string
   push?: PushTarget
+  /** kind 'view': the paired Mac let it in as its own view of this machine, which may do what the Mac's window may (DESK_RPCS). */
+  desk?: true
   /** When it is told; without one 'away'. Stays when its notifications are turned off. */
   pushWhen?: PushWhen
 }
@@ -53,6 +55,8 @@ interface Pending {
   codeHash: string
   expiresAt: number
   failures: number
+  /** Asked for by the Mac for its own view: no other kind of device gets in by it. */
+  desk?: true
 }
 
 const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex')
@@ -87,6 +91,7 @@ function loadDevice(d: unknown): Device | null {
     out.alg = o.alg
   }
   if (kind === 'mac' && typeof o.machineId === 'string') out.machineId = o.machineId
+  if (kind === 'view' && o.desk === true) out.desk = true
   if (typeof o.lastSeenIp === 'string') out.lastSeenIp = o.lastSeenIp.slice(0, 45)
   const valid = o.push === undefined ? null : validatePushTarget(o.push)
   if (valid) out.push = valid
@@ -136,7 +141,7 @@ export class DeviceStore extends EventEmitter {
     const p = r.pending as Partial<Pending> | null | undefined
     if (p && typeof p.codeHash === 'string' && typeof p.expiresAt === 'number' && typeof p.failures === 'number') {
       const same = this.pending && this.pending.codeHash === p.codeHash
-      this.pending = { code: same ? this.pending!.code : null, codeHash: p.codeHash, expiresAt: p.expiresAt, failures: p.failures }
+      this.pending = { code: same ? this.pending!.code : null, codeHash: p.codeHash, expiresAt: p.expiresAt, failures: p.failures, ...(p.desk === true ? { desk: true as const } : {}) }
     } else this.pending = null
     this.stamp = this.diskStamp()
   }
@@ -159,7 +164,7 @@ export class DeviceStore extends EventEmitter {
   }
 
   private save(): void {
-    const pending = this.pending ? { codeHash: this.pending.codeHash, expiresAt: this.pending.expiresAt, failures: this.pending.failures } : null
+    const pending = this.pending ? { codeHash: this.pending.codeHash, expiresAt: this.pending.expiresAt, failures: this.pending.failures, ...(this.pending.desk ? { desk: true as const } : {}) } : null
     this.file.write({ devices: this.devices, ...(pending ? { pending } : {}) })
     this.stamp = this.diskStamp()
   }
@@ -187,11 +192,11 @@ export class DeviceStore extends EventEmitter {
   }
 
   /** A new code replaces the old one (8 symbols of 32, 5 minutes, single use, see MAX_FAILURES). */
-  startPairing(): { code: string; expiresAt: number } {
+  startPairing(o: { desk?: boolean } = {}): { code: string; expiresAt: number } {
     this.refresh()
     let code = ''
     for (let i = 0; i < CODE_LENGTH; i++) code += ALPHABET[randomInt(ALPHABET.length)]
-    this.pending = { code, codeHash: sha256(code), expiresAt: this.now() + CODE_TTL_MS, failures: 0 }
+    this.pending = { code, codeHash: sha256(code), expiresAt: this.now() + CODE_TTL_MS, failures: 0, ...(o.desk ? { desk: true as const } : {}) }
     this.save()
     return { code, expiresAt: this.pending.expiresAt }
   }
@@ -202,7 +207,7 @@ export class DeviceStore extends EventEmitter {
   }
 
   /** Checks a code (constant time); a wrong one counts against it. The failure count after this try, or 0 on success. */
-  private takeCode(code: string, weight = 1): { ok: true } | { ok: false; failures: number } {
+  private takeCode(code: string, weight = 1, isView = false): { ok: true; desk: boolean } | { ok: false; failures: number } {
     const p = this.activePending()
     if (!p) return { ok: false, failures: 0 }
     if (!hashEquals(sha256(normalizeCode(String(code ?? ''))), p.codeHash)) {
@@ -211,8 +216,9 @@ export class DeviceStore extends EventEmitter {
       this.save()
       return { ok: false, failures: p.failures }
     }
+    if (p.desk && !isView) return { ok: false, failures: p.failures }
     this.pending = null
-    return { ok: true }
+    return { ok: true, desk: p.desk === true }
   }
 
   /** 0.3.0 pairing: a long-lived bearer token (the Mac's own bridge, and the tailnet listener only on the VPS). */
@@ -230,9 +236,9 @@ export class DeviceStore extends EventEmitter {
   exchangeKey(code: string, i: { name: unknown; kind: unknown; alg: unknown; publicKey: unknown; isPublic?: boolean }): { ok: true; device: Device } | { ok: false; failures: number } {
     const kind = i.kind === 'view' ? 'view' : i.kind === 'phone' ? 'phone' : null
     if (!kind || !isKeyAlg(i.alg) || typeof i.publicKey !== 'string' || !publicKeyOf(i.alg, i.publicKey)) return { ok: false, failures: -1 }
-    const r = this.takeCode(code)
+    const r = this.takeCode(code, 1, kind === 'view')
     if (!r.ok) return r
-    const device = this.add({ name: cleanName(i.name, kind === 'view' ? 'Nisso' : 'Phone'), kind, alg: i.alg, publicKey: i.publicKey })
+    const device = this.add({ name: cleanName(i.name, kind === 'view' ? 'Nisso' : 'Phone'), kind, alg: i.alg, publicKey: i.publicKey }, r.desk)
     this.emit('paired', device.name, i.isPublic === true)
     return { ok: true, device }
   }
@@ -252,7 +258,7 @@ export class DeviceStore extends EventEmitter {
     return device
   }
 
-  private add(i: KeyPairInput): Device {
+  private add(i: KeyPairInput, desk = false): Device {
     const t = this.now()
     const device: Device = {
       id: randomBytes(8).toString('hex'),
@@ -262,6 +268,7 @@ export class DeviceStore extends EventEmitter {
       publicKey: i.publicKey,
       ...(i.kind === 'mac' && i.machineId ? { machineId: i.machineId } : {}),
       scopes: scopesFor(i.kind),
+      ...(desk ? { desk: true as const } : {}),
       createdAt: t,
       lastSeenAt: t
     }

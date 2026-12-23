@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Spec https pairing §12 "Bridge integration": both listeners on loopback, a fake edge in front of the public one.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import http from 'node:http'
 import net from 'node:net'
 import fs from 'node:fs'
@@ -58,6 +58,9 @@ async function startEdge(target: number): Promise<number> {
   return (edge.address() as { port: number }).port
 }
 
+let bridgeOpts: BridgeOpts
+let deskEnv: Mock<(...a: unknown[]) => Promise<unknown>>
+
 beforeEach(async () => {
   clock = 0
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'authbridge-'))
@@ -74,8 +77,10 @@ beforeEach(async () => {
   })
   let origins: string[] = []
   auth = createBridgeAuth({ id: VPS_ID, devices, origins: () => origins, log: authLog(path.join(tmp, 'auth-log.jsonl')), now: () => Date.now() + clock })
-  bridge = await startBridge({
+  deskEnv = vi.fn(async () => ({ ok: true }))
+  bridgeOpts = {
     handlers,
+    deskHandlers: { [IPC.adminSetEnvKey]: deskEnv, [IPC.inbox]: async () => 'desk' },
     devices,
     broadcaster,
     chat: { open: vi.fn(), close: vi.fn(), create: vi.fn(), clientGone: vi.fn(), pendingMethod: vi.fn() } as unknown as BridgeOpts['chat'],
@@ -96,7 +101,10 @@ beforeEach(async () => {
     helloTimeoutMs: 200,
     revokeGraceMs: 20,
     heartbeatMs: 40
-  })
+  }
+  bridgeOpts.apps = { currentVersion: () => 1, port: () => null }
+  bridgeOpts.machineState = async () => ({ v: 1, app: '1', busy: false, items: [], names: {} })
+  bridge = await startBridge(bridgeOpts)
   const ep = await startEdge(bridge.publicPort!)
   tailnet = `http://127.0.0.1:${bridge.port}`
   pub = `http://127.0.0.1:${ep}`
@@ -172,6 +180,7 @@ describe('public listener: no key, nothing gets in', () => {
       ['/api/sync/hello', { method: 'POST', body: '{}' }],
       ['/api/auth/devices', {}],
       ['/api/auth/log', {}],
+      ['/api/auth/machine', {}],
       ['/api/auth/pairing/start', { method: 'POST' }],
       ['/api/auth/devices/revoke', { method: 'POST', body: '{"id":"x"}' }],
       ['/api/pair', { method: 'POST', body: '{"code":"x"}' }],
@@ -228,6 +237,12 @@ describe('public listener: no key, nothing gets in', () => {
     expect((await fetch(`${pub}/api/auth/devices`, { headers: bearer(p.token) })).status).toBe(403)
     expect((await fetch(`${pub}/api/auth/log`, { headers: bearer(p.token) })).status).toBe(403)
     expect(sync).not.toHaveBeenCalled()
+  })
+
+  it('what the server says of itself is for the Mac only, not for a phone', async () => {
+    const [p, m] = [await phoneSession(), await macSession()]
+    expect((await fetch(`${pub}/api/auth/machine`, { headers: bearer(p.token) })).status).toBe(403)
+    expect(await (await fetch(`${pub}/api/auth/machine`, { headers: bearer(m.token) })).json()).toEqual({ v: 1, app: '1', busy: false, items: [], names: {} })
   })
 
   it('a Mac session reaches the sync hub with its principal (the hub then checks the sync token, §6.7)', async () => {
@@ -1440,5 +1455,65 @@ describe('public listener behind Funnel', () => {
     expect(bare.publicPort).toBeNull()
     await bare.closePublic()
     await bare.close()
+  })
+})
+
+describe('the Mac\'s own view of a server', () => {
+  const pairWith = async (code: string, kind: 'phone' | 'view') => {
+    const key = newMacDeviceKey()
+    const r = devices.exchangeKey(code, { name: 'x', kind, alg: 'ed25519', publicKey: key.publicKey })
+    if (!r.ok) return null
+    return { id: r.device.id, token: ((await (await sessionFor(pub, r.device.id, key)).json()) as { token: string }).token }
+  }
+  const rpc = (token: string, name: string, args: unknown[] = []) => fetch(`${pub}/api/rpc/${name}`, { ...json({ args }), headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` } })
+
+  it('only a view that the paired Mac asked for does what a phone may not, and only on a server without a window', async () => {
+    const mac = await macSession()
+    const start = async (body: unknown) => ((await (await fetch(`${pub}/api/auth/pairing/start`, { ...json(body), headers: { 'content-type': 'application/json', authorization: `Bearer ${mac.token}` } })).json()) as { code: string }).code
+    for (const headless of [true, false]) {
+      ;(bridgeOpts as { headless?: boolean }).headless = headless
+      const code = await start({ view: true })
+      expect(await pairWith(code, 'phone')).toBeNull()
+      const desk = (await pairWith(code, 'view'))!
+      const saysView = (await pairWith(await start({}), 'view'))!
+      const phone = (await pairWith(await start({}), 'phone'))!
+      expect((await rpc(desk.token, 'adminSetEnvKey', ['A', 'b'])).status).toBe(headless ? 200 : 403)
+      expect((await rpc(desk.token, 'engineRestart')).status).toBe(403)
+      for (const [who, d] of [['desk', desk], ['phone', phone]] as const) {
+        const { value } = (await (await rpc(d.token, 'appTicket', ['alpha'])).json()) as { value: { path: string } }
+        const csp = (await fetch(`${pub}${value.path}`)).headers.get('content-security-policy')
+        // A tab of the desk's page shows the app in a frame; a phone opens it by itself.
+        expect(csp).toContain(`frame-ancestors ${headless && who === 'desk' ? "'self'" : "'none'"}`)
+      }
+      for (const other of [saysView, phone]) expect((await rpc(other.token, 'adminSetEnvKey', ['A', 'b'])).status).toBe(403)
+      // The same call, from the table that is each one's.
+      expect(((await (await rpc(desk.token, 'inbox')).json()) as { value: unknown }).value).toEqual(headless ? 'desk' : [{ id: 1 }])
+      expect(((await (await rpc(phone.token, 'inbox')).json()) as { value: unknown }).value).toEqual([{ id: 1 }])
+    }
+    expect(deskEnv).toHaveBeenCalledTimes(1)
+  })
+
+  it('it keeps its open chats while another window covers it; a phone does not, and neither does after it is closed', async () => {
+    ;(bridgeOpts as { headless?: boolean }).headless = true
+    const mac = await macSession()
+    const start = async (body: unknown) => ((await (await fetch(`${pub}/api/auth/pairing/start`, { ...json(body), headers: { 'content-type': 'application/json', authorization: `Bearer ${mac.token}` } })).json()) as { code: string }).code
+    const desk = (await pairWith(await start({ view: true }), 'view'))!
+    const phone = (await pairWith(await start({}), 'phone'))!
+    const gone = vi.mocked(bridgeOpts.chat.clientGone)
+    gone.mockClear()
+    const socks: WebSocket[] = []
+    for (const token of [desk.token, phone.token]) {
+      const ws = new WebSocket(`ws://127.0.0.1:${bridge.publicPort}/api/events`, { headers: FROM })
+      socks.push(ws)
+      await new Promise<void>((done) => {
+        ws.on('open', () => ws.send(JSON.stringify({ type: 'hello', token, visible: true })))
+        ws.once('message', () => done())
+      })
+      ws.send(JSON.stringify({ type: 'visibility', visible: false }))
+    }
+    await vi.waitFor(() => expect(gone.mock.calls).toEqual([[`device:${phone.id}`]]))
+    socks[0].close()
+    await vi.waitFor(() => expect(gone).toHaveBeenLastCalledWith(`device:${desk.id}`))
+    socks[1].close()
   })
 })

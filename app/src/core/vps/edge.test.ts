@@ -193,6 +193,17 @@ describe('the self-signed certificate and its pin (D17)', () => {
     await expect(pinnedFetch(a.origin, good.pin)(`${b.origin}/x`)).rejects.toThrow()
   })
 
+  it('the pinned fetch carries bytes both ways unchanged', async () => {
+    const c = makeSelfSigned('127.0.0.1')
+    const s = https.createServer({ cert: c.certPem, key: c.keyPem }, (req, res) => void req.pipe(res))
+    servers.push(s)
+    await new Promise<void>((r) => s.listen(0, '127.0.0.1', r))
+    const origin = `https://127.0.0.1:${(s.address() as AddressInfo).port}`
+    const data = Uint8Array.from({ length: 512 }, (_, i) => i % 256)
+    const res = await pinnedFetch(origin, c.pin)(`${origin}/x`, { method: 'POST', body: data })
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(data)
+  })
+
   it('the ping names what is wrong: the id, another program, the certificate, no answer', async () => {
     const c = makeSelfSigned('127.0.0.1')
     const a = await serve(c)

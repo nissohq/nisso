@@ -33,6 +33,7 @@ function mount(i: HomebaseInfo, hands: HandsStatus = { remoteLogin: true, enable
     homebaseHandsRevoke: vi.fn(async () => undefined),
     homebaseOpenRemoteLogin: vi.fn(async () => undefined),
     homebaseDeleteResting: vi.fn(async () => undefined),
+    homebaseVpsUpdate: vi.fn(async () => 'waiting' as const),
     homebaseUpdateVps: vi.fn(async () => undefined),
     homebaseRebuildVps: vi.fn(async () => undefined),
     syncStatus: vi.fn(async () => sync.status ?? SYNC_UP),
@@ -139,7 +140,8 @@ test('shared mode: the memory sync line says whether memories travel, wait, or t
 test('shared mode: a version skew offers the VPS update; the rebuild asks first', async () => {
   const m = mount(sharedInfo(), undefined, { status: { ...SYNC_UP, skew: 'core' } })
   expect(await screen.findByText('The Mac and the VPS run different Nisso versions. Update the VPS.')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Update the VPS' }))
+  expect(await screen.findByText(/The VPS updates by itself as soon as no bot works on it/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Update now' }))
   await waitFor(() => expect(m.api.homebaseUpdateVps).toHaveBeenCalled())
   fireEvent.click(screen.getByRole('button', { name: 'Rebuild' }))
   expect(m.api.homebaseRebuildVps).not.toHaveBeenCalled()
@@ -170,6 +172,7 @@ test('hands toggle turns hands on when Remote Login is on; revoke asks first', a
 test('add a VPS sends the form once and keeps no auth key around', async () => {
   const m = mount(info())
   fireEvent.click(await screen.findByRole('button', { name: 'Add a VPS' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^The same as on this Mac/ }))
   fireEvent.change(screen.getByLabelText('Address (IP or name)'), { target: { value: '203.0.113.7' } })
   fireEvent.change(screen.getByLabelText('SSH key file'), { target: { value: '/Users/g/.ssh/id_vps' } })
   fireEvent.click(screen.getByLabelText('Connect over Tailscale'))
@@ -187,6 +190,7 @@ test('add a VPS sends the form once and keeps no auth key around', async () => {
 test('after the VPS is added nothing is asked and nothing moves (owner decision 2026-12-12)', async () => {
   const m = mount(info())
   fireEvent.click(await screen.findByRole('button', { name: 'Add a VPS' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^The same as on this Mac/ }))
   fireEvent.change(screen.getByLabelText('Address (IP or name)'), { target: { value: '203.0.113.7' } })
   fireEvent.change(screen.getByLabelText('SSH key file'), { target: { value: '/Users/g/.ssh/id_vps' } })
   fireEvent.click(screen.getByLabelText('Connect over Tailscale'))
@@ -233,6 +237,7 @@ test('a VPS that already holds bots: the add asks whose stay, then adds again wi
     if (n++ === 0) throw new Error(encodeError('homebase.vpsHasBots', { count: '2' }))
   })
   fireEvent.click(await screen.findByRole('button', { name: 'Add a VPS' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^The same as on this Mac/ }))
   fireEvent.change(screen.getByLabelText('Address (IP or name)'), { target: { value: '203.0.113.7' } })
   fireEvent.change(screen.getByLabelText('SSH key file'), { target: { value: '/Users/g/.ssh/id_vps' } })
   fireEvent.click(screen.getByLabelText('Connect over Tailscale'))
@@ -248,6 +253,7 @@ test('a VPS that already holds bots: the add asks whose stay, then adds again wi
 test('without Tailscale (the default): the server is checked first and the result shown; the next press installs', async () => {
   const m = mount(info())
   fireEvent.click(await screen.findByRole('button', { name: 'Add a VPS' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^The same as on this Mac/ }))
   expect(screen.queryByLabelText('Tailscale auth key')).toBeNull()
   fireEvent.change(screen.getByLabelText('Address (IP or name)'), { target: { value: '203.0.113.7' } })
   fireEvent.change(screen.getByLabelText('SSH key file'), { target: { value: '/Users/g/.ssh/id_vps' } })
@@ -267,6 +273,7 @@ test('a server not seen before: its fingerprint is shown and confirmed before an
   const m = mount(info())
   m.api.homebaseVpsHostKey.mockResolvedValue({ fingerprint: 'SHA256:abcDEF123', state: 'new' })
   fireEvent.click(await screen.findByRole('button', { name: 'Add a VPS' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^The same as on this Mac/ }))
   fill()
   fireEvent.click(screen.getByRole('button', { name: 'Check the server' }))
   expect(await screen.findByText('Is this really your server?')).toBeInTheDocument()
@@ -284,6 +291,7 @@ test('a changed fingerprint is a warning with its own button; a key that changes
   m.api.homebaseVpsHostKey.mockResolvedValue({ fingerprint: 'SHA256:abcDEF123', state: 'changed' })
   m.api.homebaseProbeVps.mockRejectedValueOnce(new Error(encodeError('homebase.hostKeyChanged', { fingerprint: 'SHA256:other' })))
   fireEvent.click(await screen.findByRole('button', { name: 'Add a VPS' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^The same as on this Mac/ }))
   fill()
   fireEvent.click(screen.getByRole('button', { name: 'Check the server' }))
   expect(await screen.findByText(/this server's fingerprint has changed/)).toBeInTheDocument()
@@ -298,6 +306,7 @@ test('installed but the address does not answer yet: the form closes and the rea
   const m = mount(info())
   m.api.homebaseAddVps.mockRejectedValueOnce(new Error(encodeError('homebase.edge.unreachable', { port: '443' })))
   fireEvent.click(await screen.findByRole('button', { name: 'Add a VPS' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^The same as on this Mac/ }))
   for (const [l, v] of [['Address (IP or name)', '203.0.113.7'], ['SSH key file', '/k'], ['Name', 'H']]) fireEvent.change(screen.getByLabelText(l), { target: { value: v } })
   fireEvent.click(screen.getByRole('button', { name: 'Check the server' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Install' }))

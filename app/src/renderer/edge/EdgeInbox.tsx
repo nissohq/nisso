@@ -1,4 +1,5 @@
 import { groupInbox, type InboxItem } from '../../shared/inbox'
+import { MachineTag } from '../machines/MachineTag'
 import { previewOf, reasonOf, senderOf, subjectOf } from '../../shared/inboxText'
 import { ItemAvatar } from '../home/InboxRow'
 import { InlineAnswer } from '../home/InlineAnswer'
@@ -19,12 +20,12 @@ function Card({ item, nameOf }: { item: InboxItem; nameOf: (n: string) => string
       <div className="edge-card-body">
         <button type="button" className="edge-card-text" title={t('edge.openInApp')} onClick={open}>
           <span className="edge-card-who">
-            {sender} <span className="edge-card-why">{reasonOf(item)}</span>
+            {sender} <span className="edge-card-why">{reasonOf(item)}</span> <MachineTag item={item} />
           </span>
           <span>{subjectOf(item)}</span>
           {preview && <span className="edge-card-more">{preview}</span>}
         </button>
-        {IN_APP.has(item.kind) ? (
+        {item.machine || IN_APP.has(item.kind) ? (
           <div className="ia-actions">
             <button type="button" className="btn-outline" onClick={open}>
               {t('edge.openInApp')}

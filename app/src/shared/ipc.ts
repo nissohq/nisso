@@ -1,3 +1,6 @@
+import type { VpsViewTo } from './vps-view'
+import type { OtherMachine } from './machines-inbox'
+import type { OwnVpsOp } from './own-vps'
 import type { EdgeState, EdgeTarget, EdgeView } from './edge'
 import type { UpdateState } from './updates'
 import type { MobileDevice, MobilePairing, MobileStatus } from './mobile'
@@ -28,10 +31,10 @@ import type { DocChange, DocFile, DocLinks, DocListing, DocPresence, DocsPrefs, 
 import type { InboxItem } from './inbox'
 import type { MemBank, MemBucket, MemDailyLog, MemEntity, MemGraph, MemItemsQuery, MemPage, MemStats, MemViewInfo } from './memory-view'
 import type { EngineInfo, EngineMode, EnginePackKind, MemoryBackend, Progress } from './engine'
-import type { AddVpsInput, HandsStatus, HomebaseInfo, VpsProbeResult, VpsHostKey, VpsEdgeInfo, VpsPairingCode, VpsDevice, VpsAuthLogEntry, VpsRepairInput, VpsSetupShown, VpsSetupState, VpsAddressResult } from './homebase'
+import type { AddVpsInput, HandsStatus, HomebaseInfo, MemoryHomeStatus, VpsProbeResult, VpsHostKey, VpsEdgeInfo, VpsPairingCode, VpsDevice, VpsAuthLogEntry, VpsRepairInput, VpsUpdateStatus, VpsSetupShown, VpsSetupState, VpsAddressResult } from './homebase'
 import type { MoveProgress } from './move'
 import type { ImportAgent, ImportChoice, ImportHindsight, ImportSource, ImportState } from './importer'
-import type { AdvancePayload, AdvanceResult, ClaudeStatus, DeviceCodeStart, DeviceCodeStatus, OnboardingState, ProviderChoices } from './onboarding'
+import type { AdvancePayload, AdvanceResult, ClaudeStatus, DeviceCodeStart, DeviceCodeStatus, OnboardingState, ProviderChoices, LocalModelChoice, LocalServer } from './onboarding'
 import type { BrowserNavOp, BrowserRect, BrowserState, BrowserTabOp, TakeoverAnswer } from './browser'
 import type { CuaStatus, ScreenHoldInfo, ScreenSettingsPane, WorkPlace } from './screen'
 import type { BotLifecycle, CreateBotInput, CreateBotResult, CreateProgress, DeleteBotPreview, DeleteBotResult, PauseOutcome } from './bots'
@@ -542,14 +545,38 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   homebaseOpenRemoteLogin(): Promise<void>
   /** The only deletion; the renderer confirms first. */
   homebaseDeleteResting(): Promise<void>
-  /** A guest Mac: shows or hides the home's web UI under the strip. */
-  homebaseGuestView(show: boolean): Promise<void>
+  /** Shows or hides the home's web UI: beside a sidebar of `left` px, or without it under the strip (an old one-home state). */
+  homebaseGuestView(show: boolean, left?: number): Promise<void>
+  /** The VPS's page on screen sends the app somewhere (its machine switcher, its settings). */
+  onVpsViewGo(cb: (to: VpsViewTo) => void): () => void
+  /** The VPS's own Claude sign-in (main/homebase/vps-claude.ts). `login` installs Claude there first when needed. */
+  homebaseVpsClaudeStatus(): Promise<ClaudeStatus>
+  homebaseVpsClaudeLogin(): Promise<ClaudeStatus>
+  homebaseVpsClaudeCancel(): Promise<void>
+  homebaseVpsClaudeCode(code: string): Promise<boolean>
+  homebaseVpsClaudeOpen(): Promise<boolean>
+  /** A VPS with a Nisso of its own: its first setup, step by step (shared/own-vps.ts says what goes with each). */
+  homebaseOwnVps(op: OwnVpsOp, arg?: unknown): Promise<unknown>
   /** The machine switcher: whether a peer of home.json answers over the tailnet (false when unknown). */
   homebasePeerReachable(id: string): Promise<boolean>
   /** Spec 2026-12-12: pair and seed the VPS again (the repair); `keep` picks whose bots stay (§13.1); confirm must be true. */
   homebaseRebuildVps(confirm: boolean, keep?: 'mac' | 'vps'): Promise<void>
   /** §12: push this Mac's matching server pack to the VPS and restart it there. */
   homebaseUpdateVps(): Promise<void>
+  /** The Hindsight memory on the two machines; null without Hindsight or a VPS. */
+  homebaseMemory(): Promise<MemoryHomeStatus | null>
+  onHomebaseMemory(cb: (s: MemoryHomeStatus | null) => void): () => void
+  /** The memory's home becomes `to`; `without`: the present home cannot be reached and is left behind. */
+  homebaseMemoryMove(to: 'mac' | 'vps', without?: boolean): Promise<void>
+  homebaseMemoryRetry(): Promise<void>
+  /** Whether the VPS runs what this Mac carries; it is brought there by itself. */
+  homebaseVpsUpdate(): Promise<VpsUpdateStatus>
+  onHomebaseVpsUpdate(cb: (s: VpsUpdateStatus) => void): () => void
+  /** Opens an item of the VPS on its own page, once that is on screen. */
+  homebaseGuestOpen(key: string): Promise<void>
+  /** What waits for the owner on the other own machines (shared/machines-inbox.ts). */
+  othersInbox(): Promise<OtherMachine[]>
+  onOthersInbox(cb: (m: OtherMachine[]) => void): () => void
   /** §7.8: the server's SSH host key, before anything runs on it: the owner compares the fingerprint once. */
   homebaseVpsHostKey(host: string): Promise<VpsHostKey>
   /** Spec https pairing §7.2: the read-only check before an https install (port, certificate way, warnings). */
@@ -558,7 +585,7 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   homebaseVpsSetup(): Promise<VpsSetupState>
   onHomebaseVpsSetup(cb: (s: VpsSetupState) => void): () => void
   homebaseVpsSetupConfirm(shown: VpsSetupShown): Promise<void>
-  homebaseVpsSetupStart(shown: VpsSetupShown, keep?: 'mac' | 'vps'): Promise<void>
+  homebaseVpsSetupStart(shown: VpsSetupShown, keep?: 'mac' | 'vps', fresh?: boolean): Promise<void>
   homebaseVpsSetupCancel(id: string): Promise<void>
   /** Spec https pairing phases 3 and 4: the VPS's public address, its paired devices, and the repairs. Mac only. */
   homebaseVpsEdge(): Promise<VpsEdgeInfo | null>
@@ -600,9 +627,20 @@ export interface NissoApi extends SharingHostApi, SharingGuestApi {
   onboardingDevicePoll(provider: string, sessionId: string): Promise<DeviceCodeStatus>
   onboardingDeviceCancel(sessionId: string): Promise<void>
   /** Built-in only: a signed-in subscription provider becomes the main model (its recommended model). */
-  onboardingUseSubscription(provider: string): Promise<{ provider: string; model: string }>
+  /** `profile`: only on a VPS's page (Settings › Model); the setup means the main bot. */
+  onboardingUseSubscription(provider: string, profile?: string): Promise<{ provider: string; model: string }>
   /** Built-in only. The key passes through to the built-in engine; it is never stored by the app. */
   onboardingSaveKey(provider: string, key: string): Promise<{ provider: string; model: string }>
+  /** Built-in only: a model on a local server becomes the main model. */
+  onboardingUseLocal(choice: LocalModelChoice): Promise<{ provider: string; model: string }>
+  /** The model servers (Ollama, LM Studio) running on this Mac at their usual addresses. */
+  localServers(): Promise<LocalServer[]>
+  /** The model server at a typed address, with a key if it asks for one. */
+  localProbe(url: string, key: string): Promise<LocalServer>
+  /** Settings: a provider's key is checked and saved for one bot, which then uses its recommended model. */
+  modelAddKey(provider: string, key: string, profile: string): Promise<{ provider: string; model: string }>
+  /** Settings: a model on a local server becomes one bot's model. */
+  modelUseLocal(choice: LocalModelChoice, profile: string): Promise<{ provider: string; model: string }>
   /** Sends the first message to the main assistant and waits (60 s) for its reply. */
   onboardingFirstTask(text: string): Promise<{ storedId: string }>
   /** Settings › Run the setup again. */
@@ -927,8 +965,24 @@ export const IPC = {
   homebaseOpenRemoteLogin: 'nisso:homebaseOpenRemoteLogin',
   homebaseDeleteResting: 'nisso:homebaseDeleteResting',
   homebaseGuestView: 'nisso:homebaseGuestView',
+  homebaseVpsClaudeStatus: 'nisso:homebaseVpsClaudeStatus',
+  homebaseVpsClaudeLogin: 'nisso:homebaseVpsClaudeLogin',
+  homebaseVpsClaudeCancel: 'nisso:homebaseVpsClaudeCancel',
+  homebaseVpsClaudeCode: 'nisso:homebaseVpsClaudeCode',
+  homebaseVpsClaudeOpen: 'nisso:homebaseVpsClaudeOpen',
+  homebaseOwnVps: 'nisso:homebaseOwnVps',
   homebaseRebuildVps: 'nisso:homebaseRebuildVps',
   homebaseUpdateVps: 'nisso:homebaseUpdateVps',
+  homebaseMemory: 'nisso:homebaseMemory',
+  homebaseMemoryChanged: 'nisso:homebaseMemoryChanged',
+  vpsViewGo: 'nisso:vpsViewGo',
+  homebaseMemoryMove: 'nisso:homebaseMemoryMove',
+  homebaseMemoryRetry: 'nisso:homebaseMemoryRetry',
+  homebaseVpsUpdate: 'nisso:homebaseVpsUpdate',
+  homebaseVpsUpdateChanged: 'nisso:homebaseVpsUpdateChanged',
+  homebaseGuestOpen: 'nisso:homebaseGuestOpen',
+  othersInbox: 'nisso:othersInbox',
+  othersInboxChanged: 'nisso:othersInboxChanged',
   homebaseVpsHostKey: 'nisso:homebaseVpsHostKey',
   homebaseProbeVps: 'nisso:homebaseProbeVps',
   homebaseVpsSetup: 'nisso:homebaseVpsSetup',
@@ -964,6 +1018,11 @@ export const IPC = {
   onboardingDevicePoll: 'nisso:onboardingDevicePoll',
   onboardingDeviceCancel: 'nisso:onboardingDeviceCancel',
   onboardingUseSubscription: 'nisso:onboardingUseSubscription',
+  onboardingUseLocal: 'nisso:onboardingUseLocal',
+  localServers: 'nisso:localServers',
+  localProbe: 'nisso:localProbe',
+  modelAddKey: 'nisso:modelAddKey',
+  modelUseLocal: 'nisso:modelUseLocal',
   onboardingFirstTask: 'nisso:onboardingFirstTask',
   onboardingRestart: 'nisso:onboardingRestart',
   onboardingCancel: 'nisso:onboardingCancel',

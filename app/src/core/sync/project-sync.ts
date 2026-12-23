@@ -13,7 +13,9 @@ import { BOT_NAME, PROJECT_DOC } from './docs'
  * - `projects/settings.json`: the switch, once the owner has used it on one of the machines;
  * - `projects/questions.json`, `projects/kanban.json`: the same for the switch of bots answering each other's questions and
  *   for the kanban's. They are no project's, but under such a name an older hub stores them and an older client skips them,
- *   so the sync with them goes on.
+ *   so the sync with them goes on;
+ * - `projects/owner.json`, for the same reason: the owner's name and language. The bots of both machines address the owner
+ *   by that name, and write the cards of Needs you in that language.
  *
  * A job that is not on this machine (yet) is linked under its uid, so that the document stays the same; `linkJobs` puts
  * the link on the job when it is here. Conversations, cards, documents and apps stay on their machine.
@@ -25,12 +27,20 @@ export const PROJECTS_BOT = 'default'
 export const PROJECTS_SWITCH = 'settings'
 export const QUESTIONS_SWITCH = 'questions'
 export const KANBAN_SWITCH = 'kanban'
+export const OWNER_DOC = 'owner'
 const relOf = (id: string): string => `projects/${id}.json`
 
 /** A switch of the owner; `get` gives null until it was used. */
 interface Switch {
   get(): boolean | null
   set(on: boolean): void
+}
+
+/** The owner's name and language; `get` gives null on a machine that was never told them. */
+export interface SyncedOwner {
+  get(): { name: string; language: string } | null
+  /** False: not a valid name or language. */
+  set(v: { name: unknown; language: unknown }): boolean
 }
 
 interface JobRef {
@@ -87,7 +97,7 @@ export function settleClashes(all: Project[]): Project[] {
   return changed
 }
 
-export function projectSync(o: { store: ProjectStore; cron: Pick<CronSync, 'uidOf' | 'localOf'>; questions?: Switch; kanban?: Switch; log?: (m: string) => void }) {
+export function projectSync(o: { store: ProjectStore; cron: Pick<CronSync, 'uidOf' | 'localOf'>; questions?: Switch; kanban?: Switch; owner?: SyncedOwner; log?: (m: string) => void }) {
   const { store, cron } = o
   const log = o.log ?? ((m: string) => console.info(`[sync] ${m}`))
   const switches = new Map<string, Switch | undefined>([
@@ -95,6 +105,7 @@ export function projectSync(o: { store: ProjectStore; cron: Pick<CronSync, 'uidO
     [QUESTIONS_SWITCH, o.questions],
     [KANBAN_SWITCH, o.kanban]
   ])
+  const isProject = (id: string): boolean => !switches.has(id) && id !== OWNER_DOC
   /** The documents as the last scan gave them, with what came from the other machine since; null: no scan yet. */
   let known: Map<string, string> | null = null
 
@@ -116,12 +127,14 @@ export function projectSync(o: { store: ProjectStore; cron: Pick<CronSync, 'uidO
 
   function docs(): Map<string, string> {
     const out = new Map<string, string>()
-    for (const p of all()) if (!switches.has(p.id) && PROJECT_DOC.test(relOf(p.id))) out.set(relOf(p.id), textOf(p))
+    for (const p of all()) if (isProject(p.id) && PROJECT_DOC.test(relOf(p.id))) out.set(relOf(p.id), textOf(p))
     // A machine where nobody has touched a switch must not overrule the other one.
     for (const [id, s] of switches) {
       const enabled = s?.get() ?? null
       if (enabled !== null) out.set(relOf(id), JSON.stringify({ enabled }))
     }
+    const owner = o.owner?.get()
+    if (owner) out.set(relOf(OWNER_DOC), JSON.stringify({ name: owner.name, language: owner.language }))
     return out
   }
 
@@ -196,6 +209,12 @@ export function projectSync(o: { store: ProjectStore; cron: Pick<CronSync, 'uidO
         }
         applying(() => s.set(enabled))
         return
+      }
+      if (id === OWNER_DOC) {
+        const v = text === null ? null : parseJson(text)
+        if (v && o.owner && applying(() => o.owner!.set({ name: v.name, language: v.language }))) return
+        log(`${rel} skipped: not a valid document`)
+        return 'skipped'
       }
       if (text === null) {
         applying(() => store.remove(id))

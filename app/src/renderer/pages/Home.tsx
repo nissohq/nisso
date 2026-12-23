@@ -1,10 +1,12 @@
 import { Bell, ChevronDown, ChevronRight, Clock, MessageSquare } from 'lucide-react'
+import { MachineTag } from '../machines/MachineTag'
+import { readOtherKey } from '../../shared/machines-inbox'
 import { useEffect, useMemo, useState } from 'react'
 import type { SessionListItem } from '../../shared/chat'
 import { liveLang } from '../../shared/i18n/errors'
 import { formatTime } from '../../shared/i18n/format'
 import { groupInbox, isTodo, type InboxItem } from '../../shared/inbox'
-import { previewOf, subjectOf } from '../../shared/inboxText'
+import { previewOf, senderOf, subjectOf } from '../../shared/inboxText'
 import { BotAvatar, hueOf } from '../bots/BotAvatar'
 import { StartComposer } from '../chat/StartComposer'
 import { AWAY_LOOKBACK_S } from '../home/brief'
@@ -99,7 +101,7 @@ export function Home({ items, server = 'up', onSelect }: Props) {
 
   const openItem = (key: string) => {
     onSelect?.(key)
-    if (!mobile) nav.navigate('inbox')
+    if (!mobile && !readOtherKey(key)) nav.navigate('inbox')
   }
 
   const waiting = useMemo(() => groupInbox(items, nowS).todo, [items, nowS])
@@ -136,7 +138,7 @@ export function Home({ items, server = 'up', onSelect }: Props) {
     <span className="ht-wait-text">
       <span className="ht-wait-title">{subjectOf(i)}</span>
       <span className="ht-wait-meta">
-        {nameOf(i.cronProfile ?? i.who)}, {hhmm(i.firstAt ?? i.at)}
+        {i.kind === 'homebase' || i.kind === 'engine' || i.kind === 'notice' ? senderOf(i, nameOf) : (i.machine?.bot ?? nameOf(i.cronProfile ?? i.who))}, {hhmm(i.firstAt ?? i.at)} <MachineTag item={i} />
       </span>
     </span>
   )

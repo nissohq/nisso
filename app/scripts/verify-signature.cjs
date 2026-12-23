@@ -1,5 +1,5 @@
 // electron-builder afterSign hook (signed and release builds): verify the signature before anything is packed or
-// published. Local builds (identity null) are sealed and verified by adhoc-sign.cjs instead.
+// published. Local builds (identity null) are sealed and verified by seal-app.cjs instead.
 const { execFileSync } = require('node:child_process')
 const path = require('node:path')
 

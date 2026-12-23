@@ -4,7 +4,7 @@ import { SHARING_GUEST_METHODS } from './sharing-guest'
 import { SHARING_HOST_METHODS } from './sharing-host'
 import { LOCAL_ONLY_PUSH, PUSH_CHANNELS, REMOTE_POLICY, decodeArgs, encodeArgs, isRemoteChannel } from './remote'
 
-const WINDOW_ONLY = ['openItem', 'openHome', 'paneCloseRequest', 'mobileDevicesChanged', 'mobileStatusChanged', 'appsChanged', 'botCreateProgress', 'engineInfoChanged', 'engineProgress', 'onboardingStateChanged', 'updateStateChanged', 'homebaseMoveProgress', 'homebaseVpsSetupChanged', 'sharingChanged', 'guestChanged', 'guestToolAsk', 'guestToolDone', 'guestMcpChanged', 'importStateChanged', 'openImport', 'appPrefsChanged', 'edgeStateChanged', 'edgeTarget']
+const WINDOW_ONLY = ['openItem', 'openHome', 'paneCloseRequest', 'mobileDevicesChanged', 'mobileStatusChanged', 'appsChanged', 'botCreateProgress', 'engineInfoChanged', 'engineProgress', 'onboardingStateChanged', 'updateStateChanged', 'homebaseMoveProgress', 'homebaseVpsSetupChanged', 'homebaseMemoryChanged', 'homebaseVpsUpdateChanged', 'othersInboxChanged', 'vpsViewGo', 'sharingChanged', 'guestChanged', 'guestToolAsk', 'guestToolDone', 'guestMcpChanged', 'importStateChanged', 'openImport', 'appPrefsChanged', 'edgeStateChanged', 'edgeTarget']
 
 describe('remote policy', () => {
   it('every IPC request key has a policy', () => {
@@ -91,7 +91,7 @@ describe('remote policy', () => {
   })
 
   it('home, move and hands controls are denied', () => {
-    for (const k of ['homebaseInfo', 'homebaseAddVps', 'homebaseMove', 'homebaseResolveConflict', 'homebaseResetCorrupt', 'homebaseHandsStatus', 'homebaseHandsEnable', 'homebaseHandsRevoke', 'homebaseOpenRemoteLogin', 'homebaseDeleteResting', 'homebaseGuestView', 'homebasePeerReachable'])
+    for (const k of ['homebaseInfo', 'homebaseAddVps', 'homebaseMove', 'homebaseResolveConflict', 'homebaseResetCorrupt', 'homebaseHandsStatus', 'homebaseHandsEnable', 'homebaseHandsRevoke', 'homebaseOpenRemoteLogin', 'homebaseDeleteResting', 'homebaseGuestView', 'homebaseVpsClaudeStatus', 'homebaseVpsClaudeLogin', 'homebaseVpsClaudeCancel', 'homebaseVpsClaudeCode', 'homebaseVpsClaudeOpen', 'homebaseOwnVps', 'homebasePeerReachable'])
       expect(REMOTE_POLICY[k], k).toBe('denied')
     expect(LOCAL_ONLY_PUSH).toContain('onHomebaseMoveProgress')
     expect(REMOTE_POLICY.homebaseMoveProgress).toBeUndefined()

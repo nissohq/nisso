@@ -6,6 +6,49 @@ All notable changes to Nisso are listed here, newest first. Dates are release da
 
 Nothing yet.
 
+## [0.1.6] - 2026-12-23
+
+### New features
+
+- Hindsight memory works on the VPS too, and you choose where it lives. Both machines hold every memory and stay in sync by themselves. When you add a VPS, and later in Settings › Home, you decide which machine works up the new ones; the two get in sync before a move. When they cannot reach each other, both go on remembering, and new memories wait for the connection.
+- Bots on the VPS get a browser of their own. It runs on the server without a window, so browser work goes on while the Mac sleeps. Your sign-ins are not copied to it: for what needs your account, a bot can still use the Mac's browser.
+- Your bots can work with DeepSeek, Kimi and Google Gemini models too. All you need is an API key: in the first setup, or later under Model in Settings and on the bot's own page, with "Add a provider".
+- Your bots can use a model that runs on your own Mac, with no account or key. Nisso finds Ollama and LM Studio and shows which models are large enough for a bot. You can also enter another server's address. A local model works only on the Mac, not on the VPS.
+- You can sign in with your Claude subscription on the VPS too. One press installs Claude Code on the server and opens the sign-in in your Mac's browser. Until now that took the command line.
+- You decide what a new VPS starts with. Nisso first asks whether you want the same as on your Mac or a start from scratch. The second is a separate, empty Nisso with its own bots, keys and memory, set up on the VPS's page: assistant, model, team members, phone.
+- Switching to the VPS shows the same Nisso as on the Mac. Until now the phone page opened beside the sidebar. Everything is there now: conversations, creating and deleting bots, documents, settings. Under Settings › Model you can connect your Claude and ChatGPT subscriptions, any provider's key or a model of your own on the VPS too.
+- The VPS updates by itself after the Mac. When Nisso updates on your Mac, the VPS gets the new version too, as soon as no bot is working there. You are told if it keeps failing. Only the first such update has to be started by you, under Settings › Home.
+- One "Needs you" for all your machines. On the Mac the VPS's items are in the list, the edge tab and the menu bar too, with the machine's name; one click takes you to the right machine. The Mac also notifies you about new items on the VPS.
+- Your documents and published apps are on both the Mac and the VPS. When the VPS is the same as your Mac, Nisso copies the documents folder and the apps with all their versions both ways, together with their project. When you change the same file on both machines, both versions stay and I tell you. What you delete on one machine goes to the Trash on the other.
+- Published apps work on the VPS too. They open in a tab on the VPS's own pages, and the bots of a VPS that was set up from scratch can publish them. An app's live data shows on both machines, as long as the machine where the bot published it is on.
+- You also see the tasks and conversations of your other machine. They are at the top of the Tasks and Conversations pages under that machine's name; a click opens them there.
+- Bots on the VPS can ask you questions and send you messages too. Their question appears in "Needs you" on the Mac and on the phone, with the machine's name, and your answer goes back to the bot. They can publish apps as well.
+
+### Improvements
+
+- One restart is enough for an update. Nisso downloads the engine and the memory packs a new version needs together with it, and says it is ready only when everything is there. If the engine cannot be downloaded at that moment, it tells you, and lets you know when one more restart is needed.
+- A bot closes its browser tabs when it is done. A minute after it finishes, the tabs it opened in its own browser close. If it asked you something, they stay for half an hour. The same goes for scheduled jobs and the board's cards. Tabs you opened, or went on using after the bot, stay open, and sign-ins are kept.
+- The page for pairing a phone is clearer. It says step by step where to get a code, shows its own address as a QR code on a computer, and tells you what to do when your Mac cannot sign in to the VPS. In Settings › Home the link is now there next to the code and the QR code, ready to copy.
+- Everything the VPS needs is on one page. Pick the VPS in the machine switcher, and under "Connection and settings" on the left you can connect your Mac, sign in to Claude, pair your phone and choose where the memory lives. The bar at the top is gone: the sidebar shows which machine you see.
+
+### Bug fixes
+
+- Your Mac remembers what you allowed Nisso to do. Until now it asked again for the microphone, folders and the Keychain after every update, because it took each version for a new app. It asks one last time after the update to this version.
+- "Run now" no longer reports an error for longer scheduled jobs. Until now it said after half a minute that the job could not be started, although it ran fine.
+- An interrupted VPS install can be started again. Until now the second try stopped at what the first had left on the server, and on a fast connection the server's firewall could stop the install too.
+- Entering an API key works again. Until now the first setup said it could not reach the provider, even for a good key.
+- Adding a VPS no longer leaves skills behind. When a skill had built its own Python environment, it used up the bot's size limit, and other skills were left out or the set-up stopped. That environment now stays on its own machine.
+- Rebuild restores the connection to the VPS even when the Mac has lost its pairing key. Nisso now asks for Keychain access at the start of adding a VPS, not at the end after a long copy.
+- A bot on the VPS uses the VPS's own browser. Until now it was given the address of the Mac's browser, which the VPS cannot reach, so the bot could not open web pages.
+- Bots that work with a Claude subscription answer on the VPS too. The part that connects Claude to the bots was missing from the server, so they did not work there even after signing in.
+- Answers from bots on the VPS appear at once. The server did not pass the answer, the bot's questions and inbox changes on to the open page or phone, so the bot seemed not to answer.
+- Bots with many skills reach the VPS too. Nisso sends them in smaller parts and goes on where it stopped after a break. Until now everything went at once: on a slower upload it timed out and started over, and later changes did not get across either.
+- No more conflicts reported for bots you did not change. After the memory was turned on, Nisso's own settings differed between the machines, so it said every bot was changed on both.
+- A bot's question reaches "Needs you" even if you close the conversation right after sending your message. Until now Nisso lost sight of the work in that case.
+- One faulty scheduled job no longer stops the sync of your two machines. Taking over a job with an allowed delay failed, and from then on no change to the bots reached the other machine.
+- The VPS addresses you by your name and in your language. Both settings are now the same on the two machines; before, the bots on the VPS could write in English and use the wrong name.
+- Nisso no longer crashes when it closes a bot's web page. It happened when the page opened a pop-up message and the bot had already moved on. Messages from the bots' pages no longer pop up in front of you: the bot answers them, or they close after 20 seconds.
+
 ## [0.1.5] - 2026-12-21
 
 ### Improvements
@@ -139,6 +182,7 @@ First public release.
 - There is no Slack or Gmail integration.
 
 [Unreleased]: https://github.com/nissohq/nisso-releases/releases
+[0.1.6]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.6
 [0.1.5]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.5
 [0.1.4]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.4
 [0.1.3]: https://github.com/nissohq/nisso-releases/releases/tag/v0.1.3

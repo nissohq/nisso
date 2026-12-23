@@ -5,12 +5,13 @@ import crypto from 'node:crypto'
 import { mkdirSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, BrowserWindow, net, session, WebContentsView, type Session } from 'electron'
+import { app, BrowserWindow, dialog, net, session, WebContentsView, type Session } from 'electron'
 import type { ChatEvent } from '../../shared/chat'
 import { IPC } from '../../shared/ipc'
 import { tellConversation } from '../chat/tell'
 import { broadcaster } from '../broadcast-electron'
 import { createAdmin } from '../admin/admin'
+import { tMain } from '../i18n'
 import { devSlot } from '../app-instance'
 import type { Services } from '../services'
 import { StateFile } from '../state-file'
@@ -18,6 +19,7 @@ import { engineRunner } from '../vault/cli'
 import type { TakeoverToolsService } from '../mcp/takeover-tools'
 import { startCdpRelay, type CdpRelay } from './cdp-relay'
 import { HoldClock } from './hold'
+import { jobRuns, waitsForOwner } from './jobs'
 import { browserHandlers } from './ipc'
 import { BrowserManager, cleanUserAgent } from './manager'
 import { readProfileEnv, readRegistration, setRegistration, type RegisterDeps } from './register'
@@ -25,12 +27,14 @@ import { DEFAULT_RELAY_PORT, DEV_RELAY_PORT, loadRelayConfig, relayProfile, save
 import { maskRelayUrl, relayUrl, SecretBook } from './relay-routes'
 import { BrowserService } from './service'
 import { TakeoverService } from './takeover'
+import { asksSomething, isBrowserTool, TabTidy } from './tidy'
 import { LocalizedError } from '../../shared/i18n/errors'
 import { appEnv } from '../app-env'
 
 let svc: BrowserService | null = null
 let takeover: TakeoverService | null = null
 let hold: HoldClock | null = null
+let tidy: TabTidy | null = null
 
 /**
  * A bot was deleted: forget its browser (views, partition data, relay secret, pending takeover, engine url).
@@ -39,6 +43,7 @@ let hold: HoldClock | null = null
  */
 export async function forgetBotBrowser(profile: string): Promise<void> {
   if (!svc) return
+  tidy?.forget(profile)
   await svc.forget(profile)
 }
 
@@ -131,15 +136,30 @@ export async function startBrowser(s: Services, owner: () => BrowserWindow | nul
       ses.protocol.handle('file', () => new Response('Forbidden', { status: 403 }))
       fixtures?.(ses)
     },
+    askDialog: async (info, signal) => {
+      const w = owner()
+      const buttons = info.dialogType === 'alert' ? [tMain('common.ok')] : [tMain('common.ok'), tMain('common.cancel')]
+      const o = { message: info.messageText ?? '', buttons, defaultId: 0, cancelId: buttons.length - 1, signal }
+      return (await (w && !w.isDestroyed() ? dialog.showMessageBox(w, o) : dialog.showMessageBox(o))).response === 0
+    },
     log: (m) => console.info(maskRelayUrl(m))
   })
 
+  tidy = new TabTidy({
+    close: (p) => manager.closeBotTabs(p),
+    busy: (p) => hold?.isHeld(p) === true || !!takeover?.pending(p),
+    running: (id) => s.chat.isRunning(id),
+    jobRuns: (p) => jobRuns(p, { http: s.http, cronJobs: (x) => s.cron.cronJobs(x) }),
+    waits: (p, since) => waitsForOwner(s.inbox.items(), p, since)
+  })
+
   relay = await startCdpRelay({
+    onCommand: (p) => tidy?.command(p),
     port: cfg.port,
     backend: {
       targets: (p) => manager.targets(p),
       send: (p, t, m, params) => manager.send(p, t, m, params),
-      createTarget: (p, url, background) => manager.createTab(p, url, { background }),
+      createTarget: (p, url, background) => manager.createTab(p, url, { background, byBot: true }),
       closeTarget: async (p, t) => manager.closeTab(p, t),
       activateTarget: (p, t) => manager.activate(p, t),
       still: (p) => manager.heldStill(p),
@@ -172,6 +192,12 @@ export async function startBrowser(s: Services, owner: () => BrowserWindow | nul
   const running = new Map<string, Set<string>>()
   s.chat.on('event', (e: ChatEvent) => {
     const p = e.payload ?? {}
+    const bot = s.chat.profileOf(e.storedId)
+    if (bot !== undefined) {
+      if (e.type === 'tool.start' && isBrowserTool(p.name)) tidy?.toolStart(bot, e.storedId, String(p.tool_id))
+      else if (e.type === 'tool.complete') tidy?.toolEnd(bot, e.storedId, String(p.tool_id))
+      else if (e.type === 'message.complete') tidy?.turnEnd(bot, e.storedId, p.status === 'error' || p.status === 'interrupted' || asksSomething(p.text))
+    }
     if (e.type === 'tool.start' && isTakeoverTool(p.name) && p.tool_id !== undefined) {
       const set = running.get(e.storedId) ?? new Set<string>()
       set.add(String(p.tool_id))
@@ -257,6 +283,7 @@ export async function startBrowser(s: Services, owner: () => BrowserWindow | nul
   takeover.on('changed', (p: string) => svc?.changed(p))
 
   app.on('before-quit', () => {
+    tidy?.dispose()
     manager.dispose()
     hold?.dispose()
     takeover?.dispose()

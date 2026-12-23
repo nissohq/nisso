@@ -43,6 +43,8 @@ export interface UpdateControllerDeps {
   /** Called right before the app quits to install: the app marks itself as quitting, so the main window's close
    * handler (which only hides the window otherwise) lets the quit through. */
   beforeInstall?: () => void
+  /** Quits the app and starts it again as it is (a new engine waits for the next launch). */
+  relaunch?: () => void
   now?: () => number
   setTimer?: typeof setTimeout
   setRepeat?: typeof setInterval
@@ -57,8 +59,12 @@ export interface UpdateController {
   /** Downloads an available update (automatic download off). */
   download(): UpdateState
   setAutoDownload(on: boolean): UpdateState
+  /** A new engine for this app was downloaded: a restart switches to it. */
+  engineReady(): void
   restart(opts?: { force?: boolean }): 'restarting' | 'confirm' | 'not-ready'
 }
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object'
 
 const versionOf = (info: unknown): string | null => {
   const v = info && typeof info === 'object' ? (info as { version?: unknown }).version : undefined
@@ -126,6 +132,8 @@ export function createUpdateController(d: UpdateControllerDeps): UpdateControlle
         notesUrl: version ? d.notesUrl(version) : null,
         notes: notesOf(info),
         percent: p.autoDownload ? 0 : null,
+        part: 'app',
+        engineLater: false,
         checkedAt: now(),
         error: null,
         manual: false
@@ -134,18 +142,18 @@ export function createUpdateController(d: UpdateControllerDeps): UpdateControlle
     p.on('update-not-available', () => state.phase !== 'ready' && set({ ...state, phase: 'idle', version: null, notesUrl: null, notes: null, percent: null, checkedAt: now(), error: null }))
     p.on('download-progress', (info) => {
       if (state.phase === 'ready') return
-      set({ ...state, phase: 'downloading', percent: percentOf(info) ?? state.percent ?? 0, error: null })
+      set({ ...state, phase: 'downloading', percent: percentOf(info) ?? state.percent ?? 0, part: isObject(info) && info.part === 'engine' ? 'engine' : 'app', error: null })
     })
     p.on('update-downloaded', (info) => {
       const version = versionOf(info) ?? state.version
-      set({ ...state, phase: 'ready', version, notesUrl: version ? d.notesUrl(version) : null, notes: notesOf(info) ?? state.notes, percent: null, error: null })
+      set({ ...state, phase: 'ready', version, notesUrl: version ? d.notesUrl(version) : null, notes: notesOf(info) ?? state.notes, percent: null, engineLater: isObject(info) && info.engineLater === true, error: null })
     })
     p.on('error', failed)
   }
 
   const download = (): void => {
     if (state.phase !== 'available' || !d.port.downloadUpdate) return
-    set({ ...state, phase: 'downloading', percent: 0, error: null })
+    set({ ...state, phase: 'downloading', percent: 0, part: 'app', error: null })
     d.port.downloadUpdate().catch(failed)
   }
 
@@ -187,11 +195,20 @@ export function createUpdateController(d: UpdateControllerDeps): UpdateControlle
       }
       return { ...state }
     },
+    engineReady() {
+      set({ ...state, engineReady: true })
+    },
     restart(opts) {
-      if (state.phase !== 'ready') return 'not-ready'
+      const engineOnly = state.phase !== 'ready' && state.engineReady && !!d.relaunch
+      if (state.phase !== 'ready' && !engineOnly) return 'not-ready'
       if (d.busy() && !opts?.force) return 'confirm'
       if (installing) return 'restarting'
       installing = true
+      if (engineOnly) {
+        set({ ...state, installing: true, error: null })
+        d.relaunch?.()
+        return 'restarting'
+      }
       // Copying and verifying takes a while before the window closes: the button must show it at once.
       set({ ...state, installing: true, error: null })
       const beforeQuit = () => d.beforeInstall?.()

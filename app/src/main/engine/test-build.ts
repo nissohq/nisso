@@ -25,6 +25,9 @@ export interface EngineTestBuild {
   /** SPKI PEM of the DEV ed25519 key */
   publicKey: string
   packs: { core: TestPackRef; memory: TestPackRef | null; 'memory-local'?: TestPackRef | null }
+  /** The VPS packs of a local kit, over the lock's. */
+  server?: Record<string, { url: string; sha256: string; size: number; coreId: string }>
+  serverMemory?: Record<string, TestPackRef>
   /** installed at start when not active yet (built-in mode only) */
   autoInstall: PackKind[]
 }

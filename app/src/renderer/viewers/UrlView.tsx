@@ -3,6 +3,8 @@ import { ExternalLink, RotateCw } from 'lucide-react'
 import { PANE_URL } from '../artifacts/links'
 import { errorText } from '../ui/errorText'
 import { useT } from '../i18n/I18nProvider'
+import { serverAppOf } from '../apps/open-app'
+import { ServerApp } from './ServerApp'
 import './viewers.css'
 
 /**
@@ -29,6 +31,11 @@ export function frameable(url: string): boolean {
  * nothing opens on its own.
  */
 export function UrlView({ url }: { url: string }) {
+  const slug = serverAppOf(url)
+  return slug ? <ServerApp slug={slug} /> : <WebView url={url} />
+}
+
+function WebView({ url }: { url: string }) {
   const { t } = useT()
   const ok = frameable(url)
   const [reload, setReload] = useState(0)

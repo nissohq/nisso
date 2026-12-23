@@ -297,7 +297,7 @@ async function main() {
           const p = await publicFiles(state.commit)
           const was = JSON.parse(fs.readFileSync(path.join(p.clone, 'app/engine.lock.json'), 'utf8'))
           const is = lockAt(git, state.commit)
-          state.kind = JSON.stringify([was.packs, was.server]) === JSON.stringify([is.packs, is.server]) ? 'app only' : 'with new packs'
+          state.kind = JSON.stringify([was.packs, was.server, was.serverMemory]) === JSON.stringify([is.packs, is.server, is.serverMemory]) ? 'app only' : 'with new packs'
           fs.rmSync(p.root, { recursive: true, force: true })
         }],
         ['website (trial)', async () => {

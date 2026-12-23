@@ -17,7 +17,9 @@ export const HOMEBASE_ITEM_KEY = {
   /** Spec https pairing §7.6: the VPS's certificate has under 48 h left (it is not renewing). */
   certFailing: 'homebase:certFailing',
   /** §8.3: the VPS refused this Mac's key (it was removed from the VPS). */
-  macRevoked: 'homebase:macRevoked'
+  macRevoked: 'homebase:macRevoked',
+  /** The VPS could not be given this Mac's version, several times in a row. */
+  vpsUpdate: 'homebase:vpsUpdate'
 } as const
 export type HomebaseItem = keyof typeof HOMEBASE_ITEM_KEY
 
@@ -30,7 +32,8 @@ const TITLE_KEY: Record<HomebaseItem, string> = {
   clockSkew: 'homebase.clockSkew.title',
   memoryDiffers: 'homebase.memoryDiffers.title',
   certFailing: 'homebase.certFailing.title',
-  macRevoked: 'homebase.macRevoked.title'
+  macRevoked: 'homebase.macRevoked.title',
+  vpsUpdate: 'homebase.vpsUpdate.title'
 }
 const SUMMARY_KEY: Partial<Record<HomebaseItem, string>> = {
   conflict: 'homebase.conflict.summary',
@@ -41,7 +44,8 @@ const SUMMARY_KEY: Partial<Record<HomebaseItem, string>> = {
   clockSkew: 'homebase.clockSkew.summary',
   memoryDiffers: 'homebase.memoryDiffers.summary',
   certFailing: 'homebase.certFailing.summary',
-  macRevoked: 'homebase.macRevoked.summary'
+  macRevoked: 'homebase.macRevoked.summary',
+  vpsUpdate: 'homebase.vpsUpdate.summary'
 }
 
 type InboxLike = Pick<InboxStore, 'items' | 'upsertExternal' | 'resolve'>
@@ -85,7 +89,7 @@ export function syncConflictItem(inbox: InboxLike, conflict: boolean, nowS?: num
 }
 
 /** Spec 2026-12-12 §5.4, §5.6, §12: the config sync's items, one per bot (and per file for a paused loop). */
-export type SyncItem = 'configConflict' | 'projectConflict' | 'syncLoop' | 'botDeleted' | 'tooBig' | 'cronRefused' | 'cronMoveFailed'
+export type SyncItem = 'configConflict' | 'projectConflict' | 'syncLoop' | 'botDeleted' | 'tooBig' | 'cronRefused' | 'cronMoveFailed' | 'fileConflict' | 'filesTooBig' | 'filesOver' | 'filesEmpty' | 'filesFull' | 'filesStuck'
 const SYNC_ITEM_KEYS: Record<SyncItem, [string, string]> = {
   configConflict: ['homebase.configConflict.title', 'homebase.configConflict.summary'],
   projectConflict: ['homebase.projectConflict.title', 'homebase.projectConflict.summary'],
@@ -93,7 +97,14 @@ const SYNC_ITEM_KEYS: Record<SyncItem, [string, string]> = {
   botDeleted: ['homebase.botDeleted.title', 'homebase.botDeleted.summary'],
   tooBig: ['homebase.tooBig.title', 'homebase.tooBig.summary'],
   cronRefused: ['homebase.cronRefused.title', 'homebase.cronRefused.summary'],
-  cronMoveFailed: ['homebase.cronMoveFailed.title', 'homebase.cronMoveFailed.summary']
+  cronMoveFailed: ['homebase.cronMoveFailed.title', 'homebase.cronMoveFailed.summary'],
+  // The owner's documents on two machines (spec 2026-12-23).
+  fileConflict: ['homebase.fileConflict.title', 'homebase.fileConflict.summary'],
+  filesTooBig: ['homebase.filesTooBig.title', 'homebase.filesTooBig.summary'],
+  filesOver: ['homebase.filesOver.title', 'homebase.filesOver.summary'],
+  filesEmpty: ['homebase.filesEmpty.title', 'homebase.filesEmpty.summary'],
+  filesFull: ['homebase.filesFull.title', 'homebase.filesFull.summary'],
+  filesStuck: ['homebase.filesStuck.title', 'homebase.filesStuck.summary']
 }
 /** §5.6 Own decision: one conflict item per bot (or project) per hour. */
 export const CONFLICT_ITEM_EVERY_S = 3600

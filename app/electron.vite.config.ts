@@ -101,6 +101,8 @@ export default defineConfig({
   preload: {
     build: {
       rollupOptions: {
+        // The second is the VPS's page's (src/preload/vps-view.ts): the two must share no chunk.
+        input: { index: resolve("src/preload/index.ts"), "vps-view": resolve("src/preload/vps-view.ts") },
         output: { format: "cjs", entryFileNames: "[name].cjs" },
       },
     },
@@ -112,6 +114,8 @@ export default defineConfig({
         input: {
           index: resolve("src/renderer/index.html"),
           mobile: resolve("src/renderer/mobile.html"),
+          // The same interface as index.html, served by a VPS to the Mac app (src/renderer/desk/main.tsx).
+          desktop: resolve("src/renderer/desktop.html"),
         },
       },
     },

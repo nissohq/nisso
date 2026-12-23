@@ -265,7 +265,8 @@
       "portBusy": "A közzétett appok szervere nem indult el: a {{port}}-es port foglalt.",
       "serverFailed": "A közzétett appok szervere nem indult el.",
       "badPort": "A szolgáltatás portja 1024 és 65535 közötti szám lehet, és nem lehet az alkalmazásé.",
-      "serviceDown": "Az app szolgáltatása nem válaszol, ezért az adatai most nem frissíthetők."
+      "serviceDown": "Az app szolgáltatása nem válaszol, ezért az adatai most nem frissíthetők.",
+      "serviceAway": "Az app élő adatai a másik gépedről jönnek, és azok most nem érhetők el. Nézd meg, hogy az a gép be van-e kapcsolva."
     },
     "vault": {
       "listFailed": "A kulcstár listája nem olvasható.",
@@ -375,7 +376,16 @@
       "firstTaskFailed": "Az első üzenetet nem sikerült elküldeni. Próbáld újra.",
       "claudeMissing": "A Claude Code nincs telepítve ezen a gépen.",
       "claudeNotLoggedIn": "Előbb lépj be a Claude-fiókodba.",
-      "signInFailed": "A bejelentkezés nem indult el. Próbáld újra."
+      "signInFailed": "A bejelentkezés nem indult el. Próbáld újra.",
+      "localAddress": "Ez nem webcím. Példa: http://127.0.0.1:8000",
+      "localUnreachable": "Ezen a címen nem válaszol modellszerver. Indítsd el, aztán próbáld újra.",
+      "localKey": "A szerver kulcsot kér, vagy ezt a kulcsot nem fogadta el.",
+      "localModelGone": "Ez a modell már nincs meg a szerveren. Keress újra.",
+      "localContext": "Ez a modell túl kevés szöveget tud fejben tartani egy bothoz (legalább 64 000 token kell). Válassz másikat.",
+      "localTools": "Ez a modell nem tud eszközöket használni, ezért bot nem tud vele dolgozni. Válassz másikat.",
+      "localVariantFailed": "Az Ollama nem tudta nagyobb kontextussal előkészíteni a modellt. Frissítsd az Ollamát, aztán próbáld újra.",
+      "localLoadedSmall": "Az LM Studióban ez a modell túl kis kontextussal van betöltve. Vedd ki a memóriából az LM Studióban, aztán próbáld újra: a Nisso 64 000 tokennel tölti be.",
+      "localLoadFailed": "Az LM Studio nem tudta betölteni a modellt. Lehet, hogy kevés a szabad memória: próbálj kisebbet."
     },
     "updates": {
       "checkFailed": "Nem sikerült frissítést keresni.",
@@ -411,7 +421,7 @@
         "ram": "A VPS-ben kevés a memória ({{found}} GiB). Legalább {{min}} GiB kell.",
         "disk": "A VPS-en kevés a szabad hely ({{found}} GiB). Legalább {{min}} GiB kell.",
         "noServerPack": "A VPS-hez szükséges szervercsomag ({{file}}) ehhez az app-verzióhoz nem érhető el, ezért a VPS nem állítható be.",
-        "noHindsight": "A VPS-en még nem futhat a Hindsight-memória. Állítsd a memóriát Nisso-memóriára a Beállításokban, és utána add hozzá a VPS-t."
+        "noHindsight": "Ehhez a Nissóhoz még nincs VPS-re való Hindsight-csomag. Frissítsd a Nissót, vagy állítsd a memóriát Nisso-memóriára a Beállításokban."
       },
       "verifyMismatch": "Eltérés: {{name}} ({{expected}} → {{actual}})",
       "remoteLoginOff": "Kapcsold be a Távoli bejelentkezést, az app nem teheti meg helyetted.",
@@ -469,7 +479,13 @@
         "packages": "A szerver csomagkezelője hibát jelzett, vagy éppen mást telepít. Várj pár percet, és próbáld újra.",
         "step": "Egy lépés nem sikerült a szerveren (kód: {{code}}).",
         "unknown": "Váratlan hiba történt. Ellenőrizd az internetkapcsolatot, és próbáld újra."
-      }
+      },
+      "vpsClaudeInstall": "A Claude Code-ot nem sikerült feltenni a VPS-re. Próbáld újra.",
+      "ownVpsPaired": "Ez a VPS már közös botokkal dolgozik egy Mackel, ezért itt nem lehet nulláról kezdeni. Ehhez üres szerver kell.",
+      "ownVpsApart": "Ez a VPS külön Nisso, nincs mit szinkronizálni vele.",
+      "ownVpsEngine": "A VPS motorja még nem válaszol. Várj egy percet, aztán próbáld újra.",
+      "ownVpsBot": "A bot nem jött létre: {{reason}}",
+      "ownVpsBotName": "Ez a név nem jó, vagy már van ilyen bot. Válassz másikat."
     },
     "migration": {
       "title": "Az adatok átvétele nem sikerült",
@@ -578,6 +594,22 @@
       "missed": {
         "notHeld": "Ez a feladat már ezen a gépen fut, nem kell itt külön elindítani."
       }
+    },
+    "memhome": {
+      "noDatabase": "A memória adatbázisa nem érhető el ezen a gépen.",
+      "failed": "A memória szinkronja nem sikerült: {{reason}}",
+      "notReady": "A memória most indul vagy másolódik. Próbáld újra pár perc múlva.",
+      "notTwo": "A memória még csak az egyik gépen van meg.",
+      "already": "A memória már mindkét gépen megvan.",
+      "versions": "A két gépen más verziójú a memória programja (Mac: {{mac}}, VPS: {{vps}}). Frissítsd a VPS-t a Beállítások › Otthon alatt.",
+      "noRoom": "Kevés a hely a másik gépen: legalább {{gb}} GB kell a memória másolásához.",
+      "notLevel": "A másik gép nem ért utol időben. A memória ott maradt, ahol volt.",
+      "differs": "A két gép emlékei a szinkron után sem egyeztek, ezért a memória ott maradt, ahol volt ({{tables}}).",
+      "noModel": "A memória feldolgozásához nem érhető el modell ezen a gépen: {{machine}}. Jelentkezz be ott is egy szolgáltatóhoz, utána tedd át a memóriát.",
+      "homeGone": "A memória otthona a VPS volt, de ott már nincs meg. Tedd át a memóriát erre a Macre.",
+      "addedWithout": "A VPS elkészült, de az emlékek átmásolása most nem sikerült. A Nisso magától újra megpróbálja; a Beállítások › Otthon alatt látod, hol tart.",
+      "addedHomeMac": "A VPS elkészült, és az emlékek is ott vannak rajta, de a memória otthona egyelőre ez a Mac maradt. A Beállítások › Otthon alatt bármikor átteheted.",
+      "twoMemories": "A VPS-en már él egy memória, és ezen a Macen is vannak emlékek, ezért egyiket sem írtuk felül."
     }
   }
 }

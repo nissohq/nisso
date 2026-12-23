@@ -40,7 +40,8 @@ export function engineTestBuildFromEnv(env = process.env, readFile = (f) => fs.r
     if (!Number.isInteger(ref.size) || ref.size <= 0) throw new Error(`${ENV_VAR}: packs.${kind}.size invalid`)
   }
   // The marker lets the release guard (scripts/release/test-build-scan.cjs) find these overrides in a built bundle.
-  return { marker: TEST_BUILD_MARKER, publicKey: c.publicKey, packs, autoInstall: c.autoInstall }
+  // The VPS packs of the kit (checked by lock.ts when they are used).
+  return { marker: TEST_BUILD_MARKER, publicKey: c.publicKey, packs, autoInstall: c.autoInstall, ...(c.server ? { server: c.server } : {}), ...(c.serverMemory ? { serverMemory: c.serverMemory } : {}) }
 }
 
 /** A pack ref from the kit: `engine-darwin-arm64-<kind>.tar.xz` at its file:// url, sha256 and size from the file (a

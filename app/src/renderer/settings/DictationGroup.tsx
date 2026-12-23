@@ -3,7 +3,7 @@ import { useMachine } from '../dictation/useMachine'
 import type { DictationState } from '../../shared/dictation'
 import { useT } from '../i18n/I18nProvider'
 import { homeWhere, useHomeView } from '../machines/store'
-import { isMobile } from '../mobile/platform'
+import { isOnMac } from '../mobile/platform'
 import { Btn, Group, Note, Row, Switch } from './ui'
 import '../dictation/dictation.css'
 
@@ -22,10 +22,10 @@ function Shown({ state, maySwitch }: { state: DictationState; maySwitch: boolean
   const isOn = state.state === 'downloading' || state.state === 'ready'
   const isSystem = state.state === 'cannot' && state.why === 'system'
   // macOS gives the microphone to the app, and with it to every command that the bots run on this Mac.
-  const tellsOfBots = !isMobile() && !isSystem && homeWhere(home) !== 'vps'
+  const tellsOfBots = isOnMac() && !isSystem && homeWhere(home) !== 'vps'
   const desc =
     state.state === 'off' ? (
-      t(isMobile() ? 'dictation.settings.offRemote' : 'dictation.settings.off', { size: aboutMb(state.bytes) })
+      t(!isOnMac() ? 'dictation.settings.offRemote' : 'dictation.settings.off', { size: aboutMb(state.bytes) })
     ) : state.state === 'downloading' ? (
       <DownloadProgress {...state} />
     ) : state.state === 'ready' ? (

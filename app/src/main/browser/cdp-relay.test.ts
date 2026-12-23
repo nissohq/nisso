@@ -44,11 +44,13 @@ let relay: CdpRelay | null = null
 const held = new Set<string>()
 const disabled = new Set<string>()
 const open: WebSocket[] = []
+const commands: string[] = []
 afterEach(async () => {
   for (const w of open.splice(0)) w.terminate()
   await relay?.stop()
   relay = null
   held.clear()
+  commands.length = 0
   disabled.clear()
 })
 
@@ -62,6 +64,7 @@ async function start() {
     browserIdOf: (p) => ({ alfa: 'bidA', beta: 'bidB' })[p],
     isHeld: (p) => held.has(p),
     enabledOf: (p) => !disabled.has(p),
+    onCommand: (p) => void commands.push(p),
     log: () => undefined
   })
   return { ...f, port: relay.port }
@@ -201,6 +204,7 @@ describe('emulated browser level', () => {
     relay!.targetCreated('alfa', { targetId: 'A3', type: 'page', title: '', url: 'about:blank' })
     const sid = (await c.call('Target.attachToTarget', { targetId: 'A3', flatten: true })).result.sessionId
     expect((await c.call('Target.closeTarget', { targetId: 'A3' })).result).toEqual({ success: true })
+    expect(new Set(commands)).toEqual(new Set(['alfa']))
     relay!.targetDestroyed('alfa', 'A3')
     await until(() => c.events.some((e) => e.method === 'Target.targetDestroyed'))
     expect(c.events).toContainEqual({ method: 'Target.detachedFromTarget', params: { sessionId: sid, targetId: 'A3' } })

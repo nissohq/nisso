@@ -2,7 +2,9 @@ import { useState } from 'react'
 import type { AddVpsInput, VpsHostKey, VpsProbeResult } from '../../shared/homebase'
 import { decodeError } from '../../shared/i18n/errors'
 import { useT } from '../i18n/I18nProvider'
+import { MemoryHomeChoice } from './MemoryHome'
 import { useVpsSetup, VpsInstallStep } from './useVpsSetup'
+import './vps-start.css'
 
 /** Spec https pairing D37: the public way is the default; Tailscale is an advanced choice. */
 export const EMPTY_VPS_FORM: AddVpsInput = { host: '', user: 'root', keyFile: '', name: '', transport: 'https' }
@@ -10,11 +12,12 @@ export const EMPTY_VPS_FORM: AddVpsInput = { host: '', user: 'root', keyFile: ''
 const isTailnet = (f: AddVpsInput): boolean => f.transport === 'tailnet'
 
 /** What "Add a VPS" needs before it may start (the same rule in Settings › Home and the machine switcher). */
-export const vpsFormReady = (f: AddVpsInput): boolean => !!f.host && !!f.keyFile && !!f.name && (!isTailnet(f) || !!f.tailscaleAuthKey)
+export const vpsFormReady = (f: AddVpsInput): boolean => f.fresh !== undefined && !!f.host && !!f.keyFile && !!f.name && (!isTailnet(f) || !!f.tailscaleAuthKey)
 
 /** What goes over IPC: only the fields of the chosen transport. */
 export const vpsInput = (f: AddVpsInput): AddVpsInput => {
-  const { tailscaleAuthKey, domain, ...rest } = f
+  const { tailscaleAuthKey, domain, memoryHome, fresh, ...others } = f
+  const rest = { ...others, ...(fresh ? { fresh } : memoryHome ? { memoryHome } : {}) }
   return isTailnet(f) ? { ...rest, tailscaleAuthKey } : { ...rest, ...(domain?.trim() ? { domain: domain.trim() } : {}) }
 }
 
@@ -77,9 +80,20 @@ export function VpsFields({ form, onChange, disabled = false, probe }: { form: A
       <input className="st-field" type={type} autoComplete="off" spellCheck={false} disabled={disabled} aria-label={t(key)} value={form[k] ?? ''} onChange={(e) => onChange({ ...form, [k]: e.target.value })} />
     </label>
   )
+  // The question first: it decides what happens to the bots, the rest is only an address.
+  if (form.fresh === undefined) return <StartQuestion onPick={(fresh) => onChange({ ...form, fresh })} />
   return (
     <>
+      <div className="vps-start-picked">
+        <span>
+          <b>{t(form.fresh ? 'homebase.start.fresh' : 'homebase.start.same')}</b>
+        </span>
+        <button type="button" className="btn-ghost" disabled={disabled} onClick={() => onChange({ ...form, fresh: undefined })}>
+          {t('homebase.start.change')}
+        </button>
+      </div>
       {FIELDS.map(([k, key, type]) => field(k, key, type))}
+      {!form.fresh && <MemoryHomeChoice form={form} onChange={onChange} disabled={disabled} />}
       <details className="st-dialog-body" open={tailnet || undefined}>
         <summary>{t('homebase.form.advanced')}</summary>
         {!tailnet && field('domain', 'homebase.form.domain', 'text')}
@@ -94,6 +108,22 @@ export function VpsFields({ form, onChange, disabled = false, probe }: { form: A
       {probe?.result && <VpsProbeNotes probe={probe.result} />}
       <VpsInstallStep step={setup?.installing} />
     </>
+  )
+}
+
+/** What the VPS starts with: this Mac's bots, or nothing. */
+function StartQuestion({ onPick }: { onPick: (fresh: boolean) => void }) {
+  const { t } = useT()
+  return (
+    <div className="vps-start" role="group" aria-label={t('homebase.start.question')}>
+      <b>{t('homebase.start.question')}</b>
+      {([false, true] as const).map((fresh) => (
+        <button key={String(fresh)} type="button" className="vps-start-opt" onClick={() => onPick(fresh)}>
+          <b>{t(fresh ? 'homebase.start.fresh' : 'homebase.start.same')}</b>
+          <span>{t(fresh ? 'homebase.start.freshDesc' : 'homebase.start.sameDesc')}</span>
+        </button>
+      ))}
+    </div>
   )
 }
 
@@ -127,7 +157,7 @@ const EDGE_NOTE_KEYS: Record<VpsProbeResult['note'], string> = {
 }
 
 /** The VPS is installed and paired, only its public address does not answer yet: the add is done, the note stays. */
-export const addedAnyway = (e: unknown): boolean => ['homebase.edge.noCertYet', 'homebase.edge.unreachable'].includes(decodeError(e)?.code ?? '')
+export const addedAnyway = (e: unknown): boolean => ['homebase.edge.noCertYet', 'homebase.edge.unreachable', 'memhome.addedWithout', 'memhome.addedHomeMac'].includes(decodeError(e)?.code ?? '')
 
 /** What the check found, in plain words (§7.2, §7.4). */
 export function VpsProbeNotes({ probe }: { probe: VpsProbeResult }) {

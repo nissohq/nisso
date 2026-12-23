@@ -21,8 +21,11 @@ const TITLE_KEYS: Partial<Record<InboxKind, string>> = {
   cronMissed: 'notify.title.cronMissed'
 }
 
-/** Who the item is from, in a notification and in the tray. */
-export const whoOf = (item: InboxItem): string => (item.guest ? `${item.guest.name} · ${item.guest.bot}` : item.who)
+/** Who the item is from, in a notification and in the tray; another machine's with the name of that. */
+export const whoOf = (item: InboxItem): string => {
+  if (item.machine) return `${item.machine.kind === 'vps' ? 'VPS' : 'Mac'} · ${item.guest ? `${item.guest.name} · ${item.guest.bot}` : (item.machine.bot ?? item.who)}`
+  return item.guest ? `${item.guest.name} · ${item.guest.bot}` : item.who
+}
 
 /** The item's title in the main-process language (an app-made item translates its `titleKey`). */
 const bodyOf = (item: InboxItem): string => itemTitle(item, (k, o) => tMain(k, o))

@@ -12,6 +12,7 @@ import { TaskPanel } from '../tasks/TaskPanel'
 import { ProjectFilter, ProjectUnknown, useProjectChoice, type ProjectChoice } from '../projects/ProjectFilter'
 import { useProjects } from '../projects/useProjects'
 import { usePaneHost } from '../shell/PaneHost'
+import { OtherWorkList } from '../machines/OtherWorkList'
 import '../cron/cronSchedule.css'
 import '../tasks/tasks.css'
 
@@ -331,6 +332,7 @@ export function Tasks({ server = 'up', compact = false }: { server?: 'up' | 'dow
               <button type="button" aria-label={t('pages.tasks.dismissMessage')} onClick={() => setMoveErrors((l) => l.filter((x) => x.key !== m.key))}>×</button>
             </p>
           ))}
+          <OtherWorkList of="tasks" />
           {unknown}
           {failed ? (
             <p className="tk-empty tk-pad">{t('common.unavailable')}</p>

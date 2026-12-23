@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { join } from 'node:path'
 import { isHealthy } from './builtin'
-import { defaultSelfTest, installPack, SELFTEST_MARKER } from './install'
+import { defaultSelfTest, installPack, SELFTEST_MARKER, type InstallOptions } from './install'
 import { trackEngineInstall } from './readiness'
 import { DOWNLOAD_RETRY } from './download'
 import { packFor, type EngineLock, type PackKind, type PackRef } from './lock'
@@ -287,44 +287,85 @@ export async function prefetchPinned(o: {
   return true
 }
 
-/** The pinned memory (Hindsight) pack when it should replace the installed one; else null. Only a rebuild of the same
- * Hindsight version: a new version may migrate its database, and there is no way back from that here. */
-function memoryUpdate(o: { layout: BuiltinLayout; lock: EngineLock; platform?: { platform: string; arch: string } }): { ref: PackRef; old: string } | null {
+type MemoryKind = 'memory' | 'memory-local'
+const MEMORY_KINDS: MemoryKind[] = ['memory', 'memory-local']
+
+/** The pinned pack of `kind` when it should replace the installed one; else null. Hindsight: only a rebuild of the same
+ * version (a new one may migrate its database, and there is no way back from that here). The local embedder: only for
+ * the same Python, which must be the core's. */
+function memoryUpdate(o: { layout: BuiltinLayout; lock: EngineLock; platform?: { platform: string; arch: string } }, kind: MemoryKind): { ref: PackRef; old: string } | null {
   const plat = o.platform ?? { platform: process.platform, arch: process.arch }
-  const ref = packFor(o.lock, 'memory', plat.platform, plat.arch)
-  const old = readState(o.layout).memory.active
+  const ref = packFor(o.lock, kind, plat.platform, plat.arch)
+  const s = readState(o.layout)
+  const old = kind === 'memory' ? s.memory.active : s.memoryLocal.active
   if (!ref || !old || ref.id === old) return null
   try {
-    return readPackManifest(o.layout.runtime(old)).hindsight?.version === o.lock.hindsight.version ? { ref, old } : null
+    const m = readPackManifest(o.layout.runtime(old))
+    const same = kind === 'memory' ? m.hindsight?.version === o.lock.hindsight.version : m.local?.python === o.lock.python.hermes
+    return same ? { ref, old } : null
   } catch {
     return null
   }
 }
 
-/** At launch, before anything starts: a pinned memory pack that was downloaded and self-tested takes over. True when it did. */
+/** At launch, before anything starts: the pinned memory packs that were downloaded and self-tested take over. True when one did. */
 export function switchMemoryPack(o: { layout: BuiltinLayout; lock: EngineLock; platform?: { platform: string; arch: string } }): boolean {
-  const u = memoryUpdate(o)
-  if (!u || !installed(o.layout, u.ref.id)) return false
-  editState(o.layout, (s) => ({ ...s, memory: { active: u.ref.id } }))
-  dropUnreferencedPack(o.layout, u.old)
-  return true
+  let switched = false
+  for (const kind of MEMORY_KINDS) {
+    const u = memoryUpdate(o, kind)
+    if (!u || !installed(o.layout, u.ref.id)) continue
+    editState(o.layout, (s) => (kind === 'memory' ? { ...s, memory: { active: u.ref.id } } : { ...s, memoryLocal: { active: u.ref.id } }))
+    dropUnreferencedPack(o.layout, u.old)
+    switched = true
+  }
+  return switched
 }
 
-/** Downloads a newer pinned memory pack in the background, for who has one; it takes over at the next launch. */
+/** Downloads the newer pinned memory packs in the background, for who has them; they take over at the next launch. */
 export async function prefetchMemory(o: {
   layout: BuiltinLayout
   lock: EngineLock
   install: (ref: PackRef, kind: PackKind) => Promise<{ packId: string }>
   platform?: { platform: string; arch: string }
 }): Promise<boolean> {
-  const u = memoryUpdate(o)
-  if (!u || installed(o.layout, u.ref.id)) return false
-  await o.install(u.ref, 'memory')
-  return true
+  let ran = false
+  for (const kind of MEMORY_KINDS) {
+    const u = memoryUpdate(o, kind)
+    if (!u || installed(o.layout, u.ref.id)) continue
+    await o.install(u.ref, kind)
+    ran = true
+  }
+  return ran
 }
 
-/** The production install for prefetchPinned and prefetchMemory: the verified pack install, without switching the active pack. */
-export function upgradeInstall(layout: BuiltinLayout, signal?: AbortSignal): (ref: PackRef, kind: PackKind) => Promise<{ packId: string }> {
+// Background pack downloads run one after the other: the packs are hundreds of megabytes, and the launch and an app
+// update may want the same one.
+let queue: Promise<unknown> = Promise.resolve()
+function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  const p = queue.then(run)
+  queue = p.catch(() => undefined)
+  return p
+}
+
+/**
+ * The packs a downloaded app update pins (`lock`: the engine.lock.json inside its DMG), fetched while the old app still
+ * runs: the new app finds them at its first launch and switches right then, so one restart is enough. Nothing is
+ * switched here. Throws when a download fails; the new app then fetches the rest itself.
+ */
+export async function prefetchForUpdate(o: {
+  layout: BuiltinLayout
+  lock: EngineLock
+  install: (ref: PackRef, kind: PackKind) => Promise<{ packId: string }>
+  platform?: { platform: string; arch: string }
+}): Promise<boolean> {
+  return inTurn(async () => {
+    const core = await prefetchPinned(o)
+    return (await prefetchMemory(o)) || core
+  })
+}
+
+/** The production install for prefetchPinned, prefetchMemory and prefetchForUpdate: the verified pack install, without switching the active pack. */
+export function upgradeInstall(layout: BuiltinLayout, signal?: AbortSignal, onProgress?: InstallOptions['onProgress']): (ref: PackRef, kind: PackKind) => Promise<{ packId: string }> {
   return (ref, kind) =>
     installPack({
       layout, ref, kind,
@@ -333,6 +374,7 @@ export function upgradeInstall(layout: BuiltinLayout, signal?: AbortSignal): (re
       selfTest: defaultSelfTest,
       signal,
       activate: false,
+      onProgress,
       retry: DOWNLOAD_RETRY
     })
 }
@@ -343,9 +385,10 @@ export type Alone = <T>(update: () => Promise<T>, signal?: AbortSignal) => Promi
 /**
  * The launch (and manual retry) sequence in production: upgrade or resume, start the engine on whatever pack is
  * active, then download a new pinned pack in the background (stall timeout in the download). A manual retry first
- * clears the failed target and applies a pack downloaded meanwhile.
+ * clears the failed target and applies a pack downloaded meanwhile. `onWaiting`: a pack downloaded after the launch now
+ * waits for the next one.
  */
-export async function runEngineUpgrade(engine: Engine, o: { layout: BuiltinLayout; lock: EngineLock; signal: AbortSignal; manual?: boolean; alone?: Alone }): Promise<UpgradeResult> {
+export async function runEngineUpgrade(engine: Engine, o: { layout: BuiltinLayout; lock: EngineLock; signal: AbortSignal; manual?: boolean; alone?: Alone; onWaiting?: () => void }): Promise<UpgradeResult> {
   const upgrade = async (): Promise<UpgradeResult> => {
     const update = () => {
       // Only at launch: a manual retry finds the engine, and Hindsight, running.
@@ -365,17 +408,22 @@ export async function runEngineUpgrade(engine: Engine, o: { layout: BuiltinLayou
   }
   if (o.signal.aborted) return r
   await engine.start()
+  let waiting = false
   const fetchCore = async (): Promise<void> => {
     if (r !== 'download') return
     const ran = await prefetchPinned({ layout: o.layout, lock: o.lock, install: upgradeInstall(o.layout, o.signal) })
     // A manual retry applies right away; at launch the new pack waits for the next launch.
     if (ran && o.manual && !o.signal.aborted) await upgrade()
+    else if (ran) waiting = true
   }
   const failed = (e: unknown) => console.error('Engine pack download failed:', e instanceof Error ? e.message : e)
-  // One after the other: the packs are hundreds of megabytes.
-  void fetchCore()
+  void inTurn(async () => {
+    await fetchCore().catch(failed)
+    if (!o.signal.aborted && (await prefetchMemory({ layout: o.layout, lock: o.lock, install: upgradeInstall(o.layout, o.signal) }))) waiting = true
+  })
     .catch(failed)
-    .then(() => (o.signal.aborted ? false : prefetchMemory({ layout: o.layout, lock: o.lock, install: upgradeInstall(o.layout, o.signal) })))
-    .catch(failed)
+    .then(() => {
+      if (waiting && !o.signal.aborted) o.onWaiting?.()
+    })
   return r
 }

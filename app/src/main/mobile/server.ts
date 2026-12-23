@@ -14,11 +14,12 @@ import type { ChatService } from '../chat/service'
 import type { Handlers } from '../ipc'
 import { IPC } from '../../shared/ipc'
 import { foreignRequest } from '../web-guard'
+import type { MachineState } from '../../shared/machines-inbox'
 import type { InboxItem } from '../../shared/inbox'
 import { botLabel } from '../../shared/main-bot'
 import type { ProjectItems } from '../../shared/projects'
 import type { PublishedAppView } from '../../shared/apps'
-import { PUSH_CHANNELS, WITH_FILES, decodeArgs, encodeArgs, isRemoteChannel } from '../../shared/remote'
+import { DESK_PUSH_CHANNELS, PUSH_CHANNELS, WITH_FILES, decodeArgs, encodeArgs, isRemoteChannel } from '../../shared/remote'
 import { UPLOAD_PIECE, type PushTarget, type PushWhen, type PushWhenState } from '../../shared/mobile'
 import type { DeviceStore } from './devices'
 import { validatePushTarget } from './push'
@@ -46,6 +47,11 @@ export type SyncCaller = Principal & { gone(): boolean }
 
 export interface BridgeOpts {
   handlers: Handlers
+  /**
+   * A headless server: what the Mac app's own view of it (a `desk` device) gets besides `handlers`, and instead of an
+   * entry there of the same name. Any other device never reaches these.
+   */
+  deskHandlers?: Handlers
   devices: DeviceStore
   broadcaster: Broadcaster
   chat: Pick<ChatService, 'open' | 'close' | 'create' | 'clientGone' | 'pendingMethod'>
@@ -104,6 +110,8 @@ export interface BridgeOpts {
    * in the Documents places (Downloads and the home folder too). Without it the phone writes no document at all.
    */
   docFolders?: () => readonly string[]
+  /** A server: what it tells the owner's Mac of itself (`/api/auth/machine`); without it that route is 404. */
+  machineState?: () => Promise<MachineState>
   /** Files that come in pieces; without it the /api/upload routes are 404. */
   uploads?: Uploads
   /** Notifications for the phone (Web Push, or the iPhone app's); without it the /api/push routes are 404. */
@@ -206,6 +214,10 @@ const PUSH_KEY_BY_CHANNEL = new Map<string, string>(
   Object.values(PUSH_CHANNELS).map((key) => [(IPC as Record<string, string>)[key], key])
 )
 
+const DESK_PUSH_KEY_BY_CHANNEL = new Map<string, string>(
+  Object.values(DESK_PUSH_CHANNELS).map((key) => [(IPC as Record<string, string>)[key], key])
+)
+
 class HttpError extends Error {
   constructor(readonly status: number, message: string) {
     super(message)
@@ -271,10 +283,11 @@ const APPS_MAC_ONLY = encodeError('apps.macOnly')
  * The page's policy. The sandbox gives bot-made code an opaque origin (no storage, no cookies, nothing shared with the
  * phone page or this API); it may open a window (the phone's viewer asks the owner first), never one that escapes the
  * sandbox. An opaque origin matches no `'self'` in WebKit's connect-src, so that names the ticket's own address:
- * `<scheme>://<host>/api/app/<ticket>/`, or `'none'` where there is no valid one.
+ * `<scheme>://<host>/api/app/<ticket>/`, or `'none'` where there is no valid one. Only the Mac app's own page of this
+ * server frames one (a tab of its), so only its tickets give `'self'` as `ancestors`.
  */
-export function appPageCsp(connect: string): string {
-  return `sandbox allow-scripts allow-forms allow-popups; default-src 'self' 'unsafe-inline' data: blob:; connect-src ${connect}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`
+export function appPageCsp(connect: string, ancestors: "'none'" | "'self'" = "'none'"): string {
+  return `sandbox allow-scripts allow-forms allow-popups; default-src 'self' 'unsafe-inline' data: blob:; connect-src ${connect}; frame-ancestors ${ancestors}; base-uri 'self'; form-action 'self'`
 }
 /** A Host that may be written into a policy: a name or address, a port, nothing else. */
 const POLICY_HOST = /^[A-Za-z0-9.:[\]-]{1,255}$/
@@ -542,7 +555,7 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
       docWatches.delete(deviceId)
       docOrphans.delete(deviceId)
     }
-    const unwatch = o.handlers[IPC.docUnwatch]
+    const unwatch = o.deskHandlers?.[IPC.docUnwatch] ?? o.handlers[IPC.docUnwatch]
     if (!which || !unwatch) return
     for (const [p, n] of which)
       for (let i = 0; i < n; i++)
@@ -559,15 +572,20 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     sendJson(res, 200, r)
   }
 
+  /** The Mac app's own view of this server: the owner's window on it, with what the Mac's window may do there. */
+  const isDesk = (deviceId: string | null): boolean => o.headless === true && !!deviceId && o.devices.get(deviceId)?.desk === true
+
   async function handleRpc(req: http.IncomingMessage, res: http.ServerResponse, key: string, device: { id: string }): Promise<void> {
     // Gate 2 (the device principal with the remote scope) already ran.
     // Gate 3: remote policy.
-    if (!isRemoteChannel(key, o.headless)) return sendJson(res, 403, { error: DENIED })
+    const desk = isDesk(device.id)
+    if (!isRemoteChannel(key, o.headless, desk)) return sendJson(res, 403, { error: DENIED })
     // Answered here: the ticket is tied to the device that asks.
     if (key === 'appTicket') return o.apps ? handleAppTicket(req, res, device, o.apps) : sendJson(res, 403, { error: APPS_MAC_ONLY })
     // Gate 4: a handler exists.
     const channel = own(IPC, key) ? (IPC as Record<string, string>)[key] : undefined
-    const handler = channel && own(o.handlers, channel) ? o.handlers[channel] : undefined
+    const deskHandler = desk && channel && o.deskHandlers && own(o.deskHandlers, channel) ? o.deskHandlers[channel] : undefined
+    const handler = deskHandler ?? (channel && own(o.handlers, channel) ? o.handlers[channel] : undefined)
     if (!handler && key === 'appsList') return sendJson(res, 403, { error: APPS_MAC_ONLY })
     if (!handler) return sendJson(res, 404, { error: 'Not found' })
 
@@ -577,12 +595,12 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     const args = decodeArgs(rawArgs) as unknown[]
     const client = `device:${device.id}`
     // Language, owner name and folders stay on the Mac (the phone shows them read-only; this closes the bridge path).
-    if (key === 'setAppPrefs' && !remoteSetAppPrefsOk(args)) return sendJson(res, 403, { error: DENIED })
+    if (key === 'setAppPrefs' && !desk && !remoteSetAppPrefsOk(args)) return sendJson(res, 403, { error: DENIED })
     // Passwords stay on the Mac: the phone may not answer a sudo/secret prompt (not even with a decline).
-    if (key === 'chatRespond' && SECRET_METHODS.has(o.chat.pendingMethod(String(args[0])) ?? '')) return sendJson(res, 403, { error: DENIED })
+    if (key === 'chatRespond' && !desk && SECRET_METHODS.has(o.chat.pendingMethod(String(args[0])) ?? '')) return sendJson(res, 403, { error: DENIED })
 
     // A phone writes documents only inside the document folders (the Mac's window keeps its wider reach).
-    const docPaths = phoneDocWritePaths(key, args)
+    const docPaths = desk ? null : phoneDocWritePaths(key, args)
     if (docPaths && !(await insideDocFolders(docPaths, o.docFolders?.() ?? []))) return sendJson(res, 200, { ok: false, error: encodeError('docs.outside') })
 
     // A path is not just any path: with a message goes what this device has sent here before.
@@ -601,10 +619,10 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
         value = await o.chat.create(str(args[0]) ?? 'default', str(args[1]), str(args[2]), str(args[3]), client, ...(str(args[4]) ? [{ projectId: str(args[4]) }] : []))
       else if (key === 'dictationMaySwitch') value = isRemoteChannel('dictationSetOn', o.headless)
       // A server without a screen keeps no documents, whatever its table says.
-      else if (key === 'docsAvailable') value = !o.headless && (await handler()) === true
+      else if (key === 'docsAvailable') value = (desk || !o.headless) && (await handler()) === true
       else if (key === 'dictationTranscribe') value = await handler(args[0], whenClosed(res))
       else if (key === 'chatClose') value = await o.chat.close(String(args[0]), client)
-      else if (key === 'docsPlaces') {
+      else if (key === 'docsPlaces' && !desk) {
         // Which places are document folders: the phone offers writes (favourite, share...) only inside those.
         const ps = await handler(...args)
         value = Array.isArray(ps)
@@ -614,13 +632,13 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
               )
             )
           : ps
-      } else if (key === 'docOpen') {
+      } else if (key === 'docOpen' && !desk) {
         value = await handler(...args)
         // Outside the document folders the phone may not write: it opens the file read-only, saying why.
         const f = value as { error?: unknown } | null
         if (f && typeof f === 'object' && !f.error && !(await insideDocFolders({ below: [args[0]], within: [] }, o.docFolders?.() ?? [])))
           value = { ...f, readOnly: true, notice: encodeError('docs.outside') }
-      } else if (key === 'docWrite') {
+      } else if (key === 'docWrite' && !desk) {
         // A phone's save never makes a document again where it was moved or trashed from (its push may be missed).
         value = await handler(args[0], args[1], args[2], true)
       } else if (key === 'docWatch') {
@@ -858,7 +876,9 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
       if (!post) return sendJson(res, 405, { error: 'Method not allowed' })
       // D27: a phone or view can never make a code.
       if (!admin) return sendJson(res, 403, { error: FORBIDDEN_ERROR })
-      return sendJson(res, 200, o.devices.startPairing())
+      // For the Mac's own view, which may do more than a phone: only such a view gets in by this code.
+      const b = Number(req.headers['content-length']) > 0 ? obj(still(req, await readBody(req, MAX_PAIR_BODY), principal.deviceId)) : {}
+      return sendJson(res, 200, o.devices.startPairing(b.view === true ? { desk: true } : {}))
     }
     if (sub === 'devices') {
       if (req.method !== 'GET') return sendJson(res, 405, { error: 'Method not allowed' })
@@ -875,6 +895,11 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
       if (!d || !o.devices.revoke(id)) return sendJson(res, 404, { error: 'Not found' })
       a.log?.append({ event: 'revoke', deviceId: d.id, name: d.name, kind: d.kind, ...(ip ? { ip } : {}), reason: id === principal.deviceId ? 'self' : 'admin' })
       return sendJson(res, 200, { ok: true })
+    }
+    if (sub === 'machine' && o.machineState) {
+      if (req.method !== 'GET') return sendJson(res, 405, { error: 'Method not allowed' })
+      if (!admin) return sendJson(res, 403, { error: FORBIDDEN_ERROR })
+      return sendJson(res, 200, await o.machineState())
     }
     if (sub === 'log') {
       if (req.method !== 'GET') return sendJson(res, 405, { error: 'Method not allowed' })
@@ -934,7 +959,7 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
     // The page may connect to its own ticket's address, by the Host it was asked with (when that is a valid one). The
     // ticket passed `check`, so it is 43 base64url characters.
     const host = req.headers.host
-    if (typeof host === 'string' && POLICY_HOST.test(host)) res.setHeader('Content-Security-Policy', appPageCsp(`${o.appScheme ?? 'https'}://${host}/api/app/${m[1]}/`))
+    if (typeof host === 'string' && POLICY_HOST.test(host)) res.setHeader('Content-Security-Policy', appPageCsp(`${o.appScheme ?? 'https'}://${host}/api/app/${m[1]}/`, isDesk(t.deviceId) ? "'self'" : "'none'"))
     // Answered here, never passed on.
     if (preflight) return answer(204, APP_PREFLIGHT_HEADERS)
     const rest = appRest(m[2])
@@ -1112,9 +1137,10 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
 
   /**
    * A phone can have more than one socket (the iPhone app's native chat beside its phone page in a WebView); its chat
-   * claims are the device's. They stay while one of its sockets still shows the phone to its user.
+   * claims are the device's. They stay while one of its sockets still shows the phone to its user. The Mac app's own view
+   * keeps them behind another window too, as the Mac's window does: its chats go on there.
    */
-  const deviceStillVisible = (deviceId: string) => [...clients].some((c) => c.deviceId === deviceId && c.visible)
+  const deviceStillVisible = (deviceId: string) => [...clients].some((c) => c.deviceId === deviceId && (c.visible || isDesk(deviceId)))
 
   /**
    * The phone's last socket closed: release its chat claims and terminal attachments. A hidden phone keeps its
@@ -1187,7 +1213,9 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
           // late close of its previous socket no longer releases the chats it reopens.
           sendRaw(c, { type: 'ready' })
           const snap = o.snapshot()
-          send(c, 'conn', [snap.conn])
+          // It is asked for: a promise sent as it is would arrive as an empty state.
+          if (snap.conn instanceof Promise) void snap.conn.then((conn) => send(c, 'conn', [conn])).catch(() => undefined)
+          else send(c, 'conn', [snap.conn])
           send(c, 'inboxChanged', [snap.inbox])
           return
         }
@@ -1279,6 +1307,11 @@ export function startBridge(o: BridgeOpts): Promise<Bridge> {
   server.on('upgrade', onUpgrade('tailnet'))
 
   const removeSink = o.broadcaster.addSink((channel, args) => {
+    const deskKey = DESK_PUSH_KEY_BY_CHANNEL.get(channel)
+    if (deskKey) {
+      for (const c of clients) if (isDesk(c.deviceId)) send(c, deskKey, args)
+      return
+    }
     const key = PUSH_KEY_BY_CHANNEL.get(channel)
     if (!key) return
     // A document's text and who works on it go only to the devices that have it open.

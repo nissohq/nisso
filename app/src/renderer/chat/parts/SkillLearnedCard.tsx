@@ -1,6 +1,6 @@
 import { Sparkles } from 'lucide-react'
 import { useState } from 'react'
-import { isMobile } from '../../mobile/platform'
+import { isMobile, isOnMac } from '../../mobile/platform'
 import { errorText } from '../../ui/errorText'
 import { useBots } from '../../hooks/useBotNames'
 import type { TurnStep } from './TurnSteps'
@@ -105,9 +105,11 @@ export function SkillLearnedCard({ skill, profile, botName }: { skill: LearnedSk
           <button type="button" className="btn-ghost" aria-expanded={sharing} onClick={() => setSharing((s) => !s)}>
             {t('chat.skill.share')}
           </button>
-          <button type="button" className="btn-ghost" onClick={() => void run(() => window.nisso.skillOpen(profile, skill.name))}>
-            {t('home.detail.open')}
-          </button>
+          {isOnMac() && (
+            <button type="button" className="btn-ghost" onClick={() => void run(() => window.nisso.skillOpen(profile, skill.name))}>
+              {t('home.detail.open')}
+            </button>
+          )}
         </div>
       )}
       {sharing && !undone && !isMobile() && (

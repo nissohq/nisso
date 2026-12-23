@@ -3,7 +3,7 @@ import { Mic, Square, X } from 'lucide-react'
 import type { DictationState } from '../../shared/dictation'
 import { Popover, PopoverAnchor, PopoverContent } from '../components/ui/popover'
 import { useT } from '../i18n/I18nProvider'
-import { isHosted, isInMacApp, isMobile } from '../mobile/platform'
+import { isHosted, isInMacApp, isMobile, isOnMac } from '../mobile/platform'
 import { errorText } from '../ui/errorText'
 import { intoField } from './field'
 import { aboutMb, DownloadProgress, useSwitch, useTrouble } from './MachineState'
@@ -144,7 +144,7 @@ function Trouble({ d, says }: { d: Dictation; says: ReactNode }) {
           </div>
         </>
       )}
-      {d.note === 'refused' && !isMobile() && (
+      {d.note === 'refused' && isOnMac() && (
         <div className="mic-actions">
           <button type="button" className="btn" onClick={() => void window.nisso.screenOpenSettings('microphone')}>
             {t('dictation.card.openSettings')}
@@ -171,7 +171,7 @@ function NotReady({ state }: { state: DictationState }) {
     )
   return (
     <>
-      <p>{state.state === 'off' ? t(isMobile() ? 'dictation.card.downloadRemote' : 'dictation.card.download', { size: aboutMb(state.bytes) }) : trouble}</p>
+      <p>{state.state === 'off' ? t(!isOnMac() ? 'dictation.card.downloadRemote' : 'dictation.card.download', { size: aboutMb(state.bytes) }) : trouble}</p>
       {maySwitch ? (
         <div className="mic-actions">
           <button type="button" className="btn" disabled={busy} onClick={() => void press(true)}>

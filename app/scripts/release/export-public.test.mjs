@@ -106,6 +106,18 @@ describe('export-public', () => {
     expect(fs.existsSync(path.join(tmp, 'out/.git'))).toBe(false)
   })
 
+  it("lets the app's public signing certificate through, and nothing else in its place or like it", () => {
+    const cert = fs.readFileSync(path.join(ROOT, 'app/scripts/app-signing.cert.pem'))
+    const check = (p, data) => findPrivate([{ path: p, data: Buffer.from(data) }])
+    const refused = (p) => [`${p}: this path must not be exported`]
+    const CERT = 'app/scripts/app-signing.cert.pem'
+    expect(check(CERT, cert)).toEqual([])
+    expect(check('app/scripts/other.cert.pem', cert)).toEqual(refused('app/scripts/other.cert.pem'))
+    const key = ['-----BEGIN', 'PRIVATE KEY-----\nAAAA\n-----END', 'PRIVATE KEY-----\n'].join(' ')
+    expect(check(CERT, key)).toEqual(refused(CERT))
+    expect(check(CERT, cert + key)).toEqual(refused(CERT))
+  })
+
   it('stops before the commit when the secret scan fails', () => {
     const scan = vi.fn(() => {
       throw new Error('gitleaks found something')

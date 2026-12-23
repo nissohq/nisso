@@ -61,3 +61,28 @@
 .mc-strip-btn { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-lg); background: var(--card); box-shadow: var(--ring-edge); color: var(--foreground); font: inherit; font-size: 12.5px; cursor: pointer; }
 .mc-strip-btn:hover { background: var(--hover); }
 .mc-strip-btn:focus-visible { outline: 1.5px solid var(--accent-blue); }
+
+/* Which machine an item of Needs you waits on. */
+.mc-tag {
+  flex: none;
+  padding: 1px 7px;
+  background: var(--muted);
+  border-radius: var(--r-full);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: var(--fw-medium);
+  line-height: 16px;
+}
+/* The other machine's tasks or conversations, above this one's list. */
+.mc-work { flex: none; margin: 0 0 16px; padding: 0 24px; }
+.pj-page .mc-work { padding: 0 28px; }
+.mc-work header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.mc-work h2 { margin: 0; color: var(--muted-foreground); font-size: 13px; font-weight: 600; }
+.mc-work h2 span { font-weight: var(--fw-regular); }
+.mc-work header button { padding: 0; border: 0; background: transparent; color: var(--accent-blue); font: inherit; font-size: 13px; cursor: pointer; }
+.mc-work-rows { max-height: 40vh; overflow: auto; border-radius: var(--r-2xl); background: var(--card); box-shadow: var(--shadow-card); }
+.mc-work-rows button { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; width: 100%; padding: 10px 16px; border: 0; background: transparent; box-shadow: inset 0 -.5px 0 var(--edge); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mc-work-rows button:hover { background: color-mix(in srgb, var(--foreground) 3.5%, transparent); }
+.mc-work button:focus-visible { outline: 1.5px solid var(--accent-blue); outline-offset: -1.5px; }
+.mc-work-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.mc-work-meta { flex: none; color: var(--muted-foreground); font-size: 12px; }

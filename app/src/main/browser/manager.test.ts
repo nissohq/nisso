@@ -129,6 +129,76 @@ describe('BrowserManager', () => {
     expect(m.tabs('p').find((t) => t.active)?.id).toBe(a)
   })
 
+  it('the bot is done: its own tabs close, not the owner’s, nor one the owner used after it', async () => {
+    const { m, views, deps } = setup()
+    let now = 1_000
+    deps.now = () => now
+    const mgr = new BrowserManager(deps)
+    const owners = await mgr.createTab('p', 'https://mine.test/')
+    await mgr.createTab('p', 'https://bot.test/', { byBot: true })
+    const used = await mgr.createTab('p', 'https://used.test/', { byBot: true })
+    const signedIn = await mgr.createTab('p', 'https://login.test/', { byBot: true })
+    const other = await mgr.createTab('q', 'about:blank', { byBot: true })
+    now = 2_000
+    views[2].webContents.emit('input-event', {}, { type: 'mouseDown', x: 1, y: 1 })
+    views[3].webContents.emit('input-event', {}, { type: 'keyDown' })
+    now = 3_000
+    // Setup calls are not work on the page; the bot went on after the sign-in.
+    await mgr.send('p', used, 'Page.enable', {})
+    await mgr.send('p', signedIn, 'Runtime.evaluate', { expression: '1' })
+    mgr.closeBotTabs('p')
+    expect(mgr.targets('p').map((t) => t.targetId)).toEqual([owners, used])
+    expect(mgr.targets('q').map((t) => t.targetId)).toEqual([other])
+    mgr.closeBotTabs('nobody')
+    expect(m.targets('p')).toEqual([])
+  })
+
+  it('a page the bot’s click opened in a new tab is the bot’s too', async () => {
+    const { m, views } = setup()
+    await m.createTab('p', 'https://bot.test/', { byBot: true })
+    const open = views[0].webContents.setWindowOpenHandler.mock.calls[0][0]
+    open({ url: 'https://next.test/' }).createWindow({})
+    expect(m.targets('p')).toHaveLength(2)
+    m.closeBotTabs('p')
+    expect(m.targets('p')).toEqual([])
+  })
+
+  it('an open page dialog is closed before the tab is let go: the app stopped otherwise', async () => {
+    const { m, views } = setup()
+    const id = await m.createTab('p', 'https://a.test/', { byBot: true })
+    const c = views[0].webContents
+    const order: string[] = []
+    c.debugger.detach = vi.fn(() => void order.push('detach'))
+    c.emit('-run-dialog', { dialogType: 'confirm' }, (ok: boolean) => order.push(`answer ${ok}`))
+    m.closeBotTabs('p')
+    expect(order).toEqual(['answer false', 'detach'])
+    expect(m.targets('p').map((t) => t.targetId)).not.toContain(id)
+  })
+
+  it('the bot answers a dialog without the debugger', async () => {
+    const { m, views } = setup()
+    const id = await m.createTab('p', 'https://a.test/', { byBot: true })
+    const c = views[0].webContents
+    const reply = vi.fn()
+    c.emit('-run-dialog', { dialogType: 'prompt' }, reply)
+    await m.send('p', id, 'Page.handleJavaScriptDialog', { accept: true, promptText: 'x' })
+    expect(reply).toHaveBeenCalledWith(true, 'x')
+    expect(c.debugger.sendCommand).not.toHaveBeenCalledWith('Page.handleJavaScriptDialog', expect.anything())
+  })
+
+  it('a page whose process ended under an open dialog leaves the list and is never touched again', async () => {
+    const { m, views } = setup()
+    await m.createTab('p', 'https://a.test/', { byBot: true })
+    const c = views[0].webContents
+    const reply = vi.fn()
+    c.emit('-run-dialog', { dialogType: 'alert' }, reply)
+    c.emit('render-process-gone', {}, { reason: 'crashed' })
+    expect(m.targets('p')).toEqual([])
+    expect(reply).not.toHaveBeenCalled()
+    expect(c.debugger.detach).not.toHaveBeenCalled()
+    expect(c.close).not.toHaveBeenCalled()
+  })
+
   it('helpers', () => {
     expect(allowedUrl('https://x')).toBe(true)
     expect(allowedUrl('about:blank')).toBe(true)

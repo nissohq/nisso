@@ -188,6 +188,9 @@ body {
 }
 
 /* Right column: the tab strip over the content, both to the right of the rail and the session list. */
+.app-own {
+  display: contents;
+}
 .app-right {
   display: flex;
   flex: 1;

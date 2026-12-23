@@ -40,6 +40,8 @@ export interface ClaudeLoginDeps {
   exists?: (p: string) => boolean
   run?: (cmd: string, args: string[], env: Env) => Promise<RunResult>
   spawn?: (cmd: string, args: string[], env: Env) => LoginChild
+  /** The running login printed its page's address (once per login). */
+  onUrl?: (url: string) => void
 }
 
 export interface ClaudeLogin {
@@ -150,7 +152,10 @@ export function createClaudeLogin(d: ClaudeLoginDeps): ClaudeLogin {
     child.stdout?.setEncoding?.('utf8')
     child.stdout?.on('data', (chunk: string | Buffer) => {
       const m = /https:\/\/claude\.ai\/oauth\/authorize\S*/.exec(String(chunk).replace(/\u001b\]8;;[^\u0007\u001b]*(\u0007|\u001b\\)?/g, ' '))
-      if (m) url = m[0]
+      if (!m || m[0] === url) return
+      const first = !url
+      url = m[0]
+      if (first) d.onUrl?.(url)
     })
     const timer = setTimeout(() => child.kill(), LOGIN_TIMEOUT_MS)
     const done = new Promise<ClaudeStatus>((resolve) => {

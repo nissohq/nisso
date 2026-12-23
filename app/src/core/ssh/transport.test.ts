@@ -1,9 +1,12 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { decodeError } from '../../shared/i18n/errors'
 import type { Exec } from '../exec'
-import { shellQuote, sshTransport, type SshTarget } from './transport'
+import { forwardArgv, shellQuote, sshShareDir, sshTransport, type SshTarget } from './transport'
 
 const TARGET: SshTarget = { host: 'nisso-vps.tail1234.ts.net', user: 'hermesapp', keyFile: '/tmp/k/id_ed25519', knownHostsFile: '/tmp/ud/homebase/known_hosts', port: 2222 }
 
@@ -38,6 +41,65 @@ describe('sshTransport', () => {
     expect(args.slice(SSH_OPTS.length, SSH_OPTS.length + 2)).toEqual(['hermesapp@nisso-vps.tail1234.ts.net', '--'])
     // The remote shell gets back exactly the argv (a space, a quote, a substitution and an empty string survive).
     expect(shellSplit(args.slice(SSH_OPTS.length + 2).join(' '))).toEqual(argv)
+  })
+
+  it('shared: the commands to one target use one connection; another key gets its own; the port tunnel never shares', async () => {
+    const { calls, exec } = recorder()
+    const ssh = sshTransport(exec, { share: '/tmp/s' })
+    await ssh.run(TARGET, ['true'])
+    await ssh.push(TARGET, '/tmp/a', '/home/hermesapp/x')
+    await ssh.run({ ...TARGET, keyFile: '/tmp/k/other' }, ['true'])
+    const path = (c: { args: string[] }) => /ControlPath=(\S+)/.exec(c.args.join(' '))?.[1]
+    expect(path(calls[0])).toMatch(/^\/tmp\/s\/[0-9a-f]{16}$/)
+    expect(path(calls[1])).toBe(path(calls[0]))
+    expect(path(calls[2])).not.toBe(path(calls[0]))
+    expect(calls[0].args).toEqual(expect.arrayContaining(SSH_OPTS))
+    expect(forwardArgv(TARGET, []).join(' ')).not.toContain('ControlPath')
+  })
+
+  it('a connection that never came about is made again; a command that ran, a timeout or a caller with a deadline is not', async () => {
+    const answers = (...stderr: string[]) => {
+      let n = 0
+      const exec: Exec = async () => {
+        const e = stderr[Math.min(n++, stderr.length - 1)]
+        return { code: e ? 255 : 0, stdout: '', stderr: e }
+      }
+      return { ssh: sshTransport(exec, { again: [1, 1] }), count: () => n }
+    }
+    const refused = 'ssh: connect to host 203.0.113.7 port 22: Connection refused'
+    const back = answers(refused, refused, '')
+    expect((await back.ssh.run(TARGET, ['true'])).code).toBe(0)
+    expect(back.count()).toBe(3)
+    const gone = answers(refused)
+    expect((await gone.ssh.run(TARGET, ['true'])).code).toBe(255)
+    expect(gone.count()).toBe(3)
+    for (const e of ['ssh: connect to host 203.0.113.7 port 22: Operation timed out', 'Connection closed by 203.0.113.7', 'curl: (7) Connection refused']) {
+      const a = answers(e)
+      await a.ssh.run(TARGET, ['true'])
+      expect(a.count()).toBe(1)
+    }
+    const quick = answers(refused)
+    await quick.ssh.run(TARGET, ['true'], undefined, { timeoutMs: 5 })
+    expect(quick.count()).toBe(1)
+    const push = answers(refused, '')
+    await push.ssh.push(TARGET, '/tmp/a', '/home/x')
+    expect(push.count()).toBe(2)
+  })
+
+  it('the shared folder is ours alone; one that others can open is not used', () => {
+    const base = fs.mkdtempSync(join(os.tmpdir(), 'share-'))
+    const mine = join(base, 'a')
+    expect([sshShareDir(mine), sshShareDir(mine)]).toEqual([mine, mine])
+    expect(fs.statSync(mine).mode & 0o777).toBe(0o700)
+    fs.symlinkSync(mine, join(base, 'link'))
+    fs.mkdirSync(join(base, 'open'))
+    fs.chmodSync(join(base, 'open'), 0o755)
+    for (const n of ['link', 'open']) {
+      const other = sshShareDir(join(base, n))
+      expect(other).not.toBe(join(base, n))
+      fs.rmdirSync(other)
+    }
+    fs.rmSync(base, { recursive: true })
   })
 
   it('I1: a known_hosts path with a space (Application Support) stays one value, for ssh and for rsync -e', async () => {

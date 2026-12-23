@@ -1,4 +1,5 @@
 import { VPS_USER } from '../../shared/legacy-names'
+import { NotIdle } from './auto-update'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import { isIP } from 'node:net'
@@ -9,15 +10,17 @@ import { newMacDeviceKey } from '../../core/auth/keys'
 import { waitForPing, type PingState } from '../../core/auth/ping'
 import { chooseEdge, EDGE_PROBE, edgeHostOk, isRefusal, originOf, parseEdgeProbe, type EdgeChoice } from '../../core/vps/edge'
 import type { SecretBox } from '../../core/host'
-import { newPairSecrets, readClientPair, writeClientPair, type ClientPair } from '../../core/sync/pair'
+import { HUB_PAIR_FILE, newPairSecrets, readClientPair, writeClientPair, type ClientPair } from '../../core/sync/pair'
+import { SYNC_DIR } from '../../core/sync/hub-store'
 import { seedCounts, type SeedCounts, type SeedManifest } from '../../core/sync/seed'
 import type { SshTarget, SshTransport } from '../../core/ssh/transport'
 import { INSTALL_STEP_KEYS, installPlan, updateSteps } from '../../core/vps/install-plan'
 import { parsePreflight, PREFLIGHT_CMDS } from '../../core/vps/preflight'
-import { BRAIN_CLI } from '../../core/vps/units'
+import { browserStep } from '../../core/vps/browser'
+import { BRAIN_CLI, VPS_PATHS } from '../../core/vps/units'
 import { ENGINE_RELEASE_PUBLIC_KEY, requireReleaseKey } from '../engine/release-key'
 import { sha256File, verifyPackSignature } from '../engine/verify'
-import type { AddVpsInput, HomeState, Peer, PeerAddress, PeerTransport, VpsProbeResult } from '../../shared/homebase'
+import { sharesBots, type AddVpsInput, type HomeState, type Peer, type PeerAddress, type PeerTransport, type VpsProbeResult } from '../../shared/homebase'
 import { LocalizedError } from '../../shared/i18n/errors'
 import { StateFile } from '../state-file'
 import { knownHostsFile, rememberHostKey, trustHostKey } from './host-key'
@@ -95,8 +98,8 @@ export interface AddVpsDeps {
   waitPing?: (origin: string, o: { expectId: string; pin?: string | null }) => Promise<PingState>
   /** This Mac's memory backend: the VPS installs Hindsight's pack and unit only for Hindsight (default Nisso memory). */
   memory?: () => 'nisso' | 'hindsight' | 'none'
-  /** The server pack carries a Linux Hindsight (memory) pack. Not yet: build-pack-linux.sh builds core only. */
-  hindsightOnVps?: boolean
+  /** The Linux Hindsight pack for the VPS (its own signed asset); null when none is pinned. */
+  memoryPack?: (arch: 'x64' | 'arm64') => Promise<{ dir: string; file: string } | null>
   /** The release key that signs the server pack (`<file>.sig`); default the engine release key (I8f). */
   publicKey?: string | null
   now?: () => number
@@ -113,7 +116,12 @@ export interface AddVpsDeps {
     /** Lays a seed dir from the VPS down on this Mac (the "keep the VPS's bots" choice); differing files are kept aside. */
     applyHere?: (dir: string) => Promise<SeedCounts>
   }
+  /** From scratch (`fresh`): all that the VPS gets of this Mac. */
+  owner?: () => { owner: string; language: string }
 }
+
+/** A VPS that shares its bots with a Mac: whatever is made there would go over to that Mac. */
+const SHARES = `if [ -e "${VPS_PATHS.brainData}/${SYNC_DIR}/${HUB_PAIR_FILE}" ]; then echo yes; fi`
 
 /** A root shell's look at the brain's engine home: own bots, and the main bot's soul. Fresh installs print "0 0". */
 export const HOME_PROBE =
@@ -211,6 +219,41 @@ export async function verifyServerPack(file: string, publicKey: string | null): 
   return sha
 }
 
+/** The VPS's own browser. A server that cannot get it now goes without: the next update brings it. */
+async function installBrowser(o: { appId: string; run: (argv: string[]) => Promise<string>; sudo: (argv: string[]) => string[]; onStep?: (labelKey: string) => void }, arch: 'x64' | 'arm64'): Promise<void> {
+  o.onStep?.(INSTALL_STEP_KEYS.browser)
+  await o.run(o.sudo(browserStep(o.appId, arch))).catch((e) => console.error("The VPS's browser could not be installed:", e instanceof Error ? e.message : e))
+}
+
+const REMOTE_MEMORY_DIR = `/var/tmp/${VPS_USER}-memory-pack`
+
+/** As the server pack's UNPACK (install-plan.ts): root checks its own copy, unpacks beside, then swaps. $1 = sha256, $2 = the pushed file, $3 = the pack's dir, $4 = its owner. */
+export const UNPACK_MEMORY =
+  'set -eu; r="$3"; command -v xz >/dev/null 2>&1 || { apt-get update && apt-get install -y --no-upgrade xz-utils; }; ' +
+  'if [ ! -e "$r" ] && [ -e "$r.old" ]; then mv "$r.old" "$r"; fi; rm -rf "$r.new" "$r.old"; ' +
+  'd=$(mktemp -d /var/tmp/pack.XXXXXX); trap \'rm -rf "$d" "$r.new"\' EXIT; install -m 0600 -o root -g root "$2" "$d/pack"; ' +
+  'printf "%s  %s\\n" "$1" "$d/pack" | sha256sum -c --status -; mkdir -m 0755 "$r.new"; tar -xJ --no-same-owner -f "$d/pack" -C "$r.new"; ' +
+  'printf "%s\\n" "$1" > "$r.new/.sha256"; chown -R "$4:$4" "$r.new"; if [ -e "$r" ]; then mv "$r" "$r.old"; fi; mv "$r.new" "$r"; rm -rf "$r.old"'
+
+/** The Linux Hindsight pack on the VPS; nothing is sent when it is there already. */
+async function installMemoryPack(o: {
+  ssh: SshTransport
+  target: SshTarget
+  run: (argv: string[], stdin?: string) => Promise<string>
+  sudo: (argv: string[]) => string[]
+  pack: { dir: string; file: string }
+  publicKey?: string | null
+  onStep?: (labelKey: string) => void
+}): Promise<void> {
+  o.onStep?.(INSTALL_STEP_KEYS.memoryPack)
+  const sha = await verifyServerPack(join(o.pack.dir, o.pack.file), o.publicKey === undefined ? ENGINE_RELEASE_PUBLIC_KEY : o.publicKey)
+  const has = await o.run(o.sudo(['sh', '-c', 'cat "$1/.sha256" 2>/dev/null || true', 'sh', VPS_PATHS.memoryPack]))
+  if (has.trim() === sha) return
+  await o.ssh.push(o.target, o.pack.dir, REMOTE_MEMORY_DIR)
+  await o.run(o.sudo(['sh', '-c', UNPACK_MEMORY, 'sh', sha, `${REMOTE_MEMORY_DIR}/${o.pack.file}`, VPS_PATHS.memoryPack, VPS_USER]))
+  await o.run(o.sudo(['rm', '-rf', REMOTE_MEMORY_DIR]))
+}
+
 const slug = (name: string): string =>
   name
     .toLowerCase()
@@ -284,7 +327,10 @@ export async function addVps(o: AddVpsInput, d: AddVpsDeps): Promise<void> {
   if (!HOST.test(o.host) || !name || (transport === 'tailnet' && !authKey) || typeof o.keyFile !== 'string') throw new LocalizedError('homebase.sshTarget')
   // Before any remote step: a Hindsight home would land on a VPS whose pack has no Hindsight (a broken unit, a failing move).
   const memory = d.memory?.() ?? 'nisso'
-  if (memory === 'hindsight' && d.hindsightOnVps !== true) throw new LocalizedError('homebase.vps.noHindsight')
+  if (memory === 'hindsight' && !d.memoryPack) throw new LocalizedError('homebase.vps.noHindsight')
+  // The pairing is sealed at the very end. macOS may ask for the Keychain password first: now, while the owner is still
+  // here, not after minutes of copying, when the app would stand still until somebody answers.
+  d.shared?.box.seal('ready')
   const target: SshTarget = { host: o.host, user: o.user, keyFile: o.keyFile, knownHostsFile: knownHostsFile(d.userData) }
   const sudo = (argv: string[]): string[] => (o.user === 'root' ? argv : ['sudo', '-n', ...argv])
   const run = async (argv: string[], stdin?: string): Promise<string> => {
@@ -312,7 +358,9 @@ export async function addVps(o: AddVpsInput, d: AddVpsDeps): Promise<void> {
   const from = (await run(['sh', '-c', 'echo $SSH_CLIENT'])).trim().split(/\s+/)[0] ?? ''
   if (isIP(from) === 0) throw new LocalizedError('homebase.sshTarget')
   // §13.1: a VPS that already holds bots (a reinstall): the owner picks whose bots stay, before anything changes.
-  if (d.shared && !o.keep) {
+  const fresh = o.fresh === true && !!d.shared
+  if (fresh && (await run(sudo(['sh', '-c', SHARES]))).trim() === 'yes') throw new LocalizedError('homebase.ownVpsPaired')
+  if (d.shared && !o.keep && !fresh) {
     const count = await vpsBots(run, sudo)
     if (count > 0) throw new LocalizedError('homebase.vpsHasBots', { count: String(count) })
   }
@@ -321,6 +369,8 @@ export async function addVps(o: AddVpsInput, d: AddVpsDeps): Promise<void> {
 
   d.onStep?.(INSTALL_STEP_KEYS.download)
   const pack = await d.pack(pre.arch)
+  const memoryPack = memory === 'hindsight' ? await d.memoryPack!(pre.arch) : null
+  if (memory === 'hindsight' && !memoryPack) throw new LocalizedError('homebase.vps.noHindsight')
   // The server pack is not in the DMG (spec 30 §1: a separate release asset, far over the 150 MB budget). Without a pin
   // or a local pack, say so plainly instead of an unlocalized ENOENT from the hash.
   if (!fs.existsSync(join(pack.dir, pack.file))) throw new LocalizedError('homebase.vps.noServerPack', { file: pack.file })
@@ -347,6 +397,9 @@ export async function addVps(o: AddVpsInput, d: AddVpsDeps): Promise<void> {
     await run(sudo(step.argv), step.stdinFrom === 'tailscaleAuthKey' ? authKey : step.stdin)
   }
 
+  if (memoryPack) await installMemoryPack({ ...d, target, run, sudo, pack: memoryPack })
+  await installBrowser({ ...d, run, sudo }, pre.arch)
+
   const self = d.selfPeer(transport)
   const info = JSON.parse((await run([BRAIN_CLI, 'move', 'info'])) || '{}') as { id?: string }
   if (typeof info.id !== 'string' || !/^[0-9a-f-]{36}$/.test(info.id)) throw new LocalizedError('homebase.remoteFailed', { code: 0, reason: 'move info' })
@@ -372,9 +425,15 @@ export async function addVps(o: AddVpsInput, d: AddVpsDeps): Promise<void> {
   const base: HomeState = cur
     ? { ...cur, peers: [...cur.peers.filter((p) => p.id !== vps.id), vps] }
     : { homeId: randomUUID(), generation: 1, home: self.id, since: (d.now ?? Date.now)(), peers: [self, vps] }
-  const next: HomeState = d.shared ? { ...base, schema: 2, mode: 'shared' } : base
+  const { separate: _was, ...plain } = base
+  const next: HomeState = d.shared ? { ...plain, schema: 2, mode: 'shared', ...(fresh ? { separate: { memory } } : {}) } : base
   let secrets: ReturnType<typeof newPairSecrets> | null = null
-  if (d.shared) {
+  if (fresh) {
+    // No sync pairing and no seed: without them there is no way for the bots of one machine to reach the other. The secrets
+    // stay here, unused; the pairing file also holds this Mac's key to the VPS.
+    secrets = newPairSecrets()
+    await run([BRAIN_CLI, 'own', 'init'], JSON.stringify({ ...d.owner?.(), memory }))
+  } else if (d.shared) {
     // The sync pairing first (stdin only), then the seed: the VPS records the Mac as the owner of every messaging bot
     // it runs, before the VPS's own gateway ever starts.
     secrets = newPairSecrets()
@@ -392,6 +451,8 @@ export async function addVps(o: AddVpsInput, d: AddVpsDeps): Promise<void> {
   }
   // C1: the VPS learns its state before this Mac records anything (move mode: that it is a guest).
   await run([BRAIN_CLI, 'move', 'state', JSON.stringify(wireState(next))])
+  // Its bots wait for the memory instead of starting an empty one of their own.
+  if (memoryPack && !fresh) await run([BRAIN_CLI, 'memory', 'expect-copy'])
   // Shared mode: the VPS runs from now on (its units' is-home check reads the new state).
   if (d.shared) await run(sudo(['/usr/bin/systemctl', 'restart', `${d.appId}-brain`]))
   let reach: PingState = 'ok'
@@ -442,7 +503,7 @@ export function pairedRunner(d: { ssh: SshTransport; userData: string }) {
  * is verified, pushed and unpacked exactly as the install does it (its unpack and units steps: the pack dirs are
  * replaced whole, B2), then the VPS's units restart. Nothing of the VPS's data dir is touched.
  */
-export async function updateVps(d: Pick<AddVpsDeps, 'ssh' | 'userData' | 'appId' | 'pack' | 'ownerLogin' | 'memory' | 'publicKey' | 'onStep'>): Promise<void> {
+export async function updateVps(d: Pick<AddVpsDeps, 'ssh' | 'userData' | 'appId' | 'pack' | 'memoryPack' | 'ownerLogin' | 'memory' | 'publicKey' | 'onStep'> & { /** Asked when everything is over there, before anything is replaced: false ends it (`NotIdle`). */ idle?: () => Promise<boolean> }): Promise<void> {
   const { t, sudo, run } = pairedRunner(d)
   const arch = archOf(await run(['uname', '-m']))
   if (!arch) throw new LocalizedError('homebase.vps.os', {})
@@ -455,15 +516,26 @@ export async function updateVps(d: Pick<AddVpsDeps, 'ssh' | 'userData' | 'appId'
   // D38: the transport the VPS has stays. An https VPS keeps its env, edge config and firewall; only the binaries change.
   const https = readHomeState(join(d.userData, 'homebase'))?.peers.find((p) => p.id === t.peerId)?.transport === 'https'
   const packFile = `${REMOTE_PACK_DIR}/${pack.file}`
-  const memory = d.memory?.() ?? 'nisso'
+  // A Nisso of its own keeps the memory it was installed with, and is no copy of this Mac's.
+  const own = readHomeState(join(d.userData, 'homebase'))?.separate
+  const memory = own ? own.memory : (d.memory?.() ?? 'nisso')
+  const memoryPack = memory === 'hindsight' ? ((await d.memoryPack?.(arch)) ?? null) : null
+  if (memory === 'hindsight' && !memoryPack) throw new LocalizedError('homebase.vps.noHindsight')
   const plan = https
     ? updateSteps({ appId: d.appId, packFile, packSha256, memory, edge: true })
     : await tailnetUpdate(packFile, packSha256)
+  if (d.idle && !(await d.idle())) throw new NotIdle()
   for (const step of plan) {
     d.onStep?.(step.label)
     await run(sudo(step.argv), step.stdin)
   }
-  if (https) await run(sudo(['/usr/bin/systemctl', 'daemon-reload']))
+  if (https || memoryPack) await run(sudo(['/usr/bin/systemctl', 'daemon-reload']))
+  await installBrowser({ ...d, run, sudo }, arch)
+  if (memoryPack) {
+    await installMemoryPack({ ...d, target: t, run, sudo, pack: memoryPack })
+    if (!own) await run([BRAIN_CLI, 'memory', 'expect-copy'])
+    await run(sudo(['/usr/bin/systemctl', 'restart', `${d.appId}-hindsight`]))
+  }
   await run(sudo(['/usr/bin/systemctl', 'restart', `${d.appId}-engine`, `${d.appId}-gateway`]))
   await run(sudo(['/usr/bin/systemctl', 'restart', `${d.appId}-brain`]))
   if (https) await run(sudo(['/usr/bin/systemctl', 'restart', `${d.appId}-edge`]))
@@ -490,12 +562,15 @@ export async function updateVps(d: Pick<AddVpsDeps, 'ssh' | 'userData' | 'appId'
  * kept in its seed backup dir, never deleted. Its chats, cron jobs and run history stay as they are.
  */
 export async function rebuildVps(
-  d: Pick<AddVpsDeps, 'ssh' | 'userData' | 'appId' | 'onStep'> & { shared: NonNullable<AddVpsDeps['shared']>; selfId: string; keep?: 'mac' | 'vps' }
+  d: Pick<AddVpsDeps, 'ssh' | 'userData' | 'appId' | 'onStep'> & { shared: NonNullable<AddVpsDeps['shared']>; selfId: string; selfName?: string; keep?: 'mac' | 'vps' }
 ): Promise<void> {
   const { t, sudo, run } = pairedRunner(d)
   const st = readHomeState(join(d.userData, 'homebase'))
   const vps = st?.peers.find((p) => p.kind === 'vps' && p.id === t.peerId)
   if (!st || st.mode !== 'shared' || !vps) throw new LocalizedError('homebase.sshTarget')
+  if (!sharesBots(st)) throw new LocalizedError('homebase.ownVpsApart')
+  // Before anything changes on the VPS: a Keychain that refuses must not leave it paired with a key nobody has.
+  d.shared.box.seal('ready')
   const secrets = newPairSecrets()
   await run([BRAIN_CLI, 'sync', 'pair'], JSON.stringify({ macId: d.selfId, ...secrets }))
   d.onStep?.(INSTALL_STEP_KEYS.seed)
@@ -512,6 +587,9 @@ export async function rebuildVps(
   await run(sudo(['/usr/bin/systemctl', 'restart', `${d.appId}-brain`]))
   // The device key and pin stay (spec https pairing: a new sync pairing is not a new device).
   const old = readClientPair(d.userData, d.shared.box)
-  const device = old?.deviceId && old.deviceKey ? { deviceId: old.deviceId, deviceKey: old.deviceKey, ...(old.pin ? { pin: old.pin } : {}) } : {}
-  writeClientPair(d.userData, d.shared.box, { ...secrets, hubUrl: vps.url, hubId: vps.id, ...device })
+  const kept = old?.deviceId && old.deviceKey ? { deviceId: old.deviceId, deviceKey: old.deviceKey } : null
+  // The pairing file is lost (the Keychain refused when the VPS was added): over https nothing gets in without a device key.
+  const device = kept ?? (vps.transport === 'https' ? await pairMac(run, { id: d.selfId, name: d.selfName ?? d.selfId }) : {})
+  const pin = old?.pin ?? vps.address?.pin
+  writeClientPair(d.userData, d.shared.box, { ...secrets, hubUrl: vps.url, hubId: vps.id, ...device, ...(pin ? { pin } : {}) })
 }

@@ -1,3 +1,4 @@
+import { isOnMac } from '../mobile/platform'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 // The document editor: header (crumbs, save state, bot presence, ★, Share with the bot, panel, ⋯), cover + icon,
 // title, the Milkdown body (slash menu, selection toolbar, block handle, image paste/drop), autosave guarded by the
@@ -336,12 +337,12 @@ export function DocEditor({ path, place, favorite, onFavorite, onCrumb, onClose,
       ico: '¶',
       onSelect: () => host.open({ kind: 'file', path, title: baseName(path) }, { newColumn: false })
     },
-    { label: t('docs.editor.exportPdf'), ico: '⤓', onSelect: () => void exportPdf() },
-    {
-      label: t('docs.menu.reveal'),
-      ico: '◳',
-      onSelect: () => void window.nisso.revealInFinder(path)
-    },
+    ...(isOnMac()
+      ? [
+          { label: t('docs.editor.exportPdf'), ico: '⤓', onSelect: () => void exportPdf() },
+          { label: t('docs.menu.reveal'), ico: '◳', onSelect: () => void window.nisso.revealInFinder(path) }
+        ]
+      : []),
     {
       label: t('docs.menu.copyPath'),
       ico: '⧉',

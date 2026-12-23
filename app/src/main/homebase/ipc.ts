@@ -1,3 +1,5 @@
+import type { OwnVps } from './own-vps'
+import type { OtherMachines } from './other-machines'
 import { HANDS_KEY_MARKER } from '../../shared/legacy-names'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
@@ -7,10 +9,12 @@ import { discardPending, readHomeStateDetailed, readLastGood, resetCorruptToSelf
 import { findResting } from '../../core/move/local-side'
 import { machineId, readMachineId } from '../../core/homebase/machine-id'
 import type { EngineMode } from '../../shared/engine'
-import { homeMode, peerHostLabel, type AddVpsInput, type HandsStatus, type HomebaseInfo, type Peer, type VpsAddressResult, type VpsEdgeInfo, type VpsHostKey, type VpsProbeResult, type VpsRepairInput, type VpsSetupState } from '../../shared/homebase'
+import { homeMode, peerHostLabel, type AddVpsInput, type HandsStatus, type HomebaseInfo, type MemoryHomeStatus, type Peer, type VpsAddressResult, type VpsEdgeInfo, type VpsHostKey, type VpsProbeResult, type VpsRepairInput, type VpsSetupState, type VpsUpdateStatus } from '../../shared/homebase'
 import { challengeForwardSnippets } from '../../core/vps/edge'
+import type { VpsClaude } from './vps-claude'
 import type { VpsApi } from './vps-api'
 import type { VpsSetup } from './vps-setup'
+import type { MemoryHomeService } from './memory-home'
 import { pingVps, type PingState } from '../../core/auth/ping'
 import { LocalizedError } from '../../shared/i18n/errors'
 import { IPC } from '../../shared/ipc'
@@ -57,6 +61,11 @@ export interface HomebaseIpcDeps {
   repairVps?: (o: VpsRepairInput) => Promise<VpsAddressResult | null>
   /** Spec 2026-12-12 §12: push the matching server pack to the VPS and restart it. */
   updateVps?: () => Promise<void>
+  /** That by itself, and what the VPS says of itself; absent for an external engine. */
+  autoUpdate?: { status(): VpsUpdateStatus }
+  machines?: OtherMachines
+  /** The Hindsight memory on both machines (memory-home.ts); absent for an external engine. */
+  memory?: Pick<MemoryHomeService, 'status' | 'moveTo' | 'takeOver' | 'look' | 'stop'>
   /** §10.1: pair and seed the VPS again from this Mac (the repair action). */
   rebuildVps?: (keep: 'mac' | 'vps') => Promise<void>
   /** The local side's confirmed deletion (Task 8). */
@@ -64,7 +73,11 @@ export interface HomebaseIpcDeps {
   /** After a conflict is resolved (the app relaunches so the new start plan applies). */
   afterResolve: () => void
   /** A guest Mac's home view (absent when this Mac is not a guest). */
-  guestView?: (show: boolean) => void
+  guestView?: (show: boolean, left?: number) => void
+  guestOpen?: (key: string) => void
+  /** The VPS's own Claude sign-in; absent for an external engine. */
+  claude?: VpsClaude
+  own?: OwnVps
   /** The start gate saw two homes. */
   conflict?: () => boolean
   hands: HandsDeps
@@ -131,6 +144,11 @@ export function homebaseHandlers(d: HomebaseIpcDeps): Handlers {
   const builtinOnly = (): void => {
     if (d.mode !== 'builtin') throw new LocalizedError('homebase.externalRefused')
   }
+  const claude = (): VpsClaude => {
+    builtinOnly()
+    if (!d.claude) throw new LocalizedError('homebase.sshTarget')
+    return d.claude
+  }
   const api = (): VpsApi => {
     builtinOnly()
     if (!d.vpsApi) throw new LocalizedError('sync.notPaired')
@@ -149,7 +167,7 @@ export function homebaseHandlers(d: HomebaseIpcDeps): Handlers {
   }
   /** The hands are for a VPS's bots: a VPS home (move mode) or any paired VPS (shared mode). */
   const vpsWantsHands = (s: ReturnType<typeof state>): boolean =>
-    !!s && (homeMode(s) === 'shared' ? s.peers.some((p) => p.kind === 'vps') : s.peers.find((p) => p.id === s.home)?.kind === 'vps')
+    !!s && !s.separate && (homeMode(s) === 'shared' ? s.peers.some((p) => p.kind === 'vps') : s.peers.find((p) => p.id === s.home)?.kind === 'vps')
   const vpsHomeId = (): string => {
     const s = state()
     if (!s || !vpsWantsHands(s)) throw new LocalizedError('homebase.handsNeedVps')
@@ -177,7 +195,8 @@ export function homebaseHandlers(d: HomebaseIpcDeps): Handlers {
       peers: s.peers,
       resting,
       moving,
-      homeMode: homeMode(s)
+      homeMode: homeMode(s),
+      separate: !!s.separate
     }
   }
 
@@ -222,7 +241,9 @@ export function homebaseHandlers(d: HomebaseIpcDeps): Handlers {
         ...(o.transport !== 'https' && o.tailscaleAuthKey ? { tailscaleAuthKey: String(o.tailscaleAuthKey) } : {}),
         ...(o.transport !== 'tailnet' && o.domain ? { domain: String(o.domain) } : {}),
         ...(o.keep === 'mac' || o.keep === 'vps' ? { keep: o.keep } : {}),
-        ...(o.hostKey ? { hostKey: String(o.hostKey) } : {})
+        ...(o.hostKey ? { hostKey: String(o.hostKey) } : {}),
+        ...(o.fresh === true ? { fresh: true } : {}),
+        ...(o.fresh !== true && (o.memoryHome === 'vps' || o.memoryHome === 'mac') ? { memoryHome: o.memoryHome } : {})
       }
       if (!d.setup) return d.addVps(input)
       d.setup.refuseBotPress()
@@ -231,7 +252,7 @@ export function homebaseHandlers(d: HomebaseIpcDeps): Handlers {
     // The owner's presses on the card. Only the Mac window reaches these (REMOTE_POLICY 'denied', no MCP tool).
     [IPC.homebaseVpsSetup]: (): VpsSetupState => (d.mode === 'builtin' && d.setup ? d.setup.state() : { request: null, installing: null }),
     [IPC.homebaseVpsSetupConfirm]: async (shown: unknown) => setup().confirm(shown),
-    [IPC.homebaseVpsSetupStart]: async (shown: unknown, keep: unknown) => setup().start(shown, keep),
+    [IPC.homebaseVpsSetupStart]: async (shown: unknown, keep: unknown, fresh: unknown) => setup().start(shown, keep, fresh),
     [IPC.homebaseVpsSetupCancel]: async (id: unknown) => setup().cancel(id),
     [IPC.homebaseVpsHostKey]: async (host: unknown) => {
       builtinOnly()
@@ -279,10 +300,28 @@ export function homebaseHandlers(d: HomebaseIpcDeps): Handlers {
       if (homeMode(state()) !== 'shared' || !d.updateVps) throw new LocalizedError('sync.notPaired')
       await d.updateVps()
     },
+    [IPC.homebaseVpsUpdate]: (): VpsUpdateStatus => d.autoUpdate?.status() ?? 'current',
+    [IPC.othersInbox]: () => d.machines?.list() ?? [],
+    [IPC.homebaseGuestOpen]: async (key: unknown) => {
+      if (typeof key === 'string') d.guestOpen?.(key)
+    },
+    [IPC.homebaseMemory]: (): MemoryHomeStatus | null => (d.mode === 'builtin' ? (d.memory?.status() ?? null) : null),
+    [IPC.homebaseMemoryMove]: async (to: unknown, without: unknown) => {
+      builtinOnly()
+      if (!d.memory || (to !== 'mac' && to !== 'vps')) throw new LocalizedError('common.unavailableDot')
+      // `without`: the owner was told what is lost when the present home is left behind.
+      await (without === true ? d.memory.takeOver(to) : d.memory.moveTo(to))
+    },
+    [IPC.homebaseMemoryRetry]: async () => {
+      builtinOnly()
+      if (!d.memory) throw new LocalizedError('common.unavailableDot')
+      await d.memory.look()
+    },
     [IPC.homebaseRebuildVps]: async (confirm: unknown, keep: unknown) => {
       builtinOnly()
       if (confirm !== true) throw new LocalizedError('homebase.confirmRequired')
       if (homeMode(state()) !== 'shared' || !d.rebuildVps) throw new LocalizedError('sync.notPaired')
+      if (state()?.separate) throw new LocalizedError('homebase.ownVpsApart')
       await d.rebuildVps(keep === 'vps' ? 'vps' : 'mac')
     },
     [IPC.homebaseMove]: async (to: unknown, allowOverwrite: unknown) => {
@@ -349,9 +388,19 @@ export function homebaseHandlers(d: HomebaseIpcDeps): Handlers {
       await d.hands.setRemoteBots([])
     },
     [IPC.homebaseOpenRemoteLogin]: () => d.hands.openRemoteLoginSettings(),
-    [IPC.homebaseGuestView]: async (show: unknown) => {
-      d.guestView?.(show === true)
+    [IPC.homebaseGuestView]: async (show: unknown, left: unknown) => {
+      d.guestView?.(show === true, typeof left === 'number' && left > 0 && left <= 600 ? Math.round(left) : undefined)
     },
+    [IPC.homebaseVpsClaudeStatus]: () => claude().status(),
+    [IPC.homebaseVpsClaudeLogin]: () => claude().login(),
+    [IPC.homebaseVpsClaudeCancel]: async () => claude().cancel(),
+    [IPC.homebaseVpsClaudeCode]: async (code: unknown) => typeof code === 'string' && claude().code(code),
+    [IPC.homebaseOwnVps]: async (op: unknown, arg: unknown) => {
+      builtinOnly()
+      if (!d.own) throw new LocalizedError('common.unavailableDot')
+      return d.own.call(op, arg)
+    },
+    [IPC.homebaseVpsClaudeOpen]: async () => claude().open(),
     // Only a peer of home.json, only over https: never a way to make the app call an address the renderer names.
     [IPC.homebasePeerReachable]: async (id: unknown): Promise<boolean> => {
       if (d.mode !== 'builtin' || typeof id !== 'string') return false

@@ -298,6 +298,11 @@ export class Prefs {
     this.set({ engine: { ...this.data.engine, memory: b } })
   }
 
+  /** Nobody has said a name yet: it is the one of the system's user. */
+  ownerNameIsDefault(): boolean {
+    return this.data.ownerName === defaultOwnerName(this.env.fullName(), this.env.osLocale())
+  }
+
   /** The legacy tool-alias slug: the install's pin if it has one, else the one frozen in prefs at the first load. */
   toolAliasSlug(): string {
     return this.env.aliasSlugPin ?? (this.data.toolAliasSlug as string)
@@ -410,6 +415,29 @@ const syncedSwitch = (name: SwitchName) => (prefs: Prefs, app?: Pick<AppPrefsCon
 })
 export const questionsSwitch = syncedSwitch('botsAnswerQuestions')
 export const kanbanSwitch = syncedSwitch('kanban')
+
+/**
+ * The owner's name and language for the sync between two machines. A server that nobody has told them (its name is still
+ * the one of its system user) has none of its own, and takes the Mac's.
+ */
+export const ownerSetting = (prefs: Prefs, app?: Pick<AppPrefsController, 'set'>) => ({
+  get: () => (!app && prefs.ownerNameIsDefault() ? null : { name: prefs.get().ownerName, language: prefs.languageResolved() }),
+  set(v: { name: unknown; language: unknown }): boolean {
+    if (prefs.isHeldBack()) throw new Error('the settings cannot be saved during a move')
+    const name = validOwnerName(v.name)
+    const language = v.language
+    if (name === null || (language !== 'hu' && language !== 'en')) return false
+    // A language that follows the system stays so while it gives the same one.
+    const patch = { ownerName: name, ...(language === prefs.languageResolved() ? {} : { language }) } as const
+    if (app) app.set(patch)
+    else {
+      const renamed = prefs.get().ownerName !== name
+      prefs.set(patch)
+      if (renamed) for (const fn of ownerNameListeners) fn()
+    }
+    return true
+  }
+})
 
 /** The Settings tab's app prefs: notifications live in prefs.json, the login item in the system. */
 export function createAppPrefs(prefs: Prefs, login: LoginItemPort, onLanguage?: (lang: Lang) => void, migratedFrom: () => { from: string; at: number } | null = () => null, onTheme?: (theme: ThemeSetting) => void, onChanged?: (p: AppPrefs) => void) {

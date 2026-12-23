@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next'
-import { isMobile } from '../mobile/platform'
+import { serverAppUrl } from '../apps/open-app'
+import { isOnMac, isVpsView } from '../mobile/platform'
 import { useT } from '../i18n/I18nProvider'
 import type { Lang } from '../../shared/i18n'
 import { formatDate, formatTime } from '../../shared/i18n/format'
@@ -224,6 +225,7 @@ function ThreadMessage({ m, nameOf, brief }: { m: ThreadMsg; nameOf: (p: string)
 }
 
 export function ItemDetail({ item, task, onClose, onTitle, onSent, resolved = false, onDiscussingChange, header }: Props) {
+  const pane = useOptionalPaneHost()
   const { t, i18n } = useT()
   const lang = i18n.language as Lang
   const nav = useNav()
@@ -369,7 +371,7 @@ export function ItemDetail({ item, task, onClose, onTitle, onSent, resolved = fa
   )
   // Their page is in the settings, which the phone does not have.
   const guestId = guest?.id
-  const guestButton = guestId && !isMobile() && (
+  const guestButton = guestId && isOnMac() && (
     <button
       type="button"
       className="btn-ghost"
@@ -573,15 +575,15 @@ export function ItemDetail({ item, task, onClose, onTitle, onSent, resolved = fa
           botName={nameOf(target.who)}
         />
       )}
-      {target?.kind === 'app' && target.app && !isMobile() && (
+      {target?.kind === 'app' && target.app && (isOnMac() || isVpsView()) && (
         <section className="th-msg" aria-label={t('home.status.publishedApp')}>
-          <button type="button" className="btn-outline" onClick={() => void window.nisso.appsOpen(target.app!.slug, target.app!.version)}>
+          <button type="button" className="btn-outline" onClick={() => void (isVpsView() ? pane?.open({ kind: 'url', url: serverAppUrl(target.app!.slug), title: target.app!.title }) : window.nisso.appsOpen(target.app!.slug, target.app!.version))}>
             {t('home.detail.open')}
           </button>
         </section>
       )}
       {target && isJoin && (!resolved || joining) && <GuestJoin item={target} onApproving={setJoining} onRefused={() => sentTo(t('sharing.join.refused'))} onClose={onClose} />}
-      {target?.kind === 'engine' && !resolved && !isMobile() && <EngineActions />}
+      {target?.kind === 'engine' && !resolved && isOnMac() && <EngineActions />}
       {discussing && target && (
         <DiscussionPanel itemKey={target.key} title={title} nameOf={guest ? () => sender : nameOf} tall={!!guest} onClose={() => setDiscussing(false)} />
       )}

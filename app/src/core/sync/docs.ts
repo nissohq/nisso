@@ -5,7 +5,7 @@ import { isMap, parseDocument, type Document } from 'yaml'
 import { BOT_NAME } from '../../shared/bots'
 import { ENV_SETTING } from '../../main/sharing/profile-files'
 import { nissoProfileHome } from '../move/nisso'
-import { APP_MCP_KEYS, MAX_BOT_BYTES, MAX_FILE_BYTES, SHARED_DIRS } from './seed'
+import { APP_MCP_KEYS, dropOwnBrowser, isMachineEnv, keepOwnBrowser, MAX_BOT_BYTES, MAX_FILE_BYTES, SHARED_DIRS } from './seed'
 
 /**
  * The shared set as documents (spec 2026-12-12 §5): one logical path per file of a bot, the same on both machines.
@@ -79,6 +79,7 @@ export function sharedConfigDoc(text: string, macOnly: ReadonlySet<string> = new
   for (const p of platformNames(doc)) if (doc.hasIn(['platforms', p, 'enabled'])) doc.deleteIn(['platforms', p, 'enabled'])
   for (const s of serverNames(doc)) if (macOnly.has(s) && doc.hasIn(['mcp_servers', s, 'enabled'])) doc.deleteIn(['mcp_servers', s, 'enabled'])
   for (const path of OVERLAY_PATHS) if (doc.hasIn(path)) doc.deleteIn(path)
+  dropOwnBrowser(doc)
   return doc.toString()
 }
 
@@ -101,6 +102,7 @@ export function writtenConfig(local: string | null, shared: string, o: OverlayCo
       const v = mine.getIn(path, true)
       if (v !== undefined) doc.setIn(path, v)
     }
+    keepOwnBrowser(doc, mine, o.isVps)
   }
   for (const s of serverNames(doc)) {
     if (!o.macOnly.has(s)) continue
@@ -227,12 +229,16 @@ export interface LocalDoc {
   sha256: string
 }
 
-/** A bot's file documents as they are on disk now (size limits of §12 applied; over-limit files are listed apart). */
-export function readBotDocs(home: string, profile: string, macOnly: ReadonlySet<string>): { docs: LocalDoc[]; tooBig: string[] } {
+/**
+ * A bot's file documents as they are on disk now (size limits of §12 applied; over-limit files are listed apart).
+ * `own`: folders that stay on this machine (isMachineEnv); what the sync once knew under them was not deleted.
+ */
+export function readBotDocs(home: string, profile: string, macOnly: ReadonlySet<string>): { docs: LocalDoc[]; tooBig: string[]; own: string[] } {
   const ph = nissoProfileHome(home, profile)
   const rels: string[] = []
   for (const f of DOC_FILES) if (isFile(join(ph, f))) rels.push(f)
-  for (const d of SHARED_DIRS) rels.push(...walkFiles(join(ph, d)).map((r) => `${d}/${r}`))
+  const own: string[] = []
+  for (const d of SHARED_DIRS) rels.push(...walkFiles(join(ph, d), '', (r) => own.push(`${d}/${r}/`)).map((r) => `${d}/${r}`))
   const docs: LocalDoc[] = []
   const tooBig: string[] = []
   let total = 0
@@ -248,12 +254,12 @@ export function readBotDocs(home: string, profile: string, macOnly: ReadonlySet<
     if (rel === 'config.yaml') content = Buffer.from(sharedConfigDoc(content.toString('utf8'), macOnly))
     docs.push({ path: docPath(profile, rel), content, sha256: sha256(content) })
   }
-  return { docs, tooBig }
+  return { docs, tooBig, own }
 }
 
 const LOCAL_NAMES = new Set(['.curator_state', '.DS_Store', '__pycache__'])
 
-function walkFiles(root: string, rel = ''): string[] {
+function walkFiles(root: string, rel: string, own: (dir: string) => void): string[] {
   let entries: fs.Dirent[] = []
   try {
     entries = fs.readdirSync(join(root, rel), { withFileTypes: true })
@@ -264,8 +270,10 @@ function walkFiles(root: string, rel = ''): string[] {
   for (const e of entries) {
     if (LOCAL_NAMES.has(e.name) || e.name.endsWith('.sync-tmp')) continue
     const r = rel ? `${rel}/${e.name}` : e.name
-    if (e.isDirectory()) out.push(...walkFiles(root, r))
-    else if (e.isFile()) out.push(r)
+    if (e.isDirectory()) {
+      if (isMachineEnv(join(root, r))) own(r)
+      else out.push(...walkFiles(root, r, own))
+    } else if (e.isFile()) out.push(r)
   }
   return out
 }

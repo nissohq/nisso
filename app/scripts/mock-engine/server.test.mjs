@@ -494,10 +494,11 @@ describe('round 24: bot lifecycle endpoints', () => {
   })
 
   it('onboarding endpoints answer', async () => {
-    const bad = await (await post('/api/providers/validate', { provider: 'anthropic', api_key: 'bad' })).json()
-    expect(bad).toEqual({ ok: false, reason: 'invalid_key' })
-    const good = await (await post('/api/providers/validate', { provider: 'anthropic', api_key: 'sk-ant-x' })).json()
-    expect(good).toEqual({ ok: true })
+    const bad = await (await post('/api/providers/validate', { key: 'OPENAI_API_KEY', value: 'bad' })).json()
+    expect(bad).toMatchObject({ ok: false, reachable: true })
+    const good = await (await post('/api/providers/validate', { key: 'OPENAI_API_KEY', value: 'sk-x' })).json()
+    expect(good).toMatchObject({ ok: true, reachable: true })
+    expect((await post('/api/providers/validate', { provider: 'openai', api_key: 'sk-x' })).status).toBe(422)
     const rec = await get('/api/model/recommended-default?provider=anthropic')
     expect(typeof rec.model).toBe('string')
     expect(rec.model.length).toBeGreaterThan(0)

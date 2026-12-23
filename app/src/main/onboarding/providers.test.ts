@@ -86,25 +86,65 @@ describe('listProviders', () => {
   })
 })
 
+/** A provider that answers every key check with `status`; records what it was asked. */
+const provider = (status: number | Error) => {
+  const asked: { url: string; headers: Record<string, string> }[] = []
+  const fetcher = (async (url: string, init: { headers: Record<string, string> }) => {
+    asked.push({ url, headers: init.headers })
+    if (status instanceof Error) throw status
+    return new Response('{}', { status })
+  }) as unknown as typeof fetch
+  return { asked, fetcher }
+}
+
 describe('validateKey', () => {
-  it('key is trimmed', async () => {
-    const http = fakeHttp({ 'POST /api/providers/validate': { ok: true } })
-    await validateKey(http, 'anthropic', '  sk-ant-x\n')
-    expect(http.calls).toEqual([{ method: 'POST', path: '/api/providers/validate', body: { provider: 'anthropic', api_key: 'sk-ant-x' }, query: undefined }])
+  it("the engine's own request shape (EnvVarUpdate: key, value), with the key trimmed", async () => {
+    const http = fakeHttp({ 'POST /api/providers/validate': { ok: true, reachable: true, message: '' } })
+    await validateKey(http, 'openai-api', '  sk-x\n')
+    expect(http.calls).toEqual([{ method: 'POST', path: '/api/providers/validate', body: { key: 'OPENAI_API_KEY', value: 'sk-x' }, query: undefined }])
   })
 
-  it('validation reasons map to codes', async () => {
+  it("the engine's answers map to codes; a key it could not check is not accepted", async () => {
     const cases: [unknown, string][] = [
-      [{ ok: false, reason: 'invalid_key' }, 'onboarding.keyInvalid'],
-      [{ ok: false, reason: 'insufficient_credit' }, 'onboarding.noCredit'],
-      [{ ok: false, reason: 'unreachable' }, 'onboarding.providerUnreachable'],
-      [{ ok: false, reason: 'weird' }, 'onboarding.keyRejected'],
+      [{ ok: false, reachable: true, message: 'That API key was rejected.' }, 'onboarding.keyRejected'],
+      [{ ok: false, reachable: false, message: 'Could not reach' }, 'onboarding.providerUnreachable'],
+      [{ ok: true, reachable: false, message: '' }, 'onboarding.providerUnreachable'],
+      [new EngineHttpError(422, '{"input":"sk-x"}'), 'onboarding.providerUnreachable'],
       [new TypeError('fetch failed'), 'onboarding.providerUnreachable']
     ]
     for (const [answer, code] of cases) {
       const http = fakeHttp({ 'POST /api/providers/validate': answer })
-      expect(await codeOf(validateKey(http, 'openai', 'sk-x'))).toBe(code)
+      expect(await codeOf(validateKey(http, 'gemini', 'sk-x'))).toBe(code)
     }
+  })
+
+  it('providers the engine cannot check are asked directly, each at its own address', async () => {
+    const http = fakeHttp({})
+    const p = provider(200)
+    await validateKey(http, 'anthropic', 'a', p.fetcher)
+    await validateKey(http, 'deepseek', 'd', p.fetcher)
+    await validateKey(http, 'kimi-coding', 'sk-m', p.fetcher)
+    await validateKey(http, 'kimi-coding', ' sk-kimi-c\n', p.fetcher)
+    expect(p.asked).toEqual([
+      { url: 'https://api.anthropic.com/v1/models', headers: { 'x-api-key': 'a', 'anthropic-version': '2023-06-01' } },
+      { url: 'https://api.deepseek.com/models', headers: { authorization: 'Bearer d' } },
+      { url: 'https://api.moonshot.ai/v1/models', headers: { authorization: 'Bearer sk-m' } },
+      { url: 'https://api.kimi.com/coding/v1/models', headers: { authorization: 'Bearer sk-kimi-c' } }
+    ])
+    expect(http.calls).toEqual([])
+  })
+
+  it('direct answers map to codes', async () => {
+    const cases: [number | Error, string | null][] = [
+      [401, 'onboarding.keyInvalid'],
+      [403, 'onboarding.keyInvalid'],
+      [402, 'onboarding.noCredit'],
+      [404, 'onboarding.keyRejected'],
+      [503, 'onboarding.providerUnreachable'],
+      [new TypeError('bad header sk-x'), 'onboarding.providerUnreachable'],
+      [429, null]
+    ]
+    for (const [status, code] of cases) expect(await codeOf(validateKey(fakeHttp({}), 'deepseek', 'sk-x', provider(status).fetcher))).toBe(code)
   })
 
   it('empty key is refused before any request', async () => {
@@ -122,7 +162,7 @@ describe('saveKeyAndModel', () => {
   })
 
   const routes = () => ({
-    'POST /api/providers/validate': { ok: true },
+    'POST /api/providers/validate': { ok: true, reachable: true },
     'PUT /api/env': undefined,
     'GET /api/model/recommended-default': { model: 'claude-sonnet-5-5' },
     'GET /api/model/options': OPTIONS,
@@ -131,17 +171,16 @@ describe('saveKeyAndModel', () => {
 
   it('saveKeyAndModel sets env, then model, then hindsight.env only when memory is on', async () => {
     const http = fakeHttp(routes())
-    const r = await saveKeyAndModel({ http, admin: createAdmin(http), layout, memory: true }, 'anthropic', '  sk-ant-SECRET \n')
+    const r = await saveKeyAndModel({ http, admin: createAdmin(http), layout, memory: true, fetcher: provider(200).fetcher }, 'anthropic', '  sk-ant-SECRET \n')
     expect(r).toEqual({ provider: 'anthropic', model: 'claude-sonnet-5-5' })
     expect(http.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
-      'POST /api/providers/validate',
       'PUT /api/env',
       'GET /api/model/recommended-default',
       'POST /api/model/set'
     ])
-    expect(http.calls[1].body).toEqual({ key: PROVIDER_KEY_ENV.anthropic, value: 'sk-ant-SECRET', profile: 'default' })
-    expect(http.calls[2].query).toEqual({ provider: 'anthropic' })
-    expect(http.calls[3].body).toMatchObject({ scope: 'main', provider: 'anthropic', model: 'claude-sonnet-5-5' })
+    expect(http.calls[0].body).toEqual({ key: PROVIDER_KEY_ENV.anthropic, value: 'sk-ant-SECRET', profile: 'default' })
+    expect(http.calls[1].query).toEqual({ provider: 'anthropic' })
+    expect(http.calls[2].body).toMatchObject({ scope: 'main', provider: 'anthropic', model: 'claude-sonnet-5-5' })
     expect(fs.statSync(layout.hindsightEnv).mode & 0o777).toBe(0o600)
     expect(readHindsightEnv(layout)).toEqual({ HINDSIGHT_API_LLM_PROVIDER: 'anthropic', HINDSIGHT_API_LLM_MODEL: 'claude-haiku-5-5', HINDSIGHT_API_LLM_API_KEY: 'sk-ant-SECRET' })
     expect(JSON.stringify(r)).not.toContain('SECRET')
@@ -159,7 +198,7 @@ describe('saveKeyAndModel', () => {
       plugins: { nissoMemory: 'hermes/hermes-agent/plugins/memory/nisso_memory', llmBridge: true }, audit: { gatewayFleetIsolated: false }, updateMechanism: 'external'
     }))
     const http = fakeHttp(routes())
-    await saveKeyAndModel({ http, admin: createAdmin(http), layout, memory: true }, 'anthropic', 'sk-ant-SECRET')
+    await saveKeyAndModel({ http, admin: createAdmin(http), layout, memory: true, fetcher: provider(200).fetcher }, 'anthropic', 'sk-ant-SECRET')
     expect(fs.existsSync(layout.hindsightEnv)).toBe(false)
   })
 
@@ -171,10 +210,27 @@ describe('saveKeyAndModel', () => {
   })
 
   it('an invalid key stops before anything is saved', async () => {
-    const http = fakeHttp({ ...routes(), 'POST /api/providers/validate': { ok: false, reason: 'invalid_key' } })
-    expect(await codeOf(saveKeyAndModel({ http, admin: createAdmin(http), layout, memory: true }, 'anthropic', 'bad'))).toBe('onboarding.keyInvalid')
+    const http = fakeHttp({ ...routes(), 'POST /api/providers/validate': { ok: false, reachable: true } })
+    expect(await codeOf(saveKeyAndModel({ http, admin: createAdmin(http), layout, memory: true }, 'openai', 'bad'))).toBe('onboarding.keyRejected')
     expect(http.calls.map((c) => c.path)).toEqual(['/api/providers/validate'])
     expect(fs.existsSync(layout.hindsightEnv)).toBe(false)
+  })
+
+  it("another bot: its own .env, recommendation and model; the main bot's Hindsight is left alone", async () => {
+    const http = fakeHttp({ ...routes(), 'GET /api/model/recommended-default': { model: 'deepseek-flash' } })
+    const r = await saveKeyAndModel({ http, admin: createAdmin(http), layout, memory: true, fetcher: provider(200).fetcher }, 'deepseek', 'sk-d', 'writer')
+    expect(r).toEqual({ provider: 'deepseek', model: 'deepseek-flash' })
+    expect(http.calls.map((c) => c.path)).toEqual(['/api/env', '/api/model/recommended-default', '/api/model/set'])
+    expect(http.calls[0].body).toEqual({ key: 'DEEPSEEK_API_KEY', value: 'sk-d', profile: 'writer' })
+    for (const c of http.calls) expect(c.query?.profile).toBe('writer')
+    expect(fs.existsSync(layout.hindsightEnv)).toBe(false)
+  })
+
+  it("Gemini: an everyday model, not the engine's flagship; the engine's pick when that one is not listed", async () => {
+    const withModels = (models: string[]) => fakeHttp({ ...routes(), 'GET /api/model/recommended-default': { model: 'gemini-4-argon' }, 'GET /api/model/options': { model: '', provider: '', providers: [{ slug: 'gemini', name: 'G', models }] } })
+    const pick = async (http: ReturnType<typeof fakeHttp>) => (await saveKeyAndModel({ http, admin: createAdmin(http), layout, memory: false }, 'gemini', 'k')).model
+    expect(await pick(withModels(['gemini-4-argon', 'gemini-3.8-flash']))).toBe('gemini-3.8-flash')
+    expect(await pick(withModels(['gemini-4-argon']))).toBe('gemini-4-argon')
   })
 
   it('a provider without a key env var is refused', async () => {
@@ -220,6 +276,17 @@ describe('listProviderChoices (brand cards)', () => {
     expect(r.others.map((c) => c.slug)).toEqual(['nous'])
     const opt = http.calls.find((c) => c.path === '/api/model/options')!
     expect(opt.query?.include_unconfigured).toBe(true)
+  })
+
+  it('Gemini, DeepSeek and Kimi are cards of their own, not repeated below', async () => {
+    const http = fakeHttp({ 'GET /api/model/options': { model: '', provider: '', providers: [{ slug: 'kimi-coding', name: 'Kimi', models: [] }, { slug: 'deepseek', name: 'DeepSeek', models: [] }, { slug: 'gemini', name: 'Google', models: [] }] } })
+    const r = await listProviderChoices(http)
+    expect(r.brands.map((b) => [b.brand, b.subscription, b.key?.provider])).toEqual([
+      ['gemini', null, 'gemini'],
+      ['deepseek', null, 'deepseek'],
+      ['kimi', null, 'kimi-coding']
+    ])
+    expect(r.others).toEqual([])
   })
 
   it('a method the engine does not list is not offered; a brand with none is left out', async () => {

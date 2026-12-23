@@ -25,6 +25,12 @@ export interface UpdateState {
   current: string
   /** Download progress 0–100 while downloading; null otherwise. */
   percent: number | null
+  /** What is being downloaded: the app itself, then the engine it needs. */
+  part: 'app' | 'engine'
+  /** The update is ready, but its engine could not be downloaded: the new app fetches it and asks for one more restart. */
+  engineLater: boolean
+  /** The running app's own new engine was downloaded after its start: a restart switches to it. */
+  engineReady: boolean
   /** When the last check finished (ms epoch); null before the first one. */
   checkedAt: number | null
   /** What changed in `version`; null when the feed has no notes. */
@@ -46,6 +52,9 @@ export const IDLE_UPDATE_STATE: UpdateState = {
   error: null,
   current: '',
   percent: null,
+  part: 'app',
+  engineLater: false,
+  engineReady: false,
   checkedAt: null,
   notes: null,
   autoDownload: true,

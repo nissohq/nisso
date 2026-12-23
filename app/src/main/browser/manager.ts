@@ -11,6 +11,7 @@ import { MAX_TABS, type BrowserRect, type BrowserTab } from '../../shared/browse
 import { createEchoes, PERSON_INPUT, type Echoes } from './echo'
 import type { RelayTargetInfo } from './cdp-relay'
 import { CURSOR_SIZE, cursorPage } from './cursor'
+import { watchPageDialogs, type PageDialogInfo, type PageDialogs } from './page-dialogs'
 import { LocalizedError } from '../../shared/i18n/errors'
 
 /** Granted as a normal profile has them; everything else is refused without a prompt. */
@@ -20,6 +21,8 @@ const GESTURE_MS = 1_000
 const POPUP_SIZE = { width: 520, height: 680 }
 const HIDDEN_SIZE = { width: 1280, height: 800 }
 const CAPTURE_MS = 10_000
+/** What the relay refuses while the owner drives: such a command means that the bot is at work on the page. */
+const BOT_ACTS = /^(Input\.|Runtime\.(evaluate|callFunctionOn)$|Page\.(navigate|reload)$)/
 const PROFILE = /^[A-Za-z0-9._-]{1,64}$/
 
 /**
@@ -89,6 +92,8 @@ export interface ManagerDeps {
   onTarget(profile: string, kind: 'created' | 'changed' | 'destroyed', info: RelayTargetInfo): void
   /** Dev only: serve these hosts from local fixtures on the bot partitions (visual checks). */
   setupSession?(ses: Session): void
+  /** Shows a page's alert or question to the owner, on the page they use themselves. */
+  askDialog?(info: PageDialogInfo, signal: AbortSignal): Promise<boolean>
   log?(msg: string): void
   now?(): number
 }
@@ -99,9 +104,14 @@ interface Entry {
   popup: BrowserWindow | null
   contents: WebContents
   echoes: Echoes
+  dialogs: PageDialogs
   visible: boolean
   personAt: number
   botInputAt: number
+  /** The bot opened it: it closes when the bot is done (tidy.ts), unless the owner used it after the bot. */
+  byBot: boolean
+  /** The bot's last act on the page (not a read-only or setup command). */
+  botAt: number
   window: BrowserWindow | null
 }
 
@@ -119,6 +129,8 @@ export class BrowserManager {
   private frozen = new Map<string, string>()
   private readonly freezeSeq = new Map<string, number>()
   private parking: BrowserWindow | null = null
+  /** Pages whose process ended under an open dialog: closing them would stop the app, so they stay, hidden and unused. */
+  private readonly lost: Entry[] = []
   private cursorView: { view: WebContentsView; profile: string; window: BrowserWindow | null } | null = null
   private readonly cursorHidden = new Set<string>()
   private readonly now: () => number
@@ -220,15 +232,20 @@ export class BrowserManager {
 
   // ---- tabs (the owner's actions and the relay's Target.*) ----
 
-  async createTab(profile: string, url = 'about:blank', opts: { background?: boolean } = {}): Promise<string> {
+  async createTab(profile: string, url = 'about:blank', opts: { background?: boolean; byBot?: boolean } = {}): Promise<string> {
     if (!allowedUrl(url)) throw new LocalizedError('browser.webOnly')
-    const e = this.newTab(profile, { background: opts.background })
+    const e = this.newTab(profile, { background: opts.background, byBot: opts.byBot })
     if (url !== 'about:blank') void e.contents.loadURL(url).catch(() => undefined)
     return e.id
   }
 
   closeTab(profile: string, id: string): void {
     this.removeTab(profile, id)
+  }
+
+  /** The bot is done: the tabs it opened close. The owner's own stay, and one the owner used after the bot is the owner's now. */
+  closeBotTabs(profile: string): void {
+    for (const e of [...(this.browsers.get(profile)?.tabs.values() ?? [])]) if (e.byBot && !e.popup && e.personAt <= e.botAt) this.removeTab(profile, e.id)
   }
 
   selectTab(profile: string, id: string): void {
@@ -248,12 +265,14 @@ export class BrowserManager {
       await this.createTab(profile, url)
       return
     }
+    e.personAt = this.now()
     await e.contents.loadURL(url).catch(() => undefined)
   }
 
   nav(profile: string, op: 'back' | 'forward' | 'reload'): void {
     const e = this.activeEntry(profile)
     if (!e) return
+    e.personAt = this.now()
     const h = e.contents.navigationHistory
     if (op === 'back' && h.canGoBack()) h.goBack()
     else if (op === 'forward' && h.canGoForward()) h.goForward()
@@ -264,6 +283,7 @@ export class BrowserManager {
   typeText(profile: string, text: string): void {
     const e = this.activeEntry(profile)
     if (!e || typeof text !== 'string' || !text) return
+    e.personAt = this.now()
     e.contents.focus()
     void e.contents.insertText(text)
   }
@@ -288,6 +308,8 @@ export class BrowserManager {
     if (method === 'DOM.setFileInputFiles' && !filesAllowed(params.files, this.d.downloadsDir(profile)))
       throw new Error("Only files from this browser's own downloads folder can be uploaded.")
     if (method === 'Page.navigate' && !allowedUrl(String(params.url ?? ''))) throw new Error('Only http and https pages can be opened in this browser.')
+    if (BOT_ACTS.test(method)) e.botAt = this.now()
+    if (method === 'Page.handleJavaScriptDialog' && e.dialogs.answer(params.accept === true, typeof params.promptText === 'string' ? params.promptText : '')) return {}
     if (method.startsWith('Input.')) {
       e.botInputAt = this.now()
       const b = this.browsers.get(profile)!
@@ -395,7 +417,7 @@ export class BrowserManager {
     return this.parking
   }
 
-  private newTab(profile: string, o: { background?: boolean; adopt?: WebContents; popup?: boolean } = {}): Entry {
+  private newTab(profile: string, o: { background?: boolean; adopt?: WebContents; popup?: boolean; byBot?: boolean } = {}): Entry {
     const b = this.browser(profile)
     if (b.tabs.size >= MAX_TABS) throw new LocalizedError('browser.tooManyTabs', { max: MAX_TABS })
     this.configure(profile)
@@ -409,7 +431,8 @@ export class BrowserManager {
       view = this.d.createView({ webPreferences: this.webPreferences(profile), ...(o.adopt ? { webContents: o.adopt } : {}) })
     }
     const contents = (popup ?? view)!.webContents
-    const e: Entry = { id: crypto.randomBytes(16).toString('hex').toUpperCase(), view, popup, contents, echoes: createEchoes(this.now), visible: false, personAt: -Infinity, botInputAt: -Infinity, window: null }
+    const dialogs = watchPageDialogs(contents, { forOwner: () => !!popup || e.personAt > e.botAt, ask: this.d.askDialog })
+    const e: Entry = { id: crypto.randomBytes(16).toString('hex').toUpperCase(), view, popup, contents, echoes: createEchoes(this.now), dialogs, visible: false, personAt: -Infinity, botInputAt: -Infinity, byBot: o.byBot === true, botAt: this.now(), window: null }
     try {
       contents.debugger.attach('1.3')
     } catch (err) {
@@ -448,6 +471,7 @@ export class BrowserManager {
     })
     contents.setWindowOpenHandler((details) => this.openPopup(profile, e, details.url))
     if (popup) {
+      popup.on('close', () => dialogs.settle())
       popup.on('closed', () => this.removeTab(profile, e.id))
     } else if (view) {
       view.setBounds({ x: 0, y: 0, ...this.size() })
@@ -471,7 +495,7 @@ export class BrowserManager {
     const person = this.now() - opener.personAt < GESTURE_MS && !opener.echoes.inFlight && this.now() - opener.botInputAt >= GESTURE_MS
     return {
       action: 'allow',
-      createWindow: (options) => this.newTab(profile, { adopt: (options as { webContents?: WebContents }).webContents, popup: person }).contents
+      createWindow: (options) => this.newTab(profile, { adopt: (options as { webContents?: WebContents }).webContents, popup: person, byBot: opener.byBot && !person }).contents
     }
   }
 
@@ -482,8 +506,11 @@ export class BrowserManager {
     b.tabs.delete(id)
     if (b.active === id) b.active = [...b.tabs.values()].filter((x) => !x.popup).at(-1)?.id ?? null
     if (b.tabs.size === 0) b.cursor = undefined
+    const lost = e.dialogs.lost()
+    if (lost) this.lost.push(e)
+    else e.dialogs.settle()
     try {
-      if (e.popup && !e.popup.isDestroyed()) e.popup.close()
+      if (e.popup && !e.popup.isDestroyed()) lost ? e.popup.hide() : e.popup.close()
       if (e.view) {
         e.view.setVisible(false)
         if (e.window && !e.window.isDestroyed()) e.window.contentView.removeChildView(e.view)
@@ -492,12 +519,12 @@ export class BrowserManager {
       /* already gone */
     }
     try {
-      if (e.contents.debugger.isAttached()) e.contents.debugger.detach()
+      if (!lost && e.contents.debugger.isAttached()) e.contents.debugger.detach()
     } catch {
       /* already gone */
     }
     try {
-      if (!e.contents.isDestroyed()) e.contents.close({ waitForBeforeUnload: false })
+      if (!lost && !e.contents.isDestroyed()) e.contents.close({ waitForBeforeUnload: false })
     } catch {
       /* already gone */
     }

@@ -177,3 +177,77 @@ test('Save is disabled while the selection equals the current provider and model
   fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'openrouter' } })
   expect(save).toBeEnabled()
 })
+
+describe('cards: adding a provider', () => {
+  const CHOICES = { brands: [{ brand: 'claude', subscription: { provider: 'x', flow: 'claude-cli' }, key: { provider: 'anthropic', keyUrl: null } }, { brand: 'deepseek', subscription: null, key: { provider: 'deepseek', keyUrl: null } }], others: [] }
+  function mountCards(over: Record<string, unknown> = {}) {
+    const api = {
+      adminModelInfo: vi.fn(async () => ({ model: 'llama', provider: 'ollama', effectiveContextLength: 65536, capabilities: {} })),
+      adminModelOptions: vi.fn(async () => OPTIONS),
+      onboardingProviders: vi.fn(async () => CHOICES),
+      modelAddKey: vi.fn(async () => ({ provider: 'deepseek', model: 'deepseek-flash' })),
+      ...over
+    }
+    window.nisso = api as unknown as NissoApi
+    render(
+      <ManagedProfileContext.Provider value={{ profile: 'writer', setProfile: () => {} }}>
+        <ModelSection cards />
+      </ManagedProfileContext.Provider>
+    )
+    return api
+  }
+
+  test('a key is saved for the bot on screen, and its model is read again', async () => {
+    const api = mountCards()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a provider' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'DeepSeek' }))
+    fireEvent.change(screen.getByLabelText('API key (DeepSeek)'), { target: { value: 'sk-d' } })
+    const reads = api.adminModelOptions.mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: 'Check and save' }))
+    expect(await screen.findByText('deepseek-flash is set. New conversations use it.')).toBeInTheDocument()
+    expect(api.modelAddKey).toHaveBeenCalledWith('deepseek', 'sk-d', 'writer')
+    expect(api.adminModelOptions.mock.calls.length).toBeGreaterThan(reads)
+  })
+
+  test('while a model is being prepared nothing else can set one; another bot on screen does not hear of it', async () => {
+    let finish = (_: unknown) => {}
+    const api = {
+      adminModelInfo: vi.fn(async () => ({ model: 'llama', provider: 'ollama', effectiveContextLength: 65536, capabilities: {} })),
+      adminModelOptions: vi.fn(async () => OPTIONS),
+      onboardingProviders: vi.fn(async () => CHOICES),
+      localServers: vi.fn(async () => [{ kind: 'ollama', baseUrl: 'http://127.0.0.1:11434', models: [{ id: 'big', context: 131072, problem: null }] }]),
+      modelUseLocal: vi.fn(() => new Promise((r) => (finish = r)))
+    }
+    window.nisso = api as unknown as NissoApi
+    const ui = (profile: string) => (
+      <ManagedProfileContext.Provider value={{ profile, setProfile: () => {} }}>
+        <ModelSection cards />
+      </ManagedProfileContext.Provider>
+    )
+    const { rerender } = render(ui('writer'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a provider' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Local model' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Use this' }))
+    expect(screen.getByRole('button', { name: 'DeepSeek' })).toBeDisabled()
+    expect(screen.getByLabelText('Provider')).toBeDisabled()
+    rerender(ui('other'))
+    await waitFor(() => expect(screen.getByLabelText('Provider')).toBeEnabled())
+    const reads = api.adminModelOptions.mock.calls.length
+    await act(async () => finish({ provider: 'ollama', model: 'big' }))
+    expect(api.adminModelOptions.mock.calls.length).toBe(reads)
+  })
+
+  test('a local model with a VPS: a note on the Mac, a warning on the VPS, nothing without a VPS', async () => {
+    const at = (here: string, paired: boolean) => ({ syncStatus: vi.fn(async () => ({ here, paired })) })
+    mountCards(at('vps', false))
+    expect(await screen.findByText(/can't answer here on the VPS/)).toBeInTheDocument()
+    mountCards(at('mac', true))
+    expect(await screen.findByText(/On the VPS this bot can't answer with it/)).toBeInTheDocument()
+    const n = screen.getAllByText(/VPS/).length
+    const alone = at('mac', false)
+    mountCards(alone)
+    await waitFor(() => expect(alone.syncStatus).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.getAllByText(/VPS/)).toHaveLength(n)
+  })
+})

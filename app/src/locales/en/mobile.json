@@ -35,10 +35,35 @@
       "stuck": "Stuck"
     },
     "pair": {
-      "title": "Pair this phone",
+      "title": "Connect your phone",
+      "lead": "Enter the pairing code to reach your bots on this phone.",
+      "leadComputer": "You can reach your bots from your phone too. You need a pairing code, which {{product}} gives you on your Mac.",
+      "homeScreenTitle": "Put it on your Home Screen",
       "homeScreenHint": "Add it to your Home Screen: Share → Add to Home Screen, then open it from there.",
+      "codeTitle": "Get a pairing code",
+      "codeVps": "For a VPS: in {{product}} on your Mac, Settings › Home › Pair a phone.",
+      "codeMac": "For a Mac: Settings › Phone › Pair a phone.",
+      "scanTitle": "Scan it with your phone",
+      "scanHint": "{{product}} shows a QR code: scan it with the phone's camera. For a VPS the link is there too, ready to copy.",
+      "enterTitle": "Enter the code",
+      "linkCode": "The code from your link is filled in. You will need it again when you open the page from the Home Screen: {{code}}",
+      "facts": "A code lasts five minutes and works once.",
+      "power": "A paired device gets full access, so pair only your own. You can revoke it at any time where you got the code.",
+      "addressTitle": "This page on your phone",
+      "addressHint": "The QR code only opens this address. It holds no pairing code, because anyone can open this page.",
+      "addressQr": "QR code with the address of this page",
+      "copy": "Copy address",
+      "copied": "Copied",
+      "computerTitle": "Pair this browser instead?",
       "code": "Pairing code",
-      "submit": "Pair"
+      "submit": "Pair",
+      "view": {
+        "title": "Your Mac could not sign in to the VPS",
+        "lead": "The VPS is running. Open Connection and settings on the left: one button there connects the two machines again.",
+        "connecting": "Connecting…",
+        "connectingHint": "Your Mac is connecting to the VPS.",
+        "retry": "Try again"
+      }
     },
     "push": {
       "title": "Notifications",

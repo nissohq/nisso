@@ -279,9 +279,22 @@ export const REMOTE_POLICY: Record<string, RemotePolicy> = {
   homebaseOpenRemoteLogin: 'denied',
   homebaseDeleteResting: 'denied',
   homebaseGuestView: 'denied',
+  homebaseVpsClaudeStatus: 'denied',
+  homebaseVpsClaudeLogin: 'denied',
+  homebaseVpsClaudeCancel: 'denied',
+  homebaseVpsClaudeCode: 'denied',
+  homebaseVpsClaudeOpen: 'denied',
+  homebaseOwnVps: 'denied',
   homebasePeerReachable: 'denied',
   homebaseRebuildVps: 'denied',
   homebaseUpdateVps: 'denied',
+  homebaseMemory: 'denied',
+  homebaseMemoryMove: 'denied',
+  homebaseMemoryRetry: 'denied',
+  homebaseVpsUpdate: 'denied',
+  homebaseGuestOpen: 'denied',
+  // Each machine tells its own; who shows several asks each (the phone, the Mac's window).
+  othersInbox: 'denied',
   homebaseVpsHostKey: 'denied',
   homebaseProbeVps: 'denied',
   // Set up by chatting: the owner's two presses exist only in this Mac's window.
@@ -310,6 +323,11 @@ export const REMOTE_POLICY: Record<string, RemotePolicy> = {
   onboardingBack: 'denied',
   onboardingProviders: 'denied',
   onboardingSaveKey: 'denied',
+  onboardingUseLocal: 'denied',
+  localServers: 'denied',
+  localProbe: 'denied',
+  modelAddKey: 'denied',
+  modelUseLocal: 'denied',
   onboardingClaudeStatus: 'denied',
   onboardingClaudeLogin: 'denied',
   onboardingClaudeLoginCancel: 'denied',
@@ -375,6 +393,80 @@ export const REMOTE_POLICY: Record<string, RemotePolicy> = {
   edgeOpenInApp: 'denied'
 }
 
+/**
+ * What the Mac app's own view of a VPS may call there besides a phone's calls: there the owner sees the whole Nisso, as
+ * on the Mac, and that machine has no window of its own to do these in. Only a headless server takes them, and only from
+ * a view that the paired Mac let in (`Device.desk`, main/mobile/devices.ts); a phone never.
+ */
+export const DESK_RPCS: ReadonlySet<string> = new Set([
+  'userName',
+  // The models: every sign-in, key and own server that the Mac's app takes.
+  'onboardingProviders',
+  'modelAddKey',
+  'modelUseLocal',
+  'localServers',
+  'localProbe',
+  'onboardingClaudeStatus',
+  'onboardingClaudeLogin',
+  'onboardingClaudeLoginCancel',
+  'onboardingClaudeLoginUrl',
+  'onboardingClaudeLoginCode',
+  'onboardingDeviceStart',
+  'onboardingDevicePoll',
+  'onboardingDeviceCancel',
+  'onboardingUseSubscription',
+  'adminSetEnvKey',
+  'adminDeleteEnvKey',
+  'botPause',
+  'botResume',
+  'botGatewayStart',
+  'botCreate',
+  'botDeletePreview',
+  'botDelete',
+  'skillArchive',
+  'skillCopy',
+  'vaultAdd',
+  'vaultSetAccess',
+  'vaultChangePassword',
+  'vaultRemove',
+  'projectFolder',
+  'projectTakeDoc',
+  'projectsImportFolders',
+  'docToolsEnabled',
+  'docSetToolsEnabled',
+  'searchFiles',
+  'appsRename',
+  'appsRemove',
+  'appsSetVersion',
+  'appsServerStatus',
+  'appsServerRetry'
+])
+
+/** Pushes for that view only: subscribe method -> IPC key. */
+export const DESK_PUSH_CHANNELS: Record<string, string> = {
+  onBotCreateProgress: 'botCreateProgress',
+  onAppPrefs: 'appPrefsChanged',
+  onAppsChanged: 'appsChanged'
+}
+
+/** How long its calls that wait for something (a program, a sign-in, a model being loaded) may take. */
+export const DESK_SLOW_MS: Record<string, number> = {
+  modelAddKey: 60_000,
+  modelUseLocal: 15 * 60_000,
+  localProbe: 60_000,
+  onboardingClaudeStatus: 60_000,
+  onboardingClaudeLogin: 16 * 60_000,
+  onboardingDevicePoll: 45_000,
+  onboardingUseSubscription: 60_000,
+  botCreate: 5 * 60_000,
+  botDelete: 2 * 60_000,
+  botPause: 2 * 60_000,
+  botResume: 2 * 60_000,
+  vaultAdd: 2 * 60_000,
+  vaultSetAccess: 2 * 60_000,
+  vaultChangePassword: 2 * 60_000
+}
+
 /** NissoApi subscribe method -> IPC key of the pushed channel. */
 export const PUSH_CHANNELS: Record<string, string> = {
   onConn: 'conn',
@@ -398,7 +490,7 @@ LOCAL_ONLY_PUSH.push('onEngineInfo', 'onEngineProgress')
 LOCAL_ONLY_PUSH.push('onOnboardingState')
 LOCAL_ONLY_PUSH.push('onImportState', 'onOpenImport')
 LOCAL_ONLY_PUSH.push('onUpdateState', 'onAppPrefs', 'onEdgeState', 'onEdgeTarget')
-LOCAL_ONLY_PUSH.push('onHomebaseMoveProgress', 'onHomebaseVpsSetup')
+LOCAL_ONLY_PUSH.push('onHomebaseMoveProgress', 'onHomebaseVpsSetup', 'onHomebaseMemory', 'onVpsViewGo', 'onHomebaseVpsUpdate', 'onOthersInbox')
 LOCAL_ONLY_PUSH.push('onSharingChanged', 'onGuestChanged', 'onGuestToolAsk', 'onGuestToolDone', 'onGuestMcpChanged')
 
 /** Calls that carry a lot or work long: up to 25 MB over a phone link (a file, a document's photo, a PDF), a conversation that the engine opens first. Dictation has a limit of its own (`transcribeLimitMs`). */
@@ -417,10 +509,10 @@ export function filesLimitMs(name: string, args: unknown): number | null {
   return 180_000 + Math.min(files.length, MAX_WAIT_FILES) * (ATTACH_TIMEOUT_MS + 30_000)
 }
 
-/** `headless`: the machine that is asked has no screen of its own. */
-export function isRemoteChannel(key: string, headless = false): boolean {
+/** `headless`: the machine that is asked has no screen of its own; `desk`: it is asked by the Mac app's own view of it. */
+export function isRemoteChannel(key: string, headless = false, desk = false): boolean {
   if (!Object.prototype.hasOwnProperty.call(REMOTE_POLICY, key)) return false
-  return REMOTE_POLICY[key] === 'remote' || (headless && REMOTE_POLICY[key] === 'headless')
+  return REMOTE_POLICY[key] === 'remote' || (headless && REMOTE_POLICY[key] === 'headless') || (headless && desk && DESK_RPCS.has(key))
 }
 
 function toBase64(bytes: Uint8Array): string {

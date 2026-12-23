@@ -17,13 +17,14 @@ export const VPS_PATHS = {
   managedDir: `/home/${VPS_USER}/brain/engine/managed`,
   /** The Linux engine pack (its pack.json declares plugins.nissoMemory, checked by scripts/server/pack.mjs). */
   enginePack: `/home/${VPS_USER}/engine-pack`,
+  /** The Linux Hindsight pack: beside the server pack, so an update of that does not touch it. */
+  memoryPack: `/home/${VPS_USER}/memory-pack`,
   node: `/home/${VPS_USER}/node/bin/node`,
   brainApp: `/home/${VPS_USER}/brain-app/index.mjs`,
   engineBin: `/home/${VPS_USER}/engine-pack/hermes/bin/hermes`,
   /** The core pack's state dir siblings (main/engine/paths.ts builtinLayout of brainData), for the same env as the CLI. */
   gatewayLocks: `/home/${VPS_USER}/brain/engine/gateway-locks`,
   claudeConfig: `/home/${VPS_USER}/brain/engine/claude-config`,
-  hindsight: `/home/${VPS_USER}/engine-pack/memory/bin/hindsight-api`,
   units: `/home/${VPS_USER}/units`,
   /**
    * B1: serve's stable token, `HERMES_DASHBOARD_SESSION_TOKEN=<64 hex>` (0600, the VPS user's): the engine unit reads it
@@ -39,7 +40,19 @@ export const VPS_PATHS = {
 /** The serve token file's name in the engine dir (`builtinLayout(brainData).root`). */
 export const SERVE_TOKEN_FILE = 'serve-token.env'
 /** Fixed loopback ports on the VPS (one app per machine). */
-export const VPS_PORTS = { serve: 47801, hindsight: 47802, bridge: 47803, mcp: 47804 } as const
+export const VPS_PORTS = {
+  serve: 47801,
+  hindsight: 47802,
+  bridge: 47803,
+  mcp: 47804,
+  /** The memory (server/memory-daemon.ts): its Postgres, Hindsight behind the gate, the model bridge. */
+  memoryPostgres: 47806,
+  memoryInner: 47807,
+  memoryBridge: 47808,
+  /** The Mac's gate and Postgres, through the Mac's tunnel (core/memhome/tunnel.ts). */
+  peerGate: 47809,
+  peerPostgres: 47810
+} as const
 
 const APP_ID = /^[a-z][a-z0-9-]{0,40}$/
 export function checkAppId(appId: string): void {
@@ -70,6 +83,13 @@ const CLEAN_CHANNELS = `ExecStartPre=-/usr/bin/env ${SERVER_ENV.DATA}=${VPS_PATH
  * `-`: if it fails, the engine's own late / catch-up rule, as before.
  */
 const HOLD_MISSED = `ExecStartPre=-/usr/bin/env ${SERVER_ENV.DATA}=${VPS_PATHS.brainData} ${VPS_PATHS.node} ${VPS_PATHS.brainApp} cron hold-missed`
+
+/**
+ * The app's model providers go into every bot's home before the engine starts: it reads them then. An update restarts the
+ * engine before the brain, which would lay them down too late. `-`: a failure leaves only that provider out. The unit's own
+ * HERMES_HOME is not for this step: the app takes that variable for the home of the user's other engine, which it never writes.
+ */
+const PROVIDERS = `ExecStartPre=-/usr/bin/env -u HERMES_HOME ${SERVER_ENV.DATA}=${VPS_PATHS.brainData} ${VPS_PATHS.node} ${VPS_PATHS.brainApp} engine providers`
 
 function unit(o: {
   description: string
@@ -160,7 +180,9 @@ export function units(appId: string, o: { hindsight?: boolean } = {}): Record<st
     HERMES_GATEWAY_LOCK_DIR: VPS_PATHS.gatewayLocks,
     CLAUDE_CONFIG_DIR: VPS_PATHS.claudeConfig,
     [HOME_KIND_ENV]: 'vps',
-    HOME: VPS_PATHS.root
+    HOME: VPS_PATHS.root,
+    // The official `claude` is installed there for this user: a sign-in made on the server counts without a restart.
+    PATH: `${VPS_PATHS.root}/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`
   }
   // Nisso memory by default (spec §12): the Hindsight unit exists only when Hindsight is chosen.
   return {
@@ -168,8 +190,10 @@ export function units(appId: string, o: { hindsight?: boolean } = {}): Record<st
       ? {
           [n('hindsight')]: unit({
             description: `${appId} memory (Hindsight)`,
-            env: { HOME: `${VPS_PATHS.brainData}/engine/hindsight/home`, HINDSIGHT_ENABLE_CP: 'false' },
-            exec: `${VPS_PATHS.hindsight} --host 127.0.0.1 --port ${VPS_PORTS.hindsight}`
+            // The service stops its Postgres itself, last: systemd signals only it, and waits.
+            extraService: [`EnvironmentFile=${brainEnvFile(appId)}`, 'KillMode=mixed', 'TimeoutStopSec=150', 'OOMPolicy=continue'],
+            env: {},
+            exec: `${VPS_PATHS.node} ${VPS_PATHS.brainApp} memory run`
           })
         }
       : {}),
@@ -177,7 +201,7 @@ export function units(appId: string, o: { hindsight?: boolean } = {}): Record<st
       description: `${appId} engine (hermes serve)`,
       ...(o.hindsight ? { after: [n('hindsight')] } : {}),
       // B1: serve's token from a file (never in the unit text, argv or the journal); the gateway does not get it.
-      extraService: [`EnvironmentFile=${VPS_PATHS.serveToken}`],
+      extraService: [`EnvironmentFile=${VPS_PATHS.serveToken}`, PROVIDERS],
       env: engineEnv,
       exec: `${VPS_PATHS.engineBin} serve --host 127.0.0.1 --port ${VPS_PORTS.serve}`
     }),
@@ -213,7 +237,8 @@ export function engineSystemctl(appId: string, o: { hindsight?: boolean } = {}) 
     startCore: [SYSTEMCTL, 'start', engine, ...hs],
     start: [SYSTEMCTL, 'start', engine, ...hs, gateway],
     stop: [SYSTEMCTL, 'stop', gateway, engine, ...hs],
-    restart: [SYSTEMCTL, 'restart', engine, ...hs, gateway],
+    // Not the memory: it has its own service, and a restart in the middle of a copy or a switch would cut that off.
+    restart: [SYSTEMCTL, 'restart', engine, gateway],
     stopBrain: [SYSTEMCTL, 'stop', brain],
     restartBrain: [SYSTEMCTL, 'restart', brain]
   }

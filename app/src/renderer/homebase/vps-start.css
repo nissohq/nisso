@@ -1,0 +1,7 @@
+/* "The same, or from scratch": the first question when a VPS is added. */
+.vps-start { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 10px; }
+.vps-start-opt { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
+.vps-start-opt:hover { background: var(--accent); }
+.vps-start-opt:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.vps-start-opt span { color: var(--muted-foreground); font-size: 13px; line-height: 1.45; }
+.vps-start-picked { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

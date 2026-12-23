@@ -6,7 +6,7 @@ import { isPushWhen, type PushSubscriptionData, type PushWhen, type PushWhenStat
 import { AuthRefusedError, type DeviceAuth } from './device-auth'
 import { createUploader, NoAnswerError, type UploadAnswer, type UploadSource } from './upload'
 import { transcribeLimitMs } from '../dictation'
-import { LOCAL_ONLY_PUSH, PUSH_CHANNELS, REMOTE_POLICY, SLOW_RPCS, SLOW_RPC_TIMEOUT_MS, decodeArgs, encodeArgs, filesLimitMs } from '../remote'
+import { DESK_PUSH_CHANNELS, DESK_RPCS, DESK_SLOW_MS, LOCAL_ONLY_PUSH, PUSH_CHANNELS, REMOTE_POLICY, SLOW_RPCS, SLOW_RPC_TIMEOUT_MS, decodeArgs, encodeArgs, filesLimitMs } from '../remote'
 
 const TOKEN_KEY = 'nisso.mobile.token'
 const BACKOFF_MS = [500, 1000, 2000, 5000, 10000]
@@ -47,6 +47,8 @@ export interface BridgeClientOpts {
   auth?: DeviceAuth | null
   /** Without `auth`: asked once the token is refused and gone, as only that may have kept this page from a key. */
   authAfter?: () => DeviceAuth | null
+  /** The Mac app's own view of a VPS: the machine takes more from it (`DESK_RPCS`). */
+  desk?: boolean
   /** Overrides for tests. */
   watchdogMs?: number
   rpcTimeoutMs?: number
@@ -374,7 +376,7 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
     const { res, body } =
       name === 'dictationTranscribe'
         ? await request('POST', path, payload, transcribeLimitMs((args[0] as Uint8Array).byteLength), encodeError('dictation.tooSlow'))
-        : await request('POST', path, payload, filesLimitMs(name, args) ?? (SLOW_RPCS.has(name) ? uploadTimeoutMs : rpcTimeoutMs))
+        : await request('POST', path, payload, filesLimitMs(name, args) ?? (o.desk ? DESK_SLOW_MS[name] : undefined) ?? (SLOW_RPCS.has(name) ? uploadTimeoutMs : rpcTimeoutMs))
     const message = typeof body?.error === 'string' && body.error ? body.error : null
     if (res.status === 403) throw new Error(message ?? FORBIDDEN)
     if (message && (!res.ok || body?.ok === false)) throw new Error(message)
@@ -453,8 +455,10 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
     get(_t, prop) {
       if (typeof prop !== 'string') return undefined
       if (own(PUSH_CHANNELS, prop)) return (cb: (...a: unknown[]) => void) => subscribe(PUSH_CHANNELS[prop], cb)
+      if (o.desk && own(DESK_PUSH_CHANNELS, prop)) return (cb: (...a: unknown[]) => void) => subscribe(DESK_PUSH_CHANNELS[prop], cb)
       if (LOCAL_ONLY_PUSH.includes(prop)) return () => () => {}
       if (!own(REMOTE_POLICY, prop)) return undefined
+      if (o.desk && DESK_RPCS.has(prop)) return (...args: unknown[]) => rpc(prop, args)
       switch (REMOTE_POLICY[prop]) {
         // This page does not know what machine it talks to: the machine refuses it where it has a screen.
         case 'headless':
@@ -548,7 +552,8 @@ export function createBridgeClient(o: BridgeClientOpts): BridgeClient {
     setVisible(v) {
       visible = v
       if (!v) wasHidden = true
-      if (v && wasHidden) {
+      // The Mac app's own view keeps its socket and chats while another window covers it.
+      if (v && wasHidden && !o.desk) {
         // After an iOS resume the socket may look open but be dead: always start fresh (new hello, new snapshots).
         wasHidden = false
         stopWs()

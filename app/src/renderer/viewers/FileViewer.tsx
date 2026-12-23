@@ -3,7 +3,7 @@ import type { Components } from 'react-markdown'
 import { Copy, FolderOpen } from 'lucide-react'
 import type { FileContent } from '../../shared/files'
 import { classifyLink, PaneLinks, type LinkTarget } from '../artifacts/links'
-import { isMobile } from '../mobile/platform'
+import { isMobile, isVpsView } from '../mobile/platform'
 import { errorText } from '../ui/errorText'
 import { useT } from '../i18n/I18nProvider'
 import type { Lang } from '../../shared/i18n'
@@ -38,7 +38,7 @@ function BinaryView({ path }: { path: string }) {
   return (
     <div className="viewer-center">
       <p className="muted-line">{t('viewers.unsupported')}</p>
-      {mobile ? (
+      {isVpsView() ? null : mobile ? (
         // openExternalPath opens a macOS app: Mac only.
         <button type="button" className="btn" disabled title={t('viewers.macOnly')}>
           {t('viewers.macOnly')}
@@ -189,7 +189,7 @@ export function FileViewer({ path }: { path: string }) {
         </span>
         {file && !error && <span className="viewer-size">{formatSize(file.size, lang)}</span>}
         <div className="viewer-actions">
-          {isMobile() ? (
+          {isVpsView() ? null : isMobile() ? (
             <button type="button" className="viewer-btn viewer-btn-text" disabled title={t('viewers.macOnly')}>
               {t('viewers.macOnly')}
             </button>

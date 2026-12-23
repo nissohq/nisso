@@ -1,4 +1,5 @@
 import { Inbox } from 'lucide-react'
+import { useAllItems } from '../machines/others'
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { EDGE, sameEdgeView, type EdgeView } from '../../shared/edge'
 import { badgeCount, countsTowardBadge } from '../../shared/inbox'
@@ -95,6 +96,7 @@ export function EdgeTab() {
   const height = useWindowHeight()
   const { onPointerDown, click } = useTabDrag()
   const now = Math.floor(Date.now() / 1000)
+  const all = useAllItems(items)
   const waits = (who: string) => items.filter((i) => i.who === who && countsTowardBadge(i, now)).length
 
   const wanted = FRAME_PX + (bots.length + 1) * (BUTTON_PX + GAP_PX) - GAP_PX
@@ -114,7 +116,7 @@ export function EdgeTab() {
       </svg>
       <span className="edge-grip" aria-hidden="true" />
       <div className="edge-bots">{bots.map((b) => button({ kind: 'bot', profile: b.name }, b.displayName, waits(b.name), <BotAvatar profile={b.name} label={b.displayName} size={28} />))}</div>
-      {button({ kind: 'inbox' }, t('shell.routes.inbox'), badgeCount(items, now), <Inbox size={18} strokeWidth={1.8} aria-hidden="true" />)}
+      {button({ kind: 'inbox' }, t('shell.routes.inbox'), badgeCount(all, now), <Inbox size={18} strokeWidth={1.8} aria-hidden="true" />)}
     </nav>
   )
 }

@@ -12,6 +12,8 @@ import { errorText } from '../ui/errorText'
 import './update.css'
 
 // "Later": the version the banner was hidden for, until the app starts again (module state, not stored).
+/** What "Later" hides when only the engine is new. */
+const ENGINE_KEY = 'engine'
 let dismissed: string | null = null
 const listeners = new Set<() => void>()
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l))
@@ -37,12 +39,13 @@ export function UpdateBanner() {
 
   if (state.phase === 'downloading') {
     const percent = state.percent ?? 0
+    const text = t(state.part === 'engine' ? 'updates.banner.downloadingEngine' : 'updates.banner.downloading', { version, percent })
     return (
       <div className="conn-banner-wrap">
         <div className="conn-banner update-banner" role="status">
           <Download className="update-ico" size={16} strokeWidth={1.8} aria-hidden="true" />
-          <span className="update-text">{t('updates.banner.downloading', { version, percent })}</span>
-          <span className="update-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={t('updates.banner.downloading', { version, percent })}>
+          <span className="update-text">{text}</span>
+          <span className="update-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={text}>
             <span style={{ width: `${percent}%` }} />
           </span>
         </div>
@@ -50,7 +53,10 @@ export function UpdateBanner() {
     )
   }
 
-  if ((state.phase !== 'ready' && state.phase !== 'available') || hidden === version) return null
+  // This app's new engine arrived after the start. A newer app, when there is one, is told first.
+  const engineOnly = state.phase !== 'ready' && state.phase !== 'available' && state.engineReady
+  const key = engineOnly ? ENGINE_KEY : version
+  if ((state.phase !== 'ready' && state.phase !== 'available' && !engineOnly) || hidden === key) return null
 
   const restart = (force: boolean) => {
     setBusy(true)
@@ -70,20 +76,27 @@ export function UpdateBanner() {
   }
   const lines = notesFor(state.notes, i18n.language as Lang)
   // No notes in the feed: no link that leads nowhere.
-  const notes = lines.length > 0 && (
+  const notes = !engineOnly && lines.length > 0 && (
     <button type="button" className="update-link" aria-expanded={open} aria-controls={open ? notesId : undefined} onClick={() => setOpen(!open)}>
       {t('updates.banner.notes')}
     </button>
   )
-  const list = open && lines.length > 0 && (
+  const list = open && !engineOnly && lines.length > 0 && (
     <ul id={notesId} className="update-notes">
       {lines.map((n, i) => (
         <li key={i}>{n}</li>
       ))}
     </ul>
   )
+  const body = engineOnly
+    ? t('updates.banner.engineBody')
+    : state.installing
+      ? t('updates.banner.installingBody')
+      : state.manual
+        ? t('updates.banner.manual')
+        : t(state.engineLater ? 'updates.banner.readyEngineLater' : 'updates.banner.readyBody')
   const later = (
-    <button type="button" className="btn btn-ghost" onClick={() => dismiss(state.version)}>
+    <button type="button" className="btn btn-ghost" onClick={() => dismiss(key)}>
       {t('updates.banner.later')}
     </button>
   )
@@ -105,7 +118,7 @@ export function UpdateBanner() {
         <div className="conn-banner update-banner" role="status">
           <RefreshCw className={state.installing ? 'update-ico update-ico-spin' : 'update-ico'} size={16} strokeWidth={1.8} aria-hidden="true" />
           <span className="update-text">
-            <strong>{t('updates.banner.readyTitle', { version })}</strong> {state.installing ? t('updates.banner.installingBody') : state.manual ? t('updates.banner.manual') : t('updates.banner.readyBody')}
+            <strong>{engineOnly ? t('updates.banner.engineTitle') : t('updates.banner.readyTitle', { version })}</strong> {body}
             {state.error && <span className="update-error">{errorText(state.error)}</span>}
           </span>
           {notes}

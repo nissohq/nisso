@@ -1,15 +1,19 @@
-// The real UpdaterPort (29): the app updates itself from GitHub Releases without Apple signing (our builds are ad hoc
-// signed, so Squirrel.Mac cannot install them).
+// The real UpdaterPort (29): the app updates itself from GitHub Releases without Apple signing (our builds carry
+// our own seal, scripts/seal-app.cjs, so Squirrel.Mac cannot install them).
 //
 // - check: fetch `latest-nisso.json` (a JSON feed next to the DMG on the latest release) and compare its version with
 //   the running one (plain semver, strictly greater);
 // - download: stream the DMG into `<userData>/updates/`, verify size and sha256, keep it only when both match;
 // - install: mount the DMG read-only, copy the app into a staging folder, unmount, then hand over to a detached
 //   /bin/sh script that waits for this process to exit, swaps the bundle (old one kept aside until the new one is in),
-//   clears the quarantine flag and relaunches. The signature (ad hoc, but it seals every file) is verified before
+//   clears the quarantine flag and relaunches. The signature (not Apple's, but it seals every file) is verified before
 //   the hand-over, before the swap and after the copy. Any failure keeps or restores the old bundle and relaunches
 //   that. When the bundle's folder is not writable (another user's /Applications, a translocated app) the DMG is opened instead and
 //   the user drags the app over.
+//
+// - engine: before the update counts as ready, the packs the new app pins (the engine.lock.json inside the verified
+//   DMG) are downloaded too, so its first launch already runs the new engine. When that fails the update is still
+//   ready, marked `engineLater`: the new app fetches the packs itself and needs one more restart.
 //
 // The feed is signed (ed25519, the engine packs' release key) over its version, url, sha256 and size: a feed without a
 // valid signature is no update, so write access to the GitHub repo alone cannot ship code to anyone. Only https URLs of
@@ -37,6 +41,9 @@ export const FEED_SIGNATURE_DOMAIN = 'nisso-update-feed-v1'
 const MAX_DMG_BYTES = 1024 * 1024 * 1024
 const MAX_NOTES = 30
 const MAX_NOTE_CHARS = 500
+/** The engine lock's place inside the app bundle (electron-builder.config.cjs, extraResources). */
+const LOCK_IN_APP = path.join('Contents', 'Resources', 'engine.lock.json')
+const MAX_LOCK_BYTES = 1024 * 1024
 const FEED_TIMEOUT_MS = 20_000
 const STALL_TIMEOUT_MS = 60_000
 
@@ -229,6 +236,8 @@ export interface DmgPortDeps {
   quit?: () => void
   writable?: (dir: string) => Promise<boolean>
   tmpDir?: string
+  /** Downloads the engine packs the new app's lock pins; rejects when one could not be had. */
+  prepareEngine?: (lock: unknown, onPercent: (percent: number) => void) => Promise<void>
   feedTimeoutMs?: number
   stallTimeoutMs?: number
 }
@@ -275,7 +284,7 @@ export class DmgUpdaterPort implements UpdaterPort {
 
   private readonly handlers = new Map<Ev, ((arg?: unknown) => void)[]>()
   private found: Feed | null = null
-  private downloaded: { feed: Feed; file: string } | null = null
+  private downloaded: { feed: Feed; file: string; engineLater: boolean } | null = null
   private downloading: Promise<string> | null = null
   private pruned = false
   private readonly d: Required<DmgPortDeps>
@@ -293,6 +302,7 @@ export class DmgUpdaterPort implements UpdaterPort {
       quit: deps.quit ?? (() => undefined),
       writable: deps.writable ?? isWritable,
       tmpDir: deps.tmpDir ?? os.tmpdir(),
+      prepareEngine: deps.prepareEngine ?? (async () => undefined),
       feedTimeoutMs: deps.feedTimeoutMs ?? FEED_TIMEOUT_MS,
       stallTimeoutMs: deps.stallTimeoutMs ?? STALL_TIMEOUT_MS
     } as DmgUpdaterPort['d']
@@ -343,7 +353,7 @@ export class DmgUpdaterPort implements UpdaterPort {
       return null
     }
     if (this.downloaded && this.downloaded.feed.version === feed.version && this.downloaded.feed.sha256 === feed.sha256) {
-      this.emit('update-downloaded', this.downloaded.feed)
+      this.emit('update-downloaded', { ...this.downloaded.feed, engineLater: this.downloaded.engineLater })
       return feed
     }
     this.found = feed
@@ -357,9 +367,10 @@ export class DmgUpdaterPort implements UpdaterPort {
     const feed = this.found
     if (!feed) return Promise.reject(new Error('no update to download'))
     this.downloading ??= this.fetchDmg(feed)
-      .then((file) => {
-        this.downloaded = { feed, file }
-        this.emit('update-downloaded', feed)
+      .then(async (file) => {
+        const engineLater = !(await this.fetchEngine(file))
+        this.downloaded = { feed, file, engineLater }
+        this.emit('update-downloaded', { ...feed, engineLater })
         return file
       })
       .catch((e: unknown) => {
@@ -370,6 +381,40 @@ export class DmgUpdaterPort implements UpdaterPort {
         this.downloading = null
       })
     return this.downloading
+  }
+
+  /** The new app's engine packs. False when they could not be had: never a reason to hold the app update back. */
+  private async fetchEngine(file: string): Promise<boolean> {
+    try {
+      const lock = await this.mounted(file, async (app) => {
+        const p = path.join(app, LOCK_IN_APP)
+        const st = await fsp.stat(p)
+        if (!st.isFile() || st.size > MAX_LOCK_BYTES) throw new Error('bad engine lock in the DMG')
+        return JSON.parse(await fsp.readFile(p, 'utf8')) as unknown
+      })
+      await this.d.prepareEngine(lock, (percent) => this.emit('download-progress', { percent, part: 'engine' }))
+      return true
+    } catch (e) {
+      console.error('Update: the new engine could not be downloaded ahead:', e instanceof Error ? e.message : e)
+      return false
+    }
+  }
+
+  /** Mounts the DMG read-only, runs `use` on the one app in it, and always unmounts. */
+  private async mounted<T>(file: string, use: (app: string) => Promise<T>): Promise<T> {
+    const mount = await fsp.mkdtemp(path.join(this.d.tmpDir, 'nisso-update-'))
+    let attached = false
+    try {
+      await this.d.run('/usr/bin/hdiutil', ['attach', '-nobrowse', '-readonly', '-noautoopen', '-mountpoint', mount, file])
+      attached = true
+      const apps: string[] = []
+      for (const e of await fsp.readdir(mount, { withFileTypes: true })) if (e.isDirectory() && e.name.endsWith('.app')) apps.push(e.name)
+      if (apps.length !== 1) throw new Error(`the DMG has ${apps.length} apps, expected 1`)
+      return await use(path.join(mount, apps[0]))
+    } finally {
+      if (attached) await this.d.run('/usr/bin/hdiutil', ['detach', mount]).catch(() => this.d.run('/usr/bin/hdiutil', ['detach', '-force', mount]).catch(() => ''))
+      await fsp.rmdir(mount).catch(() => undefined)
+    }
   }
 
   /**
@@ -475,19 +520,7 @@ export class DmgUpdaterPort implements UpdaterPort {
     const staged = path.join(staging, path.basename(bundle))
     await this.removeTree(staging)
     await fsp.mkdir(staging, { recursive: true })
-    const mount = await fsp.mkdtemp(path.join(this.d.tmpDir, 'nisso-update-'))
-    let attached = false
-    try {
-      await this.d.run('/usr/bin/hdiutil', ['attach', '-nobrowse', '-readonly', '-noautoopen', '-mountpoint', mount, file])
-      attached = true
-      const apps: string[] = []
-      for (const e of await fsp.readdir(mount, { withFileTypes: true })) if (e.isDirectory() && e.name.endsWith('.app')) apps.push(e.name)
-      if (apps.length !== 1) throw new Error(`the DMG has ${apps.length} apps, expected 1`)
-      await this.d.run('/usr/bin/ditto', [path.join(mount, apps[0]), staged])
-    } finally {
-      if (attached) await this.d.run('/usr/bin/hdiutil', ['detach', mount]).catch(() => this.d.run('/usr/bin/hdiutil', ['detach', '-force', mount]).catch(() => ''))
-      await fsp.rmdir(mount).catch(() => undefined)
-    }
+    await this.mounted(file, (app) => this.d.run('/usr/bin/ditto', [app, staged]))
     const plist = path.join(staged, 'Contents', 'Info.plist')
     const id = (await this.d.run('/usr/bin/plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', plist])).trim()
     const ver = (await this.d.run('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', '-o', '-', plist])).trim()

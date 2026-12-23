@@ -3,6 +3,10 @@ import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import { join } from 'node:path'
+import { nodeExec } from '../../core/exec'
+import { ownPostgres } from '../../core/memhome/postgres'
+import { MemoryRunner, type RunnerStatus } from '../../core/memhome/runner'
+import { readMemoryHome } from '../../core/memhome/state'
 import { LocalizedError } from '../../shared/i18n/errors'
 import type { MemoryBackend } from '../../shared/engine'
 import { disableExternalLogins, lspExcludeFor, managedMemoryProvider, pinMemoryAuxModels, profileNames, writeHindsightBridgeEnv, writeHindsightConfig, writeHindsightEnv, writeManagedPolicy, readHindsightEnv } from './builtin-config'
@@ -49,6 +53,8 @@ export interface BuiltinEngineOptions {
   portInUse?: (port: number) => Promise<boolean>
   /** The app's shipped model-provider plugins (`engine-plugins/`): copied into every profile home before serve. */
   providerPluginsDir?: string
+  /** The dir of `memory-home.json` (core/memhome): with one, the memory is on two machines. None: never. */
+  memoryHomeDir?: string
 }
 
 /** The env var that hands serve its token: the pinned serve reads HERMES_DASHBOARD_SESSION_TOKEN (a literal, or
@@ -62,6 +68,16 @@ export type BuiltinEngine = Engine & {
   ports(): Promise<{ serve: number; hindsight: number | null }>
   /** How the app authenticates to the built-in serve: the generated token (default) or no auth (flag). */
   serveAuth(): ServeAuth
+  /** The memory on two machines (core/memhome). */
+  memoryHome: {
+    /** Follows memory-home.json as it is now; resolves when the gate and Hindsight do. */
+    follow(): Promise<void>
+    /** Stops Hindsight and its Postgres and starts both again (a setting that needs it). */
+    restartDatabase(): Promise<void>
+    status(): (RunnerStatus & { waiting: number }) | null
+    /** This Mac's ends of the tunnel, and what the other machine reaches through it. */
+    ports(): Promise<{ gate: number; postgres: number; peerGate: number; peerPostgres: number }>
+  }
 }
 
 /** The Hindsight argv bound to loopback: `--host 127.0.0.1` added when missing; null when the pack binds another host.
@@ -188,8 +204,8 @@ export function createBuiltinEngine(o: BuiltinEngineOptions): BuiltinEngine {
   }
 
   // ---- ports: picked once per run, persisted in state.json ----
-  type PortSlot = 'serve' | 'hindsight' | 'postgres' | 'llmBridge'
-  const SLOTS: PortSlot[] = ['serve', 'hindsight', 'postgres', 'llmBridge']
+  type PortSlot = 'serve' | 'hindsight' | 'postgres' | 'llmBridge' | 'hindsightInner' | 'peerGate' | 'peerPostgres'
+  const SLOTS: PortSlot[] = ['serve', 'hindsight', 'postgres', 'llmBridge', 'hindsightInner', 'peerGate', 'peerPostgres']
   const portCache: Partial<Record<PortSlot, Promise<number>>> = {}
   const picked: Partial<Record<PortSlot, number>> = {}
   /** A port for `which` that is none of the engine's other slots (picked this run, or persisted): a sibling picked but
@@ -331,7 +347,7 @@ export function createBuiltinEngine(o: BuiltinEngineOptions): BuiltinEngine {
     return res.ok
   }
   const ensureDir = (d: string) => fs.mkdirSync(assertBuiltinPath(d, layout), { recursive: true })
-  const supervised = (name: ChildName, cmd: string, args: string[], env: NodeJS.ProcessEnv, cwd: string, h: (() => Promise<boolean>) | null, before?: () => Promise<unknown>) => {
+  const supervised = (name: ChildRecord['name'], cmd: string, args: string[], env: NodeJS.ProcessEnv, cwd: string, h: (() => Promise<boolean>) | null, before?: () => Promise<unknown>) => {
     const c = new Supervised({
       name, cmd, args, env, cwd,
       logFile: assertBuiltinPath(join(layout.logs, `${name}.log`), layout),
@@ -412,12 +428,14 @@ export function createBuiltinEngine(o: BuiltinEngineOptions): BuiltinEngine {
     }
   }
 
+  /** The gate and what follows memory-home.json; null while the memory is on this Mac alone. */
+  let runner: MemoryRunner | null = null
+
   /** Hindsight (and the pg0 it starts) as a child; false when the run was superseded. */
   async function startHindsight(a: Active, id: number): Promise<boolean> {
-    const mem = a.memory!
     const hsPort = await port('hindsight')
     if (id !== runId) return false
-    const pgPort = await port('postgres')
+    await port('postgres')
     if (id !== runId) return false
     hindsightConfigs(hsPort)
     const bridge = llmBridgeEntry(a.core.dir, a.core.m)
@@ -427,6 +445,52 @@ export function createBuiltinEngine(o: BuiltinEngineOptions): BuiltinEngine {
       // An older core after a bridge core (a rollback): no bridge to point at, so today's key path (or no LLM).
       if (!writeHindsightLlmFromMain(layout)) writeHindsightEnv(layout, null)
     }
+    if (o.memoryHomeDir && readMemoryHome(o.memoryHomeDir)) return startMemoryHome(a, id)
+    return startHindsightChild(a, id, hsPort, false)
+  }
+
+  /** The memory on two machines: the gate takes the port the bots know, Hindsight moves behind it. */
+  async function startMemoryHome(a: Active, id: number): Promise<boolean> {
+    const gatePort = await port('hindsight')
+    const inner = await port('hindsightInner')
+    const peerGate = await port('peerGate')
+    if (id !== runId) return false
+    const r = new MemoryRunner({
+      dataDir: o.memoryHomeDir!,
+      layout,
+      gatePort,
+      local: () => `http://127.0.0.1:${inner}`,
+      peer: () => `http://127.0.0.1:${peerGate}`,
+      start: async (quiet) => void (await startHindsightChild(a, id, inner, quiet)),
+      stop: stopHindsightChild,
+      database: async () => {
+        const mem = a.memory!
+        const pgPort = await port('postgres')
+        if (id === runId) await ownPostgres({ layout, packDir: mem.dir, python: mem.m.hindsight.python, exec: nodeExec(), port: pgPort }).start()
+      }
+    })
+    runner = r
+    try {
+      await r.follow()
+    } catch (e) {
+      console.error('Engine: the memory gate did not start:', e instanceof Error ? e.message : e)
+    }
+    return id === runId
+  }
+
+  async function stopHindsightChild(): Promise<void> {
+    const c = find('hindsight')
+    if (!c) return
+    await c.stop()
+    c.removeAllListeners('state')
+    children = children.filter((x) => x !== c)
+    update()
+  }
+
+  async function startHindsightChild(a: Active, id: number, hsPort: number, quiet: boolean): Promise<boolean> {
+    const mem = a.memory!
+    const pgPort = await port('postgres')
+    if (id !== runId) return false
     ensureDir(layout.hindsightHome)
     ensureDir(layout.hindsightPg0)
     // Hindsight loads the first .env found walking up from its cwd, with override (hindsight_api/config.py:25-41);
@@ -442,7 +506,7 @@ export function createBuiltinEngine(o: BuiltinEngineOptions): BuiltinEngine {
     // A pack that binds Hindsight beyond loopback is refused: no memory child (the core still starts).
     if (argv) {
       const [cmd, ...args] = argv
-      const hs = supervised('hindsight', cmd, args, childEnv('hindsight', layout, process.env, readHindsightEnv(layout), { hindsightModels: hindsightModelDirs(mem.dir, mem.m), pg0Port: pgPort }), layout.hindsightHome,
+      const hs = supervised('hindsight', cmd, args, childEnv('hindsight', layout, process.env, readHindsightEnv(layout), { hindsightModels: hindsightModelDirs(mem.dir, mem.m), pg0Port: pgPort, quiet }), layout.hindsightHome,
         health(`http://127.0.0.1:${hsPort}${mem.m.hindsight.health}`))
       if (!(await startChild(hs, id))) return false
     } else console.error('Engine: the memory pack binds Hindsight beyond 127.0.0.1; not started')
@@ -549,11 +613,16 @@ export function createBuiltinEngine(o: BuiltinEngineOptions): BuiltinEngine {
       const deadline = now() + graceMs
       // The bridge last: Hindsight may still finish an LLM call while it stops.
       const order: ChildName[] = ['gateway', 'serve', 'hindsight', LLM_BRIDGE_CHILD]
+      const r = runner
+      runner = null
+      // Closed at once: what a bot still says while it stops waits on disk or fails, it never hangs on a half-stopped memory.
+      const gateClosed = r?.close().catch(() => undefined)
       for (const name of order) {
         const c = find(name)
         if (c && name === 'serve') serveStops++
         if (c) await c.stop(Math.max(0, deadline - now()))
       }
+      await gateClosed
       // A worker that lost our gateway may have started one of its own: nothing may hold the home after a stop.
       await stopStray(Math.max(2_000, deadline - now()))
       // pg0 daemonises postgres out of Hindsight's group (nisse kit R27): stopped explicitly once Hindsight is gone.
@@ -563,6 +632,35 @@ export function createBuiltinEngine(o: BuiltinEngineOptions): BuiltinEngine {
       bridgeOn = false
       gatewayGated = false
       setBase('stopped')
+    },
+    memoryHome: {
+      async follow() {
+        const a = active()
+        if (base !== 'running' || !memoryOn(a) || !o.memoryHomeDir) return
+        const st = readMemoryHome(o.memoryHomeDir)
+        if (st && runner) return runner.follow()
+        if (!st && !runner) return
+        // From one machine to two, or back: the bots' port changes hands between Hindsight and the gate.
+        const id = runId
+        const old = runner
+        runner = null
+        await old?.close()
+        await stopHindsightChild()
+        if (id !== runId) return
+        if (st) await startMemoryHome(a!, id)
+        else await startHindsightChild(a!, id, await port('hindsight'), false)
+      },
+      async restartDatabase() {
+        const a = active()
+        if (base !== 'running' || !memoryOn(a)) return
+        const id = runId
+        if (runner) return runner.bounce(async () => void (await stopPostgres()))
+        await stopHindsightChild()
+        await stopPostgres()
+        if (id === runId) await startHindsightChild(a!, id, await port('hindsight'), false)
+      },
+      status: () => (runner ? { ...runner.status(), waiting: runner.waiting() } : null),
+      ports: async () => ({ gate: await port('hindsight'), postgres: await port('postgres'), peerGate: await port('peerGate'), peerPostgres: await port('peerPostgres') })
     },
     async restartBackend() {
       const serve = find('serve')

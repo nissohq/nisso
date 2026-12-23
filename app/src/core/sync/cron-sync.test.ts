@@ -500,6 +500,27 @@ describe('cron on two machines (spec 2026-12-12 §16, phase 3)', () => {
     if (!self) expect(make().elsewhere('default', 'v1')).toEqual({ paused: false })
   })
 
+  it('a job that the engine fails on (500) waits alone: it does not stop the pass', async () => {
+    const home = tmp()
+    const engine = fakeEngine(home, 'v', Date.now)
+    let broken = true
+    const api: CronApi = {
+      ...engine.api,
+      update: async (p, id, u) => {
+        if (broken) throw new EngineHttpError(500, 'Internal Server Error')
+        return engine.api.update(p, id, u)
+      }
+    }
+    const cron = cronSync({ syncDir: tmp(), self: VPS, selfName: 'vps', home: () => home, api, selected: () => ({ self: true, epoch: 1 }), log: () => undefined })
+    const def = (o: Partial<Job>) => Buffer.from(JSON.stringify(jobDef(job('x', o), false)))
+    await cron.writeVirtual('default', 'cron/m1.json', def({ prompt: 'one' }))
+    await expect(cron.writeVirtual('default', 'cron/m1.json', def({ prompt: 'two' }))).resolves.toBeUndefined()
+    expect(engine.read()).toMatchObject([{ prompt: 'one' }])
+    broken = false
+    await cron.retry(['default'])
+    expect(engine.read()).toMatchObject([{ prompt: 'two' }])
+  })
+
   it('a renamed bot keeps its jobs: which is which, the pause of the sync, what was refused', async () => {
     const home = tmp()
     const bot = (name: string) => join(home, 'profiles', name)

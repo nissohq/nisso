@@ -5,9 +5,10 @@ import os from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { HubUnreachable } from './client'
-import { configSync, LOOP_LIMIT, readConfigState, sweepTrash, type ConfigHub, type ConfigLocal } from './config-sync'
+import { configSync, LOOP_LIMIT, PUSH_CHARS, readConfigState, sweepTrash, type ConfigHub, type ConfigLocal } from './config-sync'
 import { openDocStore, wireDoc, type DocStore } from './doc-store'
 import { looksMacOnly, sharedConfigDoc, writtenConfig } from './docs'
+import { sharedConfig } from './seed'
 import { PREDECESSOR_APP_MCP } from '../../shared/legacy-names'
 import { parse } from 'yaml'
 
@@ -41,9 +42,14 @@ function rig() {
     const created: string[] = []
     const renamedTo: string[] = []
     let down = false
+    /** The hub answers this many more pushes, then it is away; what each push carried. */
+    let left = Infinity
+    const sent: { files: number; chars: number }[] = []
     const hub: ConfigHub = {
       push: async (at, files, ops) => {
-        if (down) throw new HubUnreachable('down')
+        if (down || left <= 0) throw new HubUnreachable('down')
+        left--
+        sent.push({ files: files.length, chars: files.reduce((n, f) => n + (f.content?.length ?? 0), 0) })
         return store.push(self, at, files, ops)
       },
       changes: async (since) => {
@@ -92,7 +98,7 @@ function rig() {
         return null
       }
     }
-    const m = { home, syncDir, sync: make(key), rekey: (k: Buffer) => void (m.sync = make(k)), created, renamedTo, events, write, read, bot, setDown: (v: boolean) => (down = v) }
+    const m = { home, syncDir, sync: make(key), rekey: (k: Buffer) => void (m.sync = make(k)), created, renamedTo, events, write, read, bot, setDown: (v: boolean) => (down = v), setLeft: (n: number) => (left = n), sent }
     return m
   }
   return { store, mac: machine(MAC, false), vps: machine(VPS, true), tick }
@@ -174,6 +180,20 @@ describe('config sync between two machines (spec 2026-12-12 §5)', () => {
     await r.vps.sync.pass()
     expect(r.vps.read('default', 'skills/a/SKILL.md')).toBeNull()
     expect(fs.existsSync(join(r.vps.home, '.skills_prompt_snapshot.json'))).toBe(false)
+  })
+
+  it('a skill\'s own Python environment stays on its machine, and one the sync already knew is not taken for deleted', async () => {
+    const r = rig()
+    r.mac.write('default', 'skills/ads/SKILL.md', 'ads')
+    r.mac.write('default', 'skills/ads/.venv/lib/x.py', 'x')
+    await r.mac.sync.pass()
+    await r.vps.sync.pass()
+    expect(r.vps.read('default', 'skills/ads/.venv/lib/x.py')).toBe('x')
+    for (const m of [r.mac, r.vps]) m.write('default', 'skills/ads/.venv/pyvenv.cfg', 'home = here')
+    r.mac.write('default', 'skills/ads/.venv/lib/y.py', 'y')
+    for (const m of [r.vps, r.mac, r.vps, r.mac]) await m.sync.pass()
+    expect([r.mac.read('default', 'skills/ads/.venv/lib/x.py'), r.vps.read('default', 'skills/ads/.venv/lib/x.py')]).toEqual(['x', 'x'])
+    expect(r.vps.read('default', 'skills/ads/.venv/lib/y.py')).toBeNull()
   })
 
   it('config.yaml: the overlay stays local (app MCP entry, gateway switch, cwd), the rest travels', async () => {
@@ -294,6 +314,55 @@ describe('config sync between two machines (spec 2026-12-12 §5)', () => {
     expect(r.vps.read('default', 'SOUL.md')).toBe('three')
   })
 
+  /** About 22 MB of skills: more than two pushes hold. */
+  const large = (m: ReturnType<typeof rig>['mac']) => {
+    for (let i = 0; i < 24; i++) m.write('default', `skills/big/f${String(i).padStart(2, '0')}.txt`, randomBytes(350_000).toString('hex'))
+  }
+  const count = (m: ReturnType<typeof rig>['mac']) => fs.readdirSync(join(m.bot('default'), 'skills/big')).length
+
+  it('a large first sync goes out in parts, and one cut off in the middle goes on where it stopped', async () => {
+    const r = rig()
+    large(r.mac)
+    r.mac.setLeft(1)
+    expect((await r.mac.sync.pass()).queued).toBe(true)
+    const first = r.mac.sent[0].files
+    r.mac.setLeft(1)
+    expect((await r.mac.sync.pass()).queued).toBe(true)
+    r.mac.setLeft(Infinity)
+    expect((await r.mac.sync.pass()).queued).toBe(false)
+    expect(first).toBeLessThan(24)
+    expect(r.mac.sent.every((p) => p.chars <= PUSH_CHARS)).toBe(true)
+    expect(r.mac.sent.reduce((n, p) => n + p.files, 0)).toBe(24)
+    expect(r.mac.events.conflicts).toEqual([])
+    await r.vps.sync.pass()
+    expect(count(r.vps)).toBe(24)
+  })
+
+  it('a queue entry too large for one push, left by an earlier version, is split and sent, before the later ones', async () => {
+    const r = rig()
+    large(r.mac)
+    r.mac.setDown(true)
+    await r.mac.sync.pass()
+    const box = join(r.mac.syncDir, 'outbox')
+    const parts = fs.readdirSync(box).sort()
+    expect(parts.length).toBeGreaterThan(2)
+    const all = parts.map((n) => JSON.parse(fs.readFileSync(join(box, n), 'utf8')))
+    for (const n of parts.slice(1)) fs.rmSync(join(box, n))
+    // The old version's whole entry, and the first part of a split that a crash cut off.
+    fs.writeFileSync(join(box, `${parts[0].split('-')[0]}.json`), JSON.stringify({ ...all[0], files: all.flatMap((p) => p.files) }))
+    r.tick()
+    r.mac.write('default', 'skills/big/f00.txt', 'newer')
+    await r.mac.sync.pass()
+    r.mac.setDown(false)
+    expect((await r.mac.sync.pass()).queued).toBe(false)
+    expect(fs.readdirSync(box)).toEqual([])
+    expect(r.mac.sent.every((p) => p.chars <= PUSH_CHARS)).toBe(true)
+    expect(r.mac.events.conflicts).toEqual([])
+    await r.vps.sync.pass()
+    expect(count(r.vps)).toBe(24)
+    expect(r.vps.read('default', 'skills/big/f00.txt')).toBe('newer')
+  })
+
   it('a crash mid-apply: the journal is applied again at the next pass', async () => {
     const r = rig()
     r.mac.write('default', 'SOUL.md', 'soul')
@@ -360,5 +429,21 @@ describe('config sync between two machines (spec 2026-12-12 §5)', () => {
     const shared = sharedConfigDoc(text)
     expect(shared).toBe('# my bot\nmodel: a # the model\nmcp_servers: {}\n')
     expect(writtenConfig(text, shared, { macOnly: new Set(), isVps: false })).toContain('# the model')
+  })
+
+  it("a browser at a machine's own address stays there; one elsewhere is shared", () => {
+    const mac = 'browser:\n  engine: auto\n  cdp_url: ws://127.0.0.1:19532/cdp/aaaaaaaaaaaaaaaa\n'
+    const hands = 'browser:\n  cdp_url: http://127.0.0.1:19540/cdp/bbbbbbbbbbbbbbbb\n'
+    const cloud = 'browser:\n  cdp_url: wss://browser.example.com/x\n'
+    const o = (isVps: boolean) => ({ macOnly: new Set<string>(), isVps })
+    const shared = sharedConfigDoc(mac)
+    expect(shared).toBe('browser:\n  engine: auto\n')
+    expect(sharedConfig(mac)).toBe(shared)
+    expect(sharedConfigDoc('model: a\nbrowser:\n  cdp_url: ws://localhost:1/x\n')).toBe('model: a\n')
+    expect(sharedConfigDoc(cloud)).toBe(cloud)
+    expect(writtenConfig(mac, shared, o(false))).toBe(mac)
+    expect(parse(writtenConfig(hands, shared, o(true))).browser).toEqual({ engine: 'auto', cdp_url: 'http://127.0.0.1:19540/cdp/bbbbbbbbbbbbbbbb' })
+    // The Mac's address, which an earlier sync had written on the VPS, goes with the next change.
+    expect(writtenConfig(mac, shared, o(true))).toBe(shared)
   })
 })

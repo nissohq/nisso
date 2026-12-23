@@ -2,7 +2,7 @@
 // Skip, Open. Desktop only: the phone has no Browser tab.
 import { useState } from 'react'
 import type { InboxItem } from '../../../../shared/inbox'
-import { isMobile } from '../../../mobile/platform'
+import { isOnMac } from '../../../mobile/platform'
 import { useNav } from '../../../shell/Nav'
 import { errorText } from '../../../ui/errorText'
 import { openInfoTab } from '../infoTab'
@@ -25,7 +25,7 @@ export function TakeoverActions({ item, compact }: { item: InboxItem; compact?: 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const t = item.takeover
-  if (!t || isMobile()) return null
+  if (!t || !isOnMac()) return null
   const run = async (fn: () => Promise<unknown>) => {
     if (busy) return
     setBusy(true)

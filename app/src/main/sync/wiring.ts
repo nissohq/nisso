@@ -7,7 +7,7 @@ import { hubClient, type HubClient } from '../../core/sync/client'
 import { setBotRenamedListener, setCronHook } from '../../core/sync/guard'
 import { cronSync, httpCronApi } from '../../core/sync/cron-sync'
 import { onlineTracker } from '../../core/sync/cron-missed'
-import { projectSync } from '../../core/sync/project-sync'
+import { projectSync, type SyncedOwner } from '../../core/sync/project-sync'
 import { engineMemorySync } from '../../core/sync/memory-wiring'
 import { conflictViews, cronItems, engineConfigSync, mcpPlaceViews, settleConflict } from '../../core/sync/config-wiring'
 import { SYNC_DIR } from '../../core/sync/hub-store'
@@ -17,9 +17,14 @@ import { certNotAfter } from '../../core/auth/ping'
 import { vpsNet } from './vps-net'
 import { corePackId, syncVersion } from '../../core/sync/version'
 import { APP_VERSION } from '../../shared/app-version'
-import { homeMode } from '../../shared/homebase'
+import { sharesBots } from '../../shared/homebase'
 import { NOT_PAIRED, type SwitchResult, type SyncStatus } from '../../shared/sync'
 import { setGatewayControl, type GatewayControl } from '../../core/sync/control'
+import { sharedFiles } from '../../core/sync/shared-files'
+import { appsTree, localApps } from '../../core/sync/app-side'
+import { liveWorker } from '../../core/sync/live'
+import { localTree } from '../../core/sync/tree'
+import type { AppsService } from '../apps/service'
 import { oneAtATime } from '../../core/sync/one-at-a-time'
 import type { InboxStore } from '../inbox/store'
 import { builtinLayout } from '../engine/paths'
@@ -41,6 +46,13 @@ const CLOCK_TELL_MS = 10 * 60_000
 const CERT_LOOK_MS = 6 * 3600_000
 const CERT_WARN_MS = 48 * 3600_000
 
+/** What the Mac gives of its own to both machines: its documents folder and its published apps. */
+export interface MacFiles {
+  root(): string | null
+  trash(path: string): Promise<void>
+  apps: AppsService
+}
+
 export interface MacSync extends GatewayControl {
   start(): void
   stop(): void
@@ -56,9 +68,9 @@ export interface MacSync extends GatewayControl {
  * the hub on the VPS, then the config, cron and memory sync. The Mac's engine gateway runs whatever is selected (spec
  * 2026-12-18): nothing here starts or stops it. Null unless home.json is in shared mode and the pairing can be opened.
  */
-export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp; engine: Engine; inbox: Pick<InboxStore, 'items' | 'upsertExternal' | 'resolve'>; projects: ProjectStore; importer: Pick<Importer, 'run' | 'map'> | null; prefs: Pick<Prefs, 'botRenamed' | 'botDeleted'>; questions: SyncedSwitch; kanban: SyncedSwitch; fetch?: typeof fetch; certNotAfter?: (origin: string) => Promise<number | null>; isOnline?: () => boolean; power?: PowerEvents }): MacSync | null {
+export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp; engine: Engine; inbox: Pick<InboxStore, 'items' | 'upsertExternal' | 'resolve'>; projects: ProjectStore; importer: Pick<Importer, 'run' | 'map'> | null; prefs: Pick<Prefs, 'botRenamed' | 'botDeleted'>; questions: SyncedSwitch; kanban: SyncedSwitch; owner?: SyncedOwner; files?: MacFiles; fetch?: typeof fetch; certNotAfter?: (origin: string) => Promise<number | null>; isOnline?: () => boolean; power?: PowerEvents }): MacSync | null {
   const st = readHomeState(join(o.userData, 'homebase'))
-  if (homeMode(st) !== 'shared') return null
+  if (!sharesBots(st)) return null
   const pair = readClientPair(o.userData, o.box)
   if (!pair || !st) return null
   const self = machineId(o.userData)
@@ -117,7 +129,7 @@ export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp;
   // it woke or came online; both followed apart from the passes.
   let online: MacOnline | null = null
   const watch = () => ({ reached: loop.state().reachable, onlineSince: online?.since() ?? null })
-  const config = engineConfigSync({ between, bots, syncDir, self, isVps: false, key: Buffer.from(pair.key, 'base64'), hub: client, engine: o.engine, profiles, inbox: o.inbox, kindOf, cron, homeSeenAt: () => client.lastContact(), watch, projects: projectSync({ store: o.projects, cron, questions: o.questions, kanban: o.kanban }) })
+  const config = engineConfigSync({ between, bots, syncDir, self, isVps: false, key: Buffer.from(pair.key, 'base64'), hub: client, engine: o.engine, profiles, inbox: o.inbox, kindOf, cron, homeSeenAt: () => client.lastContact(), watch, projects: projectSync({ store: o.projects, cron, questions: o.questions, kanban: o.kanban, owner: o.owner }) })
   setBotRenamedListener((from, to) => config.renamed(from, to))
   // Phase 4 (§7): the bots' memory, both ways; the VPS's copy is the reference.
   const memory = engineMemorySync({ syncDir, self, isVps: false, hub: client, home: () => o.engine.home(), profiles, layout: builtinLayout(o.userData), dataDir: o.userData, inbox: o.inbox })
@@ -140,6 +152,20 @@ export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp;
       void pass().catch(() => undefined)
     }
   })
+  const filesDir = join(o.userData, 'sync-files')
+  const files = o.files
+    ? sharedFiles({
+        dir: filesDir,
+        self,
+        hubId: pair.hubId,
+        client,
+        docs: localTree({ machine: self, root: o.files.root, cacheFile: join(filesDir, 'docs-cache.json'), trash: o.files.trash }),
+        apps: { side: localApps({ apps: o.files.apps, projects: o.projects }), tree: appsTree({ machine: self, dir: join(o.userData, 'published-apps'), cacheFile: join(filesDir, 'apps-cache.json') }) },
+        inbox: o.inbox,
+        ready: () => !stopped && !importing && loop.state().reachable && !loop.state().skew
+      })
+    : null
+  const live = files ? liveWorker({ hub: client.live, serve: (a) => o.files!.apps.serveLive(a) }) : null
   let configOk = false
   let timer: ReturnType<typeof setTimeout> | null = null
   let stopped = false
@@ -207,12 +233,17 @@ export function macSync(o: { userData: string; box: SecretBox; http: EngineHttp;
       online = macOnline({ isOnline: o.isOnline ?? (() => true), power: o.power })
       clearRetiredHomebaseItems(o.inbox)
       config.sweep()
-      void pass().finally(schedule)
+      o.files?.apps.setOther(client.live.ask)
+      live?.start()
+      void pass().finally(() => (schedule(), files?.start()))
     },
     stop() {
       stopped = true
       if (timer) clearTimeout(timer)
       online?.stop()
+      files?.stop()
+      live?.stop()
+      o.files?.apps.setOther(null)
       setBotRenamedListener(null)
       setCronHook(null)
     },

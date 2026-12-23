@@ -1,6 +1,8 @@
 import { ChevronsUpDown, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { remoteBot, type ConnectionView } from '../../shared/sharing-guest'
+import type { VpsViewTo } from '../../shared/vps-view'
+import { isVpsView } from '../mobile/platform'
+import { remoteBot } from '../../shared/sharing-guest'
 import { useT } from '../i18n/I18nProvider'
 import { useEngine } from '../hooks/useEngine'
 import { useNav } from '../shell/Nav'
@@ -10,7 +12,7 @@ import { hostOf, neverJoined } from '../guest/useGuest'
 import { SHORT_KEY } from '../guest/words'
 import { AddMachineDialog } from './AddMachineDialog'
 import { homeWhere, useHomeView } from './store'
-import { useCurrentMachine, useJoinedHosts, type MachineId, type Tone } from './useMachines'
+import { useCurrentMachine, useJoinedHosts, type JoinedHost, type MachineId, type Tone } from './useMachines'
 import './machines.css'
 
 interface Row {
@@ -32,7 +34,7 @@ interface Row {
  * run. Picking one of them only picks which one you see (owner decision 2026-12-18): nothing is paused, resumed or
  * moved by it, and nothing is asked, also while the other one does not answer.
  */
-export function MachineSwitcher({ user = '' }: { user?: string }) {
+export function MachineSwitcher({ user = '', forVps = false }: { user?: string; /** The one beside the VPS's page: it does what that page's own switcher asks. */ forVps?: boolean }) {
   const { t } = useT()
   const nav = useNav()
   const { conn } = useEngine()
@@ -70,13 +72,15 @@ export function MachineSwitcher({ user = '' }: { user?: string }) {
 
   const shared = home.shared
   const macStatus = (): [string, Tone] => {
-    if (shared) return conn?.server === 'down' ? [t('machines.status.down'), 'down'] : [t('machines.status.running'), 'ok']
+    // On the VPS's page the engine asked is the VPS's, and the app around it runs on this Mac.
+    if (shared) return conn?.server === 'down' && !isVpsView() ? [t('machines.status.down'), 'down'] : [t('machines.status.running'), 'ok']
     if (moving) return [t('machines.status.moving'), 'dim']
     if (where === 'conflict') return [t('machines.status.conflict'), 'down']
     if (where === 'vps') return [t('machines.status.idle'), 'dim']
     return conn?.server === 'down' ? [t('machines.status.down'), 'down'] : [t('machines.status.running'), 'ok']
   }
   const vpsStatus = (): [string, Tone] => {
+    if (isVpsView()) return conn?.server === 'down' ? [t('machines.status.down'), 'down'] : [t('machines.status.running'), 'ok']
     if (shared) return home.vpsUp === null ? [t('machines.status.checking'), 'dim'] : home.vpsUp ? [t('machines.status.running'), 'ok'] : [t('machines.status.down'), 'down']
     if (moving) return [t('machines.status.moving'), 'dim']
     if (where === 'conflict') return [t('machines.status.conflict'), 'down']
@@ -84,7 +88,7 @@ export function MachineSwitcher({ user = '' }: { user?: string }) {
     if (!home.vpsUp) return [t('machines.status.down'), 'down']
     return where === 'vps' ? [t('machines.status.running'), 'ok'] : [t('machines.status.reachable'), 'ok']
   }
-  const hostStatus = (c: ConnectionView): [string, Tone] => {
+  const hostStatus = (c: JoinedHost): [string, Tone] => {
     if (c.state === 'live') return [t('machines.status.reachable'), 'ok']
     if (neverJoined(c)) return [t('guest.short.never'), 'dim']
     return [t(SHORT_KEY[c.state]), c.state === 'unreachable' ? 'down' : 'dim']
@@ -105,7 +109,9 @@ export function MachineSwitcher({ user = '' }: { user?: string }) {
   const own: Row[] = [{ id: 'mac', kind: 'mac', name: t('machines.mac.name'), short: t('machines.mac.short'), letter: 'M', detail: macDetail, status: ms, tone: mt }]
   if (vps) {
     const [vs, vt] = vpsStatus()
-    const detail = shared
+    const detail = home.separate
+      ? t('machines.vps.detailOwn', { name: vps.name })
+      : shared
       ? home.vpsWaiting
         ? `${t('machines.vps.detailShared', { name: vps.name })} · ${t('machines.waiting', { count: home.vpsWaiting })}`
         : t('machines.vps.detailShared', { name: vps.name })
@@ -119,7 +125,7 @@ export function MachineSwitcher({ user = '' }: { user?: string }) {
   const joined: Row[] = hosts.map((c) => {
     const host = hostOf(c)
     const [s, tone] = hostStatus(c)
-    return { id: `guest:${c.id}`, kind: 'guest', name: t('machines.guest.name', { host }), short: t('machines.guest.name', { host }), letter: [...host][0]?.toUpperCase() ?? '?', detail: t('machines.guest.detail', { count: c.bots.length }), status: s, tone }
+    return { id: `guest:${c.id}`, kind: 'guest', name: t('machines.guest.name', { host }), short: t('machines.guest.name', { host }), letter: [...host][0]?.toUpperCase() ?? '?', detail: t('machines.guest.detail', { count: c.bots }), status: s, tone }
   })
   const cur = [...own, ...joined].find((r) => r.id === current) ?? own[0]
 
@@ -127,12 +133,13 @@ export function MachineSwitcher({ user = '' }: { user?: string }) {
   const pick = (r: Row) => {
     setOpen(false)
     if (r.kind === 'guest') {
+      if (isVpsView()) return window.nissoHost?.go(r.id as VpsViewTo)
       const c = hosts.find((h) => `guest:${h.id}` === r.id)
       if (!c) return
       home.setWantVps(false)
       if (shared && home.vpsShown) home.showVps(false)
       // No bots may be known: the page of any of them tells what is the matter (as the sidebar's host groups).
-      nav.openBot(remoteBot(c.id, c.bots[0]?.share ?? '-'))
+      nav.openBot(remoteBot(c.id, c.firstBot ?? '-'))
       return
     }
     if (shared) {
@@ -168,6 +175,20 @@ export function MachineSwitcher({ user = '' }: { user?: string }) {
     settings()
   }
 
+  // The VPS's page covers this window: what its switcher and its settings ask for happens here.
+  const go = useRef<(to: VpsViewTo) => void>(() => undefined)
+  go.current = (to) => {
+    if (to === 'mac') return pick(own[0])
+    if (to === 'setup' || to === 'add') {
+      home.setVpsPage('setup')
+      if (to === 'add') setAdding(true)
+      return
+    }
+    const r = joined.find((x) => x.id === to)
+    if (r) pick(r)
+  }
+  useEffect(() => (forVps ? window.nisso.onVpsViewGo?.((to) => go.current(to)) : undefined), [forVps])
+
   const item = (r: Row) => (
     <button key={r.id} type="button" role="menuitemradio" aria-checked={r.id === cur.id} className="mc-item" onClick={() => pick(r)}>
       <span className={`mc-tile is-${r.kind}`} aria-hidden="true">
@@ -194,7 +215,10 @@ export function MachineSwitcher({ user = '' }: { user?: string }) {
         aria-expanded={open}
         aria-label={t('machines.switcher', { name: cur.name, status: cur.status })}
         title={`${cur.name} · ${cur.status}`}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!open && isVpsView()) home.refresh()
+          setOpen(!open)
+        }}
       >
         <span className={`mc-ico is-${cur.kind}`} aria-hidden="true">
           N<span className={`mc-ico-dot is-${cur.tone}`} />
@@ -229,6 +253,9 @@ export function MachineSwitcher({ user = '' }: { user?: string }) {
             className="mc-item mc-add"
             onClick={() => {
               setOpen(false)
+              if (isVpsView()) return window.nissoHost?.go('add')
+              // The VPS's web UI would cover the dialog.
+              if (home.vpsShown) home.setVpsPage('setup')
               setAdding(true)
             }}
           >
@@ -244,8 +271,10 @@ export function MachineSwitcher({ user = '' }: { user?: string }) {
             setAdding(false)
             setWaiting(id)
           }}
-          onAdded={() => {
+          onAdded={(fresh) => {
             setAdding(false)
+            // An empty Nisso: its setup is what comes next.
+            if (fresh) return home.openNew()
             // Nothing moves until the owner picks the VPS here (owner decision 2026-12-12).
             home.refresh()
           }}

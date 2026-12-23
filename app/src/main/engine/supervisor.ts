@@ -16,7 +16,8 @@ export type KillFn = (pid: number, sig: NodeJS.Signals) => void
 
 export type ChildState = 'stopped' | 'starting' | 'running' | 'backoff' | 'degraded'
 
-export type ChildName = 'hindsight' | 'serve' | 'gateway' | 'llm-bridge'
+/** `memory-tunnel` never goes into state.json: an older Nisso would refuse the whole file for it. */
+export type ChildName = 'hindsight' | 'serve' | 'gateway' | 'llm-bridge' | 'memory-tunnel'
 
 const defaultSpawn: SpawnFn = (cmd, args, o) => nodeSpawn(cmd, args, o)
 

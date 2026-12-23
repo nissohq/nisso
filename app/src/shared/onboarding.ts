@@ -72,8 +72,8 @@ export interface ProviderCard {
   keyUrl: string | null
 }
 
-/** The three brand cards of the model step. */
-export type BrandId = 'claude' | 'openai' | 'openrouter'
+/** The brand cards of the model step. */
+export type BrandId = 'claude' | 'openai' | 'openrouter' | 'gemini' | 'deepseek' | 'kimi'
 
 /** One brand card: its subscription sign-in and its key sign-in, each only when the engine offers it. */
 export interface BrandCard {
@@ -88,6 +88,39 @@ export interface ProviderChoices {
   brands: BrandCard[]
   others: ProviderCard[]
 }
+
+/** The engine refuses a model with a smaller window. */
+export const MIN_CONTEXT = 64_000
+
+/** A model server the user runs: Ollama, LM Studio, or anything else that speaks OpenAI's API. */
+export interface LocalServer {
+  kind: 'ollama' | 'lmstudio' | 'other'
+  /** Without a path ("http://127.0.0.1:11434"); `other` keeps its own ("http://10.0.0.5:8000/v1"). */
+  baseUrl: string
+  models: LocalModel[]
+  /** It answers, but only with a key: its models are not known. */
+  locked?: true
+}
+
+export interface LocalModel {
+  id: string
+  /** The most tokens it can take; null: the server does not say. */
+  context: number | null
+  /** Why a bot cannot use it; null: it can. */
+  problem: 'context' | 'tools' | null
+}
+
+/** The chosen local model. `key` is for a server that asks for one ('' for none); it only passes through. */
+export interface LocalModelChoice {
+  baseUrl: string
+  key: string
+  model: string
+}
+
+/** The engine's names for servers on this machine: a VPS that shares the bot cannot reach them. */
+export const isMacOnlyProvider = (id: string | null | undefined): boolean => !!id && /^(ollama$|lmstudio$|mac-server(-|$))/.test(id)
+/** What the app asks a local server for: a little above the engine's floor (MIN_CONTEXT). */
+export const WANTED_CONTEXT = 65_536
 
 export interface DeviceCodeStart {
   sessionId: string

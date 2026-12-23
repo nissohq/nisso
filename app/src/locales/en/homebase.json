@@ -39,7 +39,10 @@
       "packages": "Installing packages",
       "edge": "Setting up the secure address",
       "device": "Pairing this Mac",
-      "reach": "Checking the server from the internet"
+      "reach": "Checking the server from the internet",
+      "memoryPack": "The memory's program",
+      "memory": "Copying the bots' memories",
+      "browser": "The server's own browser"
     },
     "section": {
       "label": "Home",
@@ -127,7 +130,6 @@
       "mac": "Mac",
       "vps": "VPS",
       "skew": "The Mac and the VPS run different Nisso versions. Update the VPS.",
-      "update": "Update the VPS",
       "repairTitle": "Repair",
       "rebuild": "Rebuild the VPS from this Mac",
       "rebuildDesc": "I copy the Mac's bots to the VPS again. The VPS keeps its chats and schedules.",
@@ -172,6 +174,30 @@
     "tooBig": {
       "title": "Some files are too big to copy",
       "summary": "{{count}} file(s) of the {{bot}} bot are too big (5 MB per file, 100 MB per bot), so they stay on this machine only."
+    },
+    "fileConflict": {
+      "title": "{{file}} was changed on both machines",
+      "summary": "You changed it on the Mac and on the VPS. The later save kept this name ({{machine}}). The other one is beside it as {{copy}}."
+    },
+    "filesTooBig": {
+      "title": "Some documents are too big to copy",
+      "summary": "{{count}} file(s) are over 100 MB, so they stay on the machine they are on. One of them: {{file}}."
+    },
+    "filesOver": {
+      "title": "Too many documents to copy",
+      "summary": "The documents folder holds more than 5 GB or 20,000 files, so I do not copy it between the two machines. It starts by itself once there is less in it."
+    },
+    "filesEmpty": {
+      "title": "The documents are gone from one machine",
+      "summary": "None of the files that were there is in the documents folder now. To be safe I deleted nothing on the other machine. If you emptied it, you can delete the files there too; if not, restore them."
+    },
+    "filesFull": {
+      "title": "Not enough room for the documents",
+      "summary": "One machine's disk is almost full, so copying the documents and apps has stopped. It goes on by itself once there is room."
+    },
+    "filesStuck": {
+      "title": "Some files or apps cannot be copied",
+      "summary": "{{count}} item(s) did not reach the other machine after several tries. One of them: {{file}}. Most often there is a folder of that name there, or a file whose name differs only in upper and lower case, or the file cannot be written. The other files go over, and I try these again later."
     },
     "cronRefused": {
       "title": "The {{job}} scheduled job cannot run on this machine: {{machine}}",
@@ -236,7 +262,10 @@
         "certFailing": "certificate is not renewing",
         "edgeDown": "the public address did not answer"
       },
-      "pairPower": "Pair only your own phone: whoever uses this phone has full control of Nisso on the VPS."
+      "pairPower": "Pair only your own phone: whoever uses this phone has full control of Nisso on the VPS.",
+      "link": "Link for the phone",
+      "copyLink": "Copy link",
+      "linkCopied": "Copied"
     },
     "repair": {
       "title": "Connection to the VPS",
@@ -302,6 +331,123 @@
       "cancelled": "Cancelled.",
       "expired": "The proposal expired. Ask the bot to send it again.",
       "step": "Now: {{step}}"
+    },
+    "memory": {
+      "title": "Memory",
+      "desc": "The bots' memories are on both machines and stay in sync by themselves. New memories are worked up where the memory lives.",
+      "where": "The memory lives on",
+      "mac": "This Mac",
+      "vps": "VPS",
+      "none": "The bots' memories are not on the VPS yet.",
+      "send": "Copy to the VPS",
+      "retry": "Try again",
+      "synced": "Both machines hold the same memories.",
+      "behind": "The other machine is catching up.",
+      "apart": "The two machines cannot reach each other now. Each remembers from its own copy, and new memories wait for the connection.",
+      "waiting_one": "{{count}} new memory waits for the other machine.",
+      "waiting_other": "{{count}} new memories wait for the other machine.",
+      "choose": "Where should the memory live?",
+      "chooseHint": "Both machines get every memory. Here you choose which one works up the new ones. You can move it any time in Settings › Home.",
+      "moveTitle": "The memory will live on: {{machine}}",
+      "moveBody": "The two machines get in sync first, then it moves. This takes a few minutes. The bots keep working; what they learn meanwhile is added after the move.",
+      "moveGo": "Move it",
+      "withoutTitle": "The other machine cannot be reached",
+      "withoutBody": "You can move the memory here without a sync. What the other machine learned since the last sync is lost from the shared memory. If it will be back, better wait for it.",
+      "withoutGo": "Move it here without a sync",
+      "step": {
+        "check": "Checking the two machines",
+        "copy": "Writing out the memories",
+        "send": "Sending them to the other machine",
+        "restore": "Loading them on the other machine",
+        "follow": "Catching up",
+        "hold": "Holding new memories",
+        "level": "Syncing and comparing",
+        "turn": "Moving"
+      },
+      "held": "A switch was cut off, so new memories wait until the VPS can be reached again."
+    },
+    "claude": {
+      "title": "Claude on the VPS",
+      "desc": "Each machine has a sign-in of its own. Without it, bots that use Claude do not answer there.",
+      "signIn": "Sign in to Claude",
+      "signInDesc": "If needed, the official Claude Code is installed on the VPS first. The sign-in opens in this Mac's browser.",
+      "waiting": "Getting ready, then the browser opens. Sign in, and paste the code you get here.",
+      "code": "Code from the browser",
+      "again": "Check again"
+    },
+    "connect": {
+      "title": "The same on the VPS as on this Mac",
+      "desc": "No need to start over: the bots, settings and keys come over from this Mac, and stay the same on both machines.",
+      "keepDesc": "Files that differ on the other machine are set aside, not deleted.",
+      "go": "Connect",
+      "button": "Connect now",
+      "password": "If macOS asks for a password, enter your Mac's password and choose Always Allow.",
+      "busy": "Connecting the two machines, this can take a few minutes…",
+      "phoneAfter": "Once connected, the QR code, the link and the code are here."
+    },
+    "vpsNav": {
+      "label": "VPS",
+      "bots": "Bots and conversations",
+      "setup": "Connection and settings",
+      "intro": "Everything the VPS needs, in one place.",
+      "opening": "Opening the VPS…",
+      "here": "Phones, the connection, and where the memory is. You set these up from this Mac.",
+      "open": "Open"
+    },
+    "start": {
+      "question": "What should be on the VPS?",
+      "same": "The same as on this Mac",
+      "sameDesc": "The bots, settings, keys and memory are copied from the Mac and stay the same on both machines.",
+      "fresh": "Start from scratch",
+      "freshDesc": "An empty, separate Nisso with its own bots, keys and memory. It shares nothing with this Mac.",
+      "change": "Change"
+    },
+    "own": {
+      "both": "The Mac and the VPS both run, apart from each other",
+      "apart": "A separate Nisso",
+      "apartDesc": "This VPS shares nothing with the Mac: other bots, other keys, another memory.",
+      "loading": "Waiting for the VPS's engine…",
+      "again": "Try again",
+      "assistant": "Main assistant",
+      "assistantDesc": "The one you talk to first on the VPS.",
+      "owner": "Your name",
+      "tone": "Tone",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Saved.",
+      "kept": "The name is saved. You have changed its personality by hand since, so I left that alone.",
+      "model": "Model",
+      "modelDesc": "What the VPS's bots think with. Pick one of the ways below.",
+      "now": "In use now: {{model}}",
+      "none": "Not set yet. Without it the bots don't answer.",
+      "useClaude": "Let the bots work with this",
+      "use": "Use this",
+      "keyFor": "With an API key",
+      "provider": "Provider",
+      "chatgpt": "With a ChatGPT subscription",
+      "bots": "Bots",
+      "botsDesc": "Next to the main assistant. You can add more later.",
+      "add": "Add",
+      "adding": "Creating it, this can take a minute…",
+      "ownBot": "Your own bot",
+      "ownBotName": "The bot's name",
+      "ownBotAbout": "What does it do?",
+      "needModel": "Set a model first.",
+      "warn": "{{name}} is ready, but this failed: {{what}}"
+    },
+    "vpsVersion": {
+      "label": "Version on the VPS",
+      "current": "It runs the same as this Mac. After the Mac updates, the VPS updates by itself too.",
+      "waiting": "A new version is waiting. The VPS updates by itself as soon as no bot works on it.",
+      "updating": "The VPS is updating. This takes a few minutes.",
+      "failed": "The VPS could not be updated. I will try again by myself.",
+      "manual": "A new version is waiting. The version on the VPS cannot tell yet whether a bot is at work, so start this one yourself. The next ones go by themselves.",
+      "go": "Update now",
+      "again": "Update again"
+    },
+    "vpsUpdate": {
+      "title": "The VPS could not update",
+      "summary": "I tried several times without success. I keep trying by myself; you can also start it under Settings › Home."
     }
   }
 }

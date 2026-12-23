@@ -11,6 +11,12 @@ import { listDir, readFile, setSensitiveDirs } from '../main/files/fs-service'
 import { DeviceStore } from '../main/mobile/devices'
 import { StateFile } from '../main/state-file'
 import WebSocket from 'ws'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { fileSecretBox } from '../core/secret-box'
+import { newPairSecrets, writeHubPair } from '../core/sync/pair'
+import { loadMcpConfig } from '../main/mcp/config'
+import { APP_NAMES } from '../shared/coexist'
 import { startServer, staticDirOf } from './index'
 
 const cleanup: (() => void | Promise<void>)[] = []
@@ -114,6 +120,25 @@ describe('startServer', () => {
     expect(await call({ method: 'PUT', body: '{"when":"away"}' })).toEqual([400, undefined])
     expect(await call({ method: 'PUT', body: '{"when":"never"}' })).toEqual([200, 'never'])
     expect(devices.pushWhen(deviceId)).toBe('never')
+  })
+
+  it('serves the published apps to its phones: the list, and each page by ticket', async () => {
+    const d = data()
+    const dir = join(d, 'published-apps', 'report', 'v1')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(join(dir, 'index.html'), 'hello')
+    const app = { slug: 'report', title: 'Report', profile: 'default', createdAt: 1, updatedAt: 1, currentVersion: 1, versions: [{ n: 1, createdAt: 1, note: '', size: 4, files: 1 }] }
+    fs.writeFileSync(join(d, 'published-apps.json'), JSON.stringify({ version: 1, apps: [app] }))
+    const devices = new DeviceStore(new StateFile(join(d, 'mobile-devices.json')))
+    const { token } = devices.exchange(devices.startPairing().code, 'iPhone')!
+    const srv = await startServer({ dataDir: d, env: { ...PORTS, HERMESAPP_OWNER_LOGIN: 'me@example.com' }, engine: fakeEngine(join(d, 'engine', 'home')).engine })
+    cleanup.push(() => srv.stop())
+    const base = `http://127.0.0.1:${srv.ports.bridge}`
+    const headers = { 'Tailscale-User-Login': 'me@example.com', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+    const rpc = async (name: string, args: unknown[]) => ((await (await fetch(`${base}/api/rpc/${name}`, { method: 'POST', headers, body: JSON.stringify({ args }) })).json()) as { value: never }).value
+    expect(await rpc('appsList', [])).toMatchObject([{ slug: 'report', url: null, installed: false }])
+    const { path } = (await rpc('appTicket', ['report'])) as { path: string }
+    expect(await (await fetch(base + path, { headers })).text()).toBe('hello')
   })
 
   it("the widget's list has the names the bots were given", async () => {
@@ -234,6 +259,8 @@ describe('startServer', () => {
     await new Promise((done) => ws.once('open', done))
     ws.send(JSON.stringify({ type: 'hello', token, visible: true }))
     await vi.waitFor(() => expect(pushed.length).toBeGreaterThan(0))
+    // The connection's state itself, not an empty one.
+    await vi.waitFor(() => expect(pushed).toContainEqual({ channel: 'conn', args: [expect.objectContaining({ server: 'down' })] }))
     // Turning it on would download the model; turning it off goes the same way.
     const off = { state: 'off', bytes: 671_607_391 }
     expect(await call('dictationState')).toEqual({ ok: true, value: off })
@@ -264,5 +291,46 @@ describe('startServer', () => {
     const r2 = await fetch(`http://127.0.0.1:${home.ports.bridge}/api/rpc/inbox`, { method: 'POST', headers, body: '{"args":[]}' })
     expect(r2.status).toBe(401)
   })
-})
 
+  it("paired with a Mac: every own bot is pointed at the VPS's app MCP, which gives it the tools that the Mac's bots have: questions, messages, apps", async () => {
+    const d = data()
+    const home = join(d, 'engine', 'home')
+    for (const p of ['seo', 'share-0123456789abcdef']) fs.mkdirSync(join(home, 'profiles', p), { recursive: true })
+    writeHubPair(d, fileSecretBox(join(d, 'secret.key')), { macId: 'mac-1', ...newPairSecrets() })
+    writeHomeState(join(d, 'homebase'), { mode: 'shared', homeId: 'h', generation: 1, home: machineId(d), since: 0, peers: [] })
+    const { engine } = fakeEngine(home)
+    const calls: string[][] = []
+    engine.cli = async (args) => (calls.push(args), { code: args.includes('get') ? 1 : 0, stdout: '', stderr: '' })
+    const srv = await startServer({ dataDir: d, env: { ...PORTS }, engine })
+    cleanup.push(() => srv.stop())
+    const key = `mcp_servers.${APP_NAMES.appMcp}.url`
+    const urlSet = (p: string) => calls.find((c) => c.includes(key) && c.includes('set') && (p === 'default' ? c[0] !== '-p' : c[1] === p))?.at(-1)
+    await vi.waitFor(() => expect(urlSet('seo')).toBeDefined(), { timeout: 4000 })
+    const { secret } = loadMcpConfig(d)
+    const base = `http://127.0.0.1:${srv.ports.mcp}/mcp/${secret}`
+    expect(urlSet('seo')).toBe(`${base}/seo`)
+    expect(urlSet('default')).toBe(`${base}/default`)
+    // A share is never registered.
+    expect(calls.some((c) => c.includes('share-0123456789abcdef'))).toBe(false)
+    const client = new Client({ name: 't', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL(urlSet('seo')!)))
+    cleanup.push(() => client.close())
+    expect((await client.listTools()).tools.map((t) => t.name)).toEqual(expect.arrayContaining(['ask_owner', 'get_owner_answer', 'list_apps', 'message_owner', 'publish_app', 'record_owner_answer', 'unpublish_app']))
+    // The question is a card of this machine, which the Mac's list and the phone show too; the answer comes back to the bot.
+    const asked = await client.callTool({ name: 'ask_owner', arguments: { question: 'Which one shall I send?', why: 'Two offers are ready.', options: [{ label: 'First' }, { label: 'Second' }] } })
+    expect(JSON.stringify(asked)).toContain('waiting')
+    const items = JSON.parse(fs.readFileSync(join(d, 'asks.json'), 'utf8')) as unknown
+    expect(JSON.stringify(items)).toContain('Which one shall I send?')
+  })
+
+  it('not paired: no bot is registered', async () => {
+    const d = data()
+    const { engine } = fakeEngine(join(d, 'engine', 'home'))
+    const calls: string[][] = []
+    engine.cli = async (args) => (calls.push(args), { code: 0, stdout: '', stderr: '' })
+    const srv = await startServer({ dataDir: d, env: { ...PORTS }, engine })
+    cleanup.push(() => srv.stop())
+    await new Promise((r) => setTimeout(r, 200))
+    expect(calls.some((c) => c.includes('config'))).toBe(false)
+  })
+})

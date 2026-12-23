@@ -2,7 +2,7 @@
 # Build a Linux engine pack for the VPS server pack, inside a Docker container, from the same pins as the Mac packs
 # (app/engine.lock.json, the engine's own pm/lock.json for CPython and uv, the same bundled plugins).
 #
-#   scripts/engine/build-pack-linux.sh <x64|arm64> <core|memory-local> --work <dir> --out <dir> [--engine-src <git clone>] [--gateway-isolated]
+#   scripts/engine/build-pack-linux.sh <x64|arm64> <core|memory|memory-local> --work <dir> --out <dir> [--engine-src <git clone>] [--gateway-isolated]
 #
 # --gateway-isolated is passed through to build-pack.sh (the core's audit attestation, as for the Mac core). The
 # Linux core must carry the same pack id as the Mac core (PACK_REV): the two machines' Nissos refuse to sync config
@@ -32,8 +32,8 @@ done
 case "$ARCH" in
   x64) DOCKER_PLATFORM=linux/amd64; IMAGE_DIGEST=sha256:d3f9b422a9bdb6b3fd243ea1965f668f136163d2df6c37ae2821302825c94e41 ;;
   arm64) DOCKER_PLATFORM=linux/arm64; IMAGE_DIGEST=sha256:1a5041bdc97d2da5db7888809f8170d52df3f3e3cd8e5fafa209e74b55f7d97b ;;
-  *) echo "usage: $0 x64|arm64 core|memory-local --work <dir> --out <dir> [--engine-src <dir>] [--gateway-isolated]" >&2; exit 2 ;; esac
-case "$KIND" in core|memory-local) ;; *) echo "kind: core or memory-local" >&2; exit 2 ;; esac
+  *) echo "usage: $0 x64|arm64 core|memory|memory-local --work <dir> --out <dir> [--engine-src <dir>] [--gateway-isolated]" >&2; exit 2 ;; esac
+case "$KIND" in core|memory|memory-local) ;; *) echo "kind: core, memory or memory-local" >&2; exit 2 ;; esac
 [ -n "$WORK" ] && [ -n "$OUT" ] || { echo "--work and --out are required" >&2; exit 2; }
 
 BUILD_IMAGE="${BUILD_IMAGE:-node@$IMAGE_DIGEST}"

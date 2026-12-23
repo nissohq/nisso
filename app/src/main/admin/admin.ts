@@ -1,3 +1,4 @@
+import { WANTED_CONTEXT } from '../../shared/onboarding'
 import { botLabel, MAIN_BOT } from '../../shared/main-bot'
 import type {
   AdminErrorCode,
@@ -296,6 +297,8 @@ export function createAdmin(http: Http, { storeRetrySleep }: { storeRetrySleep?:
       return { confirmRequired: true, message: str(r.confirm_message) || tMain('errors.admin.expensiveModel') }
     }
     if (r?.ok !== true) throw new AdminError('http', 'admin.modelSwitchFailed')
+    // The engine drops the stored window with every switch, and without one LM Studio loads with its own small default.
+    if (provider === 'lmstudio') await wrap(http.send('PUT', '/api/config', { config: { model_context_length: WANTED_CONTEXT } }, q(profile)))
     return { ok: true }
   }
 

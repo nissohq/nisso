@@ -34,6 +34,7 @@ function mk(over: { packaged?: boolean; busy?: boolean; auto?: boolean } = {}) {
     order.push('quitAndInstall')
   })
   const beforeInstall = vi.fn(() => void order.push('beforeInstall'))
+  const relaunch = vi.fn(() => void order.push('relaunch'))
   const saveAutoDownload = vi.fn()
   let busy = over.busy ?? false
   const c = createUpdateController({
@@ -46,7 +47,8 @@ function mk(over: { packaged?: boolean; busy?: boolean; auto?: boolean } = {}) {
     autoDownload: () => over.auto ?? true,
     saveAutoDownload,
     now: () => NOW,
-    beforeInstall
+    beforeInstall,
+    relaunch
   })
   return { c, port, emit, states, order, beforeInstall, saveAutoDownload, setBusy: (b: boolean) => (busy = b) }
 }
@@ -110,6 +112,39 @@ describe('update controller', () => {
     emit('update-downloaded', { version: '1.4.0', notes: { hu: ['New'], en: ['New'] } })
     expect(c.state()).toEqual({ ...IDLE, phase: 'ready', version: '1.4.0', notesUrl: 'https://github.com/o/r/releases/tag/v1.4.0', checkedAt: NOW, notes: { hu: ['New'], en: ['New'] } })
     expect(states.at(-1)).toEqual(c.state())
+  })
+
+  it('shows the app, then the engine, being downloaded; ready says when the engine is still to come', () => {
+    const { c, emit } = mk()
+    c.start()
+    emit('update-available', { version: '1.4.0' })
+    emit('download-progress', { percent: 100 })
+    expect(c.state()).toMatchObject({ phase: 'downloading', percent: 100, part: 'app' })
+    emit('download-progress', { percent: 3, part: 'engine' })
+    expect(c.state()).toMatchObject({ phase: 'downloading', percent: 3, part: 'engine' })
+    emit('update-downloaded', { version: '1.4.0', engineLater: true })
+    expect(c.state()).toMatchObject({ phase: 'ready', engineLater: true })
+  })
+
+  it('a new engine that waits for the next launch: restart starts the same app again, asking first while busy', () => {
+    const { c, order, setBusy } = mk({ busy: true })
+    expect(c.restart()).toBe('not-ready')
+    c.engineReady()
+    expect(c.state()).toMatchObject({ phase: 'idle', engineReady: true })
+    expect(c.restart()).toBe('confirm')
+    setBusy(false)
+    expect(c.restart()).toBe('restarting')
+    expect(c.restart()).toBe('restarting')
+    expect(order).toEqual(['relaunch'])
+  })
+
+  it('a newer app that is ready goes before the waiting engine', () => {
+    const { c, emit, order } = mk()
+    c.start()
+    c.engineReady()
+    emit('update-downloaded', { version: '1.4.0' })
+    expect(c.restart()).toBe('restarting')
+    expect(order).toEqual(['beforeInstall', 'quitAndInstall'])
   })
 
   it('no update goes back to idle', () => {

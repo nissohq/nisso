@@ -1,4 +1,10 @@
 import { createAdmin } from './admin/admin'
+import { StateFile } from './state-file'
+import { createOtherNews } from './inbox/other-news'
+import { otherMachines } from './homebase/other-machines'
+import { currentGuestView } from './homebase/guest-window'
+import { allItems, othersAsItems, type OtherMachine } from '../shared/machines-inbox'
+import { join } from 'node:path'
 import { broadcaster } from './broadcast-electron'
 import { app, BrowserWindow, Menu, nativeImage, Notification, powerMonitor, Tray, type MenuItemConstructorOptions } from 'electron'
 import { IPC } from '../shared/ipc'
@@ -68,6 +74,9 @@ function usageBar(pct: number, level: UsageLevel): Electron.NativeImage {
   return img
 }
 
+/** The other machines' part of the lists (homebase/other-machines.ts). */
+const withOthers = (own: InboxItem[]): InboxItem[] => allItems(own, otherMachines()?.list() ?? [])
+
 /** Tray, dock badge and their refresh on the inbox changes. `readPlan`: the subscription whose usage the menu shows. */
 export function attach(store: InboxStore, auth: AuthManager, win: WindowControl, readPlan?: () => Promise<ModelProviderOption | null>): () => void {
   const tray = new Tray(trayImage())
@@ -75,7 +84,7 @@ export function attach(store: InboxStore, auth: AuthManager, win: WindowControl,
   let plan: ModelProviderOption | null = null
 
   const refresh = () => {
-    const items = store.items()
+    const items = withOthers(store.items())
     const { count, top } = trayEntries(items)
     const entries: MenuItemConstructorOptions[] = top.map((i) => ({
       label: `${whoOf(i)} · ${itemTitle(i, (k, o) => tMain(k, o))}`,
@@ -132,6 +141,8 @@ export function attach(store: InboxStore, auth: AuthManager, win: WindowControl,
   const usageFirst = setTimeout(readUsage, USAGE_FIRST_RETRY_MS)
   const usageTimer = setInterval(readUsage, USAGE_POLL_MS)
   store.on('changed', refresh)
+  const machines = otherMachines()
+  machines?.on('changed', refresh)
   auth.on('state', onAuth)
   const timer = setInterval(refresh, REFRESH_MS)
   const offLanguage = onLanguageChanged(refresh)
@@ -142,6 +153,7 @@ export function attach(store: InboxStore, auth: AuthManager, win: WindowControl,
     clearInterval(timer)
     offLanguage()
     store.off('changed', refresh)
+    machines?.off('changed', refresh)
     auth.off('state', onAuth)
     tray.destroy()
   }
@@ -222,6 +234,16 @@ export function startBackground(s: Services, win: WindowControl, opts: { timers?
     chat: s.chat,
     onFeedHealth: (h) => s.connection.setFeed(h)
   })
+  // Only here: the VPS tells the phones itself. Not while the owner looks at its page, which shows them.
+  const newThere = createOtherNews(new StateFile(join(app.getPath('userData'), 'other-machines.json')))
+  const onOthers = (list: OtherMachine[]): void => {
+    for (const m of list) {
+      const items = newThere(m.id, othersAsItems(s.inbox.items(), [m]))
+      if (items.length && macEnabled() && !(currentGuestView()?.visible() && BrowserWindow.getFocusedWindow())) showMac(planNotifications(items))
+    }
+  }
+  const machines = otherMachines()
+  machines?.on('changed', onOthers)
   const online = () => s.connection.state.server === 'up' && s.connection.state.auth === 'signed-in'
   const morning = new MorningBrief({
     items: () => s.inbox.items(),
@@ -265,6 +287,7 @@ export function startBackground(s: Services, win: WindowControl, opts: { timers?
     s.projects.off('board', wiring.boardMade)
     offJoin?.()
     offImport?.()
+    machines?.off('changed', onOthers)
     s.chat.off('status', logChat)
     s.chat.off('event', noteChat)
     boardChanges.dispose()

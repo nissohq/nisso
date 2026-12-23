@@ -109,7 +109,7 @@ test('Manage sidebar is a checklist that writes hiddenBots', async () => {
 
 test('no connection: red bar with Try again and a calm count line', async () => {
   const { api } = mount({ bots: vi.fn(async () => Promise.reject(new Error('down'))) })
-  expect(await screen.findByRole('alert')).toHaveTextContent('The engine cannot be reached on this Mac.')
+  expect(await screen.findByRole('alert')).toHaveTextContent('The engine cannot be reached on this machine.')
   expect(screen.getByText('0 bots · no connection')).toBeInTheDocument()
   // the bots can't be written offline: no new bot from here (Bots-failure has none)
   expect(screen.queryByRole('button', { name: /New bot/ })).toBeNull()

@@ -41,7 +41,8 @@ function paired(d: Pick<VpsRepairDeps, 'userData' | 'box'>): { st: HomeState; vp
   const st = readHomeState(join(d.userData, 'homebase'))
   const target = readVpsTarget(d.userData)
   const vps = st?.peers.find((p) => p.kind === 'vps' && p.id === target?.peerId)
-  const pair = readClientPair(d.userData, d.box)
+  // A VPS of its own cannot be rebuilt from this Mac: with the key file lost, a new device key is enough.
+  const pair = readClientPair(d.userData, d.box) ?? (st?.separate && vps ? { ...newPairSecrets(), hubUrl: vps.url, hubId: vps.id } : null)
   if (!st || st.mode !== 'shared' || !vps || !pair) throw new LocalizedError('sync.notPaired')
   return { st, vps, pair }
 }
@@ -217,7 +218,9 @@ export async function changeVpsAddress(host: string, d: VpsRepairDeps): Promise<
  * secrets again with the new key on the next pass (the key's fingerprints no longer match).
  */
 export async function rotateSyncKey(d: Pick<VpsRepairDeps, 'ssh' | 'userData' | 'appId' | 'box' | 'self'>): Promise<void> {
-  const { pair } = paired(d)
+  const { st, pair } = paired(d)
+  // A VPS of its own has no sync to give a key to: this would pair the two.
+  if (st.separate) throw new LocalizedError('homebase.ownVpsApart')
   const r = pairedRunner(d)
   const secrets = newPairSecrets()
   await r.run([BRAIN_CLI, 'sync', 'pair'], JSON.stringify({ macId: d.self.id, ...secrets }))

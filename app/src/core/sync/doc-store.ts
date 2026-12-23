@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { parseDocument } from 'yaml'
+import { NISSO_AUX_TASKS } from '../../main/engine/builtin-config'
 import { ENV_DOC, mergeEnvDoc, sha256 as sha256Hex, type EnvDoc } from './docs'
 import { HUB_DB, SYNC_DIR } from './hub-store'
 
@@ -125,6 +126,25 @@ const profileOf = (path: string): string => path.split('/')[1] ?? ''
 /** Keys the engine keeps in config.yaml for itself (its schema version), not the owner's settings. */
 const ENGINE_CONFIG_KEYS = new Set(['_config_version'])
 
+/** What the app itself writes into a config, on each machine as that one needs it and when it gets to it. */
+const APP_CONFIG: readonly (readonly [string, string])[] = [...NISSO_AUX_TASKS.map((t) => ['auxiliary', t] as const), ['auth', 'adopt_external_logins']]
+
+/** Of these, one that only one of the two saves has is not the owner's change. Two different values are. */
+function dropOneSided(a: unknown, b: unknown): void {
+  const mapOf = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
+  const both = [mapOf(a), mapOf(b)]
+  for (const [section, key] of APP_CONFIG) {
+    const parts = both.map((v) => mapOf(v?.[section]))
+    if (parts.every((p) => p && key in p)) continue
+    parts.forEach((p, i) => {
+      if (!p || !(key in p)) return
+      delete p[key]
+      // Nothing else in it: as if it were not there.
+      if (!Object.keys(p).length) delete both[i]![section]
+    })
+  }
+}
+
 /** Maps with their keys in order, so that the order a machine wrote them in does not count. */
 function canonical(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(canonical)
@@ -138,20 +158,23 @@ function canonical(v: unknown): unknown {
  * paused; that is not a conflict the owner has to look at. Anything that cannot be read as YAML compares by bytes.
  */
 export function sameConfig(a: Buffer, b: Buffer): boolean {
-  const read = (x: Buffer): string | null => {
+  const read = (x: Buffer): Record<string, unknown> | null => {
     try {
       // Review M7: as the engine reads it (PyYAML, YAML 1.1: `on`/`yes` are booleans, `0755` is octal).
       const doc = parseDocument(x.toString('utf8'), { version: '1.1' })
       if (doc.errors.length) return null
       const v = doc.toJS({ maxAliasCount: 100 }) as unknown
       if (v && typeof v === 'object' && !Array.isArray(v)) for (const k of ENGINE_CONFIG_KEYS) delete (v as Record<string, unknown>)[k]
-      return JSON.stringify(canonical(v))
+      return { v }
     } catch {
       return null
     }
   }
   const x = read(a)
-  return x !== null && x === read(b)
+  const y = read(b)
+  if (!x || !y) return false
+  dropOneSided(x.v, y.v)
+  return JSON.stringify(canonical(x.v)) === JSON.stringify(canonical(y.v))
 }
 const CRON_JOB_DOC = /^bot\/[^/]+\/cron\/[A-Za-z0-9_-]{1,64}\.json$/
 

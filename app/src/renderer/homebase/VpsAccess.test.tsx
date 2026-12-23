@@ -15,7 +15,7 @@ function mount(edge: VpsEdgeInfo, list: VpsDevice[]) {
   const api = {
     homebaseVpsEdge: vi.fn(async () => edge),
     homebaseVpsDevices: vi.fn(async () => s.list),
-    homebaseVpsPairCode: vi.fn(async () => ({ code: 'ABCD-EFGH', expiresAt: Date.now() + 300_000, url: 'u', qrDataUrl: 'data:image/png;base64,AA==' })),
+    homebaseVpsPairCode: vi.fn(async () => ({ code: 'ABCD-EFGH', expiresAt: Date.now() + 300_000, url: 'https://203.0.113.7/pair#code=ABCD-EFGH', qrDataUrl: 'data:image/png;base64,AA==' })),
     homebaseVpsRevoke: vi.fn(async (id: string) => void (s.list = s.list.filter((d) => d.id !== id))),
     homebaseVpsAuthLog: vi.fn(async () => [{ at: 1, event: 'session.fail', ip: '192.0.2.9', count: 4 }]),
     homebaseVpsRepair: vi.fn(async (): Promise<unknown> => ({ url: 'https://203.0.113.7:47843', changed: true, phonesOk: true }))
@@ -33,6 +33,8 @@ it('pairs a phone: QR and code, then the new device is named at once with Revoke
   fireEvent.click(await screen.findByRole('button', { name: 'Pair' }))
   expect(await screen.findByText('ABCD-EFGH')).toBeInTheDocument()
   expect(screen.getByAltText('QR code for pairing the phone')).toBeInTheDocument()
+  expect(screen.getByLabelText('Link for the phone')).toHaveTextContent('https://203.0.113.7/pair#code=ABCD-EFGH')
+  expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument()
   // D49: what pairing a phone means, said where it is done.
   expect(screen.getByText(/whoever uses this phone has full control of Nisso on the VPS/)).toBeInTheDocument()
   m.s.list = [ME, PHONE]

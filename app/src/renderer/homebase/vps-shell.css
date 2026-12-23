@@ -1,0 +1,14 @@
+/* The VPS on screen: over this Mac's own sidebar and page, under the dialogs. The VPS's web UI (a native view) fills .vps-main. */
+.vps-shell { position: fixed; inset: 0; z-index: 70; display: flex; background: var(--background); }
+.vps-main { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.vps-main .st-main { padding-top: 28px; }
+.vps-main .st-col { margin: 0 auto; }
+.vps-side-note { margin: 12px 10px 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.4; }
+.vps-side-note.is-down { color: var(--foreground); }
+/* Beside its label: the label keeps its room. */
+.vps-field { flex: none; width: min(340px, 60%); }
+.vps-code { flex: 1; min-width: 0; }
+/* The native view would cover whatever leaves the sidebar. */
+.sb.is-vps .mc-menu { width: 240px; }
+.sb.is-vps button:disabled { opacity: .5; cursor: default; }
+.vps-opening { margin: auto; color: var(--muted-foreground); font-size: 13px; }

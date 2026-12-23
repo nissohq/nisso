@@ -11,6 +11,8 @@ export interface AppVersion {
   files: number
   /** The loopback port of the bot's own service, which the page reaches under `LIVE_PATH`; absent: a page without live data. */
   service?: number
+  /** Published on the other machine: `service` is a port there, never one of this machine. Each machine sets it for itself. */
+  away?: true
 }
 
 export interface PublishedApp {

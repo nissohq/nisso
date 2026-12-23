@@ -265,7 +265,8 @@
       "portBusy": "The published apps server did not start: port {{port}} is busy.",
       "serverFailed": "The published apps server did not start.",
       "badPort": "The port of the service must be a number from 1024 to 65535, and not one of the app itself.",
-      "serviceDown": "The service of this app does not answer, so its data cannot be refreshed now."
+      "serviceDown": "The service of this app does not answer, so its data cannot be refreshed now.",
+      "serviceAway": "The live data of this app comes from your other machine, and it cannot be reached now. Check that that machine is on."
     },
     "vault": {
       "listFailed": "The vault list cannot be read.",
@@ -375,7 +376,16 @@
       "firstTaskFailed": "The first message couldn't be sent. Try again.",
       "claudeMissing": "Claude Code is not installed on this Mac.",
       "claudeNotLoggedIn": "Sign in to your Claude account first.",
-      "signInFailed": "The sign-in did not start. Try again."
+      "signInFailed": "The sign-in did not start. Try again.",
+      "localAddress": "This is not a web address. Example: http://127.0.0.1:8000",
+      "localUnreachable": "No model server answers at this address. Start it, then try again.",
+      "localKey": "The server asks for a key, or did not accept this one.",
+      "localModelGone": "The server no longer has this model. Search again.",
+      "localContext": "This model can keep too little text in mind for a bot (at least 64,000 tokens are needed). Choose another one.",
+      "localTools": "This model can't use tools, so a bot can't work with it. Choose another one.",
+      "localVariantFailed": "Ollama couldn't prepare the model with a larger context. Update Ollama, then try again.",
+      "localLoadedSmall": "LM Studio has this model loaded with too small a context. Eject it in LM Studio, then try again: Nisso loads it with 64,000 tokens.",
+      "localLoadFailed": "LM Studio couldn't load the model. There may not be enough free memory: try a smaller one."
     },
     "updates": {
       "checkFailed": "Could not check for updates.",
@@ -411,7 +421,7 @@
         "ram": "The VPS has too little memory ({{found}} GiB). At least {{min}} GiB is needed.",
         "disk": "The VPS has too little free space ({{found}} GiB). At least {{min}} GiB is needed.",
         "noServerPack": "The server pack the VPS needs ({{file}}) is not available for this app version, so the VPS cannot be set up.",
-        "noHindsight": "The VPS cannot run Hindsight memory yet. Switch the memory to Nisso memory in Settings, then add the VPS."
+        "noHindsight": "This version of Nisso has no Hindsight pack for a VPS yet. Update Nisso, or switch the memory to Nisso memory in Settings."
       },
       "verifyMismatch": "Mismatch: {{name}} ({{expected}} → {{actual}})",
       "remoteLoginOff": "Turn on Remote Login; the app cannot do it for you.",
@@ -469,7 +479,13 @@
         "packages": "The server's package manager reported an error or is installing something else. Wait a few minutes and try again.",
         "step": "A step failed on the server (code {{code}}).",
         "unknown": "An unexpected error happened. Check the internet connection and try again."
-      }
+      },
+      "vpsClaudeInstall": "Claude Code could not be installed on the VPS. Try again.",
+      "ownVpsPaired": "This VPS already shares its bots with a Mac, so it can't start from scratch. That needs an empty server.",
+      "ownVpsApart": "This VPS has a Nisso of its own; there is nothing to sync with it.",
+      "ownVpsEngine": "The VPS's engine doesn't answer yet. Wait a minute, then try again.",
+      "ownVpsBot": "The bot wasn't created: {{reason}}",
+      "ownVpsBotName": "That name can't be used, or there is a bot with it already. Choose another one."
     },
     "migration": {
       "title": "Taking over your data failed",
@@ -578,6 +594,22 @@
       "missed": {
         "notHeld": "This job runs on this machine already: there is nothing to run here once."
       }
+    },
+    "memhome": {
+      "noDatabase": "The memory's database cannot be reached on this machine.",
+      "failed": "The memory sync failed: {{reason}}",
+      "notReady": "The memory is starting or being copied. Try again in a few minutes.",
+      "notTwo": "The memory is on one machine only so far.",
+      "already": "The memory is on both machines already.",
+      "versions": "The memory's program differs on the two machines (Mac: {{mac}}, VPS: {{vps}}). Update the VPS in Settings › Home.",
+      "noRoom": "Not enough room on the other machine: copying the memory needs at least {{gb}} GB.",
+      "notLevel": "The other machine did not catch up in time. The memory stayed where it was.",
+      "differs": "The two machines still differed after the sync, so the memory stayed where it was ({{tables}}).",
+      "noModel": "No model is available on this machine to work up the memories: {{machine}}. Sign in to a provider there too, then move the memory.",
+      "homeGone": "The memory lived on the VPS, but it is no longer there. Move the memory to this Mac.",
+      "addedWithout": "The VPS is ready, but copying the memories did not work now. Nisso tries again by itself; Settings › Home shows how far it is.",
+      "addedHomeMac": "The VPS is ready and has the memories, but the memory still lives on this Mac. You can move it any time in Settings › Home.",
+      "twoMemories": "The VPS already holds a memory of its own and this Mac has memories too, so neither was overwritten."
     }
   }
 }

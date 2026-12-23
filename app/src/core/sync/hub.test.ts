@@ -14,6 +14,7 @@ import { createHub, type Hub } from './hub'
 import { HUB_DB, openHubStore, SYNC_DIR, type HubStore } from './hub-store'
 import { readSelection, SELECTION_FILE, selectionSync } from './machine'
 import { hubCheckToken, newPairSecrets, readClientPair, writeClientPair, writeHubPair } from './pair'
+import { localTree, shaOf } from './tree'
 import { parseVersion, skewOf, syncVersion } from './version'
 
 const dirs: string[] = []
@@ -124,7 +125,7 @@ describe('pairing and versions', () => {
 })
 
 /** A hub on a real loopback HTTP server, and a Mac client against it. */
-async function rig(o: { macVersion?: typeof V; waiting?: () => number; docs?: boolean; hubDir?: string } = {}) {
+async function rig(o: { macVersion?: typeof V; waiting?: () => number; docs?: boolean; hubDir?: string; trees?: Parameters<typeof createHub>[0]['trees'] } = {}) {
   const hubDir = o.hubDir ?? tmp('hubdata-')
   const macDir = tmp('macdata-')
   const secrets = newPairSecrets()
@@ -132,7 +133,7 @@ async function rig(o: { macVersion?: typeof V; waiting?: () => number; docs?: bo
   const s = store(hubDir)
   const docs = o.docs ? openDocStore(hubDir) : undefined
   if (docs) docStores.push(docs)
-  const hub: Hub = createHub({ dataDir: hubDir, self: VPS, store: s, version: () => V, peer: () => MAC, log: () => undefined, waiting: o.waiting, docs })
+  const hub: Hub = createHub({ dataDir: hubDir, self: VPS, store: s, version: () => V, peer: () => MAC, log: () => undefined, waiting: o.waiting, docs, trees: o.trees })
   const server = http.createServer((req, res) => {
     void hub.handle(req, res, (req.url ?? '').split('?')[0]).then((handled) => {
       if (!handled) {
@@ -158,6 +159,32 @@ async function rig(o: { macVersion?: typeof V; waiting?: () => number; docs?: bo
 }
 
 describe('hub over HTTP', () => {
+  it('serves its side of a shared folder: bytes both ways, only what is expected is replaced', async () => {
+    const root = tmp('docs-')
+    const bin: string[] = []
+    const docs = localTree({ machine: VPS, root: () => root, cacheFile: join(tmp(), 'c.json'), trash: async (p) => (bin.push(p), fs.rmSync(p)), now: () => Date.now() + 60_000, limits: { keepFree: 0 } })
+    const r = await rig({ trees: { docs } })
+    const t = r.client.tree('docs')
+    const data = Buffer.from([0, 255, 200, 10, 0])
+    expect(await t.write('Škola/måne.png', data, shaOf(data), null, 1_700_000_000_000)).toBe('ok')
+    expect(fs.readFileSync(join(root, 'Škola/måne.png'))).toEqual(data)
+    expect(await t.list()).toMatchObject({ files: [{ path: 'Škola/måne.png', sha: shaOf(data), at: 1_700_000_000_000 }] })
+    expect(await t.read('Škola/måne.png', shaOf(data))).toEqual(data)
+    expect(await t.read('Škola/måne.png', shaOf(Buffer.from('x')))).toBeNull()
+    const other = Buffer.from('b')
+    expect(await t.write('Škola/måne.png', other, shaOf(other), null, 1)).toBe('changed')
+    await expect(t.write('../x', other, shaOf(other), null, 1)).rejects.toBeInstanceOf(HubUnreachable)
+    expect(await t.trash('Škola/måne.png', shaOf(other))).toBe(false)
+    expect(await t.trash('Škola/måne.png', shaOf(data))).toBe(true)
+    expect(bin).toHaveLength(1)
+    // An empty file is a file too.
+    const none = Buffer.alloc(0)
+    expect(await t.write('ures.md', none, shaOf(none), null, 1)).toBe('ok')
+    expect(await t.read('ures.md', shaOf(none))).toEqual(none)
+    // No apps here, as on an older VPS.
+    expect(await r.client.tree('apps').list()).toBeNull()
+  })
+
   it('public path (spec https pairing §6.7): the device session must belong to the sync token\'s Mac', async () => {
     const r = await rig()
     for (const [device, ok] of [[{ machineId: MAC }, true], [{ machineId: VPS }, false], [{ machineId: null }, false], [null, false]] as const) {
@@ -367,6 +394,24 @@ describe('B4: both machines saving the same config.yaml while apart is not a con
     expect(s.conflictsSince(0)).toEqual([])
     expect(s.doc('bot/default/config.yaml')!.content.toString()).toBe(mac)
     expect(r.revs['bot/default/config.yaml']).toBe(3)
+  })
+
+  it("the app's own pin of a side task on one machine only is no conflict; two different ones are", () => {
+    const pin = (m: string) => `auxiliary:\n  nisso_hindsight:\n    provider: p\n    model: ${m}\n`
+    const s = open()
+    s.push(MAC, 1, [file(base, 0)])
+    s.push(VPS, 2, [file(vps, 1)])
+    expect(s.push(MAC, 3, [file(mac + pin('a'), 1)]).conflicts).toEqual([])
+    const t = open()
+    t.push(MAC, 1, [file(base, 0)])
+    t.push(VPS, 2, [file(vps + pin('b'), 1)])
+    expect(t.push(MAC, 3, [file(mac + pin('a'), 1)]).conflicts).toHaveLength(1)
+  })
+
+  it('a new VPS wrote what the app sets at the start, the Mac has not yet: no conflict', () => {
+    const s = open()
+    s.push(VPS, 1, [file('model:\n  default: m\nauth:\n  adopt_external_logins: false\n', 0)])
+    expect(s.push(MAC, 2, [file('model:\n  default: m\n', 0)]).conflicts).toEqual([])
   })
 
   it('an older save with the same settings: no conflict either, the current one stays', () => {

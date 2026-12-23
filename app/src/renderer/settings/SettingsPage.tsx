@@ -20,11 +20,13 @@ import { EngineSection } from './EngineSection'
 import { GeneralSection } from './GeneralSection'
 import { HomebaseSection } from './HomebaseSection'
 import { LookSection } from './LookSection'
-import { DEFAULT_SECTION, GROUPS, sectionDef, type SectionId } from './sections'
+import { isVpsView } from '../mobile/platform'
+import { DEFAULT_SECTION, GROUPS, MAC_SECTIONS, sectionDef, type SectionId } from './sections'
 import { useSettingsSection } from './sectionStore'
 import { SharingSection } from './sharing/SharingSection'
 import { UpdatesSection } from './UpdatesSection'
 import { UsageSection } from './UsageSection'
+import { Btn, Group, Row } from './ui'
 import './settings.css'
 
 export const SECTION_ICONS: Record<SectionId, LucideIcon> = {
@@ -59,7 +61,7 @@ export function SectionContent({ id }: { id: SectionId }) {
     case 'engine':
       return <EngineSection />
     case 'homebase':
-      return <HomebaseSection />
+      return isVpsView() ? <VpsHere /> : <HomebaseSection />
     case 'sharing':
       return <SharingSection />
     case 'updates':
@@ -81,6 +83,18 @@ export function SectionContent({ id }: { id: SectionId }) {
   }
 }
 
+/** The connection, the phones and the memory of the VPS are set up from this Mac, on a page of the app's own. */
+function VpsHere() {
+  const { t } = useT()
+  return (
+    <Group title={t('homebase.vpsNav.setup')}>
+      <Row label={t('homebase.vpsNav.setup')} desc={t('homebase.vpsNav.here')}>
+        <Btn onClick={() => window.nissoHost?.go('setup')}>{t('homebase.vpsNav.open')}</Btn>
+      </Row>
+    </Group>
+  )
+}
+
 const SCOPE_KEYS = { mac: 'settings.sections.scope.mac', 'all-profiles': 'settings.sections.scope.allProfiles', 'all-bots': 'settings.sections.scope.allBots' } as const
 
 /** Settings: a 220 px section menu (three groups, searchable) and one section at a time in a 640 px column. */
@@ -88,7 +102,7 @@ export function SettingsPage() {
   const { t } = useT()
   const [picked, setSection] = useSettingsSection()
   const sharing = useSharingAvailable()
-  const section = picked === 'sharing' && !sharing ? DEFAULT_SECTION : picked
+  const section = (picked === 'sharing' && !sharing) || (isVpsView() && MAC_SECTIONS.has(picked)) ? DEFAULT_SECTION : picked
   const [profile, setProfile] = useState('default')
   const ctx = useMemo(() => ({ profile, setProfile }), [profile])
   const unsaved = useUnsavedEditsState()
@@ -131,7 +145,7 @@ export function SettingsPage() {
   }, [section])
 
   const q = query.trim().toLowerCase()
-  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => (i.id !== 'sharing' || sharing) && (!q || t(i.labelKey).toLowerCase().includes(q))) })).filter((g) => g.items.length > 0)
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => (i.id !== 'sharing' || sharing) && !(isVpsView() && MAC_SECTIONS.has(i.id)) && (!q || t(i.labelKey).toLowerCase().includes(q))) })).filter((g) => g.items.length > 0)
   const def = sectionDef(section)
 
   return (
@@ -164,7 +178,7 @@ export function SettingsPage() {
                     <span className={g.accent ? 'st-badge st-badge-accent' : 'st-badge'}>{t(g.badgeKey)}</span>
                     <span className="st-ghead-text">
                       <b>{t(g.labelKey)}</b>
-                      <span>{g.id === 'bots' ? t('settings.page.botCount', { count: botCount }) : g.subKey ? t(g.subKey) : ''}</span>
+                      <span>{g.id === 'bots' ? t('settings.page.botCount', { count: botCount }) : g.id === 'app' && isVpsView() ? t('settings.sections.groups.app.subVps') : g.subKey ? t(g.subKey) : ''}</span>
                     </span>
                   </div>
                   {g.items.map((i) => {
@@ -191,9 +205,9 @@ export function SettingsPage() {
                   <span className="st-scope-badge" aria-hidden="true">
                     {IDENTITY.productName[0]}
                   </span>
-                  {def.scope === 'profile' ? <ProfileSelect variant="scope" /> : t(SCOPE_KEYS[def.scope])}
+                  {def.scope === 'profile' ? <ProfileSelect variant="scope" /> : t(def.scope === 'mac' && isVpsView() ? 'settings.sections.scope.vps' : SCOPE_KEYS[def.scope])}
                 </span>
-                <span className="st-intro">{t(def.introKey)}</span>
+                <span className="st-intro">{t(def.id === 'general' && isVpsView() ? 'settings.sections.general.introVps' : def.introKey)}</span>
               </header>
               <SectionContent id={section} />
             </div>

@@ -83,14 +83,14 @@ export function AppPanel({ app, botName, onClose }: { app: PublishedAppView; bot
           <Who profile={app.profile} botName={botName} when={whenLabel(app.updatedAt, t, lang)} />
         </div>
         <div className="ap-p-chips">
-          <span className="ap-p-chip">{t('apps.chip.local')}</span>
+          {act.onMac && <span className="ap-p-chip">{t('apps.chip.local')}</span>}
           {app.installed && <span className="ap-p-chip">{t('apps.chip.desktop')}</span>}
           <span className="ap-p-chip">{t('apps.versionN', { n: app.currentVersion })}</span>
         </div>
         <div className="ap-p-btns">
           <button type="button" className="btn ap-pbtn" onClick={act.open}>{t('viewers.open')}</button>
-          <button type="button" className="ap-pbtn" onClick={act.openInBrowser}>{t('viewers.openInBrowser')}</button>
-          <button type="button" className="ap-pbtn" onClick={act.copyLink}>{t('apps.menu.copyLink')}</button>
+          {act.onMac && <button type="button" className="ap-pbtn" onClick={act.openInBrowser}>{t('viewers.openInBrowser')}</button>}
+          {act.onMac && <button type="button" className="ap-pbtn" onClick={act.copyLink}>{t('apps.menu.copyLink')}</button>}
         </div>
         <div className="ap-p-list">
           {act.menuItems(true, { botName }).map((m) => (

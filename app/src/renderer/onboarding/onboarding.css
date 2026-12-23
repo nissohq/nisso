@@ -89,12 +89,21 @@
 .ob-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ob-check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
 .ob-check input { margin-top: 2px; accent-color: var(--accent-blue); }
+fieldset.ob-providers, fieldset.ob-add { min-width: 0; margin: 0; border: 0; }
+fieldset.ob-providers { padding: 0; }
 .ob-providers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .ob-provider { min-height: 64px; }
 .ob-provider:disabled { opacity: .55; cursor: default; }
 .ob-brand { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 10px; min-height: 84px; }
 .ob-logo { display: block; height: 24px; color: var(--foreground); }
 .ob-logo svg { display: block; height: 100%; width: auto; max-width: 100%; }
+.ob-logo.is-named { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: var(--fw-semibold); white-space: nowrap; }
+.ob-local { display: flex; flex-direction: column; gap: 12px; }
+.ob-local-list { display: flex; flex-direction: column; gap: 4px; }
+.ob-local-model { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.ob-local-model.is-off { cursor: default; opacity: .6; }
+.ob-local-model input { accent-color: var(--accent-blue); }
+.ob-local-model span:first-of-type { overflow-wrap: anywhere; }
 .ob-methods { display: inline-flex; gap: 4px; padding: 3px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--foreground) 6%, transparent); align-self: flex-start; }
 .ob-method { border: 0; background: transparent; color: inherit; font: inherit; font-size: 12.5px; padding: 5px 12px; border-radius: var(--radius-sm); cursor: pointer; }
 .ob-method[aria-checked='true'] { background: var(--background); box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 12%, transparent); font-weight: var(--fw-medium); }
@@ -111,3 +120,4 @@
 .ob-team { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .ob-textarea { min-height: 88px; }
 .ob-wait { color: color-mix(in srgb, var(--foreground) 60%, transparent); }
+.ob-add { display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; }

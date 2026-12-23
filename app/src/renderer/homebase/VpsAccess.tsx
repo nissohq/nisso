@@ -1,3 +1,4 @@
+import { useHomeView } from '../machines/store'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { VpsAddressResult, VpsAuthLogEntry, VpsDevice, VpsEdgeInfo, VpsPairingCode, VpsRepairInput } from '../../shared/homebase'
 import type { Lang } from '../../shared/i18n'
@@ -33,9 +34,11 @@ type Ask = { title: string; body: string; confirm: string; danger?: boolean; run
 export function VpsAccess({ onChanged }: { onChanged: () => void }) {
   const { t, i18n } = useT()
   const lang = i18n.language as Lang
+  const { separate } = useHomeView()
   const [edge, setEdge] = useState<VpsEdgeInfo | null>(null)
   const [devices, setDevices] = useState<VpsDevice[] | null>(null)
   const [pairing, setPairing] = useState<VpsPairingCode | null>(null)
+  const [copied, setCopied] = useState(false)
   const [fresh, setFresh] = useState<VpsDevice | null>(null)
   const [log, setLog] = useState<VpsAuthLogEntry[] | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
@@ -115,8 +118,8 @@ export function VpsAccess({ onChanged }: { onChanged: () => void }) {
       run: async () => {
         await window.nisso.homebaseVpsRevoke(d.id)
         setFresh(null)
-        // D26: a removed Mac also held the sync key.
-        if (d.kind === 'mac')
+        // D26: a removed Mac also held the sync key. A VPS of its own has none.
+        if (d.kind === 'mac' && !separate)
           setAsk({
             title: t('homebase.access.rotateTitle'),
             body: t('homebase.access.rotateBody'),
@@ -150,6 +153,7 @@ export function VpsAccess({ onChanged }: { onChanged: () => void }) {
             <Row label={t('manage.mobile.pairTitle')} desc={t('homebase.access.pairDesc')}>
               <Btn disabled={busy} onClick={() => act(async () => {
                 setFresh(null)
+                setCopied(false)
                 setPairing(await window.nisso.homebaseVpsPairCode())
               })}>
                 {t('manage.mobile.pair')}
@@ -163,6 +167,12 @@ export function VpsAccess({ onChanged }: { onChanged: () => void }) {
                 <p className="st-pair-code" aria-label={t('manage.mobile.codeLabel')}>
                   {pairing.code}
                 </p>
+                <p className="st-pair-link" aria-label={t('homebase.access.link')}>
+                  {pairing.url}
+                </p>
+                <Btn onClick={() => void navigator.clipboard.writeText(pairing.url).then(() => setCopied(true), (e) => setError(errorText(e)))}>
+                  <span role="status">{t(copied ? 'homebase.access.linkCopied' : 'homebase.access.copyLink')}</span>
+                </Btn>
                 <p className="st-note">{t('homebase.access.pairPower')}</p>
                 <p className="st-note">{t('homebase.access.pairHint', { host: edge.host })}</p>
               </div>

@@ -94,9 +94,10 @@ describe('server pack download (spec 30 §1: not in the DMG)', () => {
     expect(fs.readdirSync(join(ud, 'homebase', SERVER_PACK_DIR))).toEqual([SHA])
   })
 
-  it('the file name comes from the pinned url and must be a plain .tar.zst name', () => {
+  it('the file name comes from the pinned url and must be a plain pack name', () => {
     expect(serverPackFileName({ url: URL_X64 })).toBe('server-linux-x64.tar.zst')
-    for (const url of ['https://x.invalid/', 'https://x.invalid/a.tar.xz', 'https://x.invalid/..%2Fevil.tar.zst', 'https://x.invalid/.hidden.tar.zst']) {
+    expect(serverPackFileName({ url: 'https://x.invalid/engine-linux-x64-memory.tar.xz' })).toBe('engine-linux-x64-memory.tar.xz')
+    for (const url of ['https://x.invalid/', 'https://x.invalid/a.tar.gz', 'https://x.invalid/..%2Fevil.tar.zst', 'https://x.invalid/.hidden.tar.zst']) {
       expect(() => serverPackFileName({ url })).toThrow(/engine\.lockInvalid/)
     }
   })

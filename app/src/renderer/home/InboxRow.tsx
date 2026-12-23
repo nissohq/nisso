@@ -1,4 +1,5 @@
 import { Clock, Reply, Check, UserPlus, Info } from 'lucide-react'
+import { MachineTag } from '../machines/MachineTag'
 import type { TFunction } from 'i18next'
 import type { ReactNode, Ref } from 'react'
 import type { InboxItem } from '../../shared/inbox'
@@ -101,6 +102,7 @@ export function InboxRow({ item, variant, mode, selected, focused, nameOf, thumb
             <span className={todo ? 'ir-reason ir-reason-todo' : 'ir-reason'}>{reason}</span>
             {subject && <span className="ir-muted"> · {subject}</span>}
           </span>
+          <MachineTag item={item} />
           <span className="ir-time">{time}</span>
         </button>
       </li>
@@ -118,6 +120,7 @@ export function InboxRow({ item, variant, mode, selected, focused, nameOf, thumb
             <span className="ir-reason">{reason}</span>
             {behalf && <span className="ir-behalf">· {behalf}</span>}
             {project && <ProjectTag id={project.id} />}
+            <MachineTag item={item} />
             <time className="ir-time" title={fullTime(when)}>{time}</time>
           </span>
           <span className="ir-subject">
@@ -143,7 +146,7 @@ export function InboxRow({ item, variant, mode, selected, focused, nameOf, thumb
               <button type="button" className="ir-act" aria-label={t('home.row.reply')} title={t('home.row.reply')} onClick={() => onOpen(item.key)}>
                 <Reply size={14} strokeWidth={1.8} aria-hidden="true" />
               </button>
-              <SnoozeMenu item={item} icon />
+              {!item.machine && <SnoozeMenu item={item} icon />}
             </>
           )}
           {mode === 'info' && (

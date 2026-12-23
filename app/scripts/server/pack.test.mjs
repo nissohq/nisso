@@ -57,6 +57,21 @@ describe('server pack layout', () => {
     expect(fs.readFileSync(join(out, 'brain-app/index.mjs'), 'utf8')).toBe('#!/usr/bin/env node\n')
   })
 
+  it('the Claude subscription\'s provider goes beside the brain, whole or not at all', () => {
+    const src = tmp()
+    put(src, 'server/index.mjs')
+    put(src, 'node/bin/node')
+    put(src, 'engine/pack.json', JSON.stringify({ kind: 'core', plugins: { nissoMemory: 'hermes/hermes-agent/plugins/memory/nisso_memory' } }))
+    put(src, 'engine/bin/hermes')
+    put(src, 'engine/hermes/hermes-agent/plugins/memory/nisso_memory/__init__.py')
+    put(src, 'engine/hermes/hermes-agent/plugins/memory/nisso_memory/__main__.py')
+    put(src, 'claude-subscription-directsdk/plugin.yaml')
+    const o = { serverBuild: join(src, 'server'), nodeDir: join(src, 'node'), enginePackDir: join(src, 'engine'), units: {}, out: join(tmp(), 'pack'), providerDir: join(src, 'claude-subscription-directsdk') }
+    expect(() => planPack(o)).toThrow('__init__.py')
+    put(src, 'claude-subscription-directsdk/__init__.py')
+    expect(planPack(o).files).toContain('brain-app/engine-plugins/claude-subscription-directsdk/__init__.py')
+  })
+
   it('edge/ (Caddy) is laid out when given, and must carry its binary, licence and notices', () => {
     const src = tmp()
     put(src, 'server/index.mjs')
@@ -83,8 +98,9 @@ describe('server pack layout', () => {
     const o = { serverBuild: join(src, 'server'), nodeDir: join(src, 'node'), enginePackDir: join(src, 'engine'), webDir: join(src, 'web'), units: {}, out: join(tmp(), 'p') }
     expect(() => planPack(o)).toThrow(/mobile.html/)
     put(src, 'web/mobile.html')
+    put(src, 'web/desktop.html')
     const web = layoutPack(o).files.filter((f) => f.startsWith('brain-app/'))
-    expect(web).toEqual(['brain-app/index.mjs', 'brain-app/renderer/assets/a.js', 'brain-app/renderer/manifest.webmanifest', 'brain-app/renderer/mobile.html', 'brain-app/renderer/sw.js'])
+    expect(web).toEqual(['brain-app/index.mjs', 'brain-app/renderer/assets/a.js', 'brain-app/renderer/desktop.html', 'brain-app/renderer/manifest.webmanifest', 'brain-app/renderer/mobile.html', 'brain-app/renderer/sw.js'])
     for (const f of web) expect(fs.existsSync(join(o.out, f)), f).toBe(true)
     expect(fs.existsSync(join(o.out, 'brain-app/renderer/index.html'))).toBe(false)
   })
@@ -182,7 +198,7 @@ describe('the VPS update replaces exactly the dirs the pack is made of (review M
     put(src, 'engine/p/nisso_memory/__init__.py')
     put(src, 'engine/p/nisso_memory/__main__.py')
     for (const f of ['caddy', 'LICENSE', 'THIRD_PARTY_NOTICES']) put(src, `edge/${f}`)
-    for (const f of ['mobile.html', 'sw.js', 'manifest.webmanifest', 'assets/a.js']) put(src, `web/${f}`)
+    for (const f of ['mobile.html', 'desktop.html', 'sw.js', 'manifest.webmanifest', 'assets/a.js']) put(src, `web/${f}`)
     put(src, 'npm/sherpa-onnx-node/package.json')
     put(src, 'npm/sherpa-onnx-linux-x64/sherpa-onnx.node')
     const { files } = planPack({

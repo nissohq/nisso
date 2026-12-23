@@ -41,16 +41,30 @@
   },
   "server": {
     "linux-x64": {
-      "url": "https://github.com/nissohq/nisso-releases/releases/download/server-v0.23.6-12/server-linux-x64.tar.zst",
-      "sha256": "fcfca1d1af669913555afee940dd6ad724971e69d5ecbe1b90fba8e9b654608e",
-      "size": 361805427,
+      "url": "https://github.com/nissohq/nisso-releases/releases/download/server-v0.23.6-13/server-linux-x64.tar.zst",
+      "sha256": "b846840d87d12d5cd42218b6598bc59f287e441d29e51c006dd4d306efd43fe3",
+      "size": 362087152,
       "coreId": "e-0.23.6-0.9.1-core-10"
     },
     "linux-arm64": {
-      "url": "https://github.com/nissohq/nisso-releases/releases/download/server-v0.23.6-12/server-linux-arm64.tar.zst",
-      "sha256": "4ffe49a0ed9fa813b3c8ddd2807975ce2b05cb476169744ce635ac4c4fe4c013",
-      "size": 346504314,
+      "url": "https://github.com/nissohq/nisso-releases/releases/download/server-v0.23.6-13/server-linux-arm64.tar.zst",
+      "sha256": "eab68fc48e5dafe0d8a0f6e4738e91a9870bc55a8f9a0a302c4079e3a9ac0ac3",
+      "size": 346752242,
       "coreId": "e-0.23.6-0.9.1-core-10"
+    }
+  },
+  "serverMemory": {
+    "linux-x64": {
+      "id": "e-0.23.6-0.9.1-memory-2",
+      "url": "https://github.com/nissohq/nisso-releases/releases/download/server-v0.23.6-13/engine-linux-x64-memory.tar.xz",
+      "sha256": "73e1b8c61440d608bc690c6472bfebc28824363e351abf75ce557b15c7af1c98",
+      "size": 519169944
+    },
+    "linux-arm64": {
+      "id": "e-0.23.6-0.9.1-memory-2",
+      "url": "https://github.com/nissohq/nisso-releases/releases/download/server-v0.23.6-13/engine-linux-arm64-memory.tar.xz",
+      "sha256": "18e9a28356fc2d913ed32ee76201ef1659530040debbd6265aefeda34f331d9f",
+      "size": 489279012
     }
   },
   "dictation": {

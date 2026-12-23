@@ -44,7 +44,7 @@ describe('electron-builder.config.cjs', () => {
     expect(c.mac.identity).toBeNull()
     expect(c.mac.hardenedRuntime).toBe(false)
     expect(c.mac.notarize).toBeUndefined()
-    expect(c.afterPack).toBe('scripts/adhoc-sign.cjs')
+    expect(c.afterPack).toBe('scripts/seal-app.cjs')
     expect(c.afterSign).toBeUndefined()
     expect(c.publish).toBeUndefined()
     expect(c.directories).toEqual({ output: 'release', buildResources: 'build' })
@@ -56,6 +56,7 @@ describe('electron-builder.config.cjs', () => {
     expect(c.afterAllArtifactBuild).toBe('scripts/check-size.cjs')
     expect(c.asarUnpack).toEqual(['**/node_modules/node-pty/**', '**/node_modules/sherpa-onnx-darwin-arm64/**'])
     expect(c.extraResources).toEqual([
+      { from: 'engine.lock.json', to: 'engine.lock.json' },
       { from: 'build/THIRD_PARTY_NOTICES.txt', to: 'THIRD_PARTY_NOTICES.txt' },
       { from: 'build/glass.node', to: 'glass.node' },
       { from: 'node_modules/electron/dist/LICENSE', to: 'LICENSE.electron.txt' },
@@ -90,7 +91,7 @@ describe('electron-builder.config.cjs', () => {
       expect(c.mac.entitlementsInherit).toBe('build/entitlements.mac.inherit.plist')
       expect(c.mac.target).toEqual([{ target: 'dmg', arch: ['arm64'] }, { target: 'zip', arch: ['arm64'] }])
       expect(c.afterSign).toBe('scripts/verify-signature.cjs')
-      expect(c.afterPack).not.toBe('scripts/adhoc-sign.cjs')
+      expect(c.afterPack).not.toBe('scripts/seal-app.cjs')
       expect(c.publish).toBeUndefined()
     }
   })
@@ -207,12 +208,12 @@ describe('coexistence test build guard', () => {
   })
 })
 
-describe('a published ad hoc build (release:publish sets PUBLISH_BUILD=1)', () => {
+describe('a published build without an Apple certificate (release:publish sets PUBLISH_BUILD=1)', () => {
   const env = { PUBLISH_BUILD: '1' }
   const ref = (sha) => ({ id: 'e-1', url: 'https://x.example/p.tar.xz', sha256: sha, size: 1 })
   const pinned = { packs: { 'darwin-arm64': { core: ref('a'.repeat(64)), memory: ref('b'.repeat(64)), 'memory-local': ref('c'.repeat(64)) } } }
 
-  it('is still the local, ad hoc signed build', () => {
+  it('is still the local build that we seal ourselves', () => {
     expect(config(env, withRepo, [], () => [], pinned)).toEqual(config({}, withRepo, []))
   })
   it('refuses unpinned packs, ENGINE_TEST_BUILD and bundles that carry the test overrides', () => {

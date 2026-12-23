@@ -9,7 +9,7 @@ import type { DirEntry, Place } from '../../shared/files'
 import { useBotNames, useBots } from '../hooks/useBotNames'
 import { useT } from '../i18n/I18nProvider'
 import { DocsPhoneBar } from './DocsPhoneBar'
-import { isMobile } from '../mobile/platform'
+import { isMobile, isOnMac, isVpsView } from '../mobile/platform'
 import { TrashConfirm } from '../mobile/docs/DocSheet'
 import { MoveSheet } from '../mobile/docs/MoveSheet'
 import type { ProjectView } from '../../shared/projects'
@@ -369,7 +369,7 @@ export function DocsPage({ onOpenDoc }: { onOpenDoc?(path: string): void } = {})
       await window.nisso.docTrash(paths)
       setChecked([])
       reload()
-      say({ text: t('docs.page.trashed', { count: paths.length }) })
+      say({ text: t(isVpsView() ? 'docs.page.trashedVps' : 'docs.page.trashed', { count: paths.length }) })
     } catch (e) {
       fail(e)
     }
@@ -436,7 +436,7 @@ export function DocsPage({ onOpenDoc }: { onOpenDoc?(path: string): void } = {})
         { label: t('docs.menu.rename'), ico: '✎', sep: true, onSelect: () => setRenaming(e.path) },
         { label: t('docs.menu.move'), ico: '→', onSelect: () => setMoving([e.path]) },
         { label: fav ? t('docs.list.unfavorite') : t('docs.list.favorite'), ico: '★', onSelect: () => void setFav(e.path, !fav) },
-        { label: t('docs.menu.reveal'), ico: '◳', sep: true, onSelect: () => void window.nisso.revealInFinder(e.path) }
+        ...(isOnMac() ? [{ label: t('docs.menu.reveal'), ico: '◳', sep: true, onSelect: () => void window.nisso.revealInFinder(e.path) }] : [])
       )
     }
     items.push({ label: t('docs.menu.copyPath'), ico: '⧉', keys: '⌥⌘C', sep: mobile, onSelect: () => void window.nisso.copyText(e.path) })

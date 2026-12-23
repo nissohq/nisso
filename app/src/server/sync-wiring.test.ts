@@ -13,6 +13,7 @@ import { openDocStore } from '../core/sync/doc-store'
 import { sha256 } from '../core/sync/docs'
 import { newPairSecrets, writeHubPair } from '../core/sync/pair'
 import type { Engine } from '../main/engine/types'
+import { tellBotRenamed } from '../core/sync/guard'
 import { hubSide, vpsSelection } from './sync-wiring'
 
 const cleanup: (() => void)[] = []
@@ -70,4 +71,36 @@ it("the VPS's selection for jobs without a home decides nothing while the Mac's 
   expect(vpsSelection({ machine: 'mac-1', epoch: 5 }, 'vps-1', null)).toEqual({ self: false, epoch: 5 })
   expect(vpsSelection({ machine: null, epoch: null }, 'vps-1', null)).toEqual({ self: false, epoch: null })
   for (const skew of ['protocol', 'core', undefined] as const) expect(vpsSelection(sel, 'vps-1', skew)).toEqual({ self: true, epoch: 4, frozen: true })
+})
+
+it("the VPS's app MCP entries: a bot that came by sync or got a new name here is told, and flushed after the pass that wrote it", async () => {
+  const data = fs.mkdtempSync(join(os.tmpdir(), 'hub-side-'))
+  cleanup.push(() => fs.rmSync(data, { recursive: true, force: true }))
+  const home = join(data, 'engine-home')
+  fs.mkdirSync(join(home, 'profiles'), { recursive: true })
+  const log: string[] = []
+  const engine = {
+    ...{ mode: 'builtin', owned: true, home: () => home, profileDir: (p: string) => join(home, 'profiles', p), status: () => 'running', statusDetail: () => null, on: () => () => undefined },
+    hindsight: async () => ({ apiUrl: 'http://127.0.0.1:9', bankId: null }),
+    cli: async (args: string[]) => {
+      if (args[0] === 'profile' && args[1] === 'create') fs.mkdirSync(join(home, 'profiles', args[2]))
+      return { code: 0, stdout: '', stderr: '' }
+    }
+  } as unknown as Engine
+  const box = fileSecretBox(join(data, 'secret.key'))
+  writeHubPair(data, box, { macId: 'mac-1', ...newPairSecrets() })
+  writeHomeState(join(data, 'homebase'), { mode: 'shared', homeId: 'h', generation: 1, home: machineId(data), since: 0, peers: [] })
+  const core = createCoreServices({ host: { kind: 'server', notify: () => undefined, secretBox: box, paths: { data } }, engine, baseUrl: 'http://127.0.0.1:9', tokenFile: join(data, 'tokens.bin'), isRendererAttentive: () => false })
+  const hub = openDocStore(data)
+  cleanup.push(() => hub.close())
+  const soul = 'Nova'
+  hub.push('mac-1', Date.now(), [{ path: 'bot/nova/SOUL.md', baseRev: 0, sha256: sha256(soul), content: Buffer.from(soul).toString('base64') }])
+  const bots = { changed: (b: string) => void log.push(`+ ${b}`), flush: vi.fn(async () => void log.push('flush')) }
+  const side = hubSide({ dataDir: data, core, engine, box, bots })!
+  side.start()
+  cleanup.push(() => side.stop())
+  await vi.waitFor(() => expect(log).toContain('+ nova'), { timeout: 4000 })
+  await vi.waitFor(() => expect(log.indexOf('flush', log.indexOf('+ nova'))).toBeGreaterThan(0))
+  tellBotRenamed('nova', 'nova2')
+  expect(log.at(-1)).toBe('+ nova2')
 })

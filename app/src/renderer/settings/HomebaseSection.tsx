@@ -5,7 +5,11 @@ import { useT } from '../i18n/I18nProvider'
 import { errorText } from '../ui/errorText'
 import { Btn, Group, Note, Row, Switch } from './ui'
 import { addedAnyway, EMPTY_VPS_FORM, useVpsProbe, VpsFields, vpsFormReady, vpsInput } from '../homebase/VpsFields'
+import { MemoryHomeGroup } from '../homebase/MemoryHome'
+import { VpsClaudeGroup } from '../homebase/VpsClaude'
 import { VpsAccess } from '../homebase/VpsAccess'
+import { OwnVpsApart } from '../homebase/OwnVps'
+import { useHomeView } from '../machines/store'
 import { KeepDialog, needsKeep, SharedHomeGroups } from '../homebase/GatewayPlaces'
 
 const STATE_KEYS: Record<StepState, string> = {
@@ -48,9 +52,10 @@ export function HomebaseSection() {
   const [needRemoteLogin, setNeedRemoteLogin] = useState(false)
   const [askKeep, setAskKeep] = useState(false)
   const probe = useVpsProbe(form ?? EMPTY_VPS_FORM)
+  const home = useHomeView()
 
   const handsWanted = (i: HomebaseInfo | null) =>
-    !!i && i.mode === 'builtin' && i.self?.kind === 'mac' && (i.home?.kind === 'vps' || (i.homeMode === 'shared' && i.peers.some((p) => p.kind === 'vps')))
+    !!i && i.mode === 'builtin' && i.self?.kind === 'mac' && (i.home?.kind === 'vps' || (i.homeMode === 'shared' && !i.separate && i.peers.some((p) => p.kind === 'vps')))
 
   const load = useCallback(async () => {
     const i = await window.nisso.homebaseInfo()
@@ -130,13 +135,14 @@ export function HomebaseSection() {
       // The auth key leaves the renderer's state as soon as the install is done.
       // Nothing moves until the owner picks the VPS in the switcher (owner decision 2026-12-12).
       setForm(null)
+      if (input.fresh) home.openNew()
     })
   }
 
   return (
     <>
       <Group title={t('homebase.group.where')}>
-        <Row label={shared ? t('homebase.shared.both') : homeLabel()} meta={shared ? undefined : info.home ? peerHostLabel(info.home) : undefined} metaTone="dim" />
+        <Row label={info.separate ? t('homebase.own.both') : shared ? t('homebase.shared.both') : homeLabel()} meta={shared ? undefined : info.home ? peerHostLabel(info.home) : undefined} metaTone="dim" />
         {!builtin && <Note>{t('homebase.externalReadOnly')}</Note>}
         {builtin && !shared && info.role === 'guest' && <Note>{t('homebase.home.guestNote')}</Note>}
         {builtin && !hasVps && (
@@ -148,7 +154,10 @@ export function HomebaseSection() {
         )}
       </Group>
 
-      {builtin && shared && hasVps && <SharedHomeGroups />}
+      {builtin && shared && hasVps && !info.separate && <SharedHomeGroups />}
+      {builtin && shared && hasVps && info.separate && <OwnVpsApart />}
+      {builtin && shared && hasVps && !info.separate && info.self?.kind === 'mac' && <MemoryHomeGroup />}
+      {builtin && shared && hasVps && info.self?.kind === 'mac' && <VpsClaudeGroup />}
       {builtin && shared && hasVps && info.self?.kind === 'mac' && <VpsAccess onChanged={() => void load().catch(() => undefined)} />}
 
       {builtin && info.corrupt && (
@@ -256,9 +265,11 @@ export function HomebaseSection() {
               <Btn disabled={busy} onClick={() => setForm(null)}>
                 {t('common.cancel')}
               </Btn>
-              <Btn disabled={busy || !vpsFormReady(form)} onClick={() => submitForm()}>
-                {t(probe.label(busy))}
-              </Btn>
+              {form.fresh !== undefined && (
+                <Btn disabled={busy || !vpsFormReady(form)} onClick={() => submitForm()}>
+                  {t(probe.label(busy))}
+                </Btn>
+              )}
             </div>
           </form>
         </div>

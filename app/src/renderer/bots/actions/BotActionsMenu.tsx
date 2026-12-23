@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { adminErrorText } from '../../../shared/admin'
 import { useBotList } from '../../hooks/useBotNames'
 import { setPrimaryBot, usePrimaryBot } from '../../hooks/usePrimaryBot'
-import { isMobile } from '../../mobile/platform'
+import { isMobile, isOnMac } from '../../mobile/platform'
 import { useNav } from '../../shell/Nav'
 import { DeleteBotDialog } from './DeleteBotDialog'
 import { usePauseFlow } from './PauseFlow'
@@ -106,7 +106,7 @@ export function BotActionsMenu({ bot, paused, placement }: BotActionsMenuProps) 
         nav.navigate('kanban')
       }
     })
-  if (!phone) {
+  if (isOnMac()) {
     items.push({ key: 'finder', label: t('bots.actions.revealFolder'), icon: '▤', run: () => void window.nisso.botReveal(bot.name).catch(() => undefined) })
     items.push({ key: 'export', label: t('bots.actions.export'), desc: t('bots.actions.exportDesc'), icon: '↓', run: () => void doExport() })
   }

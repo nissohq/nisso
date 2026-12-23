@@ -3,7 +3,7 @@ import { vi } from 'vitest'
 import type { AppPrefs } from '../../shared/admin'
 import type { EngineInfo, Progress } from '../../shared/engine'
 import type { NissoApi } from '../../shared/ipc'
-import { DEFAULT_DRAFT, type AdvancePayload, type AdvanceResult, type OnboardingState, type ClaudeStatus, type DeviceCodeStatus, type ProviderChoices, type StepId } from '../../shared/onboarding'
+import { DEFAULT_DRAFT, type AdvancePayload, type AdvanceResult, type OnboardingState, type ClaudeStatus, type DeviceCodeStatus, type LocalModelChoice, type LocalServer, type ProviderChoices, type StepId } from '../../shared/onboarding'
 
 const STEPS: StepId[] = ['owner', 'mode', 'model', 'folders', 'assistant', 'team', 'phone', 'firstTask']
 
@@ -70,6 +70,9 @@ export function mockWizardApi(o: { state?: OnboardingState; prefs?: AppPrefs; in
     onboardingBack: vi.fn(async () => state),
     onboardingProviders: vi.fn(async (): Promise<ProviderChoices> => ({ brands: [], others: [] })),
     onboardingSaveKey: vi.fn(async () => ({ provider: 'anthropic', model: 'claude-sonnet-5-5' })),
+    onboardingUseLocal: vi.fn(async (_c: LocalModelChoice) => ({ provider: 'ollama', model: 'llama3.2:1b-nisso-64k' })),
+    localServers: vi.fn(async (): Promise<LocalServer[]> => []),
+    localProbe: vi.fn(async (): Promise<LocalServer> => ({ kind: 'other', baseUrl: 'http://10.0.0.5:8000/v1', models: [{ id: 'm', context: null, problem: null }] })),
     onboardingClaudeStatus: vi.fn(async (): Promise<ClaudeStatus> => ({ installed: true, outdated: false, loggedIn: false, plan: '', version: '2.1.346' })),
     onboardingClaudeLogin: vi.fn(async () => ({ installed: true, outdated: false, loggedIn: true, plan: 'Claude Max', version: '2.1.346' })),
     onboardingClaudeLoginCancel: vi.fn(async () => undefined),

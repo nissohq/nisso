@@ -58,7 +58,10 @@ export interface StoreOptions {
 
 interface Persisted {
   apps: PublishedApp[]
+  /** Taken away here, newest last: the other machine then takes them away too, and never because this file was lost. */
+  removed?: string[]
 }
+const KEEP_REMOVED = 500
 
 export interface PublishInput {
   profile: string
@@ -83,13 +86,16 @@ function within(child: string, parent: string): boolean {
 /** Immutable copies of bot-built static sites, with versions; metadata in a StateFile. */
 export class PublishedAppsStore extends EventEmitter {
   private apps: PublishedApp[]
+  private removed: string[]
   private queue: Promise<unknown> = Promise.resolve()
   private readonly now: () => number
 
   constructor(private readonly opts: StoreOptions) {
     super()
     this.now = opts.now ?? (() => Math.floor(Date.now() / 1000))
-    this.apps = opts.file.read<Persisted>({ apps: [] }).apps ?? []
+    const was = opts.file.read<Persisted>({ apps: [] })
+    this.apps = was.apps ?? []
+    this.removed = was.removed ?? []
   }
 
   list(): PublishedApp[] {
@@ -137,10 +143,81 @@ export class PublishedAppsStore extends EventEmitter {
     return this.serial(async () => {
       this.need(slug)
       this.apps = this.apps.filter((a) => a.slug !== slug)
+      this.removed = [...this.removed, slug].slice(-KEEP_REMOVED)
       this.save()
       this.emit('removed', slug)
       await fs.promises.rm(path.join(this.opts.root, slug), { recursive: true, force: true })
     })
+  }
+
+  // ---- the other machine (core/sync/apps-sync.ts) ----
+
+  removedSlugs(): string[] {
+    return [...this.removed]
+  }
+
+  /** Files of a version that no record names. */
+  clearVersion(slug: string, n: number): Promise<boolean> {
+    return this.serial(async () => {
+      if (this.apps.some((a) => a.slug === slug && a.versions.some((v) => v.n === n))) return false
+      await this.dropVersion(slug, n)
+      return true
+    })
+  }
+
+  /** The app as the other machine has it too: its version folders are here already. False: one is missing. */
+  put(app: PublishedApp, stands: () => boolean): Promise<boolean> {
+    return this.serial(async () => {
+      if (!stands()) return false
+      for (const v of app.versions) if (!fs.existsSync(path.join(this.versionDir(app.slug, v.n), 'index.html'))) return false
+      const old = this.apps.find((a) => a.slug === app.slug)
+      const versions = app.versions.map(({ away: _, ...v }): AppVersion => {
+        const own = old?.versions.some((x) => !x.away && x.n === v.n && x.createdAt === v.createdAt && x.service === v.service)
+        return v.service === undefined || own ? v : { ...v, away: true }
+      })
+      this.apps = [...this.apps.filter((a) => a !== old), { ...structuredClone(app), versions }]
+      this.save()
+      for (const v of old?.versions ?? []) if (!app.versions.some((x) => x.n === v.n)) await this.dropVersion(app.slug, v.n)
+      return true
+    })
+  }
+
+  /** A version number that the other machine used too. */
+  renumber(slug: string, from: number, to: number, stands: () => boolean): Promise<boolean> {
+    return this.serial(async () => {
+      const a = this.apps.find((x) => x.slug === slug)
+      const v = a?.versions.find((x) => x.n === from)
+      if (!a || !v || a.versions.some((x) => x.n === to) || !stands()) return false
+      await fs.promises.rm(this.versionDir(slug, to), { recursive: true, force: true })
+      // Copied, and the old one taken away once the list names the new one: a crash between the two loses nothing.
+      await fs.promises.cp(this.versionDir(slug, from), this.versionDir(slug, to), { recursive: true })
+      await fs.promises.copyFile(this.thumbnailPath(slug, from), this.thumbnailPath(slug, to)).catch(() => undefined)
+      v.n = to
+      a.versions.sort((x, y) => x.n - y.n)
+      if (a.currentVersion === from) a.currentVersion = to
+      this.save()
+      await this.dropVersion(slug, from)
+      return true
+    })
+  }
+
+  /** Another address for the app: the other machine has another app under this one. */
+  readdress(slug: string, to: string, stands: () => boolean): Promise<boolean> {
+    return this.serial(async () => {
+      const a = this.apps.find((x) => x.slug === slug)
+      if (!a || this.apps.some((x) => x.slug === to) || !stands()) return false
+      await fs.promises.rm(path.join(this.opts.root, to), { recursive: true, force: true })
+      await fs.promises.cp(path.join(this.opts.root, slug), path.join(this.opts.root, to), { recursive: true })
+      a.slug = to
+      this.save()
+      await fs.promises.rm(path.join(this.opts.root, slug), { recursive: true, force: true })
+      return true
+    })
+  }
+
+  private async dropVersion(slug: string, n: number): Promise<void> {
+    await fs.promises.rm(this.versionDir(slug, n), { recursive: true, force: true })
+    await fs.promises.rm(this.thumbnailPath(slug, n), { force: true })
   }
 
   /** A bot hides its own app only. */
@@ -165,7 +242,8 @@ export class PublishedAppsStore extends EventEmitter {
   }
 
   private save(): void {
-    this.opts.file.write({ apps: this.apps } satisfies Persisted)
+    this.removed = this.removed.filter((s) => !this.apps.some((a) => a.slug === s))
+    this.opts.file.write({ apps: this.apps, ...(this.removed.length ? { removed: this.removed } : {}) } satisfies Persisted)
     this.emit('changed')
   }
 
@@ -262,6 +340,8 @@ export class PublishedAppsStore extends EventEmitter {
         await fs.promises.writeFile(to, buf)
         if (hasSecret(await fs.promises.readFile(to))) throw new PublishError('apps.secretContent', { path: f })
       }
+      // What a cut-off copy from the other machine left there: no record names it.
+      await fs.promises.rm(dest, { recursive: true, force: true })
       await fs.promises.rename(tmp, dest)
     } catch (e) {
       await fs.promises.rm(tmp, { recursive: true, force: true })
@@ -282,10 +362,7 @@ export class PublishedAppsStore extends EventEmitter {
     const drop = app.versions.filter((v) => v.n !== app.currentVersion).sort((a, b) => b.n - a.n).slice(APP_LIMITS.keepVersions - 1)
     app.versions = app.versions.filter((v) => !drop.includes(v)).sort((a, b) => a.n - b.n)
     this.save()
-    for (const v of drop) {
-      await fs.promises.rm(this.versionDir(slug, v.n), { recursive: true, force: true })
-      await fs.promises.rm(this.thumbnailPath(slug, v.n), { force: true })
-    }
+    for (const v of drop) await this.dropVersion(slug, v.n)
     return { app: structuredClone(app), version }
   }
 }

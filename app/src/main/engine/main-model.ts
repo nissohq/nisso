@@ -12,7 +12,11 @@ export const PROVIDER_KEY_ENV: Record<string, string> = {
   openai: 'OPENAI_API_KEY',
   // The engine's slug for OpenAI's API (the key card writes OPENAI_API_KEY for it).
   'openai-api': 'OPENAI_API_KEY',
-  openrouter: 'OPENROUTER_API_KEY'
+  openrouter: 'OPENROUTER_API_KEY',
+  gemini: 'GEMINI_API_KEY',
+  deepseek: 'DEEPSEEK_API_KEY',
+  // Kimi and Kimi Code: the engine tells them apart by the key.
+  'kimi-coding': 'KIMI_API_KEY'
 }
 
 /** The default profile's main model from the built-in home's config.yaml (`model.provider`, `model.default`). */

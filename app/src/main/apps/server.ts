@@ -6,6 +6,7 @@ import { LocalizedError } from '../../shared/i18n/errors'
 import { tMain } from '../i18n'
 import { APP_PORTS, DEV_PORTS } from '../../shared/coexist'
 import { LIVE_PATH } from '../../shared/apps'
+import { LIVE_BODY_MAX, LIVE_TIMEOUT_MS, type LiveAnswer, type LiveAsk } from '../../core/sync/live'
 
 const HOST = '127.0.0.1'
 export const DEFAULT_APPS_PORT = APP_PORTS.apps
@@ -56,6 +57,8 @@ export interface AppsServerOptions {
   resolve(slug: string, version?: number): string | null
   /** The loopback port of the service behind that version's live data; null when it has none. */
   service?(slug: string, version?: number): number | null
+  /** Asks the other machine, when the service of that version runs there; null when it does not. */
+  elsewhere?(slug: string, version?: number): ((ask: Omit<LiveAsk, 'slug' | 'createdAt'>) => Promise<LiveAnswer | null>) | null
   port?: number
   /** Tests: ephemeral port. */
   port0?: boolean
@@ -142,9 +145,29 @@ async function fileUnder(root: string, rest: string[]): Promise<string | null> {
   }
 }
 
-const LIVE_BODY_MAX = 1024 * 1024
-/** A refresh may collect for a while; a service that says nothing for this long is taken for dead. */
-const LIVE_TIMEOUT_MS = 120_000
+/** What every answer of a service goes out with, whichever machine it runs on. */
+const liveHeaders = (type: string): Record<string, string> => ({
+  'content-type': type,
+  'content-security-policy': APP_CSP,
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'cross-origin-resource-policy': 'same-origin',
+  'cache-control': 'no-store'
+})
+
+/** The same, for a service that runs on the owner's other machine. */
+async function passOver(req: http.IncomingMessage, res: http.ServerResponse, ask: (a: Omit<LiveAsk, 'slug' | 'createdAt'>) => Promise<LiveAnswer | null>, target: string): Promise<void> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const c of req as AsyncIterable<Buffer>) {
+    if ((size += c.length) > LIVE_BODY_MAX) return text(res, 413, 'Too large', { connection: 'close' })
+    chunks.push(c)
+  }
+  const { accept, 'content-type': type } = req.headers
+  const a = await ask({ method: req.method === 'POST' ? 'POST' : 'GET', path: target, ...(accept ? { accept } : {}), ...(type ? { type } : {}), ...(size ? { body: Buffer.concat(chunks).toString('base64') } : {}) })
+  if (!a) return text(res, 502, tMain('errors.apps.serviceAway'))
+  res.writeHead(a.status, liveHeaders(a.type)).end([204, 205, 304].includes(a.status) ? undefined : Buffer.from(a.body, 'base64'))
+}
 
 /**
  * Passes a request of the page on to its bot's service on this computer. Only what the request is made of goes there (no
@@ -160,14 +183,7 @@ function passOn(req: http.IncomingMessage, res: http.ServerResponse, port: numbe
   const headers: http.OutgoingHttpHeaders = { host: `${HOST}:${port}` }
   for (const name of ['accept', 'content-type', 'content-length'] as const) if (req.headers[name]) headers[name] = req.headers[name]
   const out = http.request({ host: HOST, port, path: target, method: req.method, headers, timeout: LIVE_TIMEOUT_MS }, (r) => {
-    res.writeHead(r.statusCode ?? 502, {
-      'content-type': r.headers['content-type'] ?? 'application/octet-stream',
-      'content-security-policy': APP_CSP,
-      'x-content-type-options': 'nosniff',
-      'referrer-policy': 'no-referrer',
-      'cross-origin-resource-policy': 'same-origin',
-      'cache-control': 'no-store'
-    })
+    res.writeHead(r.statusCode ?? 502, liveHeaders(r.headers['content-type'] ?? 'application/octet-stream'))
     r.on('error', () => res.destroy()).pipe(res)
   })
   out.on('timeout', () => out.destroy(new Error('timeout'))).on('error', down)
@@ -202,8 +218,10 @@ export async function startAppsServer(opts: AppsServerOptions): Promise<AppsServ
       const { origin, 'sec-fetch-site': site } = req.headers
       if ((origin !== undefined && origin !== `http://${req.headers.host}`) || (site !== undefined && site !== 'same-origin')) return text(res, 403, 'Forbidden')
       const service = opts.resolve(p.slug, p.version) ? (opts.service?.(p.slug, p.version) ?? null) : null
-      if (service === null) return text(res, 404, 'Not found')
-      return passOn(req, res, service, pathname.slice(pathname.indexOf(`/${LIVE_PATH}`) + LIVE_PATH.length + 1).replace(/^\/*/, '/') + search)
+      const target = pathname.slice(pathname.indexOf(`/${LIVE_PATH}`) + LIVE_PATH.length + 1).replace(/^\/*/, '/') + search
+      if (service !== null) return passOn(req, res, service, target)
+      const other = opts.resolve(p.slug, p.version) ? (opts.elsewhere?.(p.slug, p.version) ?? null) : null
+      return other ? passOver(req, res, other, target) : text(res, 404, 'Not found')
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return text(res, 405, 'Method not allowed', { allow: 'GET, HEAD' })
     if (!p) return text(res, 404, 'Not found')

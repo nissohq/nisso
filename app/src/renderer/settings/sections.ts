@@ -92,6 +92,8 @@ export const GROUPS: SectionGroup[] = [
 ]
 
 export const SECTIONS: SectionDef[] = GROUPS.flatMap((g) => g.items)
+/** On the VPS's page these are the app's around it: the Mac's phone, engine, sharing and updates. */
+export const MAC_SECTIONS: ReadonlySet<SectionId> = new Set(['phone', 'engine', 'sharing', 'updates'])
 export const DEFAULT_SECTION: SectionId = 'general'
 export const isSectionId = (v: unknown): v is SectionId => SECTIONS.some((s) => s.id === v)
 export const sectionDef = (id: SectionId): SectionDef => SECTIONS.find((s) => s.id === id) ?? SECTIONS[0]

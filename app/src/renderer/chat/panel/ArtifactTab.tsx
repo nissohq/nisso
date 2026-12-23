@@ -1,3 +1,4 @@
+import { isOnMac } from '../../mobile/platform'
 import { useEffect, useState } from 'react'
 import { openArtifact } from '../../artifacts/ArtifactList'
 import type { Artifact } from '../../artifacts/extract'
@@ -180,7 +181,7 @@ export function ArtifactPreview({ artifact: a, meta, onBack }: { artifact: Artif
               {t('chat.artifacts.newColumn')}
             </button>
           )}
-          {hasFile && (
+          {hasFile && isOnMac() && (
             <button type="button" className="ip-btn" onClick={() => void window.nisso?.revealInFinder?.(a.path!)}>
               {t('chat.artifacts.finder')}
             </button>

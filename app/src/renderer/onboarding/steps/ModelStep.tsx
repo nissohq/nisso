@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { isHealthy, type EngineInfo } from '../../../shared/engine'
 import type { BrandCard, ProviderCard, ProviderChoices } from '../../../shared/onboarding'
 import { useT } from '../../i18n/I18nProvider'
-import { errorText } from '../../ui/errorText'
 import { Frame } from '../Frame'
 import type { StepProps } from '../types'
+import { KeyForm } from './KeyForm'
+import { LocalButton, LocalModels } from './LocalModels'
 import { BRAND_NAME, BrandButton, ClaudeSubscription, DeviceSubscription, type Saved } from './ModelChoices'
 
 /** While the engine is not up, engineInfo is asked again this often: a lost or early push never leaves the step waiting. */
@@ -50,8 +51,7 @@ function useEngineInfo(): EngineInfo | null {
   return info
 }
 
-/** Built-in: the brand cards (subscription or key), the other providers, a key form (the key lives only in this
- * component's state). */
+/** Built-in: the brand cards (subscription or key), the other providers, a local model, or a key form. */
 export function ModelStep(p: StepProps) {
   const { t } = useT()
   const info = useEngineInfo()
@@ -63,7 +63,7 @@ export function ModelStep(p: StepProps) {
   const [brand, setBrand] = useState<BrandCard | null>(null)
   const [method, setMethod] = useState<'sub' | 'key'>('sub')
   const [other, setOther] = useState<ProviderCard | null>(null)
-  const [key, setKey] = useState('')
+  const [local, setLocal] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState<Saved | null>(null)
   /** A re-run: the model already set on the built-in engine, which may be kept. */
@@ -92,8 +92,6 @@ export function ModelStep(p: StepProps) {
       live = false
     }
   }, [running, choices, p, t])
-  // The key never outlives the step.
-  useEffect(() => () => setKey(''), [])
 
   /** The key form's provider: the picked brand's key method, or a picked other provider. */
   const keyTarget: { provider: string; name: string; keyUrl: string | null } | null = brand
@@ -104,29 +102,21 @@ export function ModelStep(p: StepProps) {
       ? { provider: other.slug, name: other.name, keyUrl: other.keyUrl }
       : null
 
-  const save = async () => {
-    if (!keyTarget || !key.trim() || saving) return
-    setSaving(true)
-    p.setError(null)
-    try {
-      setSaved(await window.nisso.onboardingSaveKey(keyTarget.provider, key))
-    } catch (e) {
-      p.setError(errorText(e))
-    } finally {
-      setKey('')
-      setSaving(false)
-    }
-  }
-
   const reset = () => {
     setSaved(null)
-    setKey('')
     p.setError(null)
   }
   const pickBrand = (c: BrandCard) => {
     setBrand(c)
     setOther(null)
+    setLocal(false)
     setMethod(c.subscription ? 'sub' : 'key')
+    reset()
+  }
+  const pickLocal = () => {
+    setLocal(true)
+    setBrand(null)
+    setOther(null)
     reset()
   }
   const otherCard = (c: ProviderCard) => (
@@ -139,6 +129,7 @@ export function ModelStep(p: StepProps) {
       onClick={() => {
         setOther(c)
         setBrand(null)
+        setLocal(false)
         reset()
       }}
     >
@@ -173,6 +164,7 @@ export function ModelStep(p: StepProps) {
             {(choices?.brands ?? []).map((c) => (
               <BrandButton key={c.brand} card={c} picked={brand?.brand === c.brand} onPick={() => pickBrand(c)} />
             ))}
+            {choices ? <LocalButton picked={local} onPick={pickLocal} /> : null}
           </div>
           {brand && brand.subscription && brand.key ? (
             <div className="ob-methods" role="radiogroup" aria-label={t('onboarding.model.method')}>
@@ -201,48 +193,9 @@ export function ModelStep(p: StepProps) {
             )
           ) : null}
           {keyTarget ? (
-            <div className="bc-field ob-field">
-              <label className="bc-label" htmlFor="ob-key">
-                {t('onboarding.model.keyLabel', { name: keyTarget.name })}
-              </label>
-              <div className="bc-field-row">
-                <input
-                  id="ob-key"
-                  className="bc-input is-mono"
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={key}
-                  onChange={(e) => setKey(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void save()
-                  }}
-                />
-                <button
-                  type="button"
-                  className="bc-side"
-                  onClick={() =>
-                    void Promise.resolve()
-                      .then(() => navigator.clipboard.readText())
-                      .then((v) => setKey(v))
-                      .catch(() => undefined)
-                  }
-                >
-                  {t('onboarding.model.paste')}
-                </button>
-              </div>
-              <div className="ob-row">
-                <button type="button" className="bc-btn is-primary is-sm" onClick={() => void save()} disabled={saving || !key.trim()}>
-                  {saving ? t('onboarding.model.saving') : t('onboarding.model.save')}
-                </button>
-                {keyTarget.keyUrl ? (
-                  <button type="button" className="bc-btn is-link is-sm" onClick={() => void window.nisso.openExternal(keyTarget.keyUrl as string)}>
-                    {t('onboarding.model.whereKey')}
-                  </button>
-                ) : null}
-              </div>
-            </div>
+            <KeyForm key={keyTarget.provider} target={keyTarget} save={window.nisso.onboardingSaveKey} onBusy={setSaving} onStart={() => p.setError(null)} onSaved={setSaved} setError={p.setError} />
           ) : null}
+          {local && !saved ? <LocalModels use={window.nisso.onboardingUseLocal} onBusy={setSaving} onSaved={setSaved} setError={p.setError} /> : null}
           {saved ? (
             <p className="ob-ok" role="status">
               {t('onboarding.model.saved', { model: saved.model })}

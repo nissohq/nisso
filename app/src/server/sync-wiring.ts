@@ -23,12 +23,18 @@ import { serverHost } from './host'
 import { corePackId, syncVersion } from '../core/sync/version'
 import { builtinLayout } from '../main/engine/paths'
 import type { Engine } from '../main/engine/types'
-import { kanbanSwitch, questionsSwitch } from '../main/prefs'
+import { kanbanSwitch, ownerSetting, questionsSwitch } from '../main/prefs'
 import { listProfiles } from '../main/vault/service'
 import { APP_VERSION } from '../shared/app-version'
 import { homeMode } from '../shared/homebase'
 import type { SkewReason } from '../shared/sync'
 import { hubGatewayControl, setGatewayControl } from '../core/sync/control'
+import { appsTree, localApps } from '../core/sync/app-side'
+import { liveQueue } from '../core/sync/live'
+import { localTree } from '../core/sync/tree'
+import type { AppsService } from '../main/apps/service'
+import { currentDocumentRoots } from '../main/prefs'
+import { moveToTrash } from './trash'
 import { oneAtATime } from '../core/sync/one-at-a-time'
 
 /** How often the VPS runs its own sync passes (it is the hub: no network in between). */
@@ -55,14 +61,28 @@ export interface HubSide {
  * go on the bridge; the VPS's own machine runs the same sync as the Mac, in process. Its engine gateway runs whatever
  * is selected (spec 2026-12-18): nothing here starts, stops or gates it.
  */
-export function hubSide(o: { dataDir: string; core: CoreServices; engine: Engine; packDir?: string; box?: SecretBox }): HubSide | null {
+/** The VPS's bots that need their app MCP entry (re)written: told of each one that came or got a new name, flushed after each pass. */
+export interface HubBots {
+  changed(bot: string): void
+  flush(): Promise<void>
+}
+
+export function hubSide(o: { dataDir: string; core: CoreServices; engine: Engine; packDir?: string; box?: SecretBox; bots?: HubBots; apps?: AppsService }): HubSide | null {
   if (homeMode(readHomeState(join(o.dataDir, 'homebase'))) !== 'shared' || !hubPaired(o.dataDir)) return null
   const self = machineId(o.dataDir)
   const store = openHubStore(o.dataDir)
   const version = () => syncVersion({ app: APP_VERSION, core: corePackId(builtinLayout(o.dataDir), o.packDir) })
   const docs = openDocStore(o.dataDir)
   const mem = openMemStore(o.dataDir)
-  const hub = createHub({ dataDir: o.dataDir, self, store, version, peer: () => hubMacId(o.dataDir), waiting: () => o.core.inbox.items().length, docs, mem })
+  // The owner's documents and published apps (spec 2026-12-23): the Mac reads and writes them here.
+  const filesDir = join(o.dataDir, 'sync-files')
+  const trees = {
+    docs: localTree({ machine: self, root: () => currentDocumentRoots()[0]?.path ?? null, cacheFile: join(filesDir, 'docs-cache.json'), trash: (p) => moveToTrash(p) }),
+    ...(o.apps ? { apps: appsTree({ machine: self, dir: join(o.dataDir, 'published-apps'), cacheFile: join(filesDir, 'apps-cache.json') }) } : {})
+  }
+  // A page here whose service runs on the Mac: the Mac keeps asking for these requests, since it cannot be reached from here.
+  const queue = liveQueue()
+  const hub = createHub({ ...(o.apps ? { live: { queue, serve: (a) => o.apps!.serveLive(a) } } : {}), trees, apps: o.apps && localApps({ apps: o.apps, projects: o.core.projectStore }), dataDir: o.dataDir, self, store, version, peer: () => hubMacId(o.dataDir), waiting: () => o.core.inbox.items().length, docs, mem })
   // Phase 2 (§5, §6): this machine's own config sync, against the hub in process.
   const key = hubKey(o.dataDir, o.box ?? serverHost(o.dataDir).secretBox)
   const kindOf = (id: string): 'mac' | 'vps' | null => (id === self ? 'vps' : id === hubMacId(o.dataDir) ? 'mac' : null)
@@ -107,10 +127,11 @@ export function hubSide(o: { dataDir: string; core: CoreServices; engine: Engine
         },
         // The hub is in process, so "reached" says nothing of the Mac; the Mac's last-seen time decides.
         watch: () => ({ reached: false, onlineSince: vpsOnline.since() }),
-        projects: cron && projectSync({ store: o.core.projectStore, cron, questions: questionsSwitch(o.core.prefs), kanban: kanbanSwitch(o.core.prefs) }),
+        projects: cron && projectSync({ store: o.core.projectStore, cron, questions: questionsSwitch(o.core.prefs), kanban: kanbanSwitch(o.core.prefs), owner: ownerSetting(o.core.prefs) }),
         // An import runs on the Mac only.
         between: (fn) => fn(),
-        bots: null
+        // A removed bot's home (with its entry) went to the sync trash: nothing to do for it.
+        bots: o.bots ? { created: (bot) => o.bots?.changed(bot), renamed: (_from, to) => o.bots?.changed(to), deleted: () => undefined } : null
       })
     : null
   // Phase 4 (§7): this machine's own memory sync, against the hub in process (its copy is the reference).
@@ -141,7 +162,7 @@ export function hubSide(o: { dataDir: string; core: CoreServices; engine: Engine
   const loop = selectionSync({ dataDir: o.dataDir, self, hub: hub.forCaller(self) })
   let timer: ReturnType<typeof setInterval> | null = null
   // One at a time (the cron gate cannot run twice at once): a move's pass and the timer's share one.
-  const pass = oneAtATime(async (): Promise<void> => {
+  const syncPass = async (): Promise<void> => {
     await loop.pass().catch(() => undefined)
     if (!config) return
     try {
@@ -155,6 +176,14 @@ export function hubSide(o: { dataDir: string; core: CoreServices; engine: Engine
       await memory.pass()
     } catch (e) {
       console.warn(`[sync] memory pass failed: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+  // The app MCP entries after the pass that wrote the bots' files, so the two never write one config.yaml at once.
+  const pass = oneAtATime(async (): Promise<void> => {
+    try {
+      await syncPass()
+    } finally {
+      await o.bots?.flush().catch(() => undefined)
     }
   })
   const gw = hubGatewayControl({ self, macId: () => hubMacId(o.dataDir), store, hub: hub.forCaller(self) })
@@ -176,9 +205,14 @@ export function hubSide(o: { dataDir: string; core: CoreServices; engine: Engine
   return {
     hub,
     start() {
+      o.apps?.setOther(queue.ask)
       setGatewayControl(control)
       clearRetiredHomebaseItems(o.core.inbox)
-      if (config) setBotRenamedListener((from, to) => config.renamed(from, to))
+      if (config)
+        setBotRenamedListener((from, to) => {
+          config.renamed(from, to)
+          o.bots?.changed(to)
+        })
       if (cron)
         setCronHook({
           elsewhere: (profile, id) => {
@@ -204,6 +238,8 @@ export function hubSide(o: { dataDir: string; core: CoreServices; engine: Engine
       timer.unref?.()
     },
     stop() {
+      o.apps?.setOther(null)
+      queue.stop()
       setGatewayControl(null)
       setBotRenamedListener(null)
       setCronHook(null)

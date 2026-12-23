@@ -1,14 +1,16 @@
 import { basename, isAbsolute, join } from 'node:path'
+import { setOtherMachines } from './homebase/other-machines'
 import { copyForPage } from './chat/page-copies'
 import { forgetStaged } from './chat/staging'
 import { sharingAvailable } from './app-env'
 import { createBroadcaster } from './broadcast'
 import { broadcaster } from './broadcast-electron'
+import { passOn } from './live'
 import { electronHost } from './host-electron'
 import { userName } from './user-name'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, powerMonitor, shell } from 'electron'
 import { SAID, type Said } from '../shared/chat'
-import type { ChatEvent, ChatStatus, ServerRequest } from '../shared/chat'
+import type { ChatEvent } from '../shared/chat'
 import type { AppPrefsPatch } from '../shared/admin'
 import { IPC } from '../shared/ipc'
 import { MAIN_BOT } from '../shared/main-bot'
@@ -47,7 +49,7 @@ import { homebaseHandlers } from './homebase/ipc'
 import { homebaseDeps } from './homebase/wiring'
 import { HOMEBASE_ITEM_KEY } from '../core/homebase/items'
 import { importHandlers } from './importer/ipc'
-import { onboardingHandlers } from './onboarding/ipc'
+import { onboardingHandlers, providerHandlers } from './onboarding/ipc'
 import { listProviderChoices } from './onboarding/providers'
 import { bindOnboardingInstaller } from './onboarding/wiring'
 import { nissoEmbedderStatus } from './memory/nisso-view'
@@ -61,6 +63,7 @@ import { headlessHandlers, remoteHandlers, writeName, writeProf, type Handlers }
 import type { CoreServices } from '../core/services'
 import { SHARING_GUEST_METHODS } from '../shared/sharing-guest'
 import { SHARING_HOST_METHODS } from '../shared/sharing-host'
+import { setVpsViewHosts } from './homebase/vps-view-host'
 import { Connections } from './sharing/guest/connections'
 import { sharingGuestHandlers } from './sharing/guest/ipc'
 import { TurnWindows } from './sharing/guest/mcp-gate'
@@ -162,8 +165,7 @@ function homebaseTable(s: Services): Handlers {
   let t = homebaseTables.get(s)
   if (!t) {
     const userData = app.getPath('userData')
-    t = homebaseHandlers(
-      homebaseDeps(s, {
+    const deps = homebaseDeps(s, {
         userData,
         send: (ch, ...a) => broadcaster.send(ch, ...a),
         relaunch: () => {
@@ -175,7 +177,14 @@ function homebaseTable(s: Services): Handlers {
         // Development only: the lock's pinned server pack is downloaded on demand (spec 30 §1: not in the DMG).
         packDir: join(app.getAppPath(), 'out', 'server-pack')
       })
-    )
+    // The ssh tunnel between the two memories is a child of ours.
+    app.on('before-quit', () => deps.memory?.stop())
+    if (deps.machines) {
+      const machines = deps.machines
+      setOtherMachines(machines)
+      app.on('before-quit', () => machines.stop())
+    }
+    t = homebaseHandlers(deps)
     homebaseTables.set(s, t)
   }
   return t
@@ -227,6 +236,7 @@ function sharingTable(s: Services): SharingTable {
       saveFile,
       onWake: (cb) => void powerMonitor.on('resume', cb)
     })
+    setVpsViewHosts(() => connections.guestConnections())
     // The guest's own MCP servers: nothing starts until the guest lends one to a live host that allows it.
     const turns = new TurnWindows(connections.clock)
     const mcp = new GuestMcp({ connections, windows: turns, runner: createRunner(), home: () => currentEngine().home(), userData, send })
@@ -362,6 +372,7 @@ function buildAll(s: Services, extra: Handlers = {}): { table: Handlers } {
     ...engineTable(s),
     ...homebaseTable(s),
     ...sharingTable(s).handlers,
+    ...providerHandlers({ http: s.http, admin, profile: writeProf }),
     ...(s.onboarding ? onboardingHandlers(s.onboarding, { providers: () => listProviderChoices(s.http, admin) }) : {}),
     ...extra
   }
@@ -429,24 +440,9 @@ export function registerIpc(s: Services, extra: Handlers = {}): Handlers {
   const here = connections ? routeRemote(desk, connections, windows ?? undefined) : desk
   register({ ...here, ...told(here, 'desktop') }, s.chat ? { ...edgeChatHandlers(s.chat), ...told(here, 'edge') } : {})
 
-  s.connection.on('state', (state) => {
-    broadcaster.send(IPC.conn, state)
-  })
-  const broadcast = (channel: string, ...args: unknown[]) => broadcaster.send(channel, ...args)
-  s.chat?.on('event', (e: ChatEvent) => broadcast(IPC.chatEvent, e))
-  // Answered in one window, or elsewhere: the others drop the question.
-  s.chat?.on('settled', (storedId: string, id: string) => broadcast(IPC.chatEvent, { storedId, type: 'request.cancel', payload: { id } } satisfies ChatEvent))
-  s.chat?.on('request', (storedId: string, req: ServerRequest) => broadcast(IPC.chatRequest, storedId, req))
-  s.chat?.on('status', (st: ChatStatus) => broadcast(IPC.chatStatusChanged, st))
-  s.apps?.on('changed', () => broadcast(IPC.appsChanged))
-  s.projects?.on('changed', () => broadcast(IPC.projectsChanged))
-  s.dictation?.on('changed', (st) => broadcast(IPC.dictationChanged, st))
-  s.onboarding?.on('state', (st) => broadcast(IPC.onboardingStateChanged, st))
-  s.importer?.run.on('state', (st) => broadcast(IPC.importStateChanged, st))
-  s.inbox.on('changed', () => {
-    const items = s.inbox.items()
-    broadcaster.send(IPC.inboxChanged, items)
-  })
+  passOn(s, broadcaster)
+  s.onboarding?.on('state', (st) => broadcaster.send(IPC.onboardingStateChanged, st))
+  s.importer?.run.on('state', (st) => broadcaster.send(IPC.importStateChanged, st))
   return heard(table, s.ownerTurns, 'elsewhere')
 }
 
@@ -472,9 +468,9 @@ export function registerFallbackIpc(error: unknown): void {
     IPC.browserState, IPC.browserSetEnabled, IPC.browserAttach, IPC.browserFreeze, IPC.browserNavigate, IPC.browserNav, IPC.browserTab, IPC.browserHold, IPC.browserTypeText, IPC.browserTakeoverAnswer, IPC.browserClearData,
     IPC.screenStatus, IPC.screenOpenSettings, IPC.screenGetPlace, IPC.screenSetPlace, IPC.screenHold, IPC.screenHoldState,
     IPC.engineInfo, IPC.engineInstall, IPC.engineInstallCancel, IPC.engineRestart, IPC.engineRetry, IPC.engineOpenLogs, IPC.engineNotices, IPC.engineUpgradeRetry, IPC.engineSetMemory, IPC.engineDeleteHindsightData,
-    IPC.homebaseInfo, IPC.homebaseAddVps, IPC.homebaseMove, IPC.homebaseResolveConflict, IPC.homebaseResetCorrupt, IPC.homebaseHandsStatus, IPC.homebaseHandsEnable, IPC.homebaseHandsRevoke, IPC.homebaseOpenRemoteLogin, IPC.homebaseDeleteResting, IPC.homebaseGuestView, IPC.homebasePeerReachable, IPC.homebaseRebuildVps, IPC.homebaseUpdateVps, IPC.homebaseVpsHostKey, IPC.homebaseProbeVps, IPC.homebaseVpsSetup, IPC.homebaseVpsSetupConfirm, IPC.homebaseVpsSetupStart, IPC.homebaseVpsSetupCancel, IPC.homebaseVpsEdge, IPC.homebaseVpsPairCode, IPC.homebaseVpsDevices, IPC.homebaseVpsRevoke, IPC.homebaseVpsAuthLog, IPC.homebaseVpsRepair,
+    IPC.homebaseInfo, IPC.homebaseAddVps, IPC.homebaseMove, IPC.homebaseResolveConflict, IPC.homebaseResetCorrupt, IPC.homebaseHandsStatus, IPC.homebaseHandsEnable, IPC.homebaseHandsRevoke, IPC.homebaseOpenRemoteLogin, IPC.homebaseDeleteResting, IPC.homebaseGuestView, IPC.homebaseVpsClaudeStatus, IPC.homebaseVpsClaudeLogin, IPC.homebaseVpsClaudeCancel, IPC.homebaseVpsClaudeCode, IPC.homebaseVpsClaudeOpen, IPC.homebaseOwnVps, IPC.homebasePeerReachable, IPC.homebaseRebuildVps, IPC.homebaseUpdateVps, IPC.homebaseMemory, IPC.homebaseMemoryMove, IPC.homebaseMemoryRetry, IPC.homebaseVpsUpdate, IPC.homebaseGuestOpen, IPC.othersInbox, IPC.homebaseVpsHostKey, IPC.homebaseProbeVps, IPC.homebaseVpsSetup, IPC.homebaseVpsSetupConfirm, IPC.homebaseVpsSetupStart, IPC.homebaseVpsSetupCancel, IPC.homebaseVpsEdge, IPC.homebaseVpsPairCode, IPC.homebaseVpsDevices, IPC.homebaseVpsRevoke, IPC.homebaseVpsAuthLog, IPC.homebaseVpsRepair,
     IPC.syncStatus, IPC.syncSetActive, IPC.syncConflicts, IPC.syncSettleConflict, IPC.syncMcpPlaces, IPC.syncSetMcpPlace,
-    IPC.onboardingState, IPC.onboardingAdvance, IPC.onboardingBack, IPC.onboardingProviders, IPC.onboardingSaveKey, IPC.onboardingClaudeStatus, IPC.onboardingClaudeLogin, IPC.onboardingClaudeLoginCancel, IPC.onboardingClaudeLoginUrl, IPC.onboardingClaudeLoginCode, IPC.onboardingDeviceStart, IPC.onboardingDevicePoll, IPC.onboardingDeviceCancel, IPC.onboardingUseSubscription, IPC.onboardingFirstTask, IPC.onboardingRestart, IPC.onboardingCancel,
+    IPC.onboardingState, IPC.onboardingAdvance, IPC.onboardingBack, IPC.onboardingProviders, IPC.onboardingSaveKey, IPC.onboardingClaudeStatus, IPC.onboardingClaudeLogin, IPC.onboardingClaudeLoginCancel, IPC.onboardingClaudeLoginUrl, IPC.onboardingClaudeLoginCode, IPC.onboardingDeviceStart, IPC.onboardingDevicePoll, IPC.onboardingDeviceCancel, IPC.onboardingUseSubscription, IPC.onboardingUseLocal, IPC.localServers, IPC.localProbe, IPC.modelAddKey, IPC.modelUseLocal, IPC.onboardingFirstTask, IPC.onboardingRestart, IPC.onboardingCancel,
     IPC.importSources, IPC.importPickFolder, IPC.importScan, IPC.importHindsight, IPC.importStart, IPC.importCancel, IPC.importState,
     IPC.sharingAvailable, ...[...SHARING_HOST_METHODS, ...SHARING_GUEST_METHODS].map((m) => IPC[m])
   ]

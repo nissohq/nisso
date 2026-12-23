@@ -1,4 +1,8 @@
 import { homedir } from 'node:os'
+import type { OtherMachine } from '../shared/machines-inbox'
+import { machineWork } from '../core/machine-work'
+import { createHome } from './home'
+import { macMachine, otherMachines } from './homebase/other-machines'
 import { join } from 'node:path'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
@@ -20,14 +24,16 @@ import { computeStartPlan, TODAY, type StartPlan } from '../core/homebase/start-
 import { onHomeState, readHomeState } from '../core/homebase/state'
 import { homeMode, type Peer } from '../shared/homebase'
 import { bootMacSync } from './sync/boot'
-import { guestView, pinVerifyProc, setGuestView, setGuestViewFactory } from './homebase/guest-window'
+import { currentGuestView, guestView, pinVerifyProc, setGuestView, setGuestViewFactory } from './homebase/guest-window'
 import { vpsApi } from './homebase/vps-api'
 import { electronHost } from './host-electron'
 import { botInfo } from './bots/bot-info'
 import { bridgeHomebase, guestOfAnother } from './mobile/home-route'
+import { serveVpsView, vpsViewHosts } from './homebase/vps-view-host'
+import { VPS_VIEW } from '../shared/vps-view'
 import { clearHomebaseItem, raiseHomebaseItem, syncConflictItem } from '../core/homebase/items'
 import { findResting, restingDue } from '../core/move/local-side'
-import { onBotsAnswerChanged, onOwnerNameChanged, startHidden } from './prefs'
+import { currentLanguage, currentOwnerName, onBotsAnswerChanged, onOwnerNameChanged, startHidden } from './prefs'
 import { documentFolders } from './docs/wiring'
 import { startEdge } from './edge/start'
 import { lockOwnWindow } from './own-window'
@@ -67,9 +73,9 @@ import { appUrlFromArgv, createAppLinkRouter } from './apps/windows'
 import { screenWindowHidden, screenWindowShown } from './screen/wiring'
 import { browserWindowHidden, browserWindowShown, startBrowser, wiredBrowserHandlers } from './browser/wiring'
 import { currentEngine } from './engine/current'
-import { loadLock } from './engine/lock'
+import { loadLock, parseLock } from './engine/lock'
 import { builtinLayout } from './engine/paths'
-import { runEngineUpgrade } from './engine/upgrade'
+import { prefetchForUpdate, runEngineUpgrade, upgradeInstall } from './engine/upgrade'
 import { isSmoke, runSmoke } from './smoke'
 import { createUpdateController, type UpdateController } from './updates/controller'
 import { DmgUpdaterPort, feedUrl, githubNotesUrl } from './updates/dmg-port'
@@ -100,7 +106,10 @@ if (isSmoke(process.argv)) {
     })
   )
 } else {
+  /** This Mac's own items as the VPS's page shows them; null until the services run. */
+  let macForVps: (() => OtherMachine[]) | null = null
   let mainWindow: BrowserWindow | null = null
+  const paneClose = createPaneCloseBroker()
   /** 30: a guest Mac's home (the start plan's guestUi); its web UI fills the main window under the strip. */
   let guestHome: Peer | null = null
   /** Shared mode (spec 2026-12-12 §10): the VPS whose web UI the switcher shows; hidden until it is picked. */
@@ -157,6 +166,8 @@ if (isSmoke(process.argv)) {
   let presence: Presence | null = null
   /** 29: the self-update loop; packaged builds only, created once the services run. */
   let updates: UpdateController | null = null
+  /** This app's new engine was downloaded after the start (maybe before the update loop runs): the next launch uses it. */
+  let engineWaiting = false
 
   /** The update state of a build that never updates (dev, no feed) or before the loop runs. */
   const quietUpdateState = (s: Services): UpdateState => ({ ...IDLE_UPDATE_STATE, current: app.getVersion(), autoDownload: s.prefs.get().autoDownloadUpdates })
@@ -165,6 +176,8 @@ if (isSmoke(process.argv)) {
   async function startUpdates(s: Services): Promise<void> {
     const feed = feedUrl()
     if (!app.isPackaged || !feed) return
+    const quit = new AbortController()
+    app.on('before-quit', () => quit.abort())
     const port = new DmgUpdaterPort({
       feedUrl: feed,
       currentVersion: app.getVersion(),
@@ -172,6 +185,18 @@ if (isSmoke(process.argv)) {
       exePath: app.getPath('exe'),
       fetch: (url, init) => net.fetch(url, { ...init, cache: 'no-store' }),
       openPath: (p) => shell.openPath(p),
+      // Built-in engine only (without one the state names no active pack and nothing is downloaded).
+      prepareEngine: async (lock, onPercent) => {
+        const layout = builtinLayout(app.getPath('userData'))
+        let shown = -1
+        const install = upgradeInstall(layout, quit.signal, (p) => {
+          const percent = p.phase === 'download' && p.total > 0 ? Math.floor((p.received / p.total) * 100) : shown
+          if (percent === shown) return
+          shown = percent
+          onPercent(percent)
+        })
+        await prefetchForUpdate({ layout, lock: parseLock(lock), install })
+      },
       quit: () => app.quit()
     })
     updates = createUpdateController({
@@ -186,9 +211,15 @@ if (isSmoke(process.argv)) {
       // The install quits the app: without this the close handler would only hide the main window.
       beforeInstall: () => {
         quitting = true
+      },
+      relaunch: () => {
+        quitting = true
+        app.relaunch()
+        app.quit()
       }
     })
     updates.start()
+    if (engineWaiting) updates.engineReady()
     app.on('before-quit', () => updates?.stop())
   }
   const presenceWiring = createPresenceWiring({
@@ -222,15 +253,40 @@ if (isSmoke(process.argv)) {
       guestView<WebContentsView>(
         {
           win,
-          createView: (webPreferences) => {
-            const view = new WebContentsView({ webPreferences })
+          createView: (webPreferences, desk) => {
+            const view = new WebContentsView({ webPreferences: desk ? { ...webPreferences, preload: join(import.meta.dirname, '../preload/vps-view.cjs') } : webPreferences })
+            if (desk)
+              serveVpsView(view.webContents.ipc, {
+                origin: new URL(peer.url).origin,
+                mainFrame: () => view.webContents.mainFrame,
+                info: async () => ({
+                  language: currentLanguage(),
+                  ownerName: currentOwnerName(),
+                  vps: { id: peer.id, name: peer.name },
+                  separate: !!readHomeState(join(app.getPath('userData'), 'homebase'))?.separate,
+                  hosts: await vpsViewHosts()
+                }),
+                go: (to) => {
+                  if (win.isDestroyed()) return
+                  win.webContents.focus()
+                  win.webContents.send(IPC.vpsViewGo, to)
+                },
+                ready: desk.ready,
+                closeResult: (id, handled) => paneClose.result(id, handled),
+                others: () => macForVps?.() ?? [],
+                openThere: (key) => {
+                  if (win.isDestroyed()) return
+                  win.webContents.focus()
+                  win.webContents.send(IPC.openItem, key)
+                }
+              })
             // Spec https pairing D17: a self-signed VPS is trusted by its pinned key only, and only in this partition.
             view.webContents.session.setCertificateVerifyProc(peer.address?.pin ? pinVerifyProc(peer.address.host, peer.address.pin) : null)
             setPermissions(view.webContents.session, (permission, frame) => allowViewPermission(permission, frame, peer.url))
             return view
           },
           openExternal: (url) => openExternalChecked(url),
-          pairUrl: async () => (await vpsApi({ userData: app.getPath('userData'), box: electronHost().secretBox }).pairingCode()).url,
+          pairUrl: async () => (await vpsApi({ userData: app.getPath('userData'), box: electronHost().secretBox }).pairingCode({ view: true })).url,
           viewName: () => `${hostname().replace(/\.local$/, '')} (view)`
         },
         peer
@@ -554,7 +610,10 @@ if (isSmoke(process.argv)) {
     const upgradeAbort = new AbortController()
     // Resume or apply a pack upgrade, start the engine on whatever pack is active, then fetch a new pinned pack in the
     // background (it applies at the next launch). Errors only log.
-    void runEngineUpgrade(s.engine, { layout: builtinLayout(app.getPath('userData')), lock: loadLock(), signal: upgradeAbort.signal, alone: s.importer && ((update, signal) => s.importer!.gate.update(update, signal)) }).catch((e) =>
+    void runEngineUpgrade(s.engine, { layout: builtinLayout(app.getPath('userData')), lock: loadLock(), signal: upgradeAbort.signal, alone: s.importer && ((update, signal) => s.importer!.gate.update(update, signal)), onWaiting: () => {
+      engineWaiting = true
+      updates?.engineReady()
+    } }).catch((e) =>
       console.error('Engine start failed:', e instanceof Error ? e.message : e)
     )
     let stopping: Promise<void> | null = null
@@ -606,14 +665,14 @@ if (isSmoke(process.argv)) {
    * Registered outside registerIpc: it must work in fallback mode too, as long as a window exists.
    */
   function installAppMenu(): void {
-    const broker = createPaneCloseBroker()
-    handleIpc(IPC.paneCloseResult, (id: unknown, handled: unknown) => broker.result(id, handled))
+    handleIpc(IPC.paneCloseResult, (id: unknown, handled: unknown) => paneClose.result(id, handled))
     const onClose = () => {
       const win = BrowserWindow.getFocusedWindow() ?? (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() ? mainWindow : null)
       if (!win) return
       if (isEdgeWindow(win)) return win.close() // it has no tabs to close first
-      broker.request({
-        send: (id) => win.webContents.send(IPC.paneCloseRequest, id),
+      paneClose.request({
+        // The VPS's page covers this window's own tabs: it closes its own.
+        send: (id) => void ((win === mainWindow && currentGuestView()?.send(VPS_VIEW.close, id)) || win.webContents.send(IPC.paneCloseRequest, id)),
         hide: () => {
           if (!win.isDestroyed()) win.close()
         }
@@ -774,6 +833,12 @@ if (isSmoke(process.argv)) {
         const shared = bootMacSync(s, app.getPath('userData'))
         if (plan.engine && s.engine.owned) startOwnedEngine(s)
         shared?.start()
+        // What waits on the VPS, for this Mac's lists; and this Mac's, for the VPS's page in the window.
+        const tellVps = (): void => void currentGuestView()?.send(VPS_VIEW.othersChanged, macForVps?.() ?? [])
+        const homeOf = createHome(s.http)
+        const work = machineWork({ profiles: () => listProfiles(join(s.engine.home(), 'profiles')), sessions: (profile) => s.chat.sessionsPage({ profile }), boards: () => homeOf.boards(), board: (slug) => homeOf.board(slug) }, { onChange: tellVps })
+        macForVps = () => macMachine(app.getPath('userData'), s.inbox.items(), (id) => botInfo(s.engine.home(), id).name, work())
+        s.inbox.on('changed', tellVps)
         syncConflictItem(s.inbox, plan.conflict)
         if (peerUnchecked) raiseHomebaseItem(s.inbox, 'peerUnchecked')
         else if (homebaseInUse) clearHomebaseItem(s.inbox, 'peerUnchecked')
@@ -796,6 +861,8 @@ if (isSmoke(process.argv)) {
         } catch (e) {
           console.error('the engine background start failed:', e)
         }
+        // After the background: its first answer is what the notifications compare with.
+        otherMachines()?.start()
         // Not on a Mac that only shows another machine's Nisso: it has no bots of its own.
         if (plan.background && !guestHome) {
           try {

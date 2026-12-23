@@ -83,3 +83,15 @@ test('a failure shows the app\'s own message', async () => {
   await mount(req({ stage: 'failed', error: { code: 'homebase.setup.auth', params: {} } }))
   expect(screen.getByRole('alert')).toHaveTextContent('The server did not accept the SSH key.')
 })
+
+test('ready, from scratch: nothing is said to be copied, and the install is told so', async () => {
+  const { api, arm } = await mount(req({ stage: 'ready', probe }))
+  await arm()
+  fireEvent.click(button('Start from scratch'))
+  expect(screen.queryByText(/This is copied to this server/)).toBeNull()
+  // The text under the button changed: the press is dead again for a moment.
+  expect(button('Install on this server')).toBeDisabled()
+  await arm()
+  fireEvent.click(button('Install on this server'))
+  await waitFor(() => expect(api.homebaseVpsSetupStart).toHaveBeenCalledWith(shown, undefined, true))
+})

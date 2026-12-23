@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { decodeError, LocalizedError } from '../../shared/i18n/errors'
 import { IPC } from '../../shared/ipc'
-import { onboardingHandlers } from './ipc'
+import { onboardingHandlers, providerHandlers } from './ipc'
 import type { OnboardingService } from './service'
 
 function fakeSvc() {
@@ -62,5 +62,34 @@ describe('onboardingHandlers', () => {
     const h = onboardingHandlers(fakeSvc() as unknown as OnboardingService, { providers: async () => ({ brands: [], others: [] }) })
     await expect(h[IPC.onboardingSaveKey](1, {})).rejects.toThrow(/onboarding\.keySaveFailed|onboarding\.keyEmpty/)
     await expect(h[IPC.onboardingFirstTask](null)).rejects.toThrow(/onboarding\.firstTaskFailed/)
+  })
+})
+
+describe('providerHandlers', () => {
+  const handlers = (send: (...a: unknown[]) => Promise<unknown>) => {
+    const admin = { setEnvKey: vi.fn(async () => undefined), setModel: vi.fn(async () => ({ ok: true })), modelOptions: vi.fn(async () => ({ providers: [] })) }
+    const http = { get: vi.fn(async () => ({ model: 'gemini-3.8-flash' })), send: vi.fn(send) }
+    const profile = (p?: string) => {
+      if (p !== undefined && !/^[a-z]+$/.test(p)) throw new LocalizedError('ipc.missingName')
+      return p ?? 'default'
+    }
+    return { admin, h: providerHandlers({ http, admin, profile } as never) }
+  }
+
+  it('a key goes to the named bot only; a bad bot name writes nothing', async () => {
+    const { admin, h } = handlers(async () => ({ ok: true, reachable: true }))
+    expect(await h[IPC.modelAddKey]('gemini', ' k ', 'writer')).toEqual({ provider: 'gemini', model: 'gemini-3.8-flash' })
+    expect(admin.setEnvKey).toHaveBeenCalledWith('GEMINI_API_KEY', 'k', 'writer')
+    expect(admin.setModel).toHaveBeenCalledWith('gemini', 'gemini-3.8-flash', true, 'writer')
+    await expect(h[IPC.modelAddKey]('gemini', 'k', '../x')).rejects.toThrow()
+    expect(admin.setEnvKey).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failure never carries the key', async () => {
+    const { admin, h } = handlers(async () => ({ ok: true, reachable: true }))
+    admin.setEnvKey.mockRejectedValueOnce(new Error('PUT failed: SECRET'))
+    const err = await h[IPC.modelAddKey]('gemini', 'SECRET', 'writer').catch((e: unknown) => e)
+    expect(decodeError(err)?.code).toBe('onboarding.keySaveFailed')
+    expect(String((err as Error).message)).not.toContain('SECRET')
   })
 })

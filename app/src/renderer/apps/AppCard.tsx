@@ -11,6 +11,7 @@ import type { Lang } from '../../shared/i18n'
 import { useT } from '../i18n/I18nProvider'
 import { dateTimeOf, whenLabel } from './appsUtil'
 import { Thumb } from './Thumb'
+import { appTabUrl } from './open-app'
 import { useAppActions } from './useAppActions'
 
 /** The title of a card, with the project that it is in. */
@@ -55,7 +56,8 @@ export function AppCard({ app, selected = false, readOnly = false, project, onSe
 
   const openTab = () => {
     if (readOnly) return
-    if (host && app.url) host.open({ kind: 'url', url: app.url, title: app.title })
+    const url = appTabUrl(app)
+    if (host && url) host.open({ kind: 'url', url, title: app.title })
     else act.open()
   }
   const onCardClick = (e: ReactMouseEvent<HTMLElement>) => {

@@ -52,6 +52,8 @@ const EngineLockSchema = z.object({
   packs: z.object({ 'darwin-arm64': PlatformPacksSchema.optional() }),
   /** The VPS server packs (absent in older locks and until a release pins them). */
   server: z.object({ 'linux-x64': ServerPackRefSchema.optional(), 'linux-arm64': ServerPackRefSchema.optional() }).optional(),
+  /** The Linux Hindsight packs, sent to a VPS only when this Mac uses Hindsight (absent in older locks). */
+  serverMemory: z.object({ 'linux-x64': PackRefSchema.optional(), 'linux-arm64': PackRefSchema.optional() }).optional(),
   /** Absent in older locks: no dictation then. */
   dictation: DictationPinSchema.optional()
 })
@@ -77,13 +79,15 @@ const TestLockSchema = EngineLockSchema.extend({
       memory: PackRefSchema.extend({ url: urlWith(['https:', 'file:']) }).nullable(),
       'memory-local': PackRefSchema.extend({ url: urlWith(['https:', 'file:']) }).nullable().optional()
     })
-  })
+  }),
+  server: z.object({ 'linux-x64': ServerPackRefSchema.extend({ url: urlWith(['https:', 'file:']) }).optional(), 'linux-arm64': ServerPackRefSchema.extend({ url: urlWith(['https:', 'file:']) }).optional() }).optional(),
+  serverMemory: z.object({ 'linux-x64': PackRefSchema.extend({ url: urlWith(['https:', 'file:']) }).optional(), 'linux-arm64': PackRefSchema.extend({ url: urlWith(['https:', 'file:']) }).optional() }).optional()
 })
 
 /** The bundled lock with a test build's packs pinned over it; the bundled lock alone when there is no test build. */
 export function lockWithTestBuild(lock: unknown, build: EngineTestBuild | null): EngineLock {
   if (!build) return parseLock(lock)
-  const r = TestLockSchema.safeParse({ ...(lock as object), packs: { 'darwin-arm64': build.packs } })
+  const r = TestLockSchema.safeParse({ ...(lock as object), packs: { 'darwin-arm64': build.packs }, ...(build.server ? { server: build.server } : {}), ...(build.serverMemory ? { serverMemory: build.serverMemory } : {}) })
   if (!r.success) throw new LocalizedError('engine.lockInvalid')
   return r.data
 }
@@ -119,5 +123,11 @@ export function packFor(
 /** The pinned server pack for a VPS of `arch` (preflight's `x64` / `arm64`); null when none is pinned or a placeholder. */
 export function serverPackFor(lock: EngineLock, arch: 'x64' | 'arm64'): ServerPackRef | null {
   const ref = lock.server?.[arch === 'x64' ? 'linux-x64' : 'linux-arm64'] ?? null
+  return ref && ref.sha256 !== PLACEHOLDER_SHA256 ? ref : null
+}
+
+/** The pinned Linux Hindsight pack for a VPS of `arch`; null when none is pinned (the VPS cannot run Hindsight then). */
+export function serverMemoryPackFor(lock: EngineLock, arch: 'x64' | 'arm64'): PackRef | null {
+  const ref = lock.serverMemory?.[arch === 'x64' ? 'linux-x64' : 'linux-arm64'] ?? null
   return ref && ref.sha256 !== PLACEHOLDER_SHA256 ? ref : null
 }

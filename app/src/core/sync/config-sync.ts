@@ -102,6 +102,9 @@ const STATE_FILE = 'config-state.json'
 const JOURNAL = 'apply.json'
 const OUTBOX = 'outbox'
 const TRASH = 'trash'
+/** One push stays small enough to arrive before its time is up on a slow line too: base64 characters and files. */
+export const PUSH_CHARS = 8 * 1024 * 1024
+const PUSH_FILES = 2000
 export const LOOP_LIMIT = 30
 export const LOOP_WINDOW_MS = 10 * 60_000
 export const TRASH_DAYS = 30
@@ -123,6 +126,31 @@ function writeJson(file: string, v: unknown): void {
   fs.mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
   fs.writeFileSync(`${file}.tmp`, JSON.stringify(v), { mode: 0o600 })
   fs.renameSync(`${file}.tmp`, file)
+}
+
+interface Queued {
+  at: number
+  files: PushFile[]
+  ops: PushOp[]
+  envBase: Record<string, Record<string, string>>
+}
+
+/** A push in parts, in order; the operations go with the first. A file larger than a part goes alone. */
+export function pushParts(q: Queued): Queued[] {
+  const parts: PushFile[][] = [[]]
+  let chars = 0
+  for (const f of q.files) {
+    const size = f.content?.length ?? 0
+    const part = parts[parts.length - 1]
+    if (part.length && (chars + size > PUSH_CHARS || part.length >= PUSH_FILES)) {
+      parts.push([f])
+      chars = size
+    } else {
+      part.push(f)
+      chars += size
+    }
+  }
+  return parts.map((files, i) => ({ ...q, files, ops: i ? [] : q.ops }))
 }
 
 function writeAtomic(file: string, data: Buffer | string, mode: number): void {
@@ -244,7 +272,7 @@ export function configSync(o: {
     for (const gone of st.bots) if (readable && !bots.includes(gone) && !renamedFrom.has(gone) && gone !== 'default') ops.push({ kind: 'delbot', profile: gone })
     const held = st.held && { ...st.held }
     for (const bot of bots) {
-      const { docs, tooBig } = readBotDocs(o.local.home(), bot, placesOf(bot))
+      const { docs, tooBig, own } = readBotDocs(o.local.home(), bot, placesOf(bot))
       const virtual = o.local.virtualDocs ? o.local.virtualDocs(bot) : []
       for (const v of virtual ?? []) docs.push({ path: docPath(bot, v.rel), content: v.content, sha256: sha256(v.content) })
       if (tooBig.length) ev.tooBig?.(bot, tooBig)
@@ -260,7 +288,7 @@ export function configSync(o: {
       }
       const prefix = `bot/${bot}/`
       for (const [path, base] of Object.entries(st.docs)) {
-        if (!path.startsWith(prefix) || seen.has(path) || base.sha256 === '' || tooBig.some((r) => path === prefix + r)) continue
+        if (!path.startsWith(prefix) || seen.has(path) || base.sha256 === '' || tooBig.some((r) => path === prefix + r) || own.some((d) => path.startsWith(prefix + d))) continue
         const rel = path.slice(prefix.length)
         if (isVirtualRel(rel) && o.local.virtualDeleted?.(bot, rel) === false) {
           lost.push(path)
@@ -315,24 +343,42 @@ export function configSync(o: {
     st.renames = []
   }
 
+  /** Puts a push in the outbox, in parts. The part names sort in order, and before a whole entry of the same name. */
+  function enqueue(name: string, parts: Queued[]): void {
+    parts.forEach((p, i) => writeJson(join(o.syncDir, OUTBOX, parts.length > 1 ? `${name}-${String(i).padStart(5, '0')}.json` : `${name}.json`), p))
+  }
+
   async function drainOutbox(): Promise<number> {
     const dir = join(o.syncDir, OUTBOX)
+    const list = (): string[] => fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort()
     let names: string[] = []
     try {
-      names = fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort()
+      names = list()
     } catch {
       return 0
     }
+    // An entry too large for one push (queued by an earlier version) is split first. Nothing of it was sent as parts
+    // while the whole one is still here, so a crash in between only does the split again.
+    for (const name of names) {
+      const file = join(dir, name)
+      if (fs.statSync(file).size <= PUSH_CHARS) continue
+      const parts = pushParts(JSON.parse(fs.readFileSync(file, 'utf8')) as Queued)
+      if (parts.length < 2) continue
+      enqueue(name.slice(0, -'.json'.length), parts)
+      fs.rmSync(file, { force: true })
+    }
+    names = list()
     let n = 0
     // B8: the queued saves of one file are a chain: each one's base is the rev the one before it got here.
     const chained = new Map<string, number>()
     for (const name of names) {
-      const q = JSON.parse(fs.readFileSync(join(dir, name), 'utf8')) as { at: number; files: PushFile[]; ops: PushOp[]; envBase: Record<string, Record<string, string>> }
+      const q = JSON.parse(fs.readFileSync(join(dir, name), 'utf8')) as Queued
       q.files = q.files.map((f) => (chained.has(f.path) ? { ...f, baseRev: chained.get(f.path)! } : f))
       const r = await o.hub.push(q.at, q.files, q.ops)
       for (const f of q.files) if (typeof r.revs[f.path] === 'number') chained.set(f.path, r.revs[f.path])
       recordPushed(q.files, r.revs, q.envBase)
       report(r)
+      save()
       fs.rmSync(join(dir, name), { force: true })
       n += q.files.length
     }
@@ -525,24 +571,30 @@ export function configSync(o: {
         const { files, ops, envBase, lost } = collect()
         if (files.length || ops.length) {
           const at = o.hub.now()
+          const parts = pushParts({ at, files, ops, envBase })
           try {
             // Still away (the outbox did not drain): this change waits behind the earlier ones.
             if (down) throw new HubUnreachable('outbox not drained')
-            const r = await o.hub.push(at, files, ops)
-            recordPushed(files, r.revs, envBase)
-            afterOps(ops)
-            report(r)
-            pushed += files.length
+            while (parts.length) {
+              const p = parts[0]
+              const r = await o.hub.push(at, p.files, p.ops)
+              parts.shift()
+              recordPushed(p.files, r.revs, envBase)
+              afterOps(p.ops)
+              report(r)
+              save()
+              pushed += p.files.length
+            }
           } catch (e) {
             if (!(e instanceof HubUnreachable)) throw e
             // §5.5 offline: queued in order; the state remembers the new hashes so nothing is queued twice.
-            writeJson(join(o.syncDir, OUTBOX, `${String(now()).padStart(15, '0')}.json`), { at, files, ops, envBase })
-            for (const f of files) {
+            enqueue(String(now()).padStart(15, '0'), parts)
+            for (const f of parts.flatMap((p) => p.files)) {
               const p = parseDocPath(f.path)
               if (p?.rel === ENV_DOC) st.env[p.profile] = { rev: st.env[p.profile]?.rev ?? 0, keys: envBase[p.profile] ?? {} }
               else st.docs[f.path] = { rev: st.docs[f.path]?.rev ?? 0, sha256: f.content === null ? '' : f.sha256 }
             }
-            afterOps(ops)
+            afterOps(parts.flatMap((p) => p.ops))
             queued = true
           }
         }

@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import { join } from 'node:path'
 import { nextOccurrences } from '../../renderer/cron/cronExpr'
 import { EngineHttpError } from '../../main/engine-api/http'
+import { updateCronJob } from '../cron-update'
 import { nissoProfileHome } from '../move/nisso'
 import { LocalizedError } from '../../shared/i18n/errors'
 import { missedRuns, type HeldJob, type MissedWatch } from './cron-missed'
@@ -91,8 +92,11 @@ export function intervalMs(schedule: string, from = new Date()): number | null {
 
 const runnable = (j: Record<string, unknown>): boolean => j.enabled !== false && j.state !== 'paused' && !j.paused_at
 
-/** Asking again would not change it. */
-const isRefusal = (e: unknown): boolean => e instanceof EngineHttpError && (e.status === 400 || e.status === 422)
+/**
+ * Asking again at once would not change it. A 500 counts: the engine answers, and fails on this very job. Thrown, it would
+ * stop every pass at this job, and nothing of the bots would come over any more; refused, only this job waits (`retry`).
+ */
+const isRefusal = (e: unknown): boolean => e instanceof EngineHttpError && (e.status === 400 || e.status === 422 || e.status === 500)
 
 /** The canonical definition of a job as it is on disk (sorted keys, so the hash does not move by itself). */
 export function jobDef(job: Record<string, unknown>, ownerPaused: boolean): CronDef {
@@ -1064,7 +1068,7 @@ export function httpCronApi(http: { get<T>(p: string, q?: Record<string, unknown
       if (!id) throw new Error('cron create: no id')
       return id
     },
-    update: async (profile, id, updates) => void (await http.send('PUT', job(id), { updates }, { profile })),
+    update: async (profile, id, updates) => void (await updateCronJob(http, id, updates, { profile })),
     pause: async (profile, id) => void (await http.send('POST', `${job(id)}/pause`, undefined, { profile })),
     resume: async (profile, id) => void (await http.send('POST', `${job(id)}/resume`, undefined, { profile })),
     remove: async (profile, id) => void (await http.send('DELETE', job(id), undefined, { profile })),

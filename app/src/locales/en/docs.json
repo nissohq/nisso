@@ -127,6 +127,8 @@
       "moved_other": "{{count}} items moved to {{name}}",
       "trashed_one": "{{count}} item moved to the Trash (you can bring it back from Finder).",
       "trashed_other": "{{count}} items moved to the Trash (you can bring them back from Finder).",
+      "trashedVps_one": "{{count}} item moved to the Trash of the VPS.",
+      "trashedVps_other": "{{count}} items moved to the Trash of the VPS.",
       "path": "Path",
       "favorite": "Favorite",
       "view": "View",

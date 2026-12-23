@@ -51,6 +51,8 @@ export interface RelayOptions {
   isHeld(profile: string): boolean
   /** "Use the browser" is on for the profile: otherwise the relay does not serve it at all (default: always). */
   enabledOf?(profile: string): boolean
+  /** The engine sent a command to the profile's browser (what it is for does not matter: the bot is at work). */
+  onCommand?(profile: string): void
   /** Called with the port actually bound when the stored one was busy. */
   onPortChange?(port: number): void
   /** Never gets the url or a secret. */
@@ -366,6 +368,7 @@ export async function startCdpRelay(opts: RelayOptions): Promise<CdpRelay> {
       return
     }
     if (typeof m.id !== 'number' && typeof m.id !== 'string') return
+    opts.onCommand?.(c.profile)
     const id = m.id
     const method = str(m.method)
     const params = obj(m.params)

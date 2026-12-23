@@ -20,6 +20,11 @@ export const EXCLUDED = ['CLAUDE.md', 'docs/']
 /** Never public wherever they are, even if somebody starts tracking them (their tests and build do not need them). */
 const FORBIDDEN = /(^|\/)(CLAUDE(\.local)?\.md|AGENTS\.md|HANDOFF\.md|\.claude|\.superpowers|superpowers|\.env(\.(?!example$)[^/]*)?|\.DS_Store|node_modules|[^/]+\.(p8|p12|pem|key|mobileprovision))(\/|$)/
 
+/** The certificate that the app is signed with, without its key: it is in every app that ships, and the build needs it. */
+const SIGNING_CERT = 'app/scripts/app-signing.cert.pem'
+const ONLY_A_CERT = /^-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+\n-----END CERTIFICATE-----\n?$/
+const isSigningCert = (p, data) => p === SIGNING_CERT && ONLY_A_CERT.test(data.toString('latin1'))
+
 /** The same image as in .github/workflows/ci.yml. */
 export const GITLEAKS = 'zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f'
 
@@ -59,7 +64,7 @@ export function findPrivate(files, priv = { emails: [], words: [] }) {
   const out = []
   const mask = (s) => `${s.slice(0, 2)}...${s.slice(s.indexOf('@'))}`
   for (const { path: p, data } of files) {
-    if (isExcluded(p) || FORBIDDEN.test(p)) out.push(`${p}: this path must not be exported`)
+    if (isExcluded(p) || (FORBIDDEN.test(p) && !isSigningCert(p, data))) out.push(`${p}: this path must not be exported`)
     const raw = data.toString('latin1').toLowerCase()
     for (const e of priv.emails) if (raw.includes(e.toLowerCase())) out.push(`${p}: an address that commits in this repository (${mask(e)})`)
     for (const w of priv.words) if (raw.includes(w.toLowerCase())) out.push(`${p}: the name of this computer's user or home folder`)

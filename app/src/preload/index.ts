@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { OtherMachine } from '../shared/machines-inbox'
 import { uploadFile } from './upload-file'
 import type { UpdateState } from '../shared/updates'
 import type { ChatEvent, ChatStatus, ServerRequest } from '../shared/chat'
@@ -11,7 +12,7 @@ import type { BrowserState } from '../shared/browser'
 import type { Lang } from '../shared/i18n/lang'
 import type { ScreenHoldInfo } from '../shared/screen'
 import type { EngineInfo, Progress } from '../shared/engine'
-import type { VpsSetupState } from '../shared/homebase'
+import type { MemoryHomeStatus, VpsUpdateStatus, VpsSetupState } from '../shared/homebase'
 import type { MoveProgress } from '../shared/move'
 import type { ImportState } from '../shared/importer'
 import type { OnboardingState } from '../shared/onboarding'
@@ -19,6 +20,7 @@ import type { SharingOverview } from '../shared/sharing-host'
 import type { ConnectionView, ToolQuestion } from '../shared/sharing-guest'
 import { isEdgeTarget, type EdgeState } from '../shared/edge'
 import type { AppPrefs } from '../shared/admin'
+import type { VpsViewTo } from '../shared/vps-view'
 import { mediaUrlOf } from '../shared/media'
 import { IPC, type ConnState, type NissoApi, type PresenceInfo } from '../shared/ipc'
 
@@ -365,16 +367,32 @@ const nisso: NissoApi = {
   homebaseHandsRevoke: () => ipcRenderer.invoke(IPC.homebaseHandsRevoke),
   homebaseOpenRemoteLogin: () => ipcRenderer.invoke(IPC.homebaseOpenRemoteLogin),
   homebaseDeleteResting: () => ipcRenderer.invoke(IPC.homebaseDeleteResting),
-  homebaseGuestView: (show) => ipcRenderer.invoke(IPC.homebaseGuestView, show),
+  homebaseGuestView: (show, left) => ipcRenderer.invoke(IPC.homebaseGuestView, show, left),
+  homebaseVpsClaudeStatus: () => ipcRenderer.invoke(IPC.homebaseVpsClaudeStatus),
+  homebaseVpsClaudeLogin: () => ipcRenderer.invoke(IPC.homebaseVpsClaudeLogin),
+  homebaseVpsClaudeCancel: () => ipcRenderer.invoke(IPC.homebaseVpsClaudeCancel),
+  homebaseVpsClaudeCode: (code) => ipcRenderer.invoke(IPC.homebaseVpsClaudeCode, code),
+  homebaseVpsClaudeOpen: () => ipcRenderer.invoke(IPC.homebaseVpsClaudeOpen),
+  homebaseOwnVps: (op, arg) => ipcRenderer.invoke(IPC.homebaseOwnVps, op, arg),
   homebasePeerReachable: (id) => ipcRenderer.invoke(IPC.homebasePeerReachable, id),
   homebaseRebuildVps: (confirm, keep) => ipcRenderer.invoke(IPC.homebaseRebuildVps, confirm, keep),
   homebaseUpdateVps: () => ipcRenderer.invoke(IPC.homebaseUpdateVps),
+  homebaseMemory: () => ipcRenderer.invoke(IPC.homebaseMemory),
+  onVpsViewGo: (cb) => subscribe<[VpsViewTo]>(IPC.vpsViewGo, (to) => cb(to)),
+  onHomebaseMemory: (cb) => subscribe<[MemoryHomeStatus | null]>(IPC.homebaseMemoryChanged, (s) => cb(s)),
+  homebaseMemoryMove: (to, without) => ipcRenderer.invoke(IPC.homebaseMemoryMove, to, without),
+  homebaseMemoryRetry: () => ipcRenderer.invoke(IPC.homebaseMemoryRetry),
+  homebaseVpsUpdate: () => ipcRenderer.invoke(IPC.homebaseVpsUpdate),
+  onHomebaseVpsUpdate: (cb) => subscribe<[VpsUpdateStatus]>(IPC.homebaseVpsUpdateChanged, (s) => cb(s)),
+  homebaseGuestOpen: (key) => ipcRenderer.invoke(IPC.homebaseGuestOpen, key),
+  othersInbox: () => ipcRenderer.invoke(IPC.othersInbox),
+  onOthersInbox: (cb) => subscribe<[OtherMachine[]]>(IPC.othersInboxChanged, (m) => cb(m)),
   homebaseVpsHostKey: (host) => ipcRenderer.invoke(IPC.homebaseVpsHostKey, host),
   homebaseProbeVps: (o) => ipcRenderer.invoke(IPC.homebaseProbeVps, o),
   homebaseVpsSetup: () => ipcRenderer.invoke(IPC.homebaseVpsSetup),
   onHomebaseVpsSetup: (cb) => subscribe<[VpsSetupState]>(IPC.homebaseVpsSetupChanged, (s) => cb(s)),
   homebaseVpsSetupConfirm: (shown) => ipcRenderer.invoke(IPC.homebaseVpsSetupConfirm, shown),
-  homebaseVpsSetupStart: (shown, keep) => ipcRenderer.invoke(IPC.homebaseVpsSetupStart, shown, keep),
+  homebaseVpsSetupStart: (shown, keep, fresh) => ipcRenderer.invoke(IPC.homebaseVpsSetupStart, shown, keep, fresh),
   homebaseVpsSetupCancel: (id) => ipcRenderer.invoke(IPC.homebaseVpsSetupCancel, id),
   homebaseVpsEdge: () => ipcRenderer.invoke(IPC.homebaseVpsEdge),
   homebaseVpsPairCode: () => ipcRenderer.invoke(IPC.homebaseVpsPairCode),
@@ -405,6 +423,11 @@ const nisso: NissoApi = {
   onboardingAdvance: (p) => ipcRenderer.invoke(IPC.onboardingAdvance, p),
   onboardingBack: () => ipcRenderer.invoke(IPC.onboardingBack),
   onboardingProviders: () => ipcRenderer.invoke(IPC.onboardingProviders),
+  onboardingUseLocal: (choice) => ipcRenderer.invoke(IPC.onboardingUseLocal, choice),
+  localServers: () => ipcRenderer.invoke(IPC.localServers),
+  localProbe: (url, key) => ipcRenderer.invoke(IPC.localProbe, url, key),
+  modelAddKey: (provider, key, profile) => ipcRenderer.invoke(IPC.modelAddKey, provider, key, profile),
+  modelUseLocal: (choice, profile) => ipcRenderer.invoke(IPC.modelUseLocal, choice, profile),
   onboardingSaveKey: (provider, key) => ipcRenderer.invoke(IPC.onboardingSaveKey, provider, key),
   onboardingClaudeStatus: () => ipcRenderer.invoke(IPC.onboardingClaudeStatus),
   onboardingClaudeLogin: () => ipcRenderer.invoke(IPC.onboardingClaudeLogin),

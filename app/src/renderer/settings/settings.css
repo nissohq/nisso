@@ -105,6 +105,7 @@
 .st-pair img { border-radius: var(--r-lg); background: #fff; }
 .st-pair > div { flex: 1 1 180px; min-width: 0; }
 .st-pair-code { margin: 0; white-space: nowrap; font: var(--fw-semibold) 22px var(--mono); letter-spacing: .08em; }
+.st-pair-link { margin: 6px 0 8px; font: 12px/1.45 var(--mono); overflow-wrap: anywhere; user-select: all; }
 .st-pair-owner { margin-top: 8px; color: var(--foreground); }
 .st-preview { font-size: var(--chat-font-size, 13px); }
 

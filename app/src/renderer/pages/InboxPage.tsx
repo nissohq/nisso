@@ -112,7 +112,8 @@ export function InboxPage({ items, selectedKey, onSelect }: Props) {
   const groups = groupInbox(items.filter((i) => isChosen(ofItem(i))), nowS)
   // A to-do pages over For you only, an info item over Activity only (so "i / n" matches the sidebar count).
   const selectedIsTodo = !!selected && groups.todo.some((i) => i.key === selected.key)
-  const keys = (selectedIsTodo ? groups.todo : groups.info).map((i) => i.key)
+  // Another machine's items open there: paging stays here.
+  const keys = (selectedIsTodo ? groups.todo : groups.info).filter((i) => !i.machine).map((i) => i.key)
   const idx = selected ? keys.indexOf(selected.key) : -1
   // After a reply the item resolves; we move on to the next to-do, or back to the list when none is left.
   const advanced = useRef(false)
@@ -123,7 +124,7 @@ export function InboxPage({ items, selectedKey, onSelect }: Props) {
     return () => clearTimeout(timer)
   }, [sent])
   const advance = (message: string) => {
-    const todo = groups.todo.map((i) => i.key)
+    const todo = groups.todo.filter((i) => !i.machine).map((i) => i.key)
     const at = selected ? todo.indexOf(selected.key) : -1
     const next = at >= 0 ? todo[at + 1] : todo.find((k) => k !== selected?.key)
     setSent(message)
@@ -225,7 +226,7 @@ export function InboxPage({ items, selectedKey, onSelect }: Props) {
         onSelect={(key, opts) => {
           const item = items.find((i) => i.key === key)
           // Cmd+click still opens it as a tab; a plain click opens it in place.
-          if (opts && item) pane.open({ kind: 'item', itemKey: key, title: item.title }, opts)
+          if (opts && item && !item.machine) pane.open({ kind: 'item', itemKey: key, title: item.title }, opts)
           else onSelect(key)
         }}
         onDismissAll={(ks) => {

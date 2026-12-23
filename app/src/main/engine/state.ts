@@ -23,7 +23,12 @@ const EngineStateSchema = z.object({
   memoryLocal: z.object({ active: id }).default({ active: null }),
   /** postgres: the engine pg0's port, picked once and passed explicitly; llmBridge: the built-in Hindsight's LLM bridge
    * (older files: neither). */
-  ports: z.object({ serve: port, hindsight: port, postgres: port.default(null), llmBridge: port.default(null) }),
+  ports: z.object({
+    serve: port, hindsight: port, postgres: port.default(null), llmBridge: port.default(null),
+    /** The memory on two machines (core/memhome): Hindsight behind the gate, the other machine's gate and Postgres through
+     * the tunnel. */
+    hindsightInner: port.default(null), peerGate: port.default(null), peerPostgres: port.default(null)
+  }),
   lastHealthyAt: z.number().nullable(),
   /** The pinned core pack that was rolled back: never retried automatically (older files: none). */
   upgradeFailed: z.object({ target: z.string(), failedAt: z.number() }).nullable().default(null),
@@ -38,7 +43,7 @@ export interface EngineState {
   core: { active: string | null; previous: string | null; activatedAt: number | null; verifying: string | null; snapshot: string | null; rollingBack: boolean }
   memory: { active: string | null }
   memoryLocal: { active: string | null }
-  ports: { serve: number | null; hindsight: number | null; postgres: number | null; llmBridge: number | null }
+  ports: { serve: number | null; hindsight: number | null; postgres: number | null; llmBridge: number | null; hindsightInner: number | null; peerGate: number | null; peerPostgres: number | null }
   lastHealthyAt: number | null
   upgradeFailed: { target: string; failedAt: number } | null
   children: ChildRecord[]
@@ -48,7 +53,7 @@ export const defaultEngineState = (): EngineState => ({
   core: { active: null, previous: null, activatedAt: null, verifying: null, snapshot: null, rollingBack: false },
   memory: { active: null },
   memoryLocal: { active: null },
-  ports: { serve: null, hindsight: null, postgres: null, llmBridge: null },
+  ports: { serve: null, hindsight: null, postgres: null, llmBridge: null, hindsightInner: null, peerGate: null, peerPostgres: null },
   lastHealthyAt: null,
   upgradeFailed: null,
   children: []

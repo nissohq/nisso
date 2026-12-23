@@ -35,10 +35,35 @@
       "stuck": "Elakadt"
     },
     "pair": {
-      "title": "Telefon párosítása",
+      "title": "Csatlakoztasd a telefonodat",
+      "lead": "Írd be a párosító kódot, és a botjaid a telefonodon is elérhetők.",
+      "leadComputer": "A botjaidat a telefonodról is eléred. Ehhez egy párosító kód kell, amelyet a Maceden a {{product}} ad.",
+      "homeScreenTitle": "Tedd ki a főképernyőre",
       "homeScreenHint": "Add hozzá a főképernyőhöz: Megosztás → Főképernyőhöz adás, majd nyisd meg onnan.",
+      "codeTitle": "Kérj párosító kódot",
+      "codeVps": "VPS-hez: a Mac {{product}} appjában Beállítások › Otthon › Telefon párosítása.",
+      "codeMac": "Machez: Beállítások › Telefon › Telefon párosítása.",
+      "scanTitle": "Olvasd be a telefonnal",
+      "scanHint": "A {{product}} QR-kódot mutat: olvasd be a telefon kamerájával. A VPS-nél a link is ott van, másolható.",
+      "enterTitle": "Írd be a kódot",
+      "linkCode": "A linkedben lévő kódot beírtam. A főképernyőről megnyitva újra kell majd: {{code}}",
+      "facts": "A kód öt percig él, és egyszer használható.",
+      "power": "A párosított eszköz teljes hozzáférést kap, ezért csak a sajátodat párosítsd. Bármikor visszavonhatod ugyanott, ahol a kódot kérted.",
+      "addressTitle": "Ez az oldal a telefonodon",
+      "addressHint": "A QR-kód csak ezt a címet nyitja meg. Kód nincs benne, mert ezt az oldalt bárki megnyithatja.",
+      "addressQr": "QR-kód ennek az oldalnak a címével",
+      "copy": "Cím másolása",
+      "copied": "Másolva",
+      "computerTitle": "Ezt a böngészőt párosítanád?",
       "code": "Párosítási kód",
-      "submit": "Párosítás"
+      "submit": "Párosítás",
+      "view": {
+        "title": "A Mac nem tudott belépni a VPS-re",
+        "lead": "A VPS elérhető. Nyisd meg bal oldalt a Kapcsolat és beállítás oldalt: ott egy gombbal újra összekötheted a két gépet.",
+        "connecting": "Kapcsolódás…",
+        "connectingHint": "A Mac most csatlakozik a VPS-hez.",
+        "retry": "Újrapróbálom"
+      }
     },
     "push": {
       "title": "Értesítések",

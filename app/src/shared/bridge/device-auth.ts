@@ -59,7 +59,7 @@ const OFFLINE = encodeError('mobile.macOffline')
 
 /** `/pair#code=XXXX-XXXX[&kind=view&name=…]`; null on any other page. */
 export function readPairLink(l: { pathname: string; hash: string }): { code: string; kind: 'phone' | 'view'; name: string } | null {
-  if (l.pathname !== '/pair') return null
+  if (l.pathname !== '/pair' && l.pathname !== '/desktop.html') return null
   const q = new URLSearchParams(l.hash.replace(/^#/, ''))
   const code = (q.get('code') ?? '').toUpperCase()
   if (!/^[0-9A-Z]{4}-?[0-9A-Z]{4}$/.test(code)) return null

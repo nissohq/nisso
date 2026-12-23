@@ -38,7 +38,12 @@ export const INSTALL_STEP_KEYS = {
   packages: 'homebase.install.packages',
   edge: 'homebase.install.edge',
   device: 'homebase.install.device',
-  reach: 'homebase.install.reach'
+  reach: 'homebase.install.reach',
+  /** Only with Hindsight: its pack, then the memories (core/memhome). */
+  memoryPack: 'homebase.install.memoryPack',
+  /** The VPS's own browser (core/vps/browser.ts). */
+  browser: 'homebase.install.browser',
+  memory: 'homebase.install.memory'
 } as const
 
 const HOSTNAME = /^[a-z0-9](?:[a-z0-9-]{0,40}[a-z0-9])?$/
@@ -57,6 +62,17 @@ export const COEXIST_CHECK =
   'case "$s" in *\'"443"\'*|*\':443"\'*) case "$s" in *"$ours"*) ;; *) echo "tailscale serve already publishes HTTPS port 443 on this server; Nisso will not replace it" >&2; exit 3 ;; esac ;; esac; fi; ' +
   'if command -v ss >/dev/null 2>&1; then l=$(ss -Hltn 2>/dev/null | awk \'{print $4}\'); for p in "$@"; do ' +
   'if printf "%s\\n" "$l" | grep -Eq "[:.]$p\\$"; then echo "port $p is already in use on this server" >&2; exit 3; fi; done; fi'
+
+/**
+ * An install that was cut off, or one being made again: Nisso's own services stop first, so its own ports do not count as
+ * taken and nothing runs while its files are replaced. $1 = the app id.
+ */
+export const STOP_OWN =
+  'for u in edge gateway engine hindsight brain; do if [ -f "/etc/systemd/system/$1-$u.service" ]; then systemctl stop "$1-$u.service" || true; fi; done'
+/** The VPS user, once. */
+const ADD_USER = 'id -u "$1" >/dev/null 2>&1 || exec useradd --system --create-home "$1"'
+/** The key of the Mac's hands, once. */
+const HANDS_KEY = 'test -f "$1" || ssh-keygen -q -t ed25519 -N "" -f "$1"'
 
 /** Spec https pairing §7.2: our fixed loopback ports must be free (no Tailscale check: nothing is published by serve). */
 export const PORTS_CHECK =
@@ -133,8 +149,9 @@ export function installPlan(o: {
   const asUser = (...argv: string[]) => ['runuser', '-u', VPS_USER, '--', ...argv]
   const bridge = `http://127.0.0.1:${VPS_PORTS.bridge}`
   return [
+    { label: K.check, argv: ['sh', '-c', STOP_OWN, 'sh', o.appId] },
     { label: K.check, argv: ['sh', '-c', COEXIST_CHECK, 'sh', bridge, ...Object.values(VPS_PORTS).map(String)] },
-    { label: K.user, argv: ['useradd', '--system', '--create-home', VPS_USER] },
+    { label: K.user, argv: ['sh', '-c', ADD_USER, 'sh', VPS_USER] },
     // The official apt repository (https://pkgs.tailscale.com), for this distro and codename; skipped when Tailscale is there.
     { label: K.tailscale, argv: ['sh', '-c', TAILSCALE_REPO] },
     { label: K.tailscale, argv: ['apt-get', 'update'] },
@@ -151,7 +168,7 @@ export function installPlan(o: {
     // Only the bridge is published; the MCP serves the VPS's own bots on loopback.
     { label: K.serve, argv: ['tailscale', 'serve', '--bg', '--https=443', bridge] },
     { label: K.handsKey, argv: ['install', '-d', '-m', '0700', '-o', VPS_USER, '-g', VPS_USER, `${VPS_PATHS.root}/.ssh`] },
-    { label: K.handsKey, argv: asUser('ssh-keygen', '-t', 'ed25519', '-N', '', '-f', VPS_PATHS.handsKey) },
+    { label: K.handsKey, argv: asUser('sh', '-c', HANDS_KEY, 'sh', VPS_PATHS.handsKey) },
     // Checked before it is installed: a bad drop-in never reaches /etc/sudoers.d.
     { label: K.sudoers, argv: ['visudo', '-cf', sudoersSrc] },
     { label: K.sudoers, argv: ['install', '-m', '0440', sudoersSrc, `/etc/sudoers.d/${o.appId}`] },
@@ -251,8 +268,9 @@ function httpsPlan(o: Parameters<typeof installPlan>[0]): InstallStep[] {
   const asUser = (...argv: string[]) => ['runuser', '-u', VPS_USER, '--', ...argv]
   const loopback = [...Object.values(VPS_PORTS), PUBLIC_LISTENER_PORT].map(String)
   return [
+    { label: K.check, argv: ['sh', '-c', STOP_OWN, 'sh', o.appId] },
     { label: K.check, argv: ['sh', '-c', PORTS_CHECK, 'sh', ...loopback] },
-    { label: K.user, argv: ['useradd', '--system', '--create-home', VPS_USER] },
+    { label: K.user, argv: ['sh', '-c', ADD_USER, 'sh', VPS_USER] },
     { label: K.packages, argv: ['apt-get', 'update'] },
     // libatomic1: the server pack's Node links it; minimal Debian images lack it.
     { label: K.packages, argv: ['apt-get', 'install', '-y', '--no-upgrade', 'ufw', 'zstd', 'libatomic1'] },
@@ -265,7 +283,7 @@ function httpsPlan(o: Parameters<typeof installPlan>[0]): InstallStep[] {
     { label: K.units, argv: ['systemctl', 'enable', '--now', `${o.appId}-brain.service`] },
     { label: K.edge, argv: ['systemctl', 'enable', '--now', `${o.appId}-edge.service`] },
     { label: K.handsKey, argv: ['install', '-d', '-m', '0700', '-o', VPS_USER, '-g', VPS_USER, `${VPS_PATHS.root}/.ssh`] },
-    { label: K.handsKey, argv: asUser('sh', '-c', 'test -f "$1" || ssh-keygen -q -t ed25519 -N "" -f "$1"', 'sh', VPS_PATHS.handsKey) },
+    { label: K.handsKey, argv: asUser('sh', '-c', HANDS_KEY, 'sh', VPS_PATHS.handsKey) },
     { label: K.sudoers, argv: ['visudo', '-cf', sudoersSrc] },
     { label: K.sudoers, argv: ['install', '-m', '0440', sudoersSrc, `/etc/sudoers.d/${o.appId}`] }
   ]

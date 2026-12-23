@@ -11,7 +11,11 @@
       "notes": "What's new?",
       "later": "Later",
       "restart": "Restart now",
-      "manual": "Nisso cannot update itself in this folder, so the new version was opened. Drag the Nisso icon to the Applications folder."
+      "manual": "Nisso cannot update itself in this folder, so the new version was opened. Drag the Nisso icon to the Applications folder.",
+      "downloadingEngine": "Downloading the engine it needs ({{version}})… {{percent}}%",
+      "readyEngineLater": "The new engine could not be downloaded now. Nisso fetches it after the restart, then asks for one more.",
+      "engineTitle": "The new engine has arrived too.",
+      "engineBody": "After a restart the bots work with it. The switch can take a few minutes."
     },
     "pill": "New version",
     "pillLabel": "New Nisso version: open Updates",
@@ -34,14 +38,17 @@
         "idle": "This is the latest version. Last checked: {{time}}.",
         "never": "This is the latest version I know of. Not checked yet.",
         "error": "Could not check right now. I'll try again later.",
-        "disabled": "This Nisso does not update itself (development build)."
+        "disabled": "This Nisso does not update itself (development build).",
+        "downloadingEngine": "Downloading the engine it needs ({{version}})… {{percent}}%",
+        "readyEngineLater": "New version ready: {{version}}. Its engine could not be downloaded now, so one more restart will be needed.",
+        "engineReady": "The new engine has arrived too. One restart and it runs."
       },
       "check": "Check for updates",
       "restart": "Restart and update",
       "download": "Download",
       "autoTitle": "Automatic download",
       "auto": "Download updates automatically",
-      "autoDesc": "Nisso checks for a new version a few times a day and downloads it in the background. It installs only when you restart.",
+      "autoDesc": "Nisso checks for a new version a few times a day and downloads it in the background, together with its engine. It installs only when you restart.",
       "autoFailed": "Could not save the setting.",
       "notesTitle": "What's new in {{version}}?"
     }

@@ -15,7 +15,7 @@ afterEach(() => {
   for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true })
 })
 
-function setup(code = 0) {
+function setup(code = 0, plugins = false) {
   const d = fs.realpathSync(fs.mkdtempSync(join(os.tmpdir(), 'systemd-engine-')))
   dirs.push(d)
   const layout = builtinLayout(d)
@@ -32,10 +32,22 @@ function setup(code = 0) {
     calls.push({ file, args, env: o.env, cwd: o.cwd })
     return { code, stdout: 'ok', stderr: code ? 'boom' : '' }
   }
-  return { d, layout, pack, calls, engine: systemdEngine({ layout, exec, appId: 'hermesapp' }) }
+  return { d, layout, pack, calls, engine: systemdEngine({ layout, exec, appId: 'hermesapp', ...(plugins ? { providerPluginsDir: join(process.cwd(), 'engine/plugins') } : {}) }) }
 }
 
 describe('systemd engine', () => {
+  it('puts the app\'s providers into the bots\' homes at a start, and into a bot that has just come', async () => {
+    const { layout, engine, d, calls } = setup(0, true)
+    const has = (home: string) => fs.existsSync(join(home, 'plugins/model-providers/claude-subscription-directsdk/plugin.yaml')) || fs.readdirSync(join(home, 'plugins'), { recursive: true }).some((f) => String(f).endsWith('claude-subscription-directsdk/plugin.yaml'))
+    fs.mkdirSync(layout.home, { recursive: true })
+    await engine.start()
+    expect(has(layout.home), d).toBe(true)
+    fs.mkdirSync(join(layout.home, 'profiles/kati'), { recursive: true })
+    await engine.cli(['profile', 'create', 'kati', '--no-alias'])
+    expect(calls.at(-1)!.args[0]).toBe('profile')
+    expect(has(join(layout.home, 'profiles/kati'))).toBe(true)
+  })
+
   it('systemd engine maps start/stop/cli to the expected argv', async () => {
     const { layout, pack, calls, engine } = setup()
     expect(engine.mode).toBe('builtin')
@@ -59,6 +71,11 @@ describe('systemd engine', () => {
     expect(calls[0].file).toBe(join(pack, 'bin/hermes'))
     expect(calls[0].args).toEqual(['skills', 'list'])
     expect(calls[0].env?.HERMES_HOME).toBe(layout.home)
+    // The same command for a terminal (the vault's hidden password prompt).
+    const c = engine.cliCommand!()!
+    expect(c.file).toBe(join(pack, 'bin/hermes'))
+    expect(c.cwd).toBe(layout.home)
+    expect(c.env.HERMES_HOME).toBe(layout.home)
     expect(await engine.baseUrl()).toBe('http://127.0.0.1:47123')
     expect(await engine.hindsight('coder')).toEqual({ apiUrl: 'http://127.0.0.1:47124', bankId: 'coder-default' })
     expect(await engine.version()).toEqual({ engine: '1.0.0', hindsight: null })

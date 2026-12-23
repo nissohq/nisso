@@ -10,7 +10,7 @@ import { configSync, sweepTrash, type ConfigHub, type ConfigSync } from './confi
 import type { ConflictRow } from './doc-store'
 import { botDeleted, botRenamed } from './guard'
 import { looksMacOnly, parseDocPath, PROJECT_DOC, readMcpServers } from './docs'
-import { KANBAN_SWITCH, PROJECTS_BOT, PROJECTS_SWITCH, QUESTIONS_SWITCH, type ProjectSync } from './project-sync'
+import { KANBAN_SWITCH, OWNER_DOC, PROJECTS_BOT, PROJECTS_SWITCH, QUESTIONS_SWITCH, type ProjectSync } from './project-sync'
 
 /** What a machine's engine offers the config sync: its home and the profile commands (create, rename). */
 export interface ConfigEngine {
@@ -61,8 +61,8 @@ export function engineConfigSync(o: {
    * a missed run is raised by the home's last-seen time alone (see `missedRuns`).
    */
   watch?: () => MissedWatch
-  /** Told after the other machine renamed or deleted a bot (null: nobody here needs to know). */
-  bots: { renamed(from: string, to: string): void; deleted(bot: string): void } | null
+  /** Told after the other machine made, renamed or deleted a bot (null: nobody here needs to know). */
+  bots: { created?(bot: string): void; renamed(from: string, to: string): void; deleted(bot: string): void } | null
   log?: (m: string) => void
 }): ConfigSync & { sweep(): void; gate(g?: { push?: boolean }): Promise<void> } {
   const log = o.log ?? ((m: string) => console.info(`[sync] ${m}`))
@@ -85,6 +85,7 @@ export function engineConfigSync(o: {
       async createProfile(profile) {
         const r = await o.engine.cli(['profile', 'create', profile, '--no-alias', '--no-credentials'])
         if (r.code !== 0) throw new LocalizedError('engine.profileCreateFailed', { name: profile })
+        o.bots?.created?.(profile)
       },
       async renameProfile(from, to) {
         const r = await o.engine.cli(['profile', 'rename', from, to])
@@ -197,6 +198,7 @@ export function conflictViews(rows: ConflictRow[], syncDir: string, kindOf: (id:
     if (!id) return { file: rel.replace('#', ' › ') }
     if (id === QUESTIONS_SWITCH) return { file: '', about: 'questionsSwitch' }
     if (id === KANBAN_SWITCH) return { file: '', about: 'kanbanSwitch' }
+    if (id === OWNER_DOC) return { file: '', about: 'owner' }
     return id === PROJECTS_SWITCH ? { file: '', about: 'projectsSwitch' } : { file: projectName(id) ?? '', about: 'project' }
   }
   const done = new Set(readDone(syncDir))

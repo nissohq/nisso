@@ -35,6 +35,7 @@ export const CSS_FILES: string[] = [
   'onboarding/onboarding.css',
   'importer/importer.css',
   'homebase/guest-strip.css',
+  'homebase/vps-shell.css',
   'homebase/vps-setup.css',
   'machines/machines.css',
   'projects/projects.css',

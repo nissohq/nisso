@@ -82,7 +82,7 @@ export interface RemoteBot {
   name: string
 }
 
-export const hostOf = (c: ConnectionView | null): string => c?.hostName || translateLive('guest.someHost')
+export const hostOf = (c: Pick<ConnectionView, 'hostName'> | null): string => c?.hostName || translateLive('guest.someHost')
 
 /** The lent bot of a remote id. */
 export function useRemoteBot(profile: string): RemoteBot {
@@ -118,7 +118,7 @@ export function useQuotaWatch(connection: string | null): void {
 export const validTime = (ms: number | null | undefined): number | null => (typeof ms === 'number' && ms >= 0 && ms <= MAX_TIME ? ms : null)
 
 /** It never let this machine in: the host refused, or never answered. */
-export const neverJoined = (c: ConnectionView): boolean => c.state === 'ended' && !c.hostName
+export const neverJoined = (c: Pick<ConnectionView, 'state' | 'hostName'>): boolean => c.state === 'ended' && !c.hostName
 
 /** Draws again every half minute: for what says how long ago something was. */
 export function useNow(): number {

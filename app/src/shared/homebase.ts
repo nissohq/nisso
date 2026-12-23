@@ -59,12 +59,21 @@ export interface HomeState {
   /** When this machine became home (ms since epoch). */
   since: number
   peers: Peer[]
+  /**
+   * The VPS has a Nisso of its own ("from scratch"): both machines run, and nothing is shared, neither the bots nor the
+   * memory. The two are never paired for the sync, so there is no way for one to change the other. `memory`: what was
+   * installed there, whatever this Mac uses.
+   */
+  separate?: { memory: import('./engine').MemoryBackend }
 }
 
 export type Role = 'home' | 'guest' | 'conflict'
 
 /** The mode a state is in: a v1 file (no `mode`) is `move`. */
 export const homeMode = (s: Pick<HomeState, 'mode'> | null | undefined): HomeMode => (s?.mode === 'shared' ? 'shared' : 'move')
+
+/** Both machines run and hold the same bots and memory: what a sync, a copy or a rebuild needs. */
+export const sharesBots = (s: Pick<HomeState, 'mode' | 'separate'> | null | undefined): boolean => homeMode(s) === 'shared' && !s?.separate
 
 /** Settings › Home (Mac-only). External mode: everything null/empty (nothing is read). */
 export interface HomebaseInfo {
@@ -80,6 +89,8 @@ export interface HomebaseInfo {
   corrupt: boolean
   /** `shared` once a VPS was added in shared mode; null without a home.json. */
   homeMode: HomeMode | null
+  /** The VPS has bots, keys and a memory of its own. */
+  separate?: boolean
 }
 
 /** "Add a VPS": the Tailscale auth key (tailnet only) goes to one install step's stdin and is then dropped. */
@@ -102,6 +113,32 @@ export interface AddVpsInput {
   keep?: 'mac' | 'vps'
   /** The SSH host key fingerprint the owner compared and confirmed (`SHA256:…`); needed once per server. */
   hostKey?: string
+  /** From scratch: the VPS gets a Nisso of its own instead of this Mac's bots, and stays apart from it. */
+  fresh?: boolean
+  /** Only with Hindsight: where the memory lives once both have it (default this Mac, where it is now). */
+  memoryHome?: 'mac' | 'vps'
+}
+
+/**
+ * The VPS's server parts against the ones this Mac carries. 'waiting': they go there by themselves once no bot works on it;
+ * 'manual': an older server that cannot say so, the owner starts it; 'failed': it is tried again.
+ */
+export type VpsUpdateStatus = 'current' | 'waiting' | 'updating' | 'failed' | 'manual'
+
+/** The Hindsight memory on two machines (core/memhome), for Settings › Home. */
+export interface MemoryHomeStatus {
+  /** null: the VPS has no copy yet. */
+  home: 'mac' | 'vps' | null
+  /** The connection between the two memories is up. */
+  /** A switch was broken off: writes wait until the other machine is back, or the owner goes on without it. */
+  held: boolean
+  connected: boolean
+  /** What is being done now: `homebase.memory.step.<step>`. */
+  step: string | null
+  /** Things said here that wait for the memory's home. */
+  waiting: number
+  behindBytes: number
+  error: { code: string; params: Record<string, string | number> } | null
 }
 
 /** The SSH host key a server shows (spec https pairing §7.8); `known`: already accepted on this Mac. */

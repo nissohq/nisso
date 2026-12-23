@@ -112,7 +112,7 @@ async function boot(): Promise<void> {
     <StrictMode>
       <I18nProvider lang={initialPhoneLanguage(storage, navigator.language)}>
         <PhoneLanguage />
-        <MobileApp screens={mobileScreens} pairCode={view ? undefined : link?.code} />
+        <MobileApp screens={mobileScreens} pairCode={view ? undefined : link?.code} view={view && !!auth} />
         <Ready />
       </I18nProvider>
     </StrictMode>

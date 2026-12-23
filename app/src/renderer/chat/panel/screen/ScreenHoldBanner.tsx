@@ -1,7 +1,7 @@
 // The Screen hold shown in the bot's conversation, wherever the Info panel is: while the owner holds the Mac, every
 // computer_use approval of the bot is refused, so the chat says so (with the count) instead of staying silent.
 import { useEffect, useState } from 'react'
-import { isMobile } from '../../../mobile/platform'
+import { isOnMac } from '../../../mobile/platform'
 import { clock } from '../browser/model'
 import { useHold } from './useScreen'
 import { useT } from '../../../i18n/I18nProvider'
@@ -16,7 +16,7 @@ export function ScreenHoldBanner({ profile, bot }: { profile: string; bot: strin
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [info])
-  if (!info || isMobile()) return null
+  if (!info || !isOnMac()) return null
   return (
     <div className="scr-banner" role="status">
       <span className="scr-pill is-ok">

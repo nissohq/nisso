@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { VpsSetupRequest, VpsSetupShown } from '../../shared/homebase'
 import { useBotNames } from '../hooks/useBotNames'
 import { useT } from '../i18n/I18nProvider'
-import { Btn } from '../settings/ui'
+import { Btn, Seg } from '../settings/ui'
 import { errorText } from '../ui/errorText'
 import { useVpsSetup, VpsInstallStep } from './useVpsSetup'
 import { HostKeyNote, VpsProbeNotes } from './VpsFields'
@@ -37,13 +37,14 @@ function Card({ r, step }: { r: VpsSetupRequest; step: string | null }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [armed, setArmed] = useState(false)
+  const [fresh, setFresh] = useState(false)
   const nameOf = useBotNames()
   const bots = r.bots.map(nameOf).join(', ')
   useEffect(() => {
     setArmed(false)
     const timer = setTimeout(() => setArmed(true), ARM_MS)
     return () => clearTimeout(timer)
-  }, [r.stage, bots, open])
+  }, [r.stage, bots, open, fresh])
   // Exactly what is on the card.
   const shown: VpsSetupShown = { id: r.id, host: r.host, user: r.user, domain: r.domain, name: r.name, keyFile: r.keyFile, fingerprint: r.fingerprint, bots: r.bots }
   const act = (fn: () => Promise<void>) => {
@@ -107,9 +108,21 @@ function Card({ r, step }: { r: VpsSetupRequest; step: string | null }) {
               <p>
                 {t('homebase.hostKey.label')}: <code>{r.fingerprint}</code>
               </p>
+              {r.stage === 'ready' && (
+                <div>
+                  <b>{t('homebase.start.question')}</b>
+                  <Seg label={t('homebase.start.question')} value={fresh ? 'fresh' : 'same'} onChange={(v) => setFresh(v === 'fresh')} options={[{ value: 'same', label: t('homebase.start.same') }, { value: 'fresh', label: t('homebase.start.fresh') }]} />
+                </div>
+              )}
               <div className="vps-setup-copy">
-                <b>{t('homebase.setup.copyTitle', { host: r.host })}</b>
-                <p>{t('homebase.setup.copyBody', { bots })}</p>
+                {fresh && r.stage === 'ready' ? (
+                  <p>{t('homebase.start.freshDesc')}</p>
+                ) : (
+                  <>
+                    <b>{t('homebase.setup.copyTitle', { host: r.host })}</b>
+                    <p>{t('homebase.setup.copyBody', { bots })}</p>
+                  </>
+                )}
                 <p>{t('homebase.setup.copyWarn')}</p>
               </div>
             </>
@@ -138,7 +151,7 @@ function Card({ r, step }: { r: VpsSetupRequest; step: string | null }) {
                 {t(over ? 'common.close' : 'common.cancel')}
               </Btn>
               {r.stage === 'confirm' && r.hostKey !== 'changed' && primary(t('homebase.hostKey.matches'), () => api.homebaseVpsSetupConfirm(shown))}
-              {r.stage === 'ready' && primary(t('homebase.setup.install'), () => api.homebaseVpsSetupStart(shown))}
+              {r.stage === 'ready' && primary(t('homebase.setup.install'), () => (fresh ? api.homebaseVpsSetupStart(shown, undefined, true) : api.homebaseVpsSetupStart(shown)))}
               {r.stage === 'keep' && (
                 <>
                   <Btn disabled={off} onClick={() => act(() => api.homebaseVpsSetupStart(shown, 'vps'))}>

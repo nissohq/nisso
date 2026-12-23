@@ -315,3 +315,61 @@ describe('model step: subscriptions', () => {
     expect(m.api.onboardingSaveKey).toHaveBeenCalledWith('openai-api', 'sk-x')
   })
 })
+
+describe('model step: Gemini, DeepSeek, Kimi and local models', () => {
+  const RUNNING = engineInfo({ status: 'running', corePack: { pinned: 'c', installed: 'c' } })
+  const OLLAMA = {
+    kind: 'ollama' as const,
+    baseUrl: 'http://127.0.0.1:11434',
+    models: [
+      { id: 'small:1b', context: 40960, problem: 'context' as const },
+      { id: 'plain:1b', context: 131072, problem: 'tools' as const },
+      { id: 'llama3.2:1b', context: 131072, problem: null }
+    ]
+  }
+
+  it('a new brand takes a key', async () => {
+    const m = mockWizardApi({ state: obState({ step: 'model' }), info: RUNNING })
+    m.api.onboardingProviders.mockResolvedValue({ brands: [{ brand: 'deepseek', subscription: null, key: { provider: 'deepseek', keyUrl: null } }], others: [] })
+    render(<Onboarding onDone={vi.fn()} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'DeepSeek' }))
+    await userEvent.type(screen.getByLabelText('API key (DeepSeek)'), 'sk-d')
+    await userEvent.click(screen.getByRole('button', { name: 'Check and save' }))
+    expect(m.api.onboardingSaveKey).toHaveBeenCalledWith('deepseek', 'sk-d')
+  })
+
+  it('a local model: the usable one is picked, the others say why not', async () => {
+    const m = mockWizardApi({ state: obState({ step: 'model' }), info: RUNNING })
+    m.api.localServers.mockResolvedValue([OLLAMA])
+    render(<Onboarding onDone={vi.fn()} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Local model' }))
+    expect(await screen.findByRole('radio', { name: /llama3\.2:1b/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /small:1b.*context too small for a bot/ })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /plain:1b.*can't use tools/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Use this' }))
+    expect(m.api.onboardingUseLocal).toHaveBeenCalledWith({ baseUrl: 'http://127.0.0.1:11434', key: '', model: 'llama3.2:1b' })
+    expect(await screen.findByText('llama3.2:1b-nisso-64k is set')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(m.api.onboardingAdvance).toHaveBeenCalledWith({ step: 'model', provider: 'ollama', model: 'llama3.2:1b-nisso-64k' })
+  })
+
+  it('nothing running, then a server without chat models, then a typed address with a key', async () => {
+    const m = mockWizardApi({ state: obState({ step: 'model' }), info: RUNNING })
+    render(<Onboarding onDone={vi.fn()} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Local model' }))
+    expect(await screen.findByText(/Neither Ollama nor LM Studio is running/)).toBeInTheDocument()
+    m.api.localServers.mockResolvedValue([{ ...OLLAMA, models: [] }])
+    await userEvent.click(screen.getByRole('button', { name: 'Search again' }))
+    expect(await screen.findByText(/There is no chat model on it yet/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Use this' })).toBeNull()
+    await userEvent.click(screen.getByText('Another address'))
+    await userEvent.type(screen.getByLabelText("The server's address"), '10.0.0.5:8000')
+    await userEvent.type(screen.getByLabelText(/^Key/), 'k')
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(m.api.localProbe).toHaveBeenCalledWith('10.0.0.5:8000', 'k')
+    expect(await screen.findByRole('radio', { name: 'm' })).toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: 'Use this' }))
+    expect(m.api.onboardingUseLocal).toHaveBeenCalledWith({ baseUrl: 'http://10.0.0.5:8000/v1', key: 'k', model: 'm' })
+  })
+})

@@ -4,7 +4,7 @@ import { EDGE_GLASS_DEFAULT } from '../../shared/edge'
 import { useT } from '../i18n/I18nProvider'
 import { BACKGROUNDS, saveBackground, useBackground, type BackgroundId } from '../lib/background'
 import { CHAT_FONT_SIZES, loadChatFontSize, saveChatFontSize } from '../lib/chatFont'
-import { isMobile } from '../mobile/platform'
+import { isOnMac } from '../mobile/platform'
 import { BackgroundSample } from '../ui/BackgroundPattern'
 import { Group, Note, Row, Seg, Switch } from './ui'
 
@@ -154,9 +154,9 @@ export function LookSection() {
   const [chatFont, setChatFont] = useState(loadChatFontSize)
   return (
     <>
-      {/* The theme is the Mac's; the phone follows its own light or dark setting. */}
-      {!isMobile() && <ThemeGroup />}
-      {!isMobile() && <EdgeTabGroup />}
+      {/* The theme is the Mac's: the VPS's page has it too, and the phone follows its own light or dark setting. */}
+      {isOnMac() && <ThemeGroup />}
+      {isOnMac() && <EdgeTabGroup />}
       <BackgroundGroup />
       <Group title={t('settings.look.chat')}>
         <Row label={t('settings.look.fontSize')}>

@@ -1,6 +1,11 @@
 // The Mac's real dependencies of Settings › Home (main/homebase/ipc.ts). Everything remote goes over the strict
 // SSH transport to the VPS recorded in `<userData>/homebase/vps.json`; the real ~/.ssh/authorized_keys is used only
 // through `defaultAuthorizedKeysPath`, here.
+import { clearHomebaseItem, raiseHomebaseItem } from '../../core/homebase/items'
+import { BrowserWindow } from 'electron'
+import { AutoUpdate } from './auto-update'
+import { OtherMachines } from './other-machines'
+import { currentLanguage, currentOwnerName } from '../prefs'
 import { VPS_USER } from '../../shared/legacy-names'
 import os from 'node:os'
 import { join } from 'node:path'
@@ -18,12 +23,16 @@ import { localSide, type LocalMoveSide, type LocalSideOptions } from '../../core
 import { recoverMove, runMove, tellPeer } from '../../core/move/machine'
 import { pg0Conn, pgToolsFromPack } from '../../core/move/pg'
 import { remoteSide, sshTransfer } from '../../core/move/remote-side'
-import { sshTransport, type SshTarget, type SshTransport } from '../../core/ssh/transport'
+import { SSH_AGAIN_MS, sshShareDir, sshTransport, type SshTarget, type SshTransport } from '../../core/ssh/transport'
+import { INSTALL_STEP_KEYS } from '../../core/vps/install-plan'
 import { BRAIN_CLI } from '../../core/vps/units'
+import { ownVps } from './own-vps'
 import type { Peer } from '../../shared/homebase'
 import { decodeError, LocalizedError } from '../../shared/i18n/errors'
 import { DEFAULT_RELAY_PORT, loadRelayConfig, relayProfile, saveRelayConfig } from '../browser/relay-config'
-import { loadLock, serverPackFor } from '../engine/lock'
+import { loadLock, serverMemoryPackFor, serverPackFor } from '../engine/lock'
+import type { BuiltinEngine } from '../engine/builtin'
+import { memoryHomeService, type MemoryHomeService } from './memory-home'
 import { builtinLayout } from '../engine/paths'
 import { ENGINE_RELEASE_PUBLIC_KEY } from '../engine/release-key'
 import { engineFetch } from '../engine/test-build'
@@ -52,9 +61,11 @@ import { bootMacSync } from '../sync/boot'
 import { currentMacSync } from '../sync/wiring'
 import { ensureServerPack } from './server-pack'
 import { frozenUntilRelaunch, macBrain } from './brain-control'
+import { openExternalChecked } from '../ipc'
+import { vpsClaude } from './vps-claude'
 import { currentGuestView, ensureGuestView, resetGuestView } from './guest-window'
 import { readHomeState } from '../../core/homebase/state'
-import { homeMode, type PeerTransport } from '../../shared/homebase'
+import { homeMode, sharesBots, type PeerTransport } from '../../shared/homebase'
 import { assertNoShares } from '../share-lock'
 import { keptApart, type HomebaseIpcDeps } from './ipc'
 import type { VpsToolsService } from '../mcp/vps-tools'
@@ -111,7 +122,7 @@ export async function homebaseStartCheck(o: {
   const t = readVpsTarget(o.userData)
   if (!t || o.engine.mode !== 'builtin') return { conflict: false, timedOut: false }
   const exec = o.exec ?? nodeExec()
-  const ssh = o.ssh ?? withAltHost(sshTransport(exec))
+  const ssh = o.ssh ?? withAltHost(sshTransport(exec, { share: sharedConnections(), again: SSH_AGAIN_MS }))
   const limit = o.deadlineMs ?? START_CHECK_MS
   const deadline = Date.now() + limit
   let expired = false
@@ -183,6 +194,10 @@ export async function homebaseStartCheck(o: {
   return { ...result, timedOut: false }
 }
 
+let shareDir: string | null = null
+/** One folder for the whole run of the app. */
+const sharedConnections = (): string => (shareDir ??= sshShareDir())
+
 /** Set up by chatting: the service over the form's own functions, and who may ask (the app MCP takes it from here). */
 let vpsTools: VpsToolsService | null = null
 export const currentVpsTools = (): VpsToolsService | null => vpsTools
@@ -211,7 +226,7 @@ function wireVpsSetup(s: Services, o: HomebaseWiringOptions, d: HomebaseIpcDeps,
 
 export function homebaseDeps(s: Services, o: HomebaseWiringOptions): HomebaseIpcDeps {
   const exec = nodeExec()
-  const ssh = withAltHost(sshTransport(exec))
+  const ssh = withAltHost(sshTransport(exec, { share: sharedConnections(), again: SSH_AGAIN_MS }))
   const layout = builtinLayout(o.userData)
   const target = (): SshTarget & { peerId: string } => {
     const t = readVpsTarget(o.userData)
@@ -283,6 +298,12 @@ export function homebaseDeps(s: Services, o: HomebaseWiringOptions): HomebaseIpc
     })
   }
 
+  /** The Linux Hindsight pack: its own asset, only for a Mac that uses Hindsight. */
+  const memoryPack = async (arch: 'x64' | 'arm64') => {
+    const ref = serverMemoryPackFor(loadLock(), arch)
+    return ref ? ensureServerPack({ userData: o.userData, ref, kind: 'memory-pack', fetch: engineFetch(), publicKey: ENGINE_RELEASE_PUBLIC_KEY }) : null
+  }
+
   /** Spec 2026-12-12 §13.1: this Mac's shared set (every own bot; no runs) with Nisso memory snapshots. */
   const seed = async (out: string, opts: { botsToo: boolean } = { botsToo: true }): Promise<SeedManifest> => {
     const home = s.engine.home()
@@ -303,7 +324,45 @@ export function homebaseDeps(s: Services, o: HomebaseWiringOptions): HomebaseIpc
     })
   const sharedDeps = () => ({ box: electronHost().secretBox, seed, applyHere })
 
-  const pushPack = async (): Promise<void> => {
+  /** The server parts in this app's lock; null: it has none (development). */
+  const pins = (): string | null => {
+    const lock = loadLock()
+    const parts = (['x64', 'arm64'] as const).flatMap((a) => [serverPackFor(lock, a)?.sha256, serverMemoryPackFor(lock, a)?.sha256])
+    return parts[0] || parts[2] ? parts.map((p) => p ?? '-').join(' ') : null
+  }
+  const packFile = new StateFile(join(o.userData, 'homebase', 'vps-pack.json'))
+  const installedPack = (id: string): string | null => {
+    const v = packFile.read<unknown>({}) as { vps?: unknown; pins?: unknown } | null
+    return v?.vps === id && typeof v.pins === 'string' ? v.pins : null
+  }
+  const notePack = (): void => {
+    const id = readVpsTarget(o.userData)?.peerId
+    const p = pins()
+    if (id && p) packFile.write({ vps: id, pins: p })
+  }
+  /** What installs, repairs or moves something on the VPS now. */
+  let atWork = 0
+  const working = async <T>(f: () => Promise<T>): Promise<T> => {
+    atWork++
+    try {
+      return await f()
+    } finally {
+      atWork--
+    }
+  }
+
+  let pushing: Promise<void> | null = null
+  /** The owner asked for the update that waits for the bots: it waits no more. */
+  let insist = false
+  const pushPack = (idle?: () => Promise<boolean>): Promise<void> => {
+    if (!idle) insist = true
+    pushing ??= working(() => pushOnce(async () => insist || !idle || (await idle()))).finally(() => {
+      pushing = null
+      insist = false
+    })
+    return pushing
+  }
+  const pushOnce = async (idle: () => Promise<boolean>): Promise<void> => {
     const https = readHomeState(join(o.userData, 'homebase'))?.peers.find((p) => p.id === readVpsTarget(o.userData)?.peerId)?.transport === 'https'
     const login = https ? null : (await createTailscale(execFileExec()).status()).loginName
     await updateVps({
@@ -311,12 +370,17 @@ export function homebaseDeps(s: Services, o: HomebaseWiringOptions): HomebaseIpc
       userData: o.userData,
       appId: VPS_USER,
       pack: serverPack,
+      memoryPack,
       memory: () => s.prefs.get().engine.memory,
       ownerLogin: () => {
         if (!login) throw new LocalizedError('homebase.sshTarget')
         return login
-      }
+      },
+      idle
     })
+    notePack()
+    // Its page is the new server's too.
+    currentGuestView()?.reload()
   }
   /** The VPS's address or this Mac's key changed: every caller starts again with what is recorded now. */
   const afterVpsChange = (): void => {
@@ -325,21 +389,69 @@ export function homebaseDeps(s: Services, o: HomebaseWiringOptions): HomebaseIpc
     bootMacSync(s, o.userData)?.start()
   }
 
+  const alone = <T>(f: () => Promise<T>): Promise<T> => (s.importer ? s.importer.gate.move(f) : f())
+  const memory: MemoryHomeService | null =
+    s.engine.mode === 'builtin' && 'memoryHome' in s.engine
+      ? memoryHomeService({
+          userData: o.userData,
+          engine: s.engine as BuiltinEngine,
+          hindsight: () => s.prefs.get().engine.memory === 'hindsight',
+          ssh,
+          target: () => (sharesBots(readHomeState(join(o.userData, 'homebase'))) ? readVpsTarget(o.userData) : null),
+          alone,
+          prepare: () => pushPack(),
+          onChange: (st) => o.send(IPC.homebaseMemoryChanged, st)
+        })
+      : null
+
+  const askMachine = () => vpsApi({ userData: o.userData, box: electronHost().secretBox }).machine()
+  const machines = new OtherMachines({
+    vps: () => {
+      const st = readHomeState(join(o.userData, 'homebase'))
+      const id = readVpsTarget(o.userData)?.peerId
+      return homeMode(st) === 'shared' && id && st?.peers.some((p) => p.id === id) ? { id } : null
+    },
+    ask: askMachine
+  })
+  const autoUpdate = new AutoUpdate({
+    pins,
+    installed: installedPack,
+    // Its page would load again under the owner's hands.
+    free: () => atWork - (pushing ? 1 : 0) === 0 && !memory?.status()?.step && !(currentGuestView()?.visible() && BrowserWindow.getFocusedWindow()),
+    busy: async () => (await askMachine())?.busy ?? null,
+    update: async (idle) => {
+      await alone(() => pushPack(idle))
+      await currentMacSync()?.poke()
+    },
+    tell: (failed) => void (failed ? raiseHomebaseItem(s.inbox, 'vpsUpdate') : clearHomebaseItem(s.inbox, 'vpsUpdate')),
+    onChange: (st) => o.send(IPC.homebaseVpsUpdateChanged, st),
+    log: (line) => console.log(`[homebase] ${line}`)
+  })
+  machines.on('look', (l) => void autoUpdate.look(l.id, l.state))
+  machines.on('changed', (m) => o.send(IPC.othersInboxChanged, m))
+
   const deps = keptApart({
     mode: s.engine.mode,
     userData: o.userData,
     send: o.send,
     conflict: o.conflict,
-    alone: (move) => (s.importer ? s.importer.gate.move(move) : move()),
+    alone,
+    ...(memory ? { memory } : {}),
     // safeStorage is ready only after the app is: the box is taken at the call.
     vpsApi: {
       pairingCode: () => vpsApi({ userData: o.userData, box: electronHost().secretBox }).pairingCode(),
       devices: () => vpsApi({ userData: o.userData, box: electronHost().secretBox }).devices(),
       revoke: (id) => vpsApi({ userData: o.userData, box: electronHost().secretBox }).revoke(id),
-      log: (n) => vpsApi({ userData: o.userData, box: electronHost().secretBox }).log(n)
+      log: (n) => vpsApi({ userData: o.userData, box: electronHost().secretBox }).log(n),
+      machine: askMachine
+    },
+    ...(s.engine.mode === 'builtin' ? { machines, autoUpdate } : {}),
+    guestOpen: (key) => {
+      const st = readHomeState(join(o.userData, 'homebase'))
+      if (homeMode(st) === 'shared') ensureGuestView(st?.peers.find((p) => p.kind === 'vps') ?? null)?.open(key)
     },
     qr: (text) => QRCode.toDataURL(text, { margin: 1, width: 320 }),
-    async repairVps(x) {
+    repairVps: (x) => working(async () => {
       const d: VpsRepairDeps = {
         ssh,
         exec,
@@ -347,7 +459,7 @@ export function homebaseDeps(s: Services, o: HomebaseWiringOptions): HomebaseIpc
         appId: VPS_USER,
         box: electronHost().secretBox,
         self: { id: machineId(o.userData), name: os.hostname() },
-        update: pushPack
+        update: () => pushPack()
       }
       try {
         switch (x.action) {
@@ -370,13 +482,15 @@ export function homebaseDeps(s: Services, o: HomebaseWiringOptions): HomebaseIpc
         // Also after a failure: what is recorded may already be new (a key rotated, the restart refused).
         afterVpsChange()
       }
-    },
-    guestView: (show) => {
+    }),
+    claude: vpsClaude({ ssh, target, openExternal: openExternalChecked }),
+    own: ownVps({ ssh, target, asRoot, separate: () => !!readHomeState(join(o.userData, 'homebase'))?.separate }),
+    guestView: (show, left) => {
       // Shared mode: the VPS's view may not exist yet (the VPS was added in this run of the app).
       const st = readHomeState(join(o.userData, 'homebase'))
       const vps = homeMode(st) === 'shared' ? (st?.peers.find((p) => p.kind === 'vps') ?? null) : null
       const g = show ? ensureGuestView(vps) : currentGuestView()
-      if (show) g?.show()
+      if (show) g?.show(left)
       else g?.hide()
     },
     async move(to, allowOverwrite, onProgress) {
@@ -407,13 +521,14 @@ export function homebaseDeps(s: Services, o: HomebaseWiringOptions): HomebaseIpc
       const self = await selfPeer(transport)
       let late: unknown = null
       const login = transport === 'tailnet' ? (await createTailscale(execFileExec()).status()).loginName : null
-      await addVps(input, {
+      await working(() => addVps(input, {
         ssh,
         exec,
         userData: o.userData,
         appId: VPS_USER,
         // The pinned release asset, downloaded and verified into userData (spec 30 §1: not in the DMG).
         pack: serverPack,
+        memoryPack,
         selfPeer: () => self,
         memory: () => s.prefs.get().engine.memory,
         ownerLogin: () => {
@@ -422,25 +537,43 @@ export function homebaseDeps(s: Services, o: HomebaseWiringOptions): HomebaseIpc
         },
         // Spec 2026-12-12: both machines run; the VPS is paired for the sync and seeded with this Mac's bots.
         shared: sharedDeps(),
+        owner: () => ({ owner: currentOwnerName(), language: currentLanguage() }),
         onStep
       }).catch((e) => {
         // Spec https pairing §8.1: installed and paired, only the public address does not answer yet. The sync starts and
         // keeps trying; the owner still gets the message.
         if (!['homebase.edge.noCertYet', 'homebase.edge.unreachable'].includes(decodeError(e)?.code ?? '')) throw e
         late = e
-      })
+      }))
+      notePack()
+      void machines.look()
+      if (input.fresh) {
+        if (late) throw late
+        return
+      }
       // The engine already runs here: the sync starts without a gate (the seed left every messaging bot with the Mac).
       bootMacSync(s, o.userData)?.start()
+      if (memory && s.prefs.get().engine.memory === 'hindsight') {
+        // The VPS is added whatever comes of this: the copy is tried again by itself, and Settings › Home shows it.
+        onStep?.(INSTALL_STEP_KEYS.memory)
+        await memory.connect(input.memoryHome === 'vps' ? 'vps' : 'mac').catch((e) => {
+          console.error('Memory: the copy to the VPS failed:', e instanceof Error ? e.message : e)
+          // Copied, but the VPS cannot be its home yet: that is another message.
+          late ??= new LocalizedError(memory.status()?.home ? 'memhome.addedHomeMac' : 'memhome.addedWithout')
+        })
+      }
       if (late) throw late
     },
     hostKey: (host) => readHostKey(host, { exec, userData: o.userData }),
     probeVps: (input) => probeVps(input, { ssh, exec, userData: o.userData }),
     async updateVps() {
       await pushPack()
+      void machines.look()
       await currentMacSync()?.poke()
     },
     async rebuildVps(keep) {
-      await rebuildVps({ ssh, userData: o.userData, appId: VPS_USER, shared: sharedDeps(), selfId: machineId(o.userData), keep })
+      await working(() => rebuildVps({ ssh, userData: o.userData, appId: VPS_USER, shared: sharedDeps(), selfId: machineId(o.userData), selfName: os.hostname(), keep }))
+      forgetVpsSessions()
       bootMacSync(s, o.userData)?.start()
     },
     deleteResting: (path) => local().deleteResting({ path, confirm: true }),

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// The server pack's layout (spec §6): brain-app/ (the server build, with the phone and view UI in renderer/ and the speech recogniser in node_modules/), node/ (a Node runtime), engine-pack/ (the
+// The server pack's layout (spec §6): brain-app/ (the server build, with the phone and view UI in renderer/ the speech recogniser in node_modules/ and the Claude subscription's provider in engine-plugins/), node/ (a Node runtime), engine-pack/ (the
 // Linux engine pack), edge/ (Caddy, spec https pairing §7.3: the binary, its licence and notices) and units/ (systemd
 // units + the sudoers drop-in). scripts/server/build-server-pack.sh runs this in
 // a Linux container and makes the signed .tar.zst. `--dry-run` prints the tree without copying.
 import fs from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { basename, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const UNIT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.@-]*$/
@@ -56,7 +56,7 @@ export function checkEdgeDir(dir) {
  * window's own entry page. 0.3.0's pack had none, so a phone or the VPS view got a 404 from the VPS.
  */
 export function checkWebDir(dir) {
-  for (const f of ['mobile.html', 'sw.js', 'manifest.webmanifest', 'assets']) {
+  for (const f of ['mobile.html', 'desktop.html', 'sw.js', 'manifest.webmanifest', 'assets']) {
     if (!fs.existsSync(join(dir, f))) throw new Error(`pack: the web dir lacks ${f}`)
   }
 }
@@ -69,8 +69,13 @@ export function checkNpmDir(dir) {
 }
 const WEB_LEFT_OUT = new Set(['index.html'])
 
+/** A model provider the app ships (the Claude subscription): without it no bot on that provider can answer on the VPS. */
+export function checkProviderDir(dir) {
+  for (const f of ['plugin.yaml', '__init__.py']) if (!fs.existsSync(join(dir, f))) throw new Error(`pack: the provider dir lacks ${f}`)
+}
+
 function sources(o) {
-  for (const k of ['serverBuild', 'nodeDir', 'enginePackDir', ...(o.edgeDir ? ['edgeDir'] : []), ...(o.webDir ? ['webDir'] : []), ...(o.npmDir ? ['npmDir'] : [])]) {
+  for (const k of ['serverBuild', 'nodeDir', 'enginePackDir', ...(o.edgeDir ? ['edgeDir'] : []), ...(o.webDir ? ['webDir'] : []), ...(o.npmDir ? ['npmDir'] : []), ...(o.providerDir ? ['providerDir'] : [])]) {
     if (!o[k] || !fs.existsSync(o[k]) || !fs.statSync(o[k]).isDirectory()) throw new Error(`pack: ${k} is not a directory: ${o[k]}`)
   }
   for (const name of Object.keys(o.units ?? {})) if (!UNIT_NAME.test(name)) throw new Error(`pack: bad unit name: ${name}`)
@@ -78,10 +83,12 @@ function sources(o) {
   if (o.edgeDir) checkEdgeDir(o.edgeDir)
   if (o.webDir) checkWebDir(o.webDir)
   if (o.npmDir) checkNpmDir(o.npmDir)
+  if (o.providerDir) checkProviderDir(o.providerDir)
   return [
     ['brain-app', o.serverBuild],
     ...(o.webDir ? [['brain-app/renderer', o.webDir, WEB_LEFT_OUT]] : []),
     ...(o.npmDir ? [['brain-app/node_modules', o.npmDir]] : []),
+    ...(o.providerDir ? [[`brain-app/engine-plugins/${basename(o.providerDir)}`, o.providerDir]] : []),
     ['node', o.nodeDir],
     ['engine-pack', o.enginePackDir],
     ...(o.edgeDir ? [['edge', o.edgeDir]] : [])
@@ -123,6 +130,7 @@ async function cli(argv) {
     edgeDir: arg(argv, 'edge-dir'),
     webDir: arg(argv, 'web-dir'),
     npmDir: arg(argv, 'npm-dir'),
+    providerDir: arg(argv, 'provider-dir'),
     units: arg(argv, 'units') ? JSON.parse(fs.readFileSync(arg(argv, 'units'), 'utf8')) : {},
     out: arg(argv, 'out') ?? 'out/server-pack'
   }

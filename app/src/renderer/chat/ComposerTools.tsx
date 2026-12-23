@@ -1,3 +1,4 @@
+import { isOnMac } from '../mobile/platform'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { adminErrorText, type ModelInfo, type ModelOptions } from '../../shared/admin'
 import { ModelSelectorContent, ModelSelectorList, ModelSelectorRoot, ModelSelectorTrigger } from '../components/assistant-ui/elements/model-selector'
@@ -243,7 +244,7 @@ export function ComposerTools({ profile, hasSession, onModelChosen, profileLabel
           </div>
         </ModelSelectorContent>
       </ModelSelectorRoot>
-      <PlaceChip profile={profile} sessionKey={sessionKey} />
+      {isOnMac() && <PlaceChip profile={profile} sessionKey={sessionKey} />}
     </div>
   )
 }

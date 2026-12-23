@@ -265,7 +265,7 @@ export class VpsSetup {
   }
 
   /** "Install": once. `keep` only as the answer to the question that the VPS's own bots raised. */
-  async start(shown: unknown, keep?: unknown): Promise<void> {
+  async start(shown: unknown, keep?: unknown, fresh?: unknown): Promise<void> {
     const r = this.pressed(shown)
     const choice = keep === 'mac' || keep === 'vps' ? keep : undefined
     if (r.stage !== (choice ? 'keep' : 'ready')) throw new LocalizedError('homebase.setup.changed')
@@ -284,7 +284,7 @@ export class VpsSetup {
     this.changed()
     try {
       await this.sameKey(r)
-      await this.install({ host: r.host, user: r.user, keyFile: r.keyFile, name: r.name, transport: 'https', hostKey: r.fingerprint, ...(r.domain ? { domain: r.domain } : {}), ...(choice ? { keep: choice } : {}) })
+      await this.install({ host: r.host, user: r.user, keyFile: r.keyFile, name: r.name, transport: 'https', hostKey: r.fingerprint, ...(r.domain ? { domain: r.domain } : {}), ...(choice ? { keep: choice } : {}), ...(fresh === true && !choice ? { fresh: true } : {}) })
       this.end(r, 'done')
     } catch (e) {
       const code = decodeError(e)?.code

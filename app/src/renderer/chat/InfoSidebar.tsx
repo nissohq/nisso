@@ -1,3 +1,4 @@
+import { isOnMac } from '../mobile/platform'
 import { Info } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import type { ServerRequest } from '../../shared/chat'
@@ -86,7 +87,9 @@ const STEP = 24
 export function InfoSidebar({ tasks, artifacts, meta, onClose, tab: chosen, onTab, liveWidth, onLiveWidth, profile, sessionKey, messages, pendingRequests, onRespond, dots }: InfoSidebarProps) {
   const { t: tr } = useT()
   const kanban = useKanban()
-  const tab = kanban || chosen !== 'tasks' ? chosen : 'artifacts'
+  // A bot on the VPS works in the VPS's own browser, which has no window: nothing of it can be shown.
+  const hasLive = isOnMac()
+  const tab = (chosen === 'tasks' && !kanban) || (!hasLive && (chosen === 'browser' || chosen === 'screen')) ? 'artifacts' : chosen
   const [task, setTask] = useState<SessionTask | null>(null)
   const [artKey, setArtKey] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -98,8 +101,12 @@ export function InfoSidebar({ tasks, artifacts, meta, onClose, tab: chosen, onTa
   const tabs: { key: InfoTab; label: string; count: number | null; dot: LiveDot }[] = [
     ...(kanban ? [{ key: 'tasks' as const, label: tr('chat.info.tasks'), count: tasks.length, dot: null }] : []),
     { key: 'artifacts', label: tr('chat.info.artifacts'), count: artifacts.length, dot: null },
-    { key: 'browser', label: tr('chat.info.browser'), count: null, dot: dots.browser },
-    { key: 'screen', label: tr('chat.info.screen'), count: null, dot: dots.screen }
+    ...(hasLive
+      ? [
+          { key: 'browser' as const, label: tr('chat.info.browser'), count: null, dot: dots.browser },
+          { key: 'screen' as const, label: tr('chat.info.screen'), count: null, dot: dots.screen }
+        ]
+      : [])
   ]
   if (task) {
     return (

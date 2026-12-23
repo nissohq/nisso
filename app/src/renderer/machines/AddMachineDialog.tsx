@@ -17,7 +17,7 @@ type Tab = 'vps' | 'join'
  * "Add a machine": the user's own VPS (the same install as Settings › Home › Add a VPS, `homebaseAddVps`) or a
  * host's invite (the same join as Settings › Sharing, `guestJoin`; the wait for the host follows in WaitDialog).
  */
-export function AddMachineDialog({ onClose, onJoined, onAdded, initial = 'vps' }: { onClose: () => void; onJoined: (id: string) => void; onAdded: () => void; initial?: Tab }) {
+export function AddMachineDialog({ onClose, onJoined, onAdded, initial = 'vps' }: { onClose: () => void; onJoined: (id: string) => void; onAdded: (fresh: boolean) => void; initial?: Tab }) {
   const { t } = useT()
   const [tab, setTab] = useState<Tab>(initial)
   const [busy, setBusy] = useState(false)
@@ -61,7 +61,7 @@ interface TabProps {
   onCancel: () => void
 }
 
-function VpsTab({ busy, setBusy, onCancel, onAdded }: TabProps & { onAdded: () => void }) {
+function VpsTab({ busy, setBusy, onCancel, onAdded }: TabProps & { onAdded: (fresh: boolean) => void }) {
   const { t } = useT()
   const { info, vps } = useHomeView()
   const [form, setForm] = useState<AddVpsInput>({ ...EMPTY_VPS_FORM })
@@ -90,7 +90,7 @@ function VpsTab({ busy, setBusy, onCancel, onAdded }: TabProps & { onAdded: () =
           // The auth key leaves the renderer's state as soon as the install is done.
           setForm({ ...EMPTY_VPS_FORM })
           setBusy(false)
-          onAdded()
+          onAdded(form.fresh === true)
         },
         (e: unknown) => {
           setBusy(false)
@@ -111,12 +111,14 @@ function VpsTab({ busy, setBusy, onCancel, onAdded }: TabProps & { onAdded: () =
     >
       <p className="st-dialog-body">{t(form.transport === 'tailnet' ? 'machines.addDialog.vpsIntro' : 'machines.addDialog.vpsIntroHttps')}</p>
       <VpsFields form={form} onChange={setForm} disabled={busy} probe={probe} />
-      <div className="mc-steps">
-        <b>{t('machines.addDialog.stepsTitle')}</b>
-        <span>{t('machines.addDialog.step1')}</span>
-        <span>{t('machines.addDialog.step2')}</span>
-        <span>{t('machines.addDialog.step3')}</span>
-      </div>
+      {form.fresh !== undefined && (
+        <div className="mc-steps">
+          <b>{t('machines.addDialog.stepsTitle')}</b>
+          <span>{t('machines.addDialog.step1')}</span>
+          <span>{t('machines.addDialog.step2')}</span>
+          <span>{t(form.fresh ? 'machines.addDialog.step3Fresh' : 'machines.addDialog.step3')}</span>
+        </div>
+      )}
       {error && (
         <p className="gs-bad" role="alert">
           {error}
@@ -126,9 +128,11 @@ function VpsTab({ busy, setBusy, onCancel, onAdded }: TabProps & { onAdded: () =
         <Btn disabled={busy} onClick={onCancel}>
           {t('common.cancel')}
         </Btn>
-        <button type="submit" className="st-btn gs-primary" disabled={busy || !vpsFormReady(form)}>
-          {t(probe.label(busy))}
-        </button>
+        {form.fresh !== undefined && (
+          <button type="submit" className="st-btn gs-primary" disabled={busy || !vpsFormReady(form)}>
+            {t(probe.label(busy))}
+          </button>
+        )}
       </div>
       {askKeep && (
         <KeepDialog

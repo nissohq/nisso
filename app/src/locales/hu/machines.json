@@ -16,7 +16,8 @@
       "name": "VPS",
       "detailHome": "{{name}} · itt fut az otthon",
       "detailConflict": "{{name}} · két otthon, válassz a Beállításokban",
-      "detailShared": "{{name}} · ugyanazok a botok"
+      "detailShared": "{{name}} · ugyanazok a botok",
+      "detailOwn": "{{name}} · külön Nisso"
     },
     "guest": {
       "name": "{{host}} gépe",
@@ -32,6 +33,13 @@
       "conflict": "ütközés",
       "moving": "költözik…"
     },
+    "work": {
+      "mac": "A Maceden",
+      "vps": "A VPS-en",
+      "all": "Mind ({{count}})",
+      "fewer": "Kevesebb",
+      "untitled": "Beszélgetés"
+    },
     "strip": {
       "vpsTitle": "Most a VPS-en dolgozol.",
       "vpsText": "Amit itt indítasz, az ott fut.",
@@ -42,8 +50,7 @@
       "retry": "Újrapróbálom…",
       "macMeanwhile": "Addig a Macen dolgozhatsz.",
       "toMac": "Váltás a Macre",
-      "sharedTitle": "A VPS-en dolgozol.",
-      "sharedText": "Amit itt indítasz, az ott fut. A botok mindkét gépen ugyanazok."
+      "localModels": "Ezek a botok a Maceden futó modellt használnak, ezért itt nem tudnak válaszolni: {{names}}. A Modell oldalukon választhatsz nekik másikat."
     },
     "addDialog": {
       "title": "Gép hozzáadása",
@@ -59,7 +66,8 @@
       "joinIntro": "Ha valaki megosztotta veled a botjait, küldött egy meghívókódot. Írd be, és a gépe megjelenik a váltóban. Csak azt látod, amit ő megengedett.",
       "code": "Meghívókód",
       "joinUnavailable": "Ebben az appban nincs megosztás.",
-      "vpsIntroHttps": "A Nisso felteszi magát egy szerverre, amely mindig fut. Így a botjaid akkor is dolgoznak, ha a Mac alszik. A kapcsolat titkosított, és csak az általad párosított eszközök léphetnek be."
+      "vpsIntroHttps": "A Nisso felteszi magát egy szerverre, amely mindig fut. Így a botjaid akkor is dolgoznak, ha a Mac alszik. A kapcsolat titkosított, és csak az általad párosított eszközök léphetnek be.",
+      "step3Fresh": "3. Egy üres Nisso indul rajta. A telepítés után megnyílik az oldala, ott állítod be."
     },
     "waiting_one": "{{count}} vár rád",
     "waiting_other": "{{count}} vár rád"

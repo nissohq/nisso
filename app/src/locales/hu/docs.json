@@ -127,6 +127,8 @@
       "moved_other": "{{count}} elem áthelyezve ide: {{name}}",
       "trashed_one": "{{count}} elem a Kukába került (a Finderből visszahozható).",
       "trashed_other": "{{count}} elem a Kukába került (a Finderből visszahozható).",
+      "trashedVps_one": "{{count}} elem a VPS Kukájába került.",
+      "trashedVps_other": "{{count}} elem a VPS Kukájába került.",
       "path": "Útvonal",
       "favorite": "Kedvenc",
       "view": "Nézet",

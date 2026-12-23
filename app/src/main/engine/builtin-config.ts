@@ -165,10 +165,10 @@ export function managedMemoryProvider(backend: MemoryBackend, o: { nissoPlugin: 
  * read) keeps the file's `lsp` as it is: dropping it would let language servers into lent folders.
  * `model_catalog.enabled: false` (privacy): the gateway would download the engine maker's model list and OpenRouter's
  * every 20 minutes (gateway/run_watchers.py:446, hermes_cli/model_catalog.py:292); the pickers use the bundled lists. */
-export function writeManagedPolicy(layout: BuiltinLayout, o: { memoryProvider?: ManagedMemoryProvider; /** lspExcludeFor's. */ lspExclude?: string[] | 'keep' } = {}): void {
+export function writeManagedPolicy(layout: BuiltinLayout, o: { memoryProvider?: ManagedMemoryProvider; /** lspExcludeFor's. */ lspExclude?: string[] | 'keep'; /** The VPS's own browser (core/vps/browser.ts). */ browser?: string | null } = {}): void {
   const file = assertBuiltinPath(join(layout.managedDir, 'config.yaml'), layout)
   const lsp = o.lspExclude === 'keep' ? keptLsp(file) : o.lspExclude?.length ? stringify({ lsp: { exclude_roots: o.lspExclude } }) : ''
-  const want = `auth:\n  adopt_external_logins: false\nmemory:\n  provider: ${o.memoryProvider ?? 'nisso_memory'}\n${ownModelCatalog(layout) ? '' : 'model_catalog:\n  enabled: false\n'}${lsp}`
+  const want = `auth:\n  adopt_external_logins: false\nmemory:\n  provider: ${o.memoryProvider ?? 'nisso_memory'}\n${ownModelCatalog(layout) ? '' : 'model_catalog:\n  enabled: false\n'}${o.browser ? stringify({ browser: { executable_path: o.browser } }) : ''}${lsp}`
   try {
     if (fs.readFileSync(file, 'utf8') === want) return
   } catch {
@@ -382,8 +382,8 @@ export function updateManagedLsp(layout: BuiltinLayout, lent: string[]): void {
  * opt-out + memory.provider for the backend) and nisso_memory's side-task pins (only in nisso mode). A broken profile
  * config costs only the pins (logged).
  */
-export function applyEnginePolicy(layout: BuiltinLayout, o: { backend: MemoryBackend; nissoPlugin: boolean; hindsightPlugin: boolean; hindsightPack: boolean }): void {
-  writeManagedPolicy(layout, { memoryProvider: managedMemoryProvider(o.backend, o) })
+export function applyEnginePolicy(layout: BuiltinLayout, o: { backend: MemoryBackend; nissoPlugin: boolean; hindsightPlugin: boolean; hindsightPack: boolean; browser?: string | null }): void {
+  writeManagedPolicy(layout, { memoryProvider: managedMemoryProvider(o.backend, o), browser: o.browser })
   disableExternalLogins(layout)
   try {
     pinMemoryAuxModels(layout, { enabled: o.backend === 'nisso' })

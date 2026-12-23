@@ -4,7 +4,7 @@
 import { Hand } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { BrowserState } from '../../../../shared/browser'
-import { isMobile } from '../../../mobile/platform'
+import { isOnMac } from '../../../mobile/platform'
 import { errorText } from '../../../ui/errorText'
 import { openInfoTab } from '../infoTab'
 import { asking, kindText, waitsFor } from './model'
@@ -25,7 +25,7 @@ export function TakeoverCard({ profile, sessionId, infoKey, bot, onElsewhere }: 
   const [now, setNow] = useState(Date.now)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const mobile = isMobile()
+  const mobile = !isOnMac()
   useEffect(() => {
     if (mobile || !sessionId) return
     let live = true

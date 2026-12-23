@@ -1,3 +1,4 @@
+import { browserExecutable } from './browser'
 import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
@@ -5,6 +6,7 @@ import { dirname, join } from 'node:path'
 import type { Exec } from '../exec'
 import { childEnv } from '../../main/engine/env'
 import { applyEnginePolicy } from '../../main/engine/builtin-config'
+import { ensureProviderPlugins } from '../../main/engine/provider-plugins'
 import { readPackManifest } from '../../main/engine/pack-manifest'
 import { SERVE_TOKEN_ENV, type ServeAuth } from '../../main/engine/builtin'
 import type { BuiltinLayout } from '../../main/engine/paths'
@@ -55,8 +57,12 @@ export function vpsServeToken(layout: BuiltinLayout): string {
  * The VPS engine: the same built-in layout, but systemd supervises it (`<appId>-engine` with its gateway, and
  * `<appId>-hindsight`). The brain only asks systemd through the sudoers drop-in's exact commands.
  */
-export function systemdEngine(o: { layout: BuiltinLayout; exec: Exec; appId: string; memoryBackend?: () => MemoryBackend; packDir?: string }): Engine & { serveAuth(): ServeAuth } {
+export function systemdEngine(o: { layout: BuiltinLayout; exec: Exec; appId: string; memoryBackend?: () => MemoryBackend; packDir?: string; providerPluginsDir?: string }): Engine & { serveAuth(): ServeAuth } {
   const { layout, exec, appId } = o
+  /** The Claude subscription's provider, in one bot's home or in all of them (as the Mac's built-in engine does). */
+  const providers = (profile?: string): void => {
+    if (o.providerPluginsDir) ensureProviderPlugins(layout, o.providerPluginsDir, profile === undefined ? {} : { profile })
+  }
   const events = new EventEmitter()
   let status: EngineStatus = 'stopped'
   const set = (s: EngineStatus) => {
@@ -104,6 +110,7 @@ export function systemdEngine(o: { layout: BuiltinLayout; exec: Exec; appId: str
     status: () => status,
     statusDetail: () => null,
     serveAuth,
+    ensureProfilePlugins: providers,
     on(_ev, cb) {
       events.on('status', cb)
       return () => events.off('status', cb)
@@ -124,8 +131,10 @@ export function systemdEngine(o: { layout: BuiltinLayout; exec: Exec; appId: str
         backend: o.memoryBackend?.() ?? 'nisso',
         nissoPlugin: !!plugins.nissoMemory,
         hindsightPlugin: !!plugins.hindsight,
-        hindsightPack: readEngineState(layout).memory.active !== null || o.memoryBackend?.() === 'hindsight'
+        hindsightPack: readEngineState(layout).memory.active !== null || o.memoryBackend?.() === 'hindsight',
+        browser: fs.existsSync(browserExecutable(appId)) ? browserExecutable(appId) : null
       })
+      providers()
       // B1: the unit reads the token file; it is there before serve starts.
       ensureToken()
       // The gateway unit has its own ExecCondition (home only); a move's trial leaves it out entirely (spec §4.6).
@@ -148,9 +157,21 @@ export function systemdEngine(o: { layout: BuiltinLayout; exec: Exec; appId: str
         return { engine: 'unknown', hindsight: null }
       }
     },
+    cliCommand() {
+      try {
+        const { dir, hermes } = corePack()
+        const env = Object.fromEntries(Object.entries(childEnv('engine', layout)).filter((e): e is [string, string] => typeof e[1] === 'string'))
+        return { file: join(dir, hermes.entry), env, cwd: layout.home }
+      } catch {
+        return null
+      }
+    },
     async cli(args: string[], opts: { cwd?: string } = {}): Promise<CliResult> {
       const { dir, hermes } = corePack()
-      return exec(join(dir, hermes.entry), args, { env: childEnv('engine', layout), cwd: opts.cwd ?? layout.home })
+      const r = await exec(join(dir, hermes.entry), args, { env: childEnv('engine', layout), cwd: opts.cwd ?? layout.home })
+      // A bot that has just come over from the Mac: its engine home starts without the app's providers.
+      if (r.code === 0 && args[0] === 'profile' && args[1] === 'create' && args[2]) providers(args[2])
+      return r
     }
   }
 }

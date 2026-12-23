@@ -58,6 +58,7 @@ IMAGE="node@sha256:1a5041bdc97d2da5db7888809f8170d52df3f3e3cd8e5fafa209e74b55f7d
 # The web UI the brain serves to phones and to the Mac's VPS view (out/renderer), and the notices of what it bundles.
 (cd "$APP" && npx electron-vite build >/dev/null)
 [ -f "$APP/out/renderer/mobile.html" ] || { echo "no out/renderer/mobile.html" >&2; exit 1; }
+[ -f "$APP/out/renderer/desktop.html" ] || { echo "no out/renderer/desktop.html" >&2; exit 1; }
 (cd "$APP" && pnpm -s licenses list --prod --json | node scripts/engine/notices.mjs --npm - --model scripts/engine/dictation-model.json --out "$WORK/npm-notices.txt" >/dev/null)
 (cd "$APP" && npx vite build --ssr scripts/server/units-json.ts --outDir out/units-json --emptyOutDir >/dev/null)
 node "$APP/out/units-json/units-json.js" "$APP_ID" > "$WORK/units.json"
@@ -110,10 +111,12 @@ docker run --rm -i --platform "$IMAGE_PLATFORM" \
       mkdir -p "$d"
       tar -xzf "$t" -C "$d" --strip-components 1
     done
+    cp -R /src/app/engine/plugins/claude-subscription-directsdk /tmp/in/claude-subscription-directsdk
+    find /tmp/in/claude-subscription-directsdk -name __pycache__ -prune -exec rm -rf {} +
     node /src/app/scripts/server/pack.mjs --server-build /src/app/out/server --node-dir /tmp/in/node \
-      --engine-pack /tmp/in/engine --edge-dir /tmp/in/edge --web-dir /src/app/out/renderer --npm-dir /tmp/in/npm --units /in/units.json --out /tmp/pack >/dev/null
+      --engine-pack /tmp/in/engine --edge-dir /tmp/in/edge --web-dir /src/app/out/renderer --npm-dir /tmp/in/npm --provider-dir /tmp/in/claude-subscription-directsdk --units /in/units.json --out /tmp/pack >/dev/null
     install -m 0644 /in/npm-notices.txt /tmp/pack/brain-app/THIRD_PARTY_NOTICES.txt
-    test -x /tmp/pack/engine-pack/hermes/bin/hermes && test -f /tmp/pack/brain-app/index.mjs && test -f /tmp/pack/brain-app/dictation-worker.mjs && test -f /tmp/pack/brain-app/node_modules/sherpa-onnx-node/package.json && test -f /tmp/pack/brain-app/renderer/mobile.html && test -x /tmp/pack/node/bin/node && test -x /tmp/pack/edge/caddy
+    test -x /tmp/pack/engine-pack/hermes/bin/hermes && test -f /tmp/pack/brain-app/index.mjs && test -f /tmp/pack/brain-app/dictation-worker.mjs && test -f /tmp/pack/brain-app/node_modules/sherpa-onnx-node/package.json && test -f /tmp/pack/brain-app/renderer/mobile.html && test -f /tmp/pack/brain-app/renderer/desktop.html && test -f /tmp/pack/brain-app/engine-plugins/claude-subscription-directsdk/plugin.yaml && test -x /tmp/pack/node/bin/node && test -x /tmp/pack/edge/caddy
     tar -C /tmp/pack --sort=name --owner=0 --group=0 --numeric-owner -cf - brain-app node engine-pack edge units
   ' | zstd -q -19 -T0 -o "$ARCHIVE"
 

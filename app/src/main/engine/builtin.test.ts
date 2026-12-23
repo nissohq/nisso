@@ -1162,7 +1162,7 @@ describe('the LLM bridge (spec 2026-12-11: Hindsight on the subscription)', () =
     const s = defaultEngineState()
     s.core.active = CORE
     s.memory.active = MEM
-    s.ports = { serve: 51001, hindsight: 51002, postgres: 51003, llmBridge: 51002 }
+    s.ports = { ...s.ports, serve: 51001, hindsight: 51002, postgres: 51003, llmBridge: 51002 }
     writeEngineState(layout, s)
     // A picker that would hand out Hindsight's (not yet bound) port again.
     const offers = [51002, 51003, 51009]
@@ -1174,7 +1174,7 @@ describe('the LLM bridge (spec 2026-12-11: Hindsight on the subscription)', () =
     const { engine } = setup({ extra: { pickPort: pick } })
     await run(engine.start())
     const ports = readEngineState(layout).ports
-    expect(ports).toEqual({ serve: 51001, hindsight: 51002, postgres: 51003, llmBridge: 51009 })
+    expect(ports).toEqual({ serve: 51001, hindsight: 51002, postgres: 51003, llmBridge: 51009, hindsightInner: null, peerGate: null, peerPostgres: null })
     expect(avoided.at(-1)).toEqual(expect.arrayContaining([51001, 51002, 51003]))
   })
 

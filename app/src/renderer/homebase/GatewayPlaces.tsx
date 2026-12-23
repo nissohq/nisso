@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { VpsUpdateRow } from './VpsUpdateRow'
+import { useHindsight } from './MemoryHome'
 import type { ConflictView, SyncStatus } from '../../shared/sync'
 import { useT } from '../i18n/I18nProvider'
 import { errorText } from '../ui/errorText'
@@ -31,6 +33,8 @@ export const needsKeep = (e: unknown): boolean => decodeError(e)?.code === 'home
  * version check with "Update the VPS", and the repair.
  */
 export function SharedHomeGroups() {
+  // Hindsight has its own group (MemoryHome.tsx); these lines are about Nisso memory.
+  const hindsight = useHindsight()
   const { t } = useT()
   const [status, setStatus] = useState<SyncStatus | null>(null)
   const [conflicts, setConflicts] = useState<ConflictView[]>([])
@@ -78,18 +82,11 @@ export function SharedHomeGroups() {
           metaTone={status.reachable ? 'ok' : 'warn'}
         />
         <Note>{t(status.importing ? 'homebase.shared.syncImporting' : status.configSync ? 'homebase.shared.syncOn' : 'homebase.shared.syncWaiting')}</Note>
-        {status.memorySync === 'on' && !status.importing && <Note>{t('homebase.shared.memoryOn')}</Note>}
-        {status.memorySync === 'waiting' && !status.importing && <Note>{t('homebase.shared.memoryWaiting')}</Note>}
-        {status.memorySync === 'differs' && <Note role="status">{t('homebase.shared.memoryDiffersNote')}</Note>}
-        {status.skew && (
-          <Row label={t('homebase.shared.skew')}>
-            {here === 'mac' && (
-              <Btn disabled={busy} onClick={() => act(() => window.nisso.homebaseUpdateVps())}>
-                {t('homebase.shared.update')}
-              </Btn>
-            )}
-          </Row>
-        )}
+        {!hindsight && status.memorySync === 'on' && !status.importing && <Note>{t('homebase.shared.memoryOn')}</Note>}
+        {!hindsight && status.memorySync === 'waiting' && !status.importing && <Note>{t('homebase.shared.memoryWaiting')}</Note>}
+        {!hindsight && status.memorySync === 'differs' && <Note role="status">{t('homebase.shared.memoryDiffersNote')}</Note>}
+        {status.skew && <Note>{t('homebase.shared.skew')}</Note>}
+        {here === 'mac' && <VpsUpdateRow />}
       </Group>
 
       {conflicts.length > 0 && (
@@ -98,8 +95,8 @@ export function SharedHomeGroups() {
             <Row
               key={c.id}
               bot={c.about ? undefined : c.profile}
-              label={c.about === 'questionsSwitch' || c.about === 'kanbanSwitch' ? t('homebase.shared.conflictSetting') : c.about ? t('homebase.shared.conflictProject') : c.profile}
-              desc={t('homebase.shared.conflictRow', { file: c.about === 'questionsSwitch' ? t('settings.general.botsAnswer') : c.about === 'kanbanSwitch' ? t('settings.general.kanban') : c.about === 'projectsSwitch' ? t('homebase.shared.conflictProjectsSwitch') : c.file || t('homebase.shared.conflictProjectGone'), kept: c.kept === 'vps' ? t('homebase.shared.vps') : t('homebase.shared.mac') })}
+              label={c.about === 'questionsSwitch' || c.about === 'kanbanSwitch' || c.about === 'owner' ? t('homebase.shared.conflictSetting') : c.about ? t('homebase.shared.conflictProject') : c.profile}
+              desc={t('homebase.shared.conflictRow', { file: c.about === 'questionsSwitch' ? t('settings.general.botsAnswer') : c.about === 'kanbanSwitch' ? t('settings.general.kanban') : c.about === 'owner' ? t('settings.general.ownerName') : c.about === 'projectsSwitch' ? t('homebase.shared.conflictProjectsSwitch') : c.file || t('homebase.shared.conflictProjectGone'), kept: c.kept === 'vps' ? t('homebase.shared.vps') : t('homebase.shared.mac') })}
             >
               {c.restorable && (
                 <Btn disabled={busy} onClick={() => act(() => window.nisso.syncSettleConflict(c.id, true))}>

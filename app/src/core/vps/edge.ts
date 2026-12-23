@@ -173,7 +173,8 @@ export function edgeConfig(o: { choice: EdgeChoice; host: string; root?: string;
  * JSON on stdout; it refuses nothing (the Mac decides with `chooseEdge`).
  */
 export const EDGE_PROBE =
-  'set -u; l=$(ss -Hltn 2>/dev/null | awk \'{print $4}\' || true); ' +
+  // Nisso's own services (an install made again) are not in its way: ss names the unit a listener belongs to.
+  `set -u; l=$(ss -Hltne 2>/dev/null | grep -v "cgroup:/system.slice/${VPS_USER}-" | awk '{print $4}' || true); ` +
   'has() { if printf "%s\\n" "$l" | grep -Eq "[:.]$1\\$"; then echo true; else echo false; fi; }; ' +
   'ts=false; if command -v tailscale >/dev/null 2>&1; then s=$(tailscale serve status --json 2>/dev/null || true); case "$s" in *\'"443"\'*|*\':443"\'*) ts=true ;; esac; fi; ' +
   'ips=$(ip -4 -o addr show 2>/dev/null | awk \'{print $4}\' | cut -d/ -f1 | grep -Ev "^127\\." | tr "\\n" " " | sed "s/ *$//"); ' +
